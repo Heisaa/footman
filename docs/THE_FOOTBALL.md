@@ -2432,3 +2432,20 @@ it is what these are judged on and what the numbers are tuned to — `docs/STATU
 **Something wrong that is *not* on this list is the valuable kind.** Mark it with
 `M`: it means the engine has the behaviour and is doing it badly, which is more
 findable than not having it at all.
+
+
+## 2026-09-05 — slightly higher player top speeds
+
+At the owner's request for livelier running in the compressed match, raised
+`SimConsts.SPEED_MIN/MAX` by 5%, from 7.4–10.4 to 7.77–10.92 m/s. The increase
+applies across the pace attribute range before fatigue and sharpness. It is a
+base-speed adjustment, independent of `clock_rate`. Movement and arrival
+predictions both read the same player cap. Acceleration off the mark, braking,
+turning constants and ball physics retain their existing values.
+
+The sprint-facing test needed more settling time: its five-second sample was
+0.061 m/s below the new cap, just outside its 0.05 m/s tolerance. Extended the
+settling run while preserving the tolerance and the one-second facing check.
+Validation: compilation and all 55 locomotion checks pass. Golden replay
+baselines were refreshed for the intentional behaviour change. Match feel
+still needs visual review.

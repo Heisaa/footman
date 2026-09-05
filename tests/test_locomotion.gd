@@ -191,7 +191,8 @@ func _a_sprint_slaves_the_body() -> void:
 		p.desired_vel = Vector3(20.0, 0.0, 0.0)
 		p.locomote(SimConsts.DT)
 	check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "a sprint slaves the body to the run within a second")
-	for i in 240:
+	# Allow the speed-dependent acceleration to settle at the higher cap.
+	for i in 600:
 		p.desired_vel = Vector3(20.0, 0.0, 0.0)
 		p.locomote(SimConsts.DT)
 	check_near(p.speed(), p.max_speed(), 0.05, "and reaches top speed")
