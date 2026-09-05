@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides"]
 const SECONDS := 8.0
 
 
@@ -28,6 +28,11 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_anim.fill(SimConsts.Anim.IDLE)
 	s.player_vel.fill(Vector3.ZERO)
 	s.player_facing.fill(0.0)
+	s.player_body_slaved.fill(0)
+	s.player_receive_tick.fill(-1)
+	s.player_receive_pos.fill(Vector3.INF)
+	s.player_receive_in.fill(Vector3.ZERO)
+	s.player_receive_foot.fill(-1)
 	s.player_shielding.fill(0)
 	s.player_strike.fill(-1)
 	s.player_plant.fill(-1)
@@ -50,6 +55,39 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		7:
+			if clip < 2:
+				var roll := clampf(age, 0.0, 0.8)
+				s.ball_pos = contact + Vector3(roll * 0.75, 0.0, 0.12 if clip == 0 else -0.12)
+				s.ball_vel = Vector3(0.75 if age >= 0.0 and age < 0.8 else 0.0, 0.0, 0.0)
+				if age >= 0.0:
+					_touch(s, at, SimTelemetry.Touch.DRIBBLE, contact, Vector3.ZERO, Vector3(0.75, 0.0, 0.0))
+					s.player_anim[0] = SimConsts.Anim.HOLD if age < 1.3 else SimConsts.Anim.IDLE
+				return "Sole contact, roll and release" + _foot_name(s)
+			contact = Vector3(0.2, 1.2 if clip == 2 else 1.45, 0.0)
+			var incoming := Vector3(-3.0, -0.6, 0.0)
+			var outgoing := Vector3(0.45, -2.2, 0.0)
+			s.ball_pos = contact + (incoming if age < 0.0 else outgoing) * age
+			s.ball_pos.y = maxf(SimConsts.BALL_RADIUS, s.ball_pos.y)
+			s.ball_vel = incoming if age < 0.0 else outgoing
+			if age >= 0.0:
+				_touch(s, at, SimTelemetry.Touch.CHEST, contact, incoming, outgoing)
+				if age < 0.5:
+					s.player_anim[0] = SimConsts.Anim.CHEST
+			return "Chest: meet, absorb and step after the drop"
+		8:
+			var sliding := clip >= 2
+			contact.x = 0.35 if clip == 0 else 0.85
+			if sliding:
+				var travel := clampf(age, 0.0, 0.65)
+				s.player_pos[0].x = 2.0 * travel - 1.5 * travel * travel
+				s.player_vel[0].x = maxf(0.0, 2.0 - 3.0 * travel) if age >= 0.0 and age < 0.65 else 0.0
+			s.ball_pos = contact + Vector3(maxf(age, 0.0) * 1.5, 0.0, 0.0)
+			if age >= 0.0:
+				_touch(s, at, SimTelemetry.Touch.TACKLE, contact, Vector3(-1.0, 0.0, 0.0), Vector3(1.5, 0.0, 0.0))
+				if age < (0.7 if sliding else 0.45):
+					s.player_anim[0] = SimConsts.Anim.SLIDE if sliding else SimConsts.Anim.TACKLE
+			return ("Slide, trailing knee and seated recovery" if sliding else ("Compact poke" if clip == 0 else "Stretching lunge")) + _foot_name(s)
 		0:
 			s.player_pos[0] = movement(t)
 			s.player_vel[0] = (movement(t + 0.001) - movement(maxf(t - 0.001, 0.0))) / 0.002
@@ -57,6 +95,37 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 			s.player_anim[0] = SimConsts.Anim.RUN if s.player_vel[0].length() > 0.1 else SimConsts.Anim.IDLE
 			s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, -3.0)
 			return "Accelerate and brake" if t < 3.0 else ("Backpedal" if t < 5.0 else ("Turn in place" if t < 6.0 else "Side steps"))
+		6:
+			var direction := 1.0 if clip % 2 == 0 else -1.0
+			if clip < 2:
+				var run := maxf(u - 0.35, 0.0)
+				s.player_pos[0].x = direction * (-2.0 + 1.6 * run * run)
+				s.player_vel[0].x = direction * 3.2 * run
+				s.player_facing[0] = 0.0 if direction > 0.0 else PI
+			else:
+				var run := maxf(u - 0.55, 0.0)
+				s.player_pos[0].z = direction * (-2.0 + u + 1.4 * run * run)
+				s.player_vel[0].z = direction * (1.0 + 2.8 * run)
+				s.player_facing[0] = direction * PI * 0.5 * smoothstep(0.65, 1.65, u)
+			s.player_body_slaved[0] = 1 if clip < 2 or u > 0.65 else 0
+			s.player_anim[0] = SimConsts.Anim.RUN if s.player_vel[0].length() > 0.1 else SimConsts.Anim.IDLE
+			s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, -3.0)
+			return ("First driving steps" if clip < 2 else "Jockey, open hips and chase") + (" — left" if direction > 0.0 else " — right")
+		5:
+			var direction := 1.0 if clip % 2 == 0 else -1.0
+			var rate := (PI / 0.55 * 0.5 if clip < 2 else 0.45) * direction
+			var bending := clampf(u - 0.5, 0.0, 0.55 if clip < 2 else 1.5)
+			var angle := rate * bending
+			var speed := 2.6
+			var travel := Vector3(cos(angle), 0.0, sin(angle))
+			s.player_pos[0] = Vector3(-2.0 + speed * minf(u, 0.5), 0.0, 0.0) \
+				+ Vector3(sin(angle), 0.0, 1.0 - cos(angle)) * speed / rate \
+				+ travel * speed * maxf(u - 0.5 - bending, 0.0)
+			s.player_vel[0] = travel * speed
+			s.player_facing[0] = angle
+			s.player_anim[0] = SimConsts.Anim.RUN
+			s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, -3.0)
+			return ("Sharp cut" if clip < 2 else "Running curve") + (" — left" if direction > 0.0 else " — right")
 		1:
 			var trap := clip < 2
 			var incoming := Vector3(4.0, 0.0, 0.0) if trap else Vector3.ZERO
@@ -70,6 +139,11 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 				s.player_anim[0] = SimConsts.Anim.JOG
 			s.ball_pos = contact + (incoming if age < 0.0 else outgoing) * age
 			s.ball_vel = incoming if age < 0.0 else outgoing
+			if trap and age < 0.0 and age >= -0.4:
+				s.player_receive_tick[0] = at
+				s.player_receive_pos[0] = contact
+				s.player_receive_in[0] = incoming
+				s.player_receive_foot[0] = s.player_foot[0]
 			if age >= 0.0:
 				_touch(s, at, SimTelemetry.Touch.FIRST_TOUCH if trap else SimTelemetry.Touch.DRIBBLE, contact, incoming, outgoing)
 				if age < (0.35 if trap else 0.4):

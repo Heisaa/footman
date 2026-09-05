@@ -14,6 +14,7 @@ func run() -> void:
 	_the_run_up_turns_the_hips_onto_the_line()
 	_the_plant_keeps_momentum_and_brakes_within_the_body_limit()
 	_touch_facts_survive_replay_copy()
+	_receive_forecast_is_an_intent()
 
 
 ## The view must distinguish successive touches even when the pose name is
@@ -359,3 +360,47 @@ func _the_run_up_turns_the_hips_onto_the_line() -> void:
 	check_equal(holder.strike_at, -1, "the strike went")
 	check_near(absf(angle_difference(before + turn, holder.facing)), 0.0, 1e-4,
 		"and the hips at the strike are the hips the price read")
+
+
+func _receive_forecast_is_an_intent() -> void:
+	var m := SimRunner.build(SimRunner.Options.new())
+	var ctx := m.ctx
+	for player in ctx.players:
+		player.pos = Vector3(40.0, 0.0, 25.0)
+		player.vel = Vector3.ZERO
+	var p := ctx.players[9]
+	p.pos = Vector3.ZERO
+	p.facing = PI
+	ctx.in_play = true
+	ctx.tick_index = 17
+	ctx.ball.reset(Vector3(-2.0, SimConsts.BALL_RADIUS, 0.0))
+	ctx.ball.vel = Vector3(6.0, 0.0, 0.0)
+	ctx.ball.intended_target = p.id
+	ctx.ball.last_touch_player = 8
+	ctx.ball.last_touch_team = p.team
+	SimMovement._assign_chasers(ctx)
+	var snap := SimSnapshot.new()
+	m.write_snapshot(snap)
+	check(snap.player_receive_tick[p.id] > ctx.tick_index, "named receiver prepares before arrival")
+	check(snap.player_receive_pos[p.id].is_finite(), "receiver observes a reachable forecast point")
+	check(snap.player_receive_in[p.id].x > 0.0, "preparation knows the incoming direction")
+	check_equal(snap.player_touch_tick[p.id], p.anim_touch_tick, "a forecast invents no actual touch")
+	var recorded := SimSnapshot.new()
+	recorded.copy_from(snap)
+	ctx.ball.intended_target = -1
+	m.write_snapshot(snap)
+	check_equal(snap.player_receive_tick[p.id], -1, "proximity without a named receiver gives no preparation")
+	check(recorded.player_receive_tick[p.id] > 0, "replay retains the earlier intended arrival")
+	check(recorded.player_receive_pos[p.id].is_finite(), "replay retains its own contact point")
+	ctx.ball.intended_target = p.id
+	ctx.ball.last_touch_player = p.id
+	m.write_snapshot(snap)
+	check_equal(snap.player_receive_tick[p.id], -1, "a carrier does not prepare for their own old pass")
+	ctx.ball.last_touch_player = 8
+	ctx.in_play = false
+	m.write_snapshot(snap)
+	check_equal(snap.player_receive_tick[p.id], -1, "the whistle cancels preparation")
+	ctx.in_play = true
+	ctx.ball.vel = Vector3(-6.0, 0.0, 0.0)
+	m.write_snapshot(snap)
+	check_equal(snap.player_receive_tick[p.id], -1, "a receding ball cancels preparation")

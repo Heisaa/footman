@@ -93,19 +93,11 @@ const CAMERA_PAN_TAU := 0.35
 ## everywhere; the view inflates the sphere it draws so the object the whole
 ## match is about is actually visible.
 ##
-## At 2.0 the ball is 44 cm across and about a fifth of a player's height, which
-## is nowhere near life size and is the point: this is a toy football set, and a
-## toy set's ball is the size the hand that plays with it needs, not the size the
-## rules say.
-##
-## It was 2.4, and came down because of what an inflated ball does to how fast
-## the match reads. Speed is judged against the size of the thing moving, so a
-## ball drawn 2.4 times too big crosses its own diameter in 2.4 times the time
-## and the whole match looks like slow motion — whatever the physics underneath
-## is doing. There is a floor: below about 1.8 the ball stops reading as a ball
-## in a wide frame and you lose which way it is spinning.
-const BALL_VISUAL_SCALE := 2.0
+## At 1.6 the ball is about 35 cm across: oversized, with a lower holding pose.
+const BALL_VISUAL_SCALE := 1.6
 const BALL_DRAW_RADIUS := SimConsts.BALL_RADIUS * BALL_VISUAL_SCALE
+## Let the sole overlap to the ball's centre so holding reads as a low foot rest.
+const HOLD_SOLE_OVERLAP := BALL_DRAW_RADIUS
 
 ## Spacing of the ground mesh's vertices, metres. The shortest wavelength in the
 ## surface is about three metres, so a metre resolves it; the whole pitch at this
@@ -360,7 +352,7 @@ func _ready() -> void:
 		_range = 20.0
 	for i in args.size():
 		if args[i] == "--group" and i + 1 < args.size() and _animation_study:
-			_animation_group = clampi(int(args[i + 1]) - 1, 0, 4)
+			_animation_group = clampi(int(args[i + 1]) - 1, 0, AnimationStudy.TITLES.size() - 1)
 		elif args[i] == "--shot" and i + 1 < args.size():
 			_shot_after = float(args[i + 1])
 		elif args[i] == "--shot-path" and i + 1 < args.size():
@@ -1716,7 +1708,8 @@ func _process_animation_study(delta: float) -> void:
 		for node in _players:
 			for key in node.get_meta_list():
 				if String(key).begins_with("gait_") or String(key).begins_with("turn_") \
-						or String(key).begins_with("touch_support_") or key == &"contact_plant":
+						or String(key).begins_with("touch_support_") or String(key).begins_with("hold_") or String(key).begins_with("slide_") \
+						or String(key).begins_with("tackle_") or key == &"contact_plant":
 					node.remove_meta(key)
 		_animation_clip = clip
 	# These samples have explicit action starts, so stepping backwards shows
@@ -1728,11 +1721,17 @@ func _process_animation_study(delta: float) -> void:
 			start = float(clip) * 2.0
 		elif anim == SimConsts.Anim.GET_UP:
 			start = float(clip) * 2.0 + 1.2
+		if _animation_group == 8 and clip >= 2 and i == 0 and anim == SimConsts.Anim.IDLE:
+			var end := float(clip) * 2.0 + 1.2 - SimConsts.DT
+			if _animation_time >= end and _animation_time - end < 0.4:
+				_players[i].set_meta("slide_clock", end)
+				_players[i].set_meta("slide_phase", 1.0 - SimConsts.DT / 0.7)
+				_players[i].set_meta("slide_foot", _curr.player_foot[i])
 		_players[i].set_meta("anim", anim)
 		_players[i].set_meta("anim_started", start)
 		_players[i].set_meta("contact_y", _curr.player_touch_pos[i].y
 			if _curr.player_touch_pos[i].is_finite() else _curr.ball_pos.y)
-	_animation_label.text = "1 Movement   2 Ball control   3 Contact   4 Recovery   5 Keeper\n%s / 5  %s — %s\n%s%.2fx   SPACE pause   [ ] speed   , . step   N next   R replay\nControlled animation samples" % [
+	_animation_label.text = "1 Movement   2 Ball control   3 Contact   4 Recovery   5 Keeper   6 Cuts   7 Starts   8 Control   9 Tackles\n%s / 9  %s — %s\n%s%.2fx   SPACE pause   [ ] speed   , . step   N next   R replay\nControlled animation samples" % [
 		_animation_group + 1, AnimationStudy.TITLES[_animation_group], caption,
 		"PAUSED  " if _paused else "", _speed]
 	_draw_frame(1.0, maxf(float(tick - old_tick) * SimConsts.DT, 0.0))
@@ -1740,12 +1739,12 @@ func _process_animation_study(delta: float) -> void:
 
 
 func _animation_study_key(key: int) -> bool:
-	if key >= KEY_1 and key <= KEY_5:
+	if key >= KEY_1 and key <= KEY_9:
 		_animation_group = key - KEY_1
 		_go_to_match(match_seed)
 		return true
 	if key == KEY_N:
-		_animation_group = (_animation_group + 1) % 5
+		_animation_group = (_animation_group + 1) % AnimationStudy.TITLES.size()
 		_go_to_match(match_seed)
 		return true
 	if key == KEY_PERIOD or key == KEY_COMMA:
@@ -2369,11 +2368,13 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 
 	var yaw: float = -_facing(index) + PI * 0.5
 	_orient(node, yaw, 0.0, 0.0)
-	_pose_run(node, index, clock)
+	var kick := _kick_window(index, anim, t, span)
+	var locomotion := anim in [SimConsts.Anim.IDLE, SimConsts.Anim.JOG, SimConsts.Anim.RUN,
+		SimConsts.Anim.SPRINT, SimConsts.Anim.TURN, SimConsts.Anim.SHUFFLE]
+	_pose_run(node, index, clock, locomotion and kick.x <= 0.0)
 	# The kick is timed by the strike tick, not the anim, and blended over the
 	# gait: it comes in over the last stride before the plant, while the sim
 	# still shows him running, and fades out as he runs on after it.
-	var kick := _kick_window(index, anim, t, span)
 	var named := false
 	var dribbling := false
 	if kick.x > 0.0:
@@ -2390,20 +2391,48 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		else:
 			_pose_kick(node, kick.y, kick.z, kick.w, foot, kick.x)
 	elif not kicking:
+		if anim == SimConsts.Anim.TACKLE:
+			# Latch reach at contact: moving away during recovery must not deepen it.
+			var tick: int = _curr.player_touch_tick[index]
+			if int(node.get_meta("tackle_tick", -2)) != tick or touch_age <= SimConsts.DT:
+				var point: Vector3 = _curr.player_touch_pos[index]
+				var distance := SimConsts.horizontal_length(point - _curr.player_pos[index]) if point.is_finite() else 0.6
+				node.set_meta("tackle_lunge", smoothstep(0.35, 0.95, distance))
+				node.set_meta("tackle_tick", tick)
 		# A dive is along the pitch's z, so its roll in the body frame depends on
 		# which way the keeper faces.
 		named = pose_state(node, anim, u, t, yaw, cos(_facing(index)), _curr.player_foot[index])
 	if not named and _curr.player_shielding[index] == 1:
 		_pose_shield(node, _shield_side(node, index))
+	# A slide finishes seated, then gathers from that same side on release.
+	var last_slide: float = node.get_meta("slide_clock", -100.0)
+	if clock < last_slide or clock - last_slide > 0.4:
+		node.set_meta("slide_clock", -100.0)
+		last_slide = -100.0
+	if anim == SimConsts.Anim.SLIDE:
+		node.set_meta("slide_clock", clock)
+		node.set_meta("slide_phase", u)
+		node.set_meta("slide_foot", _curr.player_foot[index])
+	elif (locomotion or anim == SimConsts.Anim.GET_UP) and clock - last_slide < 0.4 and kick.x <= 0.0:
+		_pose_slide(node, yaw, float(node.get_meta("slide_phase", 1.0)),
+			int(node.get_meta("slide_foot", SimAttributes.FOOT_RIGHT)), (clock - last_slide) / 0.4)
+		named = true
+	else:
+		node.set_meta("slide_clock", -100.0)
 	node.position.y += ground
+	if anim == SimConsts.Anim.SLIDE or (named and clock - last_slide < 0.4 and (locomotion or anim == SimConsts.Anim.GET_UP)):
+		_ground_slide(node)
 	if not named or dribbling:
 		_pose_gait_contacts(node, clock, _side(_curr.player_foot[index]) if dribbling else "")
 	else:
 		# A jump, fall or kick owns its feet. The next ordinary step starts
 		# fresh rather than reaching back to a plant from before the action.
 		node.set_meta("gait_contacts", {})
+	if not named:
+		_pose_receive_contacts(node, index)
 	_pose_strike_contacts(node, index, clock, kick, anim)
 	_pose_touch_contacts(node, index, clock, anim, touch_age, dribbling)
+	_pose_hold_contacts(node, index, clock, anim, t)
 
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
@@ -2440,7 +2469,8 @@ static func _cache_feet(node: Node3D) -> void:
 		if low.is_finite():
 			sole_tip = Vector3((low.x + high.x) * 0.5, low.y, high.z)
 		feet[tag] = {"ankle": node.to_local(ankle.global_position), "tip": tip,
-			"inside": inside, "sole_tip": sole_tip}
+			"inside": inside, "sole_tip": sole_tip,
+			"sole": Vector3(sole_tip.x, sole_tip.y, (low.z + high.z) * 0.5 if low.is_finite() else 0.04)}
 	node.set_meta("feet_rest", feet)
 
 
@@ -2657,6 +2687,38 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 	node.set_meta("gait_contacts", contacts)
 
 
+## Present the inside before a named pass arrives. The forecast is a receiving
+## attempt; the actual touch solver takes over only if contact really happens.
+func _pose_receive_contacts(node: Node3D, index: int) -> void:
+	var tick: int = _curr.player_receive_tick[index]
+	var contact: Vector3 = _curr.player_receive_pos[index]
+	var now := lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+	var seconds := (float(tick) - now) * SimConsts.DT
+	if tick < 0 or seconds < 0.0 or seconds > 0.4 or not contact.is_finite():
+		return
+	var weight := 1.0 - smoothstep(0.08, 0.4, seconds)
+	var foot: int = _curr.player_receive_foot[index]
+	var tag := _side(foot)
+	var feet: Dictionary = node.get_meta("feet_rest", {})
+	if not feet.has(tag):
+		return
+	var line := -SimConsts.horizontal(_curr.player_receive_in[index]).normalized()
+	if line.length_squared() < 0.01:
+		return
+	var yaw := -atan2(line.z, line.x) + PI * 0.5 + _out(foot) * PI * 0.5
+	var basis := Basis(Vector3.UP, yaw).scaled_local(node.global_basis.get_scale())
+	contact.y += _turf(contact.x, contact.z)
+	var target := contact - line * BALL_DRAW_RADIUS - basis * Vector3(feet[tag]["inside"])
+	# Reach toward arrival, without placing the boot against a ball still away.
+	target -= line * 0.08 * smoothstep(0.0, 0.4, seconds)
+	_solve_leg(node, tag, target, basis, weight, basis.z)
+	_blend_lean(node, 0.12, -_out(foot) * 0.08, 0.0, weight)
+	_blend(node, "ShoulderL", -0.12, -0.3, weight)
+	_blend(node, "ShoulderR", -0.12, 0.3, weight)
+	var contacts: Dictionary = node.get_meta("gait_contacts", {})
+	contacts.erase(tag)
+
+
 ## Actual contacts for actions with no queued plant. Keep these separate from
 ## the forecast used during a pass's wind-up. Never move the ball to the boot.
 func _pose_touch_contacts(node: Node3D, index: int, clock: float, anim: int, age: float, dribbling: bool) -> void:
@@ -2706,6 +2768,40 @@ func _pose_touch_contacts(node: Node3D, index: int, clock: float, anim: int, age
 	contact.y = maxf(contact.y, BALL_DRAW_RADIUS) + _turf(contact.x, contact.z)
 	var target := contact - line * BALL_DRAW_RADIUS - basis * point
 	_solve_leg(node, kicking, target, basis, meet, knee_direction)
+
+
+## A hold is still a moving ball in the simulation. Follow its top only while
+## it is within reach, then let the boot roll off and return to the turf.
+func _pose_hold_contacts(node: Node3D, index: int, clock: float, anim: int, t: float) -> void:
+	if anim != SimConsts.Anim.HOLD:
+		node.set_meta("hold_support", {})
+		return
+	var feet: Dictionary = node.get_meta("feet_rest", {})
+	var tag := _side(_curr.player_foot[index])
+	var support := _side(SimAttributes.other_foot(_curr.player_foot[index]))
+	if not feet.has(tag) or not feet.has(support):
+		return
+	var ball := _prev.ball_pos.lerp(_curr.ball_pos, _alpha)
+	ball.y = maxf(ball.y, _turf(ball.x, ball.z) + BALL_DRAW_RADIUS)
+	var gap := SimConsts.horizontal_length(ball - _curr.player_pos[index])
+	var weight := smoothstep(0.0, HOLD_PLANT_SECONDS, t) * (1.0 - smoothstep(0.65, 1.0, gap))
+	weight *= 1.0 - smoothstep(0.25, 0.45, ball.y - _turf(ball.x, ball.z))
+	var state: Dictionary = node.get_meta("hold_support", {})
+	if state.is_empty() or state.get("tag", "") != support or clock < float(state.get("clock", clock)) or clock - float(state.get("clock", clock)) > 0.25:
+		var rest: Vector3 = feet[support]["ankle"]
+		var anchor := node.to_global(rest)
+		anchor.y = _turf(anchor.x, anchor.z) + (node.global_basis * rest).y
+		state = {"tag": support, "anchor": anchor, "basis": node.global_basis}
+	state["clock"] = clock
+	node.set_meta("hold_support", state)
+	_solve_leg(node, support, state["anchor"], state["basis"], weight)
+	var basis := node.global_basis * Basis(Vector3.RIGHT, -0.2 * smoothstep(0.5, 0.9, gap))
+	var target := ball + Vector3.UP * (BALL_DRAW_RADIUS - HOLD_SOLE_OVERLAP) - basis * Vector3(feet[tag]["sole"])
+	# Fade toward the planted rest boot once the ball has rolled away.
+	var rest: Vector3 = feet[tag]["ankle"]
+	var floor_at := node.to_global(rest)
+	floor_at.y = _turf(floor_at.x, floor_at.z) + (node.global_basis * rest).y
+	_solve_leg(node, tag, floor_at.lerp(target, weight), basis, smoothstep(0.0, HOLD_PLANT_SECONDS, t))
 
 
 ## The kick shape's window, timed by the strike tick the snapshot carries
@@ -2769,7 +2865,7 @@ static func pose_state(node: Node3D, anim: int, u: float, t: float, yaw: float, 
 		return true
 	match anim:
 		SimConsts.Anim.SLIDE:
-			_pose_slide(node, yaw, u)
+			_pose_slide(node, yaw, u, foot)
 		SimConsts.Anim.FALL:
 			_pose_fall(node, yaw, u)
 		SimConsts.Anim.GET_UP:
@@ -2986,12 +3082,18 @@ static func _pose_leg(node: Node3D, tag: String, phase: float, amplitude: float,
 	_rotate(node, "Ankle" + tag, ankle)
 
 
-func _pose_run(node: Node3D, index: int, clock: float) -> void:
+func _pose_run(node: Node3D, index: int, clock: float, allow_cut := true) -> void:
 	var v := _velocity(index)
 	var speed: float = v.length()
 	var turn := clampf(_turn_rate(node, index, clock), -1.0, 1.0)
 	var acceleration := _gait_acceleration(node, v, clock)
 	var f := _facing(index)
+	var chase := _gait_chase(node, v, f, clock, allow_cut and _curr.player_body_slaved[index] == 1)
+	if not allow_cut:
+		chase = 0.0
+		node.set_meta("gait_chase_offset", 0.0)
+	f += chase
+	_orient(node, -f + PI * 0.5, 0.0, 0.0)
 	var forward := Vector3(cos(f), 0.0, sin(f))
 	var drive := clampf(acceleration.dot(forward) / 6.0, -1.0, 1.0)
 	var braking := clampf(-acceleration.dot(v.normalized()) / 6.0, 0.0, 1.0)
@@ -3009,10 +3111,109 @@ func _pose_run(node: Node3D, index: int, clock: float) -> void:
 	var pivot := smoothstep(0.04, 0.22, absf(turn)) * (1.0 - smoothstep(0.08, 0.6, speed))
 	speed = maxf(speed, pivot * 0.5)
 	across = lerpf(across, signf(turn) * 0.8, pivot)
-	var amplitude := _gait_swing(speed, across, back, braking)
+	var launch := _gait_launch(node, v.length(), clock, allow_cut)
+	var amplitude := _gait_swing(speed, across, back, braking) * (1.0 - launch * 0.3)
+	var cut := _gait_cut(node, v, acceleration, clock, allow_cut)
 	var phase := _gait_phase(node, index, clock, speed, amplitude)
 	node.set_meta("gait_speed", speed)
-	pose_gait(node, speed, phase, turn, across, back, drive, braking)
+	pose_gait(node, speed, phase, turn, across, back, drive, braking, launch)
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation += Vector3(0.0, chase * 0.65, 0.0)
+	if cut.y > 0.0:
+		# Load the outside leg, then let the ordinary gait carry the push-off.
+		var tag := "L" if cut.x < 0.0 else "R"
+		var hip := _joint(node, "Hip" + tag)
+		var knee := _joint(node, "Knee" + tag)
+		if hip != null:
+			hip.rotation.z += cut.x * 0.18 * cut.y
+		if knee != null:
+			knee.rotation.x += 0.3 * cut.y
+		node.position.y -= 0.055 * cut.y
+		_blend_lean(node, 0.15, cut.x * 0.22, -cut.x * 0.15, cut.y)
+		_blend(node, "ShoulderL", -0.15, -0.45, cut.y)
+		_blend(node, "ShoulderR", -0.15, 0.45, cut.y)
+
+
+## First strides start on a support leg, then lengthen as the body rises.
+## A fresh replay sample is not evidence of a start; observe rest first.
+static func _gait_launch(node: Node3D, speed: float, clock: float, allowed: bool) -> float:
+	var previous: float = node.get_meta("gait_launch_clock", -1.0)
+	node.set_meta("gait_launch_clock", clock)
+	if previous < 0.0 or clock < previous or clock - previous > 0.25 or not allowed:
+		node.set_meta("gait_launch_ready", allowed and speed < 0.12)
+		node.set_meta("gait_launch_start", -1.0)
+		return 0.0
+	if speed < 0.12:
+		node.set_meta("gait_launch_ready", true)
+	var start: float = node.get_meta("gait_launch_start", -1.0)
+	if speed > 0.25 and bool(node.get_meta("gait_launch_ready", false)):
+		start = clock
+		node.set_meta("gait_launch_start", start)
+		node.set_meta("gait_launch_ready", false)
+		var phase: float = node.get_meta("gait_phase", 0.0)
+		node.set_meta("gait_phase", 0.0 if cos(phase) >= 0.0 else PI)
+		node.set_meta("gait_clock", clock)
+	if start < 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.07, clock - start) \
+		* (1.0 - smoothstep(0.3, 0.85, clock - start)) * smoothstep(0.12, 0.5, speed)
+
+
+## Lead the pelvis into a chase once the simulation releases the held look.
+## Keep some shoulder attention on play while the feet open toward the run.
+static func _gait_chase(node: Node3D, velocity: Vector3, facing: float, clock: float, slaved: bool) -> float:
+	var previous: float = node.get_meta("gait_chase_clock", clock)
+	var dt := clock - previous
+	node.set_meta("gait_chase_clock", clock)
+	var offset: float = node.get_meta("gait_chase_offset", 0.0)
+	if dt < 0.0 or dt > 0.25:
+		offset = 0.0
+		dt = 0.0
+	var target := 0.0
+	if slaved and velocity.length() > 0.1:
+		target = clampf(wrapf(atan2(velocity.z, velocity.x) - facing, -PI, PI), -0.5, 0.5) \
+			* smoothstep(1.5, 3.5, velocity.length())
+	offset = move_toward(offset, target, maxf(dt, 0.0) * 3.0)
+	node.set_meta("gait_chase_offset", offset)
+	return offset
+
+
+## A sharp change in travel loads the outside boot. Facing alone can change
+## while running straight, so it cannot select the plant. Re-arm only after
+## the bend eases; a sustained curve must not restart the cut every stride.
+static func _gait_cut(node: Node3D, velocity: Vector3, acceleration: Vector3,
+		clock: float, allowed: bool) -> Vector2:
+	var previous: float = node.get_meta("gait_cut_clock", -1.0)
+	node.set_meta("gait_cut_clock", clock)
+	if previous < 0.0 or clock < previous or clock - previous > 0.25 or not allowed:
+		node.set_meta("gait_cut_start", -1.0)
+		node.set_meta("gait_cut_armed", true)
+		return Vector2.ZERO
+	var speed := velocity.length()
+	var lateral := acceleration - velocity.normalized() * acceleration.dot(velocity.normalized())
+	var rate := lateral.length() / maxf(speed, 0.1)
+	if rate < 0.65 or speed < 1.2:
+		node.set_meta("gait_cut_armed", true)
+	var start: float = node.get_meta("gait_cut_start", -1.0)
+	if speed > 1.2 and lateral.length() > 3.5 and rate > 1.3 \
+			and bool(node.get_meta("gait_cut_armed", true)) and (start < 0.0 or clock - start > 0.45):
+		var side := -signf(lateral.dot(node.global_basis.x.normalized()))
+		if side != 0.0:
+			start = clock
+			node.set_meta("gait_cut_start", start)
+			node.set_meta("gait_cut_side", side)
+			node.set_meta("gait_cut_armed", false)
+			# Begin just inside stance, with the other foot in swing. The normal
+			# contact solver anchors this boot and releases it at its reach limit.
+			node.set_meta("gait_phase", fposmod(-0.7 + (PI if side > 0.0 else 0.0), TAU))
+			node.set_meta("gait_clock", clock)
+			node.set_meta("gait_contacts", {})
+	if start < 0.0:
+		return Vector2.ZERO
+	var age := clock - start
+	var weight := smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.12, 0.3, age))
+	return Vector2(float(node.get_meta("gait_cut_side", 0.0)), weight)
 
 
 ## Read acceleration over a short window, then smooth it. Differencing every
@@ -3068,12 +3269,12 @@ static func gait_amplitude(speed: float) -> float:
 ## share against them; both zero is the plain run, which is what the parade
 ## asks for.
 static func pose_gait(node: Node3D, speed: float, phase: float, turn: float, across := 0.0, back := 0.0,
-		drive := 0.0, braking := 0.0) -> void:
+		drive := 0.0, braking := 0.0, launch := 0.0) -> void:
 	var effort: float = clampf(speed / GAIT_SATURATION_SPEED, 0.0, 1.0)
 	var along: float = sqrt(maxf(1.0 - across * across, 0.0))
 	if back > 0.0:
 		along = -along
-	var amplitude: float = _gait_swing(speed, across, back, braking)
+	var amplitude: float = _gait_swing(speed, across, back, braking) * (1.0 - launch * 0.3)
 	var swing := sin(phase) * amplitude * along
 	var opposite := -swing
 
@@ -3096,13 +3297,13 @@ static func pose_gait(node: Node3D, speed: float, phase: float, turn: float, acr
 	_rotate(node, "ShoulderR", swing * 0.78)
 	# Both elbows carry the same bend: the two arms are half a cycle apart, so
 	# the size of the swing is the same on each side however it is measured.
-	var elbow: float = -0.3 - effort * 0.5 - absf(swing) * 0.35
+	var elbow: float = -0.3 - effort * 0.5 - absf(swing) * 0.35 - launch * 0.25
 	_rotate(node, "ElbowL", elbow)
 	_rotate(node, "ElbowR", elbow)
 
 	# Lean into the run, and bank into a turn. Positive x pitches the torso
 	# forward: this was negative, so runners leaned back as they accelerated.
-	_lean(node, effort * 0.22 * maxf(along, 0.0) - back * GAIT_BACKPEDAL_LEAN + drive * 0.18,
+	_lean(node, effort * 0.22 * maxf(along, 0.0) - back * GAIT_BACKPEDAL_LEAN + drive * 0.18 + launch * 0.22,
 		turn * 0.25)
 	var spine := _joint(node, "Spine")
 	if spine != null:
@@ -3116,7 +3317,7 @@ static func pose_gait(node: Node3D, speed: float, phase: float, turn: float, acr
 	# over the planted foot, twice a cycle.
 	var planted := cos(phase)
 	node.position.y = absf(swing) * GAIT_BOB - amplitude * planted * planted * GAIT_DIP \
-		- braking * 0.045 - absf(drive) * 0.02 - absf(across) * 0.025 \
+		- launch * 0.045 - braking * 0.045 - absf(drive) * 0.02 - absf(across) * 0.025 \
 		- absf(turn) * minf(speed / 3.0, 1.0) * 0.035
 
 
@@ -3399,27 +3600,24 @@ static func _pose_shield(node: Node3D, side := 1.0) -> void:
 ## man on the grass for no reason. Like the kick, contact is the first frame and
 ## the rest is him gathering himself out of it.
 static func _pose_tackle(node: Node3D, u: float, foot: int) -> void:
-	var reach: float = lerpf(1.0, 0.25, smoothstep(0.0, 1.0, u))
+	var reach := 1.0 - smoothstep(0.12, 1.0, u)
+	var lunge: float = node.get_meta("tackle_lunge", 0.5)
 	var k := _side(foot)
 	var s := _side(SimAttributes.other_foot(foot))
-	var m: float = -1.0 if foot == SimAttributes.FOOT_LEFT else 1.0
-	# Tackling leg straight and flat, toe up so the sole faces the ball.
-	_rotate(node, "Hip" + k, -1.35 * reach)
-	_rotate(node, "Knee" + k, 0.05)
-	_rotate(node, "Ankle" + k, -0.5 * reach)
-	# Standing leg folded under him: the body drops as far as that knee bends.
-	_rotate(node, "Hip" + s, 0.95 * reach)
-	_rotate(node, "Knee" + s, 1.5 * reach)
-	_rotate(node, "Ankle" + s, 0.3 * reach)
-	node.position.y -= 0.32 * reach
-	# The arm on the standing side reaches down and out for the grass, the other
-	# goes up and wide against the lunge.
-	_rotate(node, "Shoulder" + s, -0.9 * reach, -1.0 * reach * m)
-	_rotate(node, "Shoulder" + k, 0.5 * reach, 0.9 * reach * m)
-	_rotate(node, "ElbowL", -0.2)
-	_rotate(node, "ElbowR", -0.2)
-	_lean(node, 0.55 * reach, -0.25 * reach * m)
-	_rotate(node, "Neck", -0.35 * reach)
+	var m := _out(foot)
+	_blend(node, "Hip" + k, lerpf(-0.5, -1.25, lunge), 0.0, reach)
+	_blend(node, "Knee" + k, lerpf(0.4, 0.12, lunge), 0.0, reach)
+	_blend(node, "Ankle" + k, -0.25, 0.0, reach)
+	_blend(node, "Hip" + s, lerpf(-0.15, 0.55, lunge), 0.0, reach)
+	_blend(node, "Knee" + s, lerpf(0.35, 1.25, lunge), 0.0, reach)
+	_blend(node, "Ankle" + s, -0.15, 0.0, reach)
+	node.position.y -= lerpf(0.035, 0.25, lunge) * reach
+	_blend(node, "Shoulder" + s, -0.6, -0.8 * m, reach)
+	_blend(node, "Shoulder" + k, 0.35, 0.7 * m, reach)
+	_blend(node, "ElbowL", -0.3, 0.0, reach)
+	_blend(node, "ElbowR", -0.3, 0.0, reach)
+	_blend_lean(node, lerpf(0.18, 0.5, lunge), -0.18 * lunge * m, 0.0, reach)
+	_blend(node, "Neck", -0.2, 0.0, reach)
 
 
 ## The keeper's punch: one fist driven at a ball he cannot hold, in front of
@@ -3555,37 +3753,66 @@ static func _head_height(node: Node3D) -> float:
 ## half-second the ball spends dropping to his feet, and he spends it coming
 ## upright and looking down at it.
 static func _pose_chest(node: Node3D, u: float) -> void:
-	var give := 1.0 - smoothstep(0.0, 0.85, u)
-	_lean(node, -0.42 * give)
-	# Chin up at the ball on contact, down at it by the time it lands.
-	_rotate(node, "Neck", lerpf(-0.3, 0.45, smoothstep(0.0, 1.0, u)))
-	# Arms out and back, low: away from the ball rather than up at it.
-	_rotate(node, "ShoulderL", -0.35 * give, -0.95 * give)
-	_rotate(node, "ShoulderR", -0.35 * give, 0.95 * give)
-	_rotate(node, "ElbowL", -0.45 * give)
-	_rotate(node, "ElbowR", -0.45 * give)
-	# Knees soft, weight settling back onto the standing leg. He absorbs the ball
-	# with the whole body, so the whole body dips a little.
-	_rotate(node, "HipL", 0.28 * give)
-	_rotate(node, "KneeL", 0.4 * give)
-	_rotate(node, "KneeR", 0.3 * give)
-	node.position.y -= 0.04 * give
+	# Contact starts extended; absorption peaks afterwards, before the drop.
+	var absorb := smoothstep(0.0, 0.28, u) * (1.0 - smoothstep(0.35, 0.85, u))
+	var open := 1.0 - smoothstep(0.25, 0.9, u)
+	var step := sin(smoothstep(0.48, 1.0, u) * PI)
+	_blend_lean(node, -0.12 * open - 0.32 * absorb, 0.0, 0.0, 1.0 - u)
+	_rotate(node, "Neck", lerpf(-0.3, 0.45, smoothstep(0.0, 0.8, u)))
+	_blend(node, "ShoulderL", -0.35, -0.95, open)
+	_blend(node, "ShoulderR", -0.35, 0.95, open)
+	_blend(node, "ElbowL", -0.45, 0.0, open)
+	_blend(node, "ElbowR", -0.45, 0.0, open)
+	_blend(node, "HipL", -0.2 * absorb - 0.3 * step, 0.0, open + step * (1.0 - open))
+	_blend(node, "HipR", -0.15 * absorb, 0.0, open)
+	_blend(node, "KneeL", 0.55 * absorb + 0.6 * step, 0.0, open + step * (1.0 - open))
+	_blend(node, "KneeR", 0.45 * absorb, 0.0, open)
+	node.position.y -= 0.075 * absorb
 
 
 ## Feet first, body reclined behind them. The root pivot is at the feet, so a
 ## backward rotation drops the whole figure to the turf with the legs leading.
-static func _pose_slide(node: Node3D, yaw: float, u: float) -> void:
-	var down: float = minf(u * 3.0, 1.0)
-	_orient(node, yaw, -0.95 * down, 0.0)
-	_rotate(node, "HipL", -0.85 * down)
-	_rotate(node, "HipR", -0.35 * down)
-	_rotate(node, "KneeL", 0.1)
-	_rotate(node, "KneeR", 0.55 * down)
-	_rotate(node, "ShoulderL", 0.9 * down)
-	_rotate(node, "ShoulderR", 0.7 * down)
-	_rotate(node, "ElbowL", -0.2)
-	_rotate(node, "ElbowR", -0.2)
-	_lean(node, 0.25 * down)
+static func _pose_slide(node: Node3D, yaw: float, u: float, foot := SimAttributes.FOOT_RIGHT, recovery := 0.0) -> void:
+	var drop := smoothstep(0.0, 0.35, u)
+	var gather := smoothstep(0.0, 0.55, recovery)
+	var rise := smoothstep(0.45, 1.0, recovery)
+	var down := drop * (1.0 - rise)
+	var k := _side(foot)
+	var s := _side(SimAttributes.other_foot(foot))
+	var m := _out(foot)
+	_orient(node, yaw, -0.65 * down * (1.0 - gather), -m * 0.3 * down)
+	# Lower the pelvis onto the trailing hip, keeping a little torso clearance.
+	node.position.y = -0.42 * _leg_length(node) * down
+	_rotate(node, "Hip" + k, lerpf(-0.9, -0.55, gather) * down)
+	_rotate(node, "Hip" + s, lerpf(-0.2, 0.25, gather) * down, -m * 0.35 * down)
+	_rotate(node, "Knee" + k, lerpf(0.12, 1.15, gather) * down)
+	_rotate(node, "Knee" + s, 1.65 * down)
+	_rotate(node, "Ankle" + k, -0.25 * down)
+	_rotate(node, "Ankle" + s, 0.2 * down)
+	_rotate(node, "Shoulder" + s, lerpf(0.6, -0.7, gather) * down, -m * 0.65 * down)
+	_rotate(node, "Shoulder" + k, -0.25 * down, m * 0.8 * down)
+	_rotate(node, "ElbowL", -0.3 * down)
+	_rotate(node, "ElbowR", -0.3 * down)
+	_lean(node, 0.25 * down + 0.35 * gather * down)
+	_rotate(node, "Neck", 0.2 * down)
+
+
+## Keep the posed figure above the turf using its actual mesh proportions.
+## Only presentation height changes; the simulation supplies all slide travel.
+func _ground_slide(node: Node3D) -> void:
+	var meshes: Array = node.get_meta("slide_meshes", [])
+	if meshes.is_empty():
+		meshes = node.find_children("*", "MeshInstance3D", true, false)
+		node.set_meta("slide_meshes", meshes)
+	var clearance := INF
+	for child in meshes:
+		var mesh := child as MeshInstance3D
+		var box := mesh.get_aabb()
+		for corner in 8:
+			var point := mesh.to_global(box.get_endpoint(corner))
+			clearance = minf(clearance, point.y - _turf(point.x, point.z))
+	if is_finite(clearance) and clearance < 0.0:
+		node.position.y -= clearance
 
 
 ## Topples forward about the feet, accelerating the way a falling body does. A
@@ -3790,16 +4017,11 @@ static func _pose_keeper_hold(node: Node3D, t: float) -> void:
 ## after the touch, so the shape wants to be there almost at once, and anything
 ## slower reads as him lifting his foot for no reason and finding the ball later.
 const HOLD_PLANT_SECONDS := 0.12
-## Where the sole ends up, and the angles are solved for it rather than picked.
-## The rig's leg is two 0.41 m segments from a hip at `_leg_length`, and the
-## joint chain sums: the shin's angle off vertical is hip + knee, the boot's is
-## hip + knee + ankle. Putting the ankle 0.5 m in front of the standing foot and
-## 0.22 m up — a ball's height, an easy stride ahead — needs a 0.55 rad knee and
-## a thigh 0.96 rad forward. The ankle then takes 0.32: 0.41 lays the sole flat,
-## and a little under that rides the toe up over the ball instead of into it.
-const HOLD_HIP := -0.96
-const HOLD_KNEE := 0.55
-const HOLD_ANKLE := 0.32
+## Low starting pose before the contact solver places the sole on the ball.
+## Also used by previews without a ball target; keep the boot nearly level.
+const HOLD_HIP := -0.40
+const HOLD_KNEE := 0.40
+const HOLD_ANKLE := 0.0
 
 
 ## The foot on the ball. He has it, he is not going anywhere with it, and he is
@@ -3819,16 +4041,13 @@ const HOLD_ANKLE := 0.32
 ## `foot` is the one on the ball, the foot the settling touch was played with.
 static func _pose_hold(node: Node3D, t: float, foot: int) -> void:
 	var plant: float = smoothstep(0.0, HOLD_PLANT_SECONDS, t)
-	# The ball rolls a little back and forth under the sole. Small, slow, and the
-	# reason the foot does not look welded to it.
-	var roll: float = sin(t * 2.2) * 0.05 * plant
 	var b := _side(foot)
 	var s := _side(SimAttributes.other_foot(foot))
 	# Arms go out away from the body; the lateral flips with the side.
 	var m: float = -1.0 if foot == SimAttributes.FOOT_LEFT else 1.0
 
-	_rotate(node, "Hip" + b, (HOLD_HIP - roll) * plant)
-	_rotate(node, "Knee" + b, (HOLD_KNEE + roll) * plant)
+	_rotate(node, "Hip" + b, HOLD_HIP * plant)
+	_rotate(node, "Knee" + b, HOLD_KNEE * plant)
 	_rotate(node, "Ankle" + b, HOLD_ANKLE * plant)
 	# Standing leg: bent under the weight, and the whole figure drops with it.
 	_rotate(node, "Hip" + s, 0.1 * plant)

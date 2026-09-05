@@ -703,6 +703,7 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_pos[i] = p.pos
 		snap.player_vel[i] = p.vel
 		snap.player_facing[i] = p.facing
+		snap.player_body_slaved[i] = 1 if p.body_slaved else 0
 		snap.player_stamina[i] = p.stamina
 		snap.player_anim[i] = p.anim
 		snap.player_foot[i] = p.anim_foot
@@ -718,6 +719,7 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_touch_pos[i] = p.anim_touch_pos
 		snap.player_touch_in[i] = p.anim_touch_in
 		snap.player_touch_out[i] = p.anim_touch_out
+	_write_receive_forecast(snap)
 	snap.score[0] = ctx.score[0]
 	snap.score[1] = ctx.score[1]
 	snap.attack_x[0] = ctx.pitch.attack_dir(0)
@@ -725,3 +727,41 @@ func write_snapshot(snap: SimSnapshot) -> void:
 	snap.half_length = ctx.pitch.half_length
 	snap.half_width = ctx.pitch.half_width
 	snap.in_play = ctx.in_play
+
+
+## Observe the named pass receiver on the shared trajectory. No decision,
+## random draw or movement is made here, and an arriving pass may still be lost.
+func _write_receive_forecast(snap: SimSnapshot) -> void:
+	snap.player_receive_tick.fill(-1)
+	snap.player_receive_pos.fill(Vector3.INF)
+	snap.player_receive_in.fill(Vector3.ZERO)
+	snap.player_receive_foot.fill(-1)
+	var id := ctx.ball.intended_target
+	if not ctx.in_play or id < 0 or id >= ctx.players.size():
+		return
+	var p := ctx.players[id]
+	if not p.on_pitch or p.is_keeper or p.down or p.strike_at >= 0 \
+			or ctx.ball.last_touch_player == id or ctx.ball.last_touch_team != p.team:
+		return
+	if SimMovement.chase_role_of(id) != SimMovement.CHASE_PRIMARY:
+		return
+	var relative := SimConsts.horizontal(ctx.ball.vel - p.vel)
+	if relative.dot(SimConsts.horizontal(p.pos - ctx.ball.pos)) <= 0.0:
+		return
+	var trajectory := ctx.trajectory_now()
+	for i in trajectory.count:
+		var seconds := trajectory.time_of_index(i)
+		if seconds > 0.4 or (trajectory.out_index >= 0 and i >= trajectory.out_index):
+			break
+		var point := trajectory.points[i]
+		if point.y > 0.4:
+			continue
+		# Only prepare when the current run takes the body within boot reach.
+		if SimConsts.horizontal(point - p.pos - p.vel * seconds).length() > 0.65:
+			continue
+		snap.player_receive_tick[id] = ctx.tick_index + int(round(seconds / SimConsts.DT))
+		snap.player_receive_pos[id] = point
+		var previous := ctx.ball.pos if i == 0 else trajectory.points[i - 1]
+		snap.player_receive_in[id] = (point - previous) / SimConsts.FORECAST_DT
+		snap.player_receive_foot[id] = SimTouch.striking_foot(p, p.heading_dir())
+		return
