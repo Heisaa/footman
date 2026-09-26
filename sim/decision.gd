@@ -1432,6 +1432,11 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 					* ctx.config.shot_appetite_at(square_xg)
 				for_a_shot = square > gain
 				gain = maxf(gain, square)
+			# The wall pass: a ball into a man ahead, with the passer's marker on
+			# him, is worth the return behind the marker as well as the ball to
+			# feet -- the one-two is one act, and priced as its first half the
+			# ball into the wall lost to a carry every time (`wall-pass`).
+			gain = maxf(gain, _one_two_gain(ctx, player, mate, tactics))
 			var length_bias := 1.0 / (1.0 + raw_distance * 0.21) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			# The prior is football's pass-length distribution, which is about
@@ -6991,6 +6996,33 @@ static func _near_segment(point: Vector3, a: Vector3, b: Vector3, radius: float,
 		var dir := ab / sqrt(length_sq)
 		at += Vector3(-dir.z, 0.0, dir.x) * (-4.0 * bow * t * (1.0 - t))
 	return SimConsts.horizontal_length(point - at) <= radius
+
+
+## The one-two, priced as one act: what the return behind the passer's marker
+## is worth, if the side has the pattern and the geometry is the pattern's own
+## (`SimPatterns._try_one_two`, which then runs it). `ONE_TWO_RETURN` is the
+## share of it the return is expected to deliver, and `ONE_TWO_TIME` how long
+## after the first ball the return lands, for the contest at that point.
+const ONE_TWO_RETURN := 0.6
+const ONE_TWO_TIME := 1.6
+
+
+static func _one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, tactics: SimTactics) -> float:
+	if not tactics.has_pattern(SimPattern.Kind.ONE_TWO):
+		return 0.0
+	var dir := ctx.pitch.attack_dir(player.team)
+	var gap := player.dist_to(mate.pos)
+	if gap < 5.0 or gap > SimPatterns.ONE_TWO_MAX:
+		return 0.0
+	if (mate.pos.x - player.pos.x) * dir < 2.0:
+		return 0.0
+	var marker := ctx.nearest_opponent(player)
+	if marker == null or marker.is_keeper or marker.dist_to(player.pos) > SimPatterns.ONE_TWO_MARKED:
+		return 0.0
+	var target := ctx.pitch.clamp_to_pitch(Vector3(player.pos.x + dir * SimPatterns.ONE_TWO_AHEAD, 0.0,
+		player.pos.z + signf(player.pos.z - marker.pos.z) * 3.0), 1.5)
+	var back := ctx.value.control_at_time(ctx, target, player.team, ONE_TWO_TIME, -1)
+	return ctx.value.xt_at(player.team, target, ctx.pitch) * back * ONE_TWO_RETURN
 
 
 ## The floor on the length prior for a pass whose value is the receiver's shot.

@@ -60,7 +60,14 @@ Most of the list comes from four causes, so they go first:
    balls now drop where he wins it (`_lofted_lead`): arrival 0.19 -> 0.39.
    It still loses: a 38 m ball lands in tolerance 47% of the time and the
    aerial term charges a header on a ball he would chest down -- the pass
-   model's calibration, 24. Then the one-two as one candidate.
+   model's calibration, 24. The one-two is now priced as one act
+   (`_one_two_gain`), and `wall-pass` did not move (25%): the ball into the
+   wall is priced at 0.06 with the marker 1.6 m off the lane four metres
+   away. That lane cut is 24 again -- or the drill's geometry; check it first.
+
+**What the order left: 24.** The switch, the one-two and the build-up all
+end at the pass model's success, which reads long balls and lanes past a
+nearby marker far below football's completion. It is the next thing.
 
 ## Open proposals
 
