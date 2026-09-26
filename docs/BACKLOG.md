@@ -52,7 +52,9 @@ Most of the list comes from four causes, so they go first:
    at n=24), the long-range row shoots from 17.5 m not 11.6. Left: the
    release rate (28), and the first-time finish off the cut-back (12%).
 5. ~~Conceding corners~~ (50): put-outs and cross blocks, about 1.6 a team a
-   match from about 0.3. Then pressing as a unit (the lane-cutter).
+   match from about 0.3. ~~Pressing as a unit~~: the counter-press wins it back
+   46% from about 30%. Under the harder press the `build-up` centre-back carries
+   out rather than passing (still out 67-71%); its short-pass check is wanted.
 6. Scanning memory (the switch is never generated), then the one-two as one
    candidate.
 

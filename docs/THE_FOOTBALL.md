@@ -74,6 +74,7 @@ defensive pass ends with a re-watch of the attack.
 |---|---|---|
 | Who leaves shape for the ball | built | `SimMovement._assign_chasers` |
 | Press harder or sit deeper, from the plan | built | `SimTactics` |
+| Press as a unit | built — up the pitch with cover behind, the presser goes for the ball at pace instead of standing off, and each support presser stands in the passing lane to a different dangerous outlet | `SimMovement.press_on_weight`, `_press_lane_point` |
 | Mark a man — tight near the ball, zonal away from it | built | `SimPlayer.marking_target`, `SimMovement.mark_tightness` |
 | Recovery run | built | `SimMovement` |
 | Intercept, tackle, poke | built | `SimDuel`, `SimTouch.poke` |

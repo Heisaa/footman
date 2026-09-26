@@ -201,6 +201,9 @@ static var _contest_latch := PackedInt32Array()
 ## length of his press and zero when he is not pressing. See
 ## `_support_press_point`, which is the only reader and the only writer.
 static var _press_side := PackedFloat32Array()
+## The man whose passing lane each support presser is standing in, latched for
+## the press as `_press_side` is; -1 for none.
+static var _press_lane := PackedInt32Array()
 
 
 ## Read-only views of the assignment, for the debug overlay. The anti-swarm guard
@@ -253,6 +256,7 @@ static func reset() -> void:
 	_chase_role = PackedInt32Array()
 	_chase_time = PackedFloat32Array()
 	_press_side = PackedFloat32Array()
+	_press_lane = PackedInt32Array()
 	_contest_latch = PackedInt32Array()
 	_cover = PackedInt32Array([-1, -1])
 	covers_taken = 0
@@ -349,9 +353,11 @@ static func _assign_chasers(ctx: SimContext) -> void:
 		_chase_role.resize(n)
 		_chase_time.resize(n)
 		_press_side.resize(n)
+		_press_lane.resize(n)
 		_contest_latch.resize(n)
 		for i in n:
 			_contest_latch[i] = 0
+			_press_lane[i] = -1
 	for i in n:
 		_chase_role[i] = CHASE_NONE
 		_chase_time[i] = INF
@@ -475,6 +481,7 @@ static func _assign_chasers(ctx: SimContext) -> void:
 	for i in n:
 		if _chase_role[i] != CHASE_SUPPORT:
 			_press_side[i] = 0.0
+			_press_lane[i] = -1
 
 
 ## How many men a side sends at a ball in the air.
@@ -753,7 +760,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 					# Unless the carrier is running at him: then he is met,
 					# not stood off, and the target stays the ball. The duel
 					# reads the same weight for the commit roll.
-					var step := step_in_weight(ctx, p, holder, at)
+					var step := maxf(step_in_weight(ctx, p, holder, at), press_on_weight(ctx, p))
 					jockey *= 1.0 - step
 					if step > 0.5:
 						p.errand = Errand.STEP_IN
@@ -819,6 +826,17 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		var driving := 0.0 if settling else _carry_pace(ctx, p)
 		if driving > 0.0:
 			p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * driving)
+		# And the presser: a man chasing a carrier who is running away from
+		# him has to outrun him, and "fast enough to arrive" never does. Paced
+		# that way in `counter-press` the nearest man held a 5.6 m gap to a
+		# carrier running 4.8 m/s for the whole trial. Only a pressing side,
+		# up the pitch with cover behind (`press_on_weight`).
+		var pressed := ctx.possession_player
+		if pressed >= 0 and ctx.players[pressed].team != p.team:
+			var pressing := press_on_weight(ctx, p)
+			if pressing > 0.0:
+				p.move_speed_cap = maxf(p.move_speed_cap,
+					p.max_speed() * lerpf(PRESS_PACE, 1.0, pressing))
 		# A ball struck where he could not see it is not yet his errand: he
 		# reacts, then runs. The contact rule already waits
 		# (`SimDuel._ready_for`); the legs did not, so a back line turned and
@@ -1652,6 +1670,29 @@ static func step_in_weight(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at:
 	return arrived * run
 
 
+## Pressing: a side up the pitch past its own press line, with a man covering
+## behind the presser, goes for the ball rather than standing off it. The
+## jockey is the answer for a man with nobody behind him; a counter-press with
+## two men around the ball and the lanes cut is the opposite situation, and
+## standing off in it let the carrier dribble away and pass out in every
+## `counter-press` trial -- no duel in any of them. Scaled by the plan's own
+## press intensity, and ramped over `PRESS_ON_RAMP` of the pitch past the line.
+const PRESS_ON_RAMP := 0.15
+## The pace floor of a presser at the lowest press weight.
+const PRESS_PACE := 0.7
+
+
+static func press_on_weight(ctx: SimContext, p: SimPlayer) -> float:
+	var tactics := ctx.tactics(p.team)
+	var own_goal := ctx.pitch.own_goal(p.team)
+	var from_goal := SimConsts.horizontal_length(ctx.ball.ground_pos() - own_goal) \
+		/ (ctx.pitch.half_length * 2.0)
+	var high: float = clampf((from_goal - tactics.press_line) / PRESS_ON_RAMP, 0.0, 1.0)
+	if high <= 0.0 or not _covered(ctx, p):
+		return 0.0
+	return high * tactics.press_intensity
+
+
 ## The roll's read: the body's weight, and the ball off the carrier's foot.
 ## `SimDuel._add_challengers` multiplies the commit by it.
 static func step_in_go(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vector3) -> float:
@@ -1829,6 +1870,14 @@ static func _box_lane_weight(ctx: SimContext, team: int, at: Vector3) -> float:
 
 static func _support_press_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 	var ball := ctx.ball.ground_pos()
+	# With a man of theirs on the ball, the second and third men do not stand
+	# behind the presser: each stands in the passing lane to one of his most
+	# dangerous outlets, so the press closes the ball and the ball's way out
+	# together. Standing seven metres goal-side as cover, the counter-press
+	# closed the carrier and won it back one time in eight.
+	var lane := _press_lane_point(ctx, p, ball)
+	if lane != Vector3.INF:
+		return lane
 	var own_goal := ctx.pitch.own_goal(p.team)
 	var toward_goal := (own_goal - ball)
 	toward_goal.y = 0.0
@@ -1854,6 +1903,49 @@ static func _support_press_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 			_press_side[p.id] = side
 	var fan: float = lerpf(PRESS_FAN_FAR, PRESS_FAN_NEAR, _box_lane_weight(ctx, p.team, ball))
 	return ctx.pitch.clamp_to_pitch(base + lateral * side * fan, 1.0)
+
+
+## Which outlets a lane is cut to: teammates of the carrier within this of the
+## ball, and where along the lane the presser stands, as a share of it from the
+## ball.
+const PRESS_LANE_RANGE := 25.0
+const PRESS_LANE_SHARE := 0.4
+
+
+static func _press_lane_point(ctx: SimContext, p: SimPlayer, ball: Vector3) -> Vector3:
+	var carrier := ctx.possession_player
+	if carrier < 0 or ctx.players[carrier].team == p.team or p.id >= _press_lane.size():
+		return Vector3.INF
+	var them := SimConsts.other_team(p.team)
+	var mate := _press_lane[p.id]
+	if mate < 0 or not ctx.players[mate].on_pitch or ctx.players[mate].team != them \
+			or ctx.players[mate].dist_to(ball) > PRESS_LANE_RANGE:
+		mate = -1
+		var best := 0.0
+		for oid in ctx.team_players[them]:
+			var o := ctx.players[oid]
+			if oid == carrier or o.is_keeper or not o.on_pitch:
+				continue
+			var d := o.dist_to(ball)
+			if d > PRESS_LANE_RANGE or d < 3.0:
+				continue
+			# One lane each.
+			var taken := false
+			for sid in ctx.team_players[p.team]:
+				if sid != p.id and sid < _press_lane.size() and _press_lane[sid] == oid:
+					taken = true
+					break
+			if taken:
+				continue
+			var worth := ctx.value.xt_at(them, o.pos, ctx.pitch) / (1.0 + d / 15.0)
+			if worth > best:
+				best = worth
+				mate = oid
+		_press_lane[p.id] = mate
+	if mate < 0:
+		return Vector3.INF
+	var to := SimConsts.horizontal(ctx.players[mate].pos - ball)
+	return ctx.pitch.clamp_to_pitch(ball + to * PRESS_LANE_SHARE, 1.0)
 
 
 ## How far past the last defender a forward is willing to position. Positive is

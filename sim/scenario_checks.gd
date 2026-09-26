@@ -57,7 +57,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 		"switch":
 			c.append(_pass_across("a long diagonal to the far side", 25.0, true))
 		"build-up":
-			c.append(_passes_completed("keeps it with short passes", 2))
+			c.append(_passes_completed("keeps it with short passes", 2, true))
 			c.append(SimScenario.ended("reaches the middle third with it", [SimScenario.NONE]))
 		"pocket":
 			c.append(_forward_pass("plays forward or lays it off", 0.0))
