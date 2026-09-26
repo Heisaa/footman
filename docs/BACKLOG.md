@@ -55,8 +55,12 @@ Most of the list comes from four causes, so they go first:
    match from about 0.3. ~~Pressing as a unit~~: the counter-press wins it back
    46% from about 30%. Under the harder press the `build-up` centre-back carries
    out rather than passing (still out 67-71%); its short-pass check is wanted.
-6. Scanning memory (the switch is never generated), then the one-two as one
-   candidate.
+6. **The switch** was generated all along (the passer's memory already sees
+   the far side); it was aimed 19.5 m in front of a standing winger. Lofted
+   balls now drop where he wins it (`_lofted_lead`): arrival 0.19 -> 0.39.
+   It still loses: a 38 m ball lands in tolerance 47% of the time and the
+   aerial term charges a header on a ball he would chest down -- the pass
+   model's calibration, 24. Then the one-two as one candidate.
 
 ## Open proposals
 

@@ -1779,8 +1779,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# and this only moves the ball that was worth moving.
 			var l_windup := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance,
 				0.0, uncontrolled)
-			var lofted_target := _keep_in_play(ctx, _lead_point(ctx, mate, believed, flight + l_windup))
-			lofted_target.y = 0.0
+			var lofted_target := _lofted_lead(ctx, mate, believed, flight + l_windup)
 			var lofted_success := _lofted_success(ctx, player, lofted_target, flight, mate,
 				Action.LOFTED_PASS, l_windup)
 			if flagged:
@@ -2592,6 +2591,29 @@ static func _lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, tra
 	if span < 0.5:
 		return believed + mate.vel * travel * 0.6
 	return believed + to_dest / span * minf(span, _run_reach(ctx, mate, to_dest, travel))
+
+
+## Where a long ball in the air is dropped for its man: at his feet, halfway
+## along his run, or as far along it as he can reach -- whichever grass is most
+## his when it lands. The run's full length is right for a ball in behind and
+## wrong for a switch: aimed there, a ball to a free winger 38 m away came down
+## 19.5 m in front of him with a defender 6.8 m nearer it, and was priced at
+## 0.15. A long ball goes where he wins it, not where he could get to.
+const LOFTED_LEADS := [0.0, 0.5, 1.0]
+
+
+static func _lofted_lead(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
+	var far := _lead_point(ctx, mate, believed, travel)
+	var best := Vector3.INF
+	var best_own := -1.0
+	for share in LOFTED_LEADS:
+		var at := _keep_in_play(ctx, believed.lerp(far, share))
+		at.y = 0.0
+		var own := ctx.value.control_at_time(ctx, at, mate.team, travel, -1)
+		if own > best_own + 1e-4:
+			best_own = own
+			best = at
+	return best
 
 
 ## As far along a run as the receiver can actually be when the ball arrives.
