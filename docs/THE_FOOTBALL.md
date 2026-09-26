@@ -85,6 +85,8 @@ defensive pass ends with a re-watch of the attack.
 | Jockey, show him wide | built | `SimMovement._jockey_point`, `Errand.JOCKEY` |
 | Step in on a carrier who runs at him | built | `step_in_weight`, `SimDuel.STEP_IN_COMMIT` |
 | Escort a dying ball over the line | built | `SimMovement._escort_wanted` |
+| Put it out under pressure | built — near his own line with a man on him, a defender plays it over the goal line for a corner or the touchline for a throw, priced at what the restart is worth to them | `SimDecision._add_put_out` |
+| Block a cross | built — the man closing the crosser reads the backlift and throws himself at it, as at a shot | `SimDuel.commit_blocks` |
 | Spring an offside trap | built — deters the through ball, catches nobody | `SimMovement._consider_trap` |
 | The deliberate foul | built — rare, because breaks are rare | `SimDuel._cynical` |
 | Defend the penalty area | partial — presser from goal-side, second man on the shot line; the clearing header and the closing of a dropping ball are left (5) | `SimMovement.LANE_STANDOFF` |
@@ -187,7 +189,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 47 | The ball running away from its carrier | built |
 | 48 | The carry's run-out | built |
 | 49 | The shot appetite | built, a first fit |
-| 50 | Corners | open |
+| 50 | Corners | put-outs and cross blocks built; about 1.6 a team a match |
 | 51 | The byline | open |
 | 52 | The committed move | built |
 | 53 | The planted foot | built |

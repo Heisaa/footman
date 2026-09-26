@@ -35,8 +35,8 @@ not current value.
   `test_value_field` (peak threat 0.126 against a floor of 0.15) and
   `test_distances` (a moving man's 20 m and 40 m lofted passes finish 27.3 m and
   46.0 m out against ceilings of 26 and 46). Unchecked since.
-- **Corners** run about 0.3 a team a match, under the 0.5 sanity floor — the one
-  broken sanity range. It waits on the defence (BACKLOG 50).
+- **Corners** run about 1.6 a team a match (sixteen halves, 2026-09-26), above
+  the 0.5 sanity floor and under football's 3-8.
 - **The goals ceiling is suspended** at 16 until the defensive pass closes
   (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`).
 - **The match is sparse**: about a tenth of football's per-match totals. The

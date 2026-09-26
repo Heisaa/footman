@@ -1161,6 +1161,9 @@ static func _pressure_after(ctx: SimContext, player: SimPlayer, from: Vector3, s
 
 ## The pace the block model prices a shot at before the power is chosen.
 const SHOT_PRICED_SPEED := 22.0
+## A cross as the block reads it: its pace off the boot and how fast it climbs.
+const CROSS_BLOCK_SPEED := 20.0
+const CROSS_BLOCK_CLIMB := 6.0
 ## The share of his top speed a defender closes the shooting corridor at, over a
 ## delay: sideways, off a standing start, reading it.
 const CORRIDOR_CLOSE := 0.4
@@ -5030,6 +5033,49 @@ static func _add_clear(ctx: SimContext, player: SimPlayer) -> void:
 		"bias": 0.6 + clampf(ctx.pressure_on(player), 0.0, 2.0) * 0.55,
 	})
 	_keep_factors()
+	_add_put_out(ctx, player, depth, chal)
+
+
+## Putting it out: a defender near his own line with a man on him plays it over
+## the nearest line on purpose -- the goal line, conceding the corner, when he is
+## beside his goal and wide of the posts; the touchline otherwise. Worth what the
+## restart is worth to them, against what losing it where he stands would be.
+## Nothing in the engine did this, which with the parry and the block is why a
+## corner was 0.3 a team a match against football's five (50).
+const PUT_OUT_DEPTH := 18.0
+const PUT_OUT_CHALLENGE := 0.6
+## How far from his goal line a man puts it behind rather than for a throw.
+const PUT_OUT_BYLINE := 12.0
+## What a corner is worth to the side taking it, as expected threat.
+const CORNER_WORTH := 0.03
+const PUT_OUT_SUCCESS := 0.9
+
+
+static func _add_put_out(ctx: SimContext, player: SimPlayer, depth: float, chal: float) -> void:
+	if depth > PUT_OUT_DEPTH or chal < PUT_OUT_CHALLENGE:
+		return
+	var own_goal := ctx.pitch.own_goal(player.team)
+	var at := ctx.ball.ground_pos()
+	var out: Vector3
+	var worth: float
+	if depth <= PUT_OUT_BYLINE and absf(at.z) > ctx.pitch.goal_half_width + 3.0:
+		out = Vector3(own_goal.x + signf(own_goal.x) * 3.0, 0.0, at.z)
+		worth = CORNER_WORTH
+	else:
+		var side := signf(at.z) if absf(at.z) > 0.5 else 1.0
+		out = Vector3(at.x, 0.0, side * (ctx.pitch.half_width + 3.0))
+		worth = ctx.value.xt_at(SimConsts.other_team(player.team),
+			Vector3(at.x, 0.0, side * ctx.pitch.half_width), ctx.pitch) * 0.3
+	_candidates.append({
+		"action": Action.CLEAR,
+		"out": out,
+		"end": out,
+		"success": PUT_OUT_SUCCESS,
+		"gain": 0.0,
+		"loss": worth,
+		"bias": 0.6 + clampf(ctx.pressure_on(player), 0.0, 2.0) * 0.55,
+	})
+	_keep_factors()
 
 
 # --- Scoring and selection --------------------------------------------------
@@ -6443,7 +6489,7 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 						SimConsts.horizontal(player.pos - challenger.pos) / gap)
 					_beat_roll(ctx, player, challenger, closing, true)
 		Action.CLEAR:
-			SimTouch.clearance(ctx, player)
+			SimTouch.clearance(ctx, player, c.get("out", Vector3.INF))
 		Action.SET:
 			# The setting touch: a metre out of the feet, onto the line of the
 			# strike it was scored for. The turn happens as he steps onto it.
@@ -6629,6 +6675,12 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		SimDuel.commit_blocks(ctx, player, at, line.normalized(),
 			SimTouch.shot_speed(player, float(c.get("power", 0.5)), _strike_target(c) - at),
 			at.y, 0.0, seconds)
+	elif kind == SimTelemetry.Touch.CROSS:
+		# And the man closing a crosser reads his backlift the same way. The
+		# ball leaves at a cross's pace and climbing, so only a body close in
+		# front of it gets there under it.
+		SimDuel.commit_blocks(ctx, player, at, line.normalized(), CROSS_BLOCK_SPEED,
+			at.y, CROSS_BLOCK_CLIMB, seconds)
 	var power := float(c.get("power", 1.0 if bool(c.get("driven", false)) else 0.0))
 	player.strike_act["anim"] = SimTouch.windup_anim(kind, distance, power)
 	if run_ticks == 0:

@@ -1475,6 +1475,13 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 	apply(ctx, player, kind, vel, spin, target_id, {"dist": distance, "ft": first_time})
 	_log_pass_attempt(ctx, player, kind, aim, target_id, expected_value, distance,
 		vel.length(), flight_time)
+	# A cross can be blocked like a shot: the man closing the crosser gets a
+	# leg to it on its way up, and it goes back off him -- over the line as
+	# often as not, which is where corners come from.
+	if kind == SimTelemetry.Touch.CROSS:
+		var from := ctx.ball.pos
+		SimDuel.commit_blocks(ctx, player, from, SimConsts.horizontal(vel).normalized(),
+			SimConsts.horizontal_length(vel), from.y, vel.y, 0.0)
 
 
 ## How long a chip hangs, by distance. Long enough to get over a keeper off his
@@ -1922,7 +1929,10 @@ static func first_touch_drift(ctx: SimContext, player: SimPlayer, intent_dir: Ve
 
 
 ## High and away from goal. Wide by nature: it is a panic action.
-static func clearance(ctx: SimContext, player: SimPlayer) -> void:
+static func clearance(ctx: SimContext, player: SimPlayer, out: Vector3 = Vector3.INF) -> void:
+	if out.is_finite():
+		_put_out(ctx, player, out)
+		return
 	var away := ctx.pitch.target_goal(player.team) - player.pos
 	away.y = 0.0
 	if away.length_squared() < 1e-6:
@@ -1936,6 +1946,19 @@ static func clearance(ctx: SimContext, player: SimPlayer) -> void:
 	var vel := dir * (speed * cos(elevation)) + Vector3(0.0, speed * sin(elevation), 0.0)
 	var sigma := aim_sigma(ctx, player, player.attrs.power * 0.5 + 0.25, 20.0, 0.2)
 	vel = _perturb(ctx, vel, sigma, 0.2, 1.0)
+	apply(ctx, player, SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
+
+
+## The ball played over a line on purpose: low, firm and not far, at `out`.
+static func _put_out(ctx: SimContext, player: SimPlayer, out: Vector3) -> void:
+	var dir := SimConsts.horizontal(out - ctx.ball.pos)
+	if dir.length_squared() < 1e-6:
+		dir = player.heading_dir()
+	dir = dir.normalized()
+	var speed: float = lerpf(10.0, 15.0, player.attrs.power) * ctx.rng.range_float(0.9, 1.1)
+	var elevation := ctx.rng.range_float(0.1, 0.35)
+	var vel := dir * (speed * cos(elevation)) + Vector3(0.0, speed * sin(elevation), 0.0)
+	vel = _perturb(ctx, vel, aim_sigma(ctx, player, player.attrs.technique, 8.0, 0.2), 0.1, 1.0)
 	apply(ctx, player, SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
 
 

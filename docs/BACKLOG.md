@@ -21,9 +21,9 @@ Left:
 1. **The rest of 5.** The clearing header under a cross, and a defender who
    closes a man taking a dropping ball down (`volley` row: he takes it down and
    carries three touches at twelve metres unchallenged).
-2. **50, corners.** About 0.3 a team a match against a sanity floor of 0.5 and
-   football's 3-8. A corner is conceded: it needs the block, the wide parry and
-   the clearing header. No attacking mechanic should try to move it.
+2. **50, corners.** About 1.6 a team a match since the put-out and the cross
+   block (sixteen halves), against football's 3-8. The clearing header behind
+   is what is left.
 3. **Close the pass.** The owner calls it by eye. Then restore the goals ceiling
    (`GOALS_CEILING_SETTLED` in `tools/validation.gd`) and re-watch the attack:
    every attacking row was judged against no defence, so expect rework and treat
@@ -51,7 +51,8 @@ Most of the list comes from four causes, so they go first:
    defence as it will be then. The volley is struck, not carried (goals 46%
    at n=24), the long-range row shoots from 17.5 m not 11.6. Left: the
    release rate (28), and the first-time finish off the cut-back (12%).
-5. Conceding corners (50, 5), then pressing as a unit (the lane-cutter).
+5. ~~Conceding corners~~ (50): put-outs and cross blocks, about 1.6 a team a
+   match from about 0.3. Then pressing as a unit (the lane-cutter).
 6. Scanning memory (the switch is never generated), then the one-two as one
    candidate.
 

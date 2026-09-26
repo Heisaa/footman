@@ -436,7 +436,7 @@ static func _resolve_blocks(ctx: SimContext) -> void:
 		if ctx.tick_index < o.block_tick:
 			continue
 		var struck: bool = ball.last_touch_player == o.block_shooter \
-			and ball.last_touch_kind == SimTelemetry.Touch.SHOT \
+			and (ball.last_touch_kind == SimTelemetry.Touch.SHOT or ball.last_touch_kind == SimTelemetry.Touch.CROSS) \
 			and ball.last_touch_tick >= o.block_since
 		o.block_since = -1
 		# On the floor either way: the slide he committed to has that.
