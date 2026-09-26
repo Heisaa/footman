@@ -128,6 +128,18 @@ nearby marker far below football's completion. It is the next thing.
     the first different decision, so a diff measures a different match; the only
     honest output is the divergence tick (a knob that never diverges is dead).
 
+### The shape's lag, 2026-09-26
+
+`Holding the shape` reads 7-8 m of "not getting there" on every errand. Two
+things make it up, neither the pace alone: the stations still move at 2.6-3.8
+m/s against a 1.9 m/s holding jog, and a large share is men standing inside
+their errand's deadband (3-4 m, by design). Pacing the man by his station's
+own speed was tried and reverted: the station's point is recomputed in steps,
+so its speed read off consecutive ticks was 6-7 m/s and sent men to a
+near-sprint while the lag moved 8.1 -> 7.3 m. A fix needs the station's pace
+over its recompute interval, and a view of whether the deadband is the look
+wanted.
+
 ### Faults found and not fixed
 
 - `SimDecision._lead_point` caps the lead at the destination of a committed run,
