@@ -75,6 +75,13 @@ var place := Callable()
 var escape_x := INF
 
 
+## A row that starts with the ball *theirs* and asks whether ours wins it back:
+## the counter-press. It runs until the ball is ours or the clock is out, and
+## reads `none` for won back and `lost` for not -- the same backwards reading as
+## `build-up`.
+var defending := false
+
+
 ## How soon after a defending touch the ball has to be ours again to count as
 ## given back, in simulated seconds. Long enough to cover a rebound picked up,
 ## short enough that a defence winning it and losing it again in open play is a
@@ -96,6 +103,38 @@ const CONTROL_TOUCHES := [
 ## `SimTouch.CROSS_ARRIVE` is what a cross is solved to come down on, so the
 ## measurement is taken where the delivery was aimed.
 const DROP_HEIGHT := 2.2
+
+
+## One thing the football in a scenario should contain, checked every trial.
+##
+## `expect` says it for the eye; a check says it in code, so a scenario can fail
+## without anybody watching. A check asks whether something happened at least
+## once in the trial -- or, with `forbid`, never. Keep it to the mechanism the
+## row is about, not a number downstream of it.
+##
+## `wanted` marks a behaviour the engine is known not to have yet
+## (`docs/BACKLOG.md`): reported beside the others and never failed on, so the
+## day it starts firing shows up without anybody looking for it.
+class Check extends RefCounted:
+	var label := ""
+	var wanted := false
+	var forbid := false
+	## `func(sc: SimScenario, ctx: SimContext, e: Dictionary, st: Dictionary) -> bool`,
+	## on every event of the trial. `st` is this check's own scratch for the trial.
+	var on_event := Callable()
+	## `func(sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool`, every tick.
+	var on_tick := Callable()
+	## `func(sc: SimScenario, ctx: SimContext, r: Result) -> bool`, once, at the end.
+	## For what is only known when the trial is over: whether a shot was on target.
+	var at_end := Callable()
+
+	## Whether the trial passes this check, given whether it fired.
+	func passes(fired: bool) -> bool:
+		return fired != forbid
+
+
+## The mechanism checks for this row. `SimScenarios.checks_for` fills them.
+var checks: Array[Check] = []
 
 
 ## What one trial produced.
@@ -168,6 +207,8 @@ class Result extends RefCounted:
 	var feints := 0
 	## Filled only when the scenario is `traced`.
 	var log: Array = []
+	## Per check in `SimScenario.checks`, whether it fired in this trial.
+	var fired := PackedByteArray()
 
 	func _init() -> void:
 		acts.resize(SimTelemetry.TOUCH_NAMES.size())
@@ -252,6 +293,8 @@ func settle(ctx: SimContext, ball_at: Vector3, holder: SimPlayer) -> void:
 func live(ctx: SimContext, started: bool) -> bool:
 	if not ctx.in_play:
 		return not started
+	if defending:
+		return ctx.possession_team != attacking_team
 	return ctx.possession_team < 0 or ctx.possession_team == attacking_team
 
 
@@ -315,6 +358,10 @@ func run(m: SimMatch) -> Result:
 	# `fk-shot`, whose trial resolved on a keeper's catch at 2.3 s of a 12 s
 	# trial and was scored a 9.4 s gap in a carry nobody was making.
 	var ran := 0
+	r.fired.resize(checks.size())
+	var states: Array[Dictionary] = []
+	for c in checks:
+		states.append({})
 
 	for i in limit:
 		ran = i + 1
@@ -331,6 +378,10 @@ func run(m: SimMatch) -> Result:
 			var kind: int = e["ev"]
 			if traced:
 				r.log.append([float(i) * SimConsts.DT, e])
+			for k in checks.size():
+				if r.fired[k] == 0 and checks[k].on_event.is_valid() \
+						and checks[k].on_event.call(self, ctx, e, states[k]):
+					r.fired[k] = 1
 			if kind == SimTelemetry.Ev.SHOT and int(e.get("team", -1)) == attacking_team \
 					and shot.is_empty():
 				# Held by reference: `on_target`, `goal` and `blocked` are filled
@@ -377,6 +428,11 @@ func run(m: SimMatch) -> Result:
 				else:
 					conceded = true
 
+		for k in checks.size():
+			if r.fired[k] == 0 and checks[k].on_tick.is_valid() \
+					and checks[k].on_tick.call(self, ctx, states[k]):
+				r.fired[k] = 1
+
 		# The ball on its way down through the height it was aimed to arrive at,
 		# which is the moment the question "was anybody there" has an answer.
 		if cross_up and ctx.ball.vel.y < 0.0 and ctx.ball.pos.y <= DROP_HEIGHT:
@@ -421,6 +477,9 @@ func run(m: SimMatch) -> Result:
 		r.carry_gap = maxf(r.carry_gap, float(ran) * SimConsts.DT - touched_at)
 
 	r.resolution = _verdict(ctx, shot, conceded, scored)
+	for k in checks.size():
+		if r.fired[k] == 0 and checks[k].at_end.is_valid() and checks[k].at_end.call(self, ctx, r):
+			r.fired[k] = 1
 	return r
 
 
@@ -437,6 +496,8 @@ func _nearest_of_ours(ctx: SimContext, at: Vector3) -> float:
 
 
 func _verdict(ctx: SimContext, shot: Dictionary, conceded: bool, scored := false) -> int:
+	if defending and shot.is_empty() and not scored:
+		return NONE if ctx.possession_team == attacking_team and not conceded else LOST
 	if scored:
 		return GOAL
 	if shot.is_empty():
@@ -450,3 +511,80 @@ func _verdict(ctx: SimContext, shot: Dictionary, conceded: bool, scored := false
 	if bool(shot.get("on_target", false)):
 		return SAVED
 	return OFF
+
+
+# --- Building checks --------------------------------------------------------
+
+
+static func _check(label: String, wanted: bool) -> Check:
+	var c := Check.new()
+	c.label = label
+	c.wanted = wanted
+	return c
+
+
+## Fires on an event that `fn` accepts: `func(sc, ctx, e, st) -> bool`.
+static func on_event(label: String, fn: Callable, wanted := false) -> Check:
+	var c := _check(label, wanted)
+	c.on_event = fn
+	return c
+
+
+## Fires on a tick that `fn` accepts: `func(sc, ctx, st) -> bool`.
+static func on_tick(label: String, fn: Callable, wanted := false) -> Check:
+	var c := _check(label, wanted)
+	c.on_tick = fn
+	return c
+
+
+## Fires if `fn` accepts the finished trial: `func(sc, ctx, r) -> bool`.
+static func at_end(label: String, fn: Callable, wanted := false) -> Check:
+	var c := _check(label, wanted)
+	c.at_end = fn
+	return c
+
+
+## A touch of one of `kinds` (`SimTelemetry.Touch`) by the scenario's side, or
+## by the other side when `ours` is false.
+static func touched(label: String, kinds: Array, ours := true, wanted := false) -> Check:
+	return on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, _st: Dictionary) -> bool:
+		return int(e["ev"]) == SimTelemetry.Ev.TOUCH and kinds.has(int(e.get("kind", -1))) \
+			and (int(e.get("team", -1)) == sc.attacking_team) == ours, wanted)
+
+
+## An event of `kind` (`SimTelemetry.Ev`) by the scenario's side, or by the other
+## side when `ours` is false.
+static func happened(label: String, kind: int, ours := true, wanted := false) -> Check:
+	return on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, _st: Dictionary) -> bool:
+		return int(e["ev"]) == kind and (int(e.get("team", -1)) == sc.attacking_team) == ours, wanted)
+
+
+## One of the rare acts `acts` (`SimDecision.RARE_ACTS`) played during the
+## trial. Read off the decision layer's own tally, because a chip or a feint
+## leaves no touch kind of its own.
+static func played_rare(label: String, acts: Array, wanted := false) -> Check:
+	var which: Array[int] = []
+	for act in acts:
+		var i := SimDecision.RARE_ACTS.find(act)
+		assert(i >= 0, "no rare act named " + str(act))
+		which.append(i)
+	return on_tick(label, func(_sc: SimScenario, _ctx: SimContext, st: Dictionary) -> bool:
+		var now := 0
+		for i in which:
+			if SimDecision.rare_played.size() > i:
+				now += SimDecision.rare_played[i]
+		if not st.has("base"):
+			st["base"] = now
+		return now > int(st["base"]), wanted)
+
+
+## The trial ended in one of `resolutions`.
+static func ended(label: String, resolutions: Array, wanted := false) -> Check:
+	return at_end(label, func(_sc: SimScenario, _ctx: SimContext, r: Result) -> bool:
+		return resolutions.has(r.resolution), wanted)
+
+
+## The same check, turned round: passes only if it never fires.
+static func never(c: Check) -> Check:
+	c.forbid = true
+	return c

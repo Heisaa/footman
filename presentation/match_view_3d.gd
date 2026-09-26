@@ -158,6 +158,9 @@ var _env: SimEnv
 var _pitch: SimPitch = SimPitch.regulation()
 var _prev := SimSnapshot.new()
 var _curr := SimSnapshot.new()
+## `--pose-audit S`: play S simulated seconds headless and check every drawn
+## figure (`SimPoseAudit`), then quit.
+var _audit: SimPoseAudit = null
 var _accumulator := 0.0
 ## The set situation being watched, and the tick it is played out to. A scenario
 ## repeats on the next seed rather than running on into an ordinary match: the
@@ -378,6 +381,10 @@ func _ready() -> void:
 			_range = float(args[i + 1])
 		elif args[i] == "--poses":
 			_pose_sheet = true
+		elif args[i] == "--pose-audit" and i + 1 < args.size():
+			_audit = SimPoseAudit.new(float(args[i + 1]))
+			_speed = 1.0
+			_speed_given = true
 		elif args[i] == "--pose-u" and i + 1 < args.size():
 			_pose_u = float(args[i + 1])
 		elif args[i] == "--step-fps" and i + 1 < args.size():
@@ -1584,6 +1591,9 @@ func _draw_pose_sheet() -> void:
 
 
 func _process(delta: float) -> void:
+	# The audit runs at one tick a frame, whatever the machine does.
+	if _audit != null:
+		delta = SimConsts.DT
 	_elapsed += delta
 	if _pose_sheet:
 		_draw_pose_sheet()
@@ -1648,6 +1658,11 @@ func _process(delta: float) -> void:
 	# toward, so the frame is drawn on the sample itself.
 	var alpha := 1.0 if _scrubbing else clampf(_accumulator / SimConsts.DT, 0.0, 1.0)
 	_draw_frame(alpha, float(stepped) * SimConsts.DT)
+	if _audit != null and _audit.observe(self):
+		var code := _audit.finish(self)
+		_audit = null
+		get_tree().quit(code)
+		return
 	_update_debug(delta)
 	_maybe_shoot()
 	_maybe_bookmark()

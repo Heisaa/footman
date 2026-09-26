@@ -58,14 +58,20 @@ extends RefCounted
 ## Trials per scenario. Forty is a couple of seconds a scenario and enough to
 ## see a big move; it is not enough to see a small one, and the header says so.
 const TRIALS := 40
+## Trials per row for `--checks`: enough that a mechanism the engine has shows
+## at least once, few enough to run on any change.
+const CHECK_TRIALS := 8
 ## Seeds start here so a scenario run is reproducible and does not collide with
 ## the golden replays' seeds.
 const SEED_BASE := 4000
 
 
-static func run(flags: Dictionary) -> void:
+## Runs the selected rows and prints them. Returns how many held checks failed,
+## so `./run.sh scenario --checks` can exit non-zero.
+static func run(flags: Dictionary) -> int:
 	var only := String(flags.get("only", ""))
-	var trials := int(flags.get("trials", TRIALS))
+	var checks_only := flags.has("checks")
+	var trials := int(flags.get("trials", CHECK_TRIALS if checks_only else TRIALS))
 	var quality := float(flags.get("quality", 0.6))
 	var list: Array[SimScenario] = []
 	for s in SimScenarios.all():
@@ -73,35 +79,87 @@ static func run(flags: Dictionary) -> void:
 			list.append(s)
 	if list.is_empty():
 		print("no scenario named '%s'. known: %s" % [only, ", ".join(SimScenarios.names())])
-		return
+		return 1
 
-	print("Set situations, run forward  (%d trials each, quality %.2f, standard clock)" % [
-		trials, quality])
-	print("  shares of how the situation ended, and they sum to 100")
-	print("  %-16s %6s %6s %6s %6s %6s %6s | %6s %6s %5s %6s %6s | %5s %5s %5s %5s" % [
-		"", "goal", "saved", "off", "block", "lost", "none",
-		"shot s", "shot m", "box s", "cross", "drop m",
-		"touch", "gap s", "away", "back"])
+	# Every trial once; the table, the checks and the acts are all read off the
+	# same results.
+	var results := {}
 	for s in list:
-		print("  " + _row(s, trials, quality))
-	print("  a share near a half carries about %.0f points of standard error at n=%d;" % [
-		50.0 / sqrt(float(trials)), trials])
-	print("  a row that moved by less than that has not moved. --trials N for more.")
-	for s in list:
-		print("  %-16s %.0f s  %s" % [s.name, s.seconds, s.title])
-		print("  %-16s       expect: %s" % ["", s.expect])
+		results[s.name] = _results(s, trials, quality)
+
+	if not checks_only:
+		print("Set situations, run forward  (%d trials each, quality %.2f, standard clock)" % [
+			trials, quality])
+		print("  shares of how the situation ended, and they sum to 100")
+		print("  %-16s %6s %6s %6s %6s %6s %6s | %6s %6s %5s %6s %6s | %5s %5s %5s %5s" % [
+			"", "goal", "saved", "off", "block", "lost", "none",
+			"shot s", "shot m", "box s", "cross", "drop m",
+			"touch", "gap s", "away", "back"])
+		for s in list:
+			print("  " + _row(s, results[s.name]))
+		print("  a share near a half carries about %.0f points of standard error at n=%d;" % [
+			50.0 / sqrt(float(trials)), trials])
+		print("  a row that moved by less than that has not moved. --trials N for more.")
+		for s in list:
+			print("  %-16s %.0f s  %s" % [s.name, s.seconds, s.title])
+			print("  %-16s       expect: %s" % ["", s.expect])
+	var failed := _checks(list, results, trials)
 	if flags.has("acts"):
-		_acts(list, trials, quality)
+		_acts(list, results, trials)
 	if flags.has("trace"):
 		_trace(list, int(flags.get("trace", 0)), quality)
+	return failed
 
 
-## `--trace N`: every event of trial N of each selected scenario, in order.
+static func _results(s: SimScenario, trials: int, quality: float) -> Array:
+	var out := []
+	for i in trials:
+		var opts := SimRunner.Options.new()
+		opts.seed_value = SEED_BASE + i
+		opts.home_quality = quality
+		opts.away_quality = quality
+		# Long enough that the match clock never runs out underneath a trial;
+		# the scenario stops itself.
+		opts.minutes = 90.0
+		opts.scenario = s
+		out.append(s.run(SimRunner.build(opts)))
+	return out
+
+
+## The mechanism checks: for each, the share of trials it held in.
 ##
-## The third instrument, and the one the other two send you to. A share says a
-## situation ends badly and the act histogram says which act was played; only
-## the order of events says a keeper caught it at 2.6 s and the striker had it
-## back at 3.3.
+## A held check fails the run when it never happened in any trial (or, turned
+## round, happened in every one) -- a floor only the absence of the mechanism
+## crosses, so it does not move with tuning. `wanted` rows are the behaviours
+## the engine does not have yet; they print and never fail, and one that starts
+## firing says so.
+static func _checks(list: Array[SimScenario], results: Dictionary, trials: int) -> int:
+	var failed := 0
+	print("")
+	print("Mechanisms  (share of %d trials in which each held; FAIL when it never did)" % trials)
+	for s in list:
+		if s.checks.is_empty():
+			continue
+		print("  %s" % s.name)
+		for k in s.checks.size():
+			var c: SimScenario.Check = s.checks[k]
+			var held := 0
+			for r in results[s.name]:
+				if c.passes((r as SimScenario.Result).fired[k] == 1):
+					held += 1
+			var mark := "ok"
+			if c.wanted:
+				mark = "wanted"
+			elif held == 0:
+				mark = "FAIL"
+				failed += 1
+			print("    %-7s %4.0f%%  %s%s" % [mark, 100.0 * float(held) / float(trials),
+				"not: " if c.forbid else "", c.label])
+	print("  %d held checks failed. `wanted` is football the engine does not reliably" % failed)
+	print("  do yet; it is reported and never fails.")
+	return failed
+
+
 static func _trace(list: Array[SimScenario], index: int, quality: float) -> void:
 	for s in list:
 		var opts := SimRunner.Options.new()
@@ -148,20 +206,14 @@ static func _trace(list: Array[SimScenario], index: int, quality: float) -> void
 ## fails** -- the distinction `CLAUDE.md` says this project has been
 ## caught by three times. A column of zeroes under `header` in a corner is not a
 ## heading problem.
-static func _acts(list: Array[SimScenario], trials: int, quality: float) -> void:
+static func _acts(list: Array[SimScenario], results: Dictionary, trials: int) -> void:
 	var shown := PackedInt32Array()
 	var rows := {}
 	for s in list:
 		var totals := PackedInt32Array()
 		totals.resize(SimTelemetry.TOUCH_NAMES.size() + 4)
-		for i in trials:
-			var opts := SimRunner.Options.new()
-			opts.seed_value = SEED_BASE + i
-			opts.home_quality = quality
-			opts.away_quality = quality
-			opts.minutes = 90.0
-			opts.scenario = s
-			var r := s.run(SimRunner.build(opts))
+		for res in results[s.name]:
+			var r: SimScenario.Result = res
 			for k in r.acts.size():
 				totals[k] += r.acts[k]
 			totals[totals.size() - 4] += r.duels
@@ -195,7 +247,8 @@ static func _acts(list: Array[SimScenario], trials: int, quality: float) -> void
 		print(line)
 
 
-static func _row(s: SimScenario, trials: int, quality: float) -> String:
+static func _row(s: SimScenario, results: Array) -> String:
+	var trials := results.size()
 	var counts := PackedInt32Array()
 	counts.resize(SimScenario.RESOLUTIONS.size())
 	var shot_seconds := 0.0
@@ -210,17 +263,8 @@ static func _row(s: SimScenario, trials: int, quality: float) -> String:
 	var drift_total := 0.0
 	var given_back := 0
 
-	for i in trials:
-		var opts := SimRunner.Options.new()
-		opts.seed_value = SEED_BASE + i
-		opts.home_quality = quality
-		opts.away_quality = quality
-		# Long enough that the match clock never runs out underneath a trial;
-		# the scenario stops itself.
-		opts.minutes = 90.0
-		opts.scenario = s
-		var m := SimRunner.build(opts)
-		var r := s.run(m)
+	for res in results:
+		var r: SimScenario.Result = res
 		counts[r.resolution] += 1
 		box_seconds += r.box_seconds
 		crosses += r.crosses

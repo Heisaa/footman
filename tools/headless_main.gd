@@ -73,7 +73,9 @@ func _initialize() -> void:
 		"control":
 			ControlBench.run(flags)
 		"scenario":
-			ScenarioBench.run(flags)
+			if ScenarioBench.run(flags) > 0:
+				quit(1)
+				return
 		"world":
 			WorldBench.run(flags)
 		_:
@@ -210,6 +212,10 @@ func _cmd_diagnose(flags: Dictionary) -> void:
 	var s := SimMatchStats.collect(m)
 	print("%s %d - %d %s\n" % [m.ctx.teams[0].short_name, s.score[0], s.score[1], m.ctx.teams[1].short_name])
 	SimDiagnostics.report(m)
+	var replay := "--clock-rate %s" % opts.clock_rate
+	if opts.home_quality != 0.6 or opts.away_quality != 0.6:
+		replay += " --home %s --away %s" % [opts.home_quality, opts.away_quality]
+	ClipFinder.report(m, opts.seed_value, replay, flags.has("bookmarks"))
 
 
 ## The chains over several matches, saved or set against a saved run.

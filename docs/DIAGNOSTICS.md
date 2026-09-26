@@ -8,6 +8,29 @@ to something visible is measuring for its own sake.
 normalised per 90. Do not pass `--reduced` when measuring decision cadence: that
 tier strides the layer being measured.
 
+## Checks that need no eye
+
+- **`./run.sh scenario --checks`** (~50 s): every scenario and drill, 8 fixed
+  trials, and the mechanism each should contain (`sim/scenario_checks.gd`). A
+  held check fails only when its mechanism never happened in any trial; exit 1
+  if one did. `wanted` checks are football the engine does not reliably do yet:
+  printed with their share, never failed. When a mechanic lands, flip its check
+  to held. `tests/test_scenarios.gd` runs the same in the suite.
+- **`./run.sh pose-audit [--seed N] [--scenario NAME]`** (~25 s for 60 s of
+  play; `POSE_SECONDS`): the 3D view headless, every figure every frame. Boots
+  through the grass, a planted foot that moves, floating, upside down, non-finite
+  joints, and a footed strike with no boot near the ball. Measured off the drawn
+  meshes, not the pose code's own numbers. Writes a bookmark for the worst moment
+  of each failing category.
+- **`diagnose` ends with "Moments to watch"** (`tools/clip_finder.gd`): a loose
+  ball nobody goes for, the pitch crowded round the ball, a ball running away
+  from its carrier, a station outrunning a sprinter, two teammates on one spot.
+  `--bookmarks` writes the worst of each for `view3d --from-bookmark`.
+
+A flagged moment is a place to look, not a verdict. Check a new detector's
+worst case in the picture before trusting its count: the first cut of the
+loose-ball detector flagged shots rolling out for goal kicks.
+
 ## The chain
 
 A constant reaches a goal down six links, each of which can break on its own.
@@ -111,7 +134,12 @@ different decision.
 `./run.sh scenario` runs each named situation many times and prints shares;
 `view3d --scenario NAME` shows the identical start on screen. **The numbers and
 the eye look at the same football.** Definitions are `sim/scenarios.gd`; every
-row carries an `expect` line saying what should happen.
+row carries an `expect` line saying what should happen, and its checks.
+
+The drills (`rondo`, `2v1`, `3v2`, `overlap`, `wall-pass`, `third-man`,
+`counter-press`, `jockey`, `late-chase`) take everyone not in the drill off the
+pitch, except the keepers. `counter-press` starts with the ball theirs
+(`SimScenario.defending`): `none` is won back.
 
 - Outcome columns, shared by every row: `goal saved off blocked lost none`.
   `build-up` and `goal-kick` read backwards (`none` is good) and stop early on

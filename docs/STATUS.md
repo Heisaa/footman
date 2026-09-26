@@ -53,6 +53,12 @@ not current value.
   better side looks better is the owner's to check:
   `match_view_3d.QUALITY_LADDER` walks 0.6 v 0.6, 1.0 v 1.0 and 1.0 v 0.6.
 
+## Checks without the eye
+
+`./run.sh scenario --checks`, `./run.sh pose-audit` and `diagnose`'s "Moments
+to watch" (`docs/DIAGNOSTICS.md`). What they found is in `docs/BACKLOG.md`.
+Held scenario checks all pass; the pose audit fails three categories.
+
 ## Waiting on the owner's eye
 
 - Phase 6's exit.

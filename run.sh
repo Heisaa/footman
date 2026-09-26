@@ -37,7 +37,9 @@ usage: ./run.sh <command> [args]
                             SimMatchConfig, "the compressed match's scoring fit"
   diagnose [--seed N]       simulate one match and break it down
       [--ablate]            add the table of whether each term in the decision
-                            score ever changes what gets played. Costs ~4%
+      [--bookmarks]         score ever changes what gets played. Costs ~4%
+                            Ends with the moments most worth watching; with
+                            --bookmarks each is written for view3d --from-bookmark
   chains --out FILE         run several matches and save the chains, or
       [--against FILE]      set them against a run saved before a change. Read
       [--matches N]         the conversion columns: more possessions moves every
@@ -52,11 +54,13 @@ usage: ./run.sh <command> [args]
                             said, against what the engine did with the same ball.
                             One geometry, every ball played, so no selection is
                             in it. Simulates: ~10 s at the default 40 trials
-  scenario [--only NAME]    the 25 named situations, each set rather than waited
-      [--trials N]          for, run forward a few seconds and scored by how it
-      [--quality Q]         ended. A table of shares, and the same situations are
-      [--acts]              watchable with `view3d --scenario NAME`. ~2 s each
-      [--trace N]           at the default 40 trials.
+  scenario [--only NAME]    the named situations and drills, each set rather than
+      [--trials N]          waited for, run forward a few seconds and scored by
+      [--quality Q]         how it ended. A table of shares, and the same
+      [--acts]              situations are watchable with `view3d --scenario
+      [--trace N]           NAME`. ~7 s each at the default 40 trials.
+      [--checks]            --checks prints only the mechanism checks, at 8
+                            trials (~50 s), and exits 1 if a held one failed.
                             --acts adds what the attacking side actually played,
                             per trial, by touch kind: the only way to tell an act
                             that is never generated from one that is chosen and
@@ -86,6 +90,11 @@ usage: ./run.sh <command> [args]
   view3d [--seed N]         open the 3D match view (needs a display).
   study [--seed N]          repeat the pass at quarter speed, framed with its
                             receiver; space pause, [ ] speed, . step, R replay.
+  pose-audit [--seed N]     the 3D view headless for 60 simulated seconds
+      [--scenario NAME]     (POSE_SECONDS=S to change), every figure checked
+                            each frame: feet through the grass, skating,
+                            floating, upside down, kicks that miss the ball.
+                            Writes a bookmark for the worst of each failure.
   animation-study          close-up loops for the ten animation groups.
       [--group 1-10]       1-9, 0 select, N next, R replay, space pause,
                             [ ] speed, comma/period step back/forward.
@@ -385,6 +394,7 @@ case "$cmd" in
 	view)          exec "$GODOT" res://presentation/debug_match.tscn ;;
 	view3d)        exec "$GODOT" res://presentation/match_3d.tscn -- "$@" ;;
 	study)         exec "$GODOT" res://presentation/match_3d.tscn -- --study "$@" ;;
+	pose-audit)    exec "$GODOT" --headless res://presentation/match_3d.tscn -- --pose-audit "${POSE_SECONDS:-60}" "$@" ;;
 	animation-study) exec "$GODOT" res://presentation/match_3d.tscn -- --animation-study "$@" ;;
 	demo)
 		# Six a side, for comparison against the eleven-a-side compressed match

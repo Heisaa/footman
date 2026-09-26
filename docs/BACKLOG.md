@@ -92,6 +92,30 @@ Left:
 - `line_broken` corrects the through ball only; the lofted ball measured worse
   with it.
 
+### Found by the checks, 2026-09-26
+
+`scenario --checks` at 8 trials and `pose-audit --seed 3`. Each is a `wanted`
+check or an audit category; watch its bookmark before building on it.
+
+- **The defender never wins a race** (`race`): the striker got there first in 8
+  of 8, including every seed where the centre-back was faster (by up to
+  1 m/s). 44 is not the draw alone; the defender does not race.
+- **Scenario acts that never happen in 8 trials**: the long diagonal (`switch`),
+  a shot from 20 m+ (`long-range`), the one-two (`wall-pass`), the pass to the
+  overlapping full-back (`overlap`), a chip or rounding the keeper
+  (`1v1-onrushing`), a first-time finish off the pull-back, the volley.
+- **The crossing rows rarely cross**: 0-25% of trials. `cross-early` crossed
+  0.10 a trial at n=40, against 0.28 at n=160 on 2026-09-02.
+- **A throw-in in the final third is lost**: the next touch is theirs or the
+  ball goes out.
+- **The counter-press wins it back 1 time in 8**; the two nearest do close.
+- **Poses** (seed 3, 60 s): a planted foot jumps up to 37 cm in one frame when
+  the anim switches (TURN to JOG); the swinging foot passes 10-18 cm through
+  the grass, and a third of figure-frames have a sole over 4 cm under it; 45%
+  of footed strikes have no boot within 25 cm of the ball, because a
+  first-time ball is struck from about 0.8 m (the sim's reach is longer than
+  the drawn leg).
+
 ### Reverted, to retry later
 
 Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and

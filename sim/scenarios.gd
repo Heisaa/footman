@@ -52,7 +52,7 @@ const CROSS_FOLLOW_THROUGH := 0.3
 
 
 static func all() -> Array[SimScenario]:
-	return [
+	var list: Array[SimScenario] = [
 		plant_pass(),
 		one_v_one_clear(),
 		one_v_one_onrushing(),
@@ -87,7 +87,19 @@ static func all() -> Array[SimScenario]:
 		penalty(),
 		throw_final_third(),
 		goal_kick(),
+		rondo(),
+		two_v_one(),
+		three_v_two(),
+		overlap_drill(),
+		wall_pass(),
+		third_man(),
+		counter_press(),
+		jockey_drill(),
+		late_chase(),
 	]
+	for s in list:
+		s.checks = SimScenarioChecks.for_name(s.name)
+	return list
 
 
 static func by_name(name: String) -> SimScenario:
@@ -1341,3 +1353,261 @@ static func _restart(name: String, title: String, expect: String, about: Callabl
 		begin.call(ctx, team)
 		sc.escape_x = INF if escape_frac == 0.0 else ctx.pitch.half_length * escape_frac
 		ctx.update_possession())
+
+
+# --- The drills -------------------------------------------------------------
+
+
+## Training-ground shapes, each with one thing a coach would be watching for.
+## Most take everyone else off the pitch (`_only`), because a drill is a small
+## game and the rest of the side would be a different question. The keepers
+## stay on: `SimTeam.keeper` and the shot model both expect one.
+
+
+## Five of ours round the ball, two of theirs in the middle, nobody else.
+##
+## Reads backwards like `build-up`: `none` is the ball kept for the whole clock.
+## Nothing in the engine knows it is in a rondo, so the five are free to leave
+## the circle for their stations. Whether they keep it anyway is the question.
+static func rondo() -> SimScenario:
+	return _make("rondo", "five round the ball, two in the middle",
+		"Short passes round the circle, first or second touch; the two in the middle chase and rarely win it.", 8.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3(-6.0 * dir, 0.0, 0.0)
+			var five := (_of_role(ctx, team, SimRole.CM) + _of_role(ctx, team, SimRole.DM)
+				+ _of_role(ctx, team, SimRole.AM) + _of_role(ctx, team, SimRole.FB)
+				+ _of_role(ctx, team, SimRole.CB)).slice(0, 5)
+			sc.settle(ctx, at, five[0])
+			for i in five.size():
+				var angle := TAU * float(i) / float(five.size())
+				var p: SimPlayer = five[i]
+				p.pos = at + Vector3(cos(angle), 0.0, sin(angle)) * 7.0
+				_face(p, at)
+			# The holder stands on the ball, which `settle` put at the centre.
+			ctx.ball.reset(Vector3(five[0].pos.x - dir * 0.6, SimConsts.BALL_RADIUS, five[0].pos.z))
+			var two := (_of_role(ctx, SimConsts.other_team(team), SimRole.CM)
+				+ _of_role(ctx, SimConsts.other_team(team), SimRole.ST)).slice(0, 2)
+			for i in two.size():
+				var q: SimPlayer = two[i]
+				q.pos = at + Vector3(dir * 2.5, 0.0, -1.5 + 3.0 * float(i))
+				_face(q, at)
+			_only(ctx, five + two)
+			ctx.offside_on = false
+			ctx.update_possession())
+
+
+## Two of ours against one defender and the keeper, from thirty metres.
+static func two_v_one() -> SimScenario:
+	return _make("2v1", "two against one, thirty metres out",
+		"The carrier runs at the defender, draws him, and slips the free man in to shoot.", 6.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 30.0) * dir, 0.0, -5.0)
+			var carrier := _one(ctx, team, [SimRole.AM, SimRole.CM])
+			var mate := _one(ctx, team, [SimRole.ST])
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), carrier)
+			carrier.pos = at
+			carrier.vel = Vector3(dir * 4.0, 0.0, 0.0)
+			_face(carrier, ctx.pitch.target_goal(team))
+			mate.pos = at + Vector3(0.0, 0.0, 12.0)
+			mate.vel = Vector3(dir * 4.0, 0.0, 0.0)
+			_face(mate, ctx.pitch.target_goal(team))
+			var cb := _one(ctx, SimConsts.other_team(team), [SimRole.CB])
+			cb.pos = at + Vector3(dir * 11.0, 0.0, 5.0)
+			_face(cb, at)
+			_only(ctx, [carrier, mate, cb])
+			ctx.update_possession())
+
+
+## Three of ours breaking against two, from thirty-five metres.
+static func three_v_two() -> SimScenario:
+	return _make("3v2", "three breaking against two",
+		"The ball moves across the front until the spare man is free, and he shoots.", 7.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 35.0) * dir, 0.0, 0.0)
+			var carrier := _one(ctx, team, [SimRole.CM, SimRole.AM])
+			var left := _widest(ctx, team, -14.0, at)
+			var right := _widest(ctx, team, 14.0, at)
+			if right == left:
+				right = _one(ctx, team, [SimRole.ST])
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), carrier)
+			carrier.pos = at
+			left.pos = at + Vector3(-dir * 2.0, 0.0, -14.0)
+			right.pos = at + Vector3(-dir * 2.0, 0.0, 14.0)
+			for p in [carrier, left, right]:
+				p.vel = Vector3(dir * 5.0, 0.0, 0.0)
+				_face(p, ctx.pitch.target_goal(team))
+			var cbs := _of_role(ctx, SimConsts.other_team(team), SimRole.CB).slice(0, 2)
+			for i in cbs.size():
+				var q: SimPlayer = cbs[i]
+				q.pos = at + Vector3(dir * 14.0, 0.0, -5.0 + 10.0 * float(i))
+				q.vel = Vector3(dir * RECOVERY_PACE, 0.0, 0.0)
+				_face(q, at)
+			_only(ctx, [carrier, left, right] + cbs)
+			ctx.update_possession())
+
+
+## A winger on the ball wide in the final third, his full-back arriving behind
+## him, their full-back on the winger. The rest of the match is left in place.
+static func overlap_drill() -> SimScenario:
+	return _make("overlap", "winger held up wide, full-back coming round",
+		"The full-back runs round the outside, the winger slips him in, and he crosses.", 7.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 30.0) * dir, 0.0, 22.0)
+			var w := _widest(ctx, team, 22.0, at)
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), w)
+			w.pos = at
+			_face(w, ctx.pitch.target_goal(team))
+			var fb: SimPlayer = null
+			for p in _of_role(ctx, team, SimRole.FB):
+				if fb == null or absf(p.pos.z - 22.0) < absf(fb.pos.z - 22.0):
+					fb = p
+			if fb != null and fb != w:
+				fb.pos = at + Vector3(-dir * 10.0, 0.0, 3.0)
+				fb.vel = Vector3(dir * 5.5, 0.0, 0.0)
+				_face(fb, ctx.pitch.target_goal(team))
+			var their_fb := _nearest_outfielder(ctx, SimConsts.other_team(team), at)
+			if their_fb != null:
+				their_fb.pos = at + Vector3(dir * 2.0, 0.0, -1.0)
+				_face(their_fb, at)
+			ctx.update_possession())
+
+
+## A midfielder on the ball with a man in front of him and a striker free
+## ten metres ahead: the wall pass.
+static func wall_pass() -> SimScenario:
+	return _make("wall-pass", "a man in front, a striker to bounce it off",
+		"Plays it into the striker, runs past his man, and gets it straight back.", 6.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 34.0) * dir, 0.0, -3.0)
+			var mid := _one(ctx, team, [SimRole.CM, SimRole.AM])
+			var st := _one(ctx, team, [SimRole.ST])
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), mid)
+			mid.pos = at
+			mid.vel = Vector3(dir * 3.0, 0.0, 0.0)
+			_face(mid, ctx.pitch.target_goal(team))
+			st.pos = at + Vector3(dir * 10.0, 0.0, 4.0)
+			_face(st, at)
+			var blocker := _nearest_outfielder(ctx, SimConsts.other_team(team), at)
+			if blocker != null:
+				blocker.pos = at + Vector3(dir * 4.0, 0.0, 0.0)
+				_face(blocker, at)
+			_only(ctx, [mid, st, blocker] + _of_role(ctx, SimConsts.other_team(team), SimRole.CB).slice(0, 2))
+			ctx.update_possession())
+
+
+## A centre-back on the ball, a striker dropping short, a midfielder running
+## beyond him: the ball in to the striker and set for the third man.
+static func third_man() -> SimScenario:
+	return _make("third-man", "into the striker, set for the man running past",
+		"Into the striker's feet, laid off first time to the man running beyond him.", 7.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3(-4.0 * dir, 0.0, 2.0)
+			var cm := _one(ctx, team, [SimRole.CM, SimRole.DM])
+			var st := _one(ctx, team, [SimRole.ST])
+			var runner := _one(ctx, team, [SimRole.AM, SimRole.CM], 1)
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), cm)
+			cm.pos = at
+			_face(cm, ctx.pitch.target_goal(team))
+			st.pos = at + Vector3(dir * 16.0, 0.0, -2.0)
+			st.vel = Vector3(-dir * 3.0, 0.0, 0.0)
+			_face(st, at)
+			if runner != cm and runner != st:
+				runner.pos = at + Vector3(dir * 8.0, 0.0, 8.0)
+				runner.vel = Vector3(dir * 5.0, 0.0, -1.0)
+				_face(runner, ctx.pitch.target_goal(team))
+			var marker := _nearest_outfielder(ctx, SimConsts.other_team(team), st.pos)
+			if marker != null:
+				marker.pos = st.pos + Vector3(dir * 1.5, 0.0, 0.0)
+				_face(marker, st.pos)
+			ctx.update_possession())
+
+
+## Ours has just lost it in their half: one of theirs on the ball, three of
+## ours within ten metres. `SimScenario.defending`.
+static func counter_press() -> SimScenario:
+	var s := _make("counter-press", "lost it high, three of ours near the ball",
+		"The nearest two close the new carrier at once and win it back inside a few seconds.", 6.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var them := SimConsts.other_team(team)
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 30.0) * dir, 0.0, 8.0)
+			var carrier := _one(ctx, them, [SimRole.CM, SimRole.DM])
+			sc.settle(ctx, at + Vector3(-dir * 0.6, 0.0, 0.0), carrier)
+			carrier.pos = at
+			_face(carrier, ctx.pitch.target_goal(them))
+			var i := 0
+			for p in _nearest_three(ctx, team, at):
+				p.pos = at + Vector3(dir * (3.0 + 2.0 * float(i)), 0.0, -6.0 + 6.0 * float(i))
+				_face(p, at)
+				i += 1
+			ctx.update_possession())
+	s.defending = true
+	return s
+
+
+## A carrier running at a centre-back, one against one, thirty metres out.
+static func jockey_drill() -> SimScenario:
+	return _make("jockey", "a carrier running at a lone centre-back",
+		"The defender stands off side-on, shows him wide, and steps in when he knocks it too far.", 6.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 34.0) * dir, 0.0, 0.0)
+			var carrier := _one(ctx, team, [SimRole.ST, SimRole.AM])
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), carrier)
+			carrier.pos = at
+			carrier.vel = Vector3(dir * 4.5, 0.0, 0.0)
+			_face(carrier, ctx.pitch.target_goal(team))
+			var cb := _one(ctx, SimConsts.other_team(team), [SimRole.CB])
+			cb.pos = at + Vector3(dir * 9.0, 0.0, 0.5)
+			_face(cb, at)
+			_only(ctx, [carrier, cb])
+			ctx.update_possession())
+
+
+## A goal down with four minutes left, on the ball at halfway. Nothing reads
+## the score yet (**34**), so this is the ordinary football of the first minute.
+static func late_chase() -> SimScenario:
+	return _make("late-chase", "a goal down, four minutes left, ball at halfway",
+		"Bodies pour forward past the ball and it goes long early. A side chasing the game.", 7.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3(-4.0 * dir, 0.0, 0.0)
+			var holder := _one(ctx, team, [SimRole.CB, SimRole.DM])
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), holder)
+			holder.pos = at
+			_face(holder, ctx.pitch.target_goal(team))
+			ctx.period = SimConsts.Period.SECOND_HALF
+			ctx.clock = ctx.config.minutes * 60.0 - 240.0
+			ctx.score = [0, 1] if team == SimConsts.TEAM_HOME else [1, 0]
+			ctx.update_possession())
+
+
+## Takes everyone off the pitch except `keep` and the two keepers.
+static func _only(ctx: SimContext, keep: Array) -> void:
+	for p in ctx.players:
+		if not p.is_keeper and not keep.has(p):
+			p.on_pitch = false
+
+
+static func _nearest_three(ctx: SimContext, team: int, to: Vector3) -> Array:
+	var out := []
+	for p in ctx.players:
+		if p.team == team and not p.is_keeper:
+			out.append(p)
+	out.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool: return a.dist_to(to) < b.dist_to(to))
+	return out.slice(0, 3)

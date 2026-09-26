@@ -36,6 +36,7 @@ const CASES := [
 	"res://tests/test_step_in.gd",
 	"res://tests/test_windup.gd",
 	"res://tests/test_world.gd",
+	"res://tests/test_scenarios.gd",
 ]
 
 
