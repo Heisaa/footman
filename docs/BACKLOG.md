@@ -94,10 +94,10 @@ nearby marker far below football's completion. It is the next thing.
 5. **28 — touch rate.** The ball is played on about every second; football takes
    two to three. The carry repricing and the two tempos (37) moved it little. Tied
    to the density question below.
-6. **24 — the pass model is under-confident, and it is `space`.** The terms fail
-   together and are multiplied as if they did not. Do not close it with a scale
-   factor. Its named mechanic (`SimDecision.CORRELATED`) was built and failed on
-   mechanism.
+6. **24 — the pass model's calibration** — done for the ball in the air,
+   2026-09-26, ten full matches, said against arrived: ground 0.80/0.77,
+   lofted 0.36/0.65 -> 0.66/0.61, through 0.38/0.54 -> 0.57/0.58, cross
+   0.28/0.45 -> 0.47/0.62 (n=16). `tools/_calib_probe.gd` pools the tallies.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named
