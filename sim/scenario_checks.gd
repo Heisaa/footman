@@ -41,7 +41,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(_meets_drop("one of the arriving men meets it (29)", true))
 		"cross-byline":
 			c.append(_near_byline("reaches the byline with the ball", false))
-			c.append(_pullback("cuts it back (51)", true))
+			c.append(_pullback("cuts it back", false))
 		"cross-pullback":
 			c.append(_pullback("pulls it back along the floor", false))
 			c.append(_first_time_shot("struck first time", true))
@@ -65,7 +65,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(_shot_or_wide("shoots or plays it wide"))
 		"volley":
 			c.append(_volley("struck first time off the drop (5)", true))
-			c.append(SimScenario.never(_carried_before_shot("taken down and carried before the shot (5)", true)))
+			c.append(SimScenario.never(_carried_before_shot("taken down and carried before the shot")))
 		"long-range":
 			c.append(_shot_from("shoots from range", 20.0, true))
 		"race":
@@ -91,7 +91,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(SimScenario.touched("goes for goal", [SimTelemetry.Touch.SHOT]))
 		"fk-wide":
 			c.append(SimScenario.touched("a ball into the box", [SimTelemetry.Touch.CROSS, SimTelemetry.Touch.LOFTED_PASS]))
-			c.append(SimScenario.touched("met with a header (29)", [SimTelemetry.Touch.HEADER], true, true))
+			c.append(SimScenario.touched("met with a header", [SimTelemetry.Touch.HEADER]))
 		"penalty":
 			c.append(SimScenario.touched("takes it", [SimTelemetry.Touch.SHOT]))
 			c.append(SimScenario.ended("on target", [SimScenario.GOAL, SimScenario.SAVED]))
@@ -106,7 +106,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(SimScenario.never(_long_pass("a pass longer than the circle", 18.0)))
 			c.append(_they_close("the two in the middle close the ball", 2))
 		"2v1":
-			c.append(_draws_then_passes("draws the defender and passes to the free man", true))
+			c.append(_draws_then_passes("draws the defender and passes to the free man"))
 			c.append(SimScenario.touched("a shot at the end of it", [SimTelemetry.Touch.SHOT]))
 		"3v2":
 			c.append(_passes_completed("moves it across the front before shooting", 1, true))

@@ -1074,7 +1074,7 @@ static func shot_power(distance: float) -> float:
 ## `first_time` is a strike at an arriving ball, which has no wind-up for
 ## the bodies in front of it to read.
 static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
-		first_time := false) -> float:
+		first_time := false, delay := 0.0) -> float:
 	var goal := ctx.pitch.target_goal(player.team)
 	var dx := absf(goal.x - from.x)
 	var dz := absf(from.z)
@@ -1089,7 +1089,16 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	# that shoots from the halfway line.
 	var base := 1.35 * exp(-0.11 * d) * angle_factor
 	base *= lerpf(0.55, 1.35, player.attrs.finishing)
-	base *= lerpf(1.0, 0.35, clampf(ctx.pressure_on(player), 0.0, 1.5) / 1.5)
+	# `delay` is how long before the shot is struck: a carry to the spot, a
+	# setting touch. The defence does not wait for it -- what a shot *later* is
+	# worth is priced against where they will be then, not where they stand
+	# now. Priced now, a carry of half a metre was credited with a better shot
+	# than the one on offer, every time, and the volley was taken down, the
+	# cut-back held and the chance walked into two centre-backs.
+	var pressure := ctx.pressure_on(player)
+	if delay > 0.0:
+		pressure = maxf(pressure, _pressure_after(ctx, player, from, delay))
+	base *= lerpf(1.0, 0.35, clampf(pressure, 0.0, 1.5) / 1.5)
 	base *= lerpf(0.8, 1.05, player.attrs.composure)
 	# The backlift: `SimTouch.windup_for`, the same function `wind_up` plants
 	# him with. The block reads it as its window and the body as its turn.
@@ -1124,25 +1133,52 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	# the strike on the backlift, and the chance is the act's own
 	# (`block_chance`, one function for the price and the block); beyond it a
 	# body in the corridor sticks a leg out after his reaction, the old count.
-	base *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup)
-	base *= pow(0.72, float(_shot_blockers(ctx, player, from, aim)))
+	base *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
+	base *= pow(0.72, float(_shot_blockers(ctx, player, from, aim, 0.0, delay)))
 	return clampf(base, 0.002, 0.92)
+
+
+## How closed down he will be at `from` after `seconds`: 1.5, the pressure
+## scale's top, for a man who can be on him by then, falling to nothing for one
+## `PRESS_LATE` behind that.
+const PRESS_LATE := 0.5
+const PRESS_ON := 1.5
+## A man this close is on him.
+const PRESS_REACH := 1.5
+
+
+static func _pressure_after(ctx: SimContext, player: SimPlayer, from: Vector3, seconds: float) -> float:
+	var worst := 0.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper or o.recovery_ticks > 0:
+			continue
+		var t := SimValueField.time_to_arrive(o, from, o.reaction) \
+			- PRESS_REACH / maxf(o.max_speed(), 1.0)
+		worst = maxf(worst, clampf(1.0 - (t - seconds) / PRESS_LATE, 0.0, 1.0) * PRESS_ON)
+	return worst
 
 
 ## The pace the block model prices a shot at before the power is chosen.
 const SHOT_PRICED_SPEED := 22.0
+## The share of his top speed a defender closes the shooting corridor at, over a
+## delay: sideways, off a standing start, reading it.
+const CORRIDOR_CLOSE := 0.4
 
 
 ## Bodies on a shot's corridor, the count `expected_goals` charges -- and, with
 ## a `bow`, the same count on the bent corridor, which is what the curled shot
 ## is priced by. Split out so the two paths cannot drift apart.
-static func _shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3, bow: float = 0.0) -> int:
+static func _shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3, bow: float = 0.0,
+		delay := 0.0) -> int:
 	var blockers := 0
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		# Inside lunge range he is `block_chance`'s, not a leg in the corridor.
+		# A shot `delay` from now has the corridor as wide as he can close in it.
+		var corridor := 1.1 + o.max_speed() * CORRIDOR_CLOSE * delay
 		if o.on_pitch and o.recovery_ticks == 0 \
-				and _near_segment(o.pos, from, aim, 1.1, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
+				and _near_segment(o.pos, from, aim, corridor, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
 			blockers += 1
 	return blockers
 
@@ -4068,6 +4104,10 @@ static func _carry_delivery_gain(ctx: SimContext, player: SimPlayer, target: Vec
 	return worth * CARRY_DELIVERY_CONVERT
 
 
+## The beat between arriving with the ball and striking it.
+const CARRY_SHOT_BEAT := 0.25
+
+
 static func _carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3) -> float:
 	var goal := ctx.pitch.target_goal(player.team)
 	if SimConsts.horizontal_length(goal - target) > CARRY_SHOT_RANGE:
@@ -4078,7 +4118,9 @@ static func _carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3
 	# amount of patient pricing survives a 6:1 handicap. With it on both
 	# sides, the fit decides how much shots are worth and the football decides
 	# which shot gets taken.
-	var chance := expected_goals(ctx, player, target, Vector3(goal.x, 0.9, 0.0))
+	# Struck once he gets there and has set himself: the carry and a beat.
+	var delay := SimValueField.time_to_arrive(player, target, 0.0) + CARRY_SHOT_BEAT
+	var chance := expected_goals(ctx, player, target, Vector3(goal.x, 0.9, 0.0), false, delay)
 	return chance * CARRY_SHOT_CONVERT * ctx.config.shot_appetite_at(chance)
 
 
@@ -4841,7 +4883,9 @@ static func _add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		var scale := SimTouch.strike_scale(player, goal - from)
 		if scale < SET_FACING:
 			var q := expected_goals(ctx, player, from, Vector3(goal.x, 0.9, 0.0))
-			var q_set: float = clampf(q / maxf(scale, 0.05), 0.0, 0.9)
+			# The shot once he is over it, against the defence as it will be then.
+			var q_later := expected_goals(ctx, player, from, Vector3(goal.x, 0.9, 0.0), false, SET_SECONDS)
+			var q_set: float = clampf(q_later / maxf(scale, 0.05), 0.0, 0.9)
 			if q_set - q > 0.01:
 				best_gain = q_set
 				best_dir = SimConsts.horizontal(goal - from).normalized()

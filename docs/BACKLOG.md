@@ -46,8 +46,11 @@ Most of the list comes from four causes, so they go first:
    Two men now attack the box while the winger has it, up from one. Crosses
    stay rare, and that reads honest: carrying to the line and cutting back is
    priced above a cross to two men.
-4. **Time is not priced**: a touch-then-act option is scored as if the
-   defence waits. Volley, pull-back finish, chip, range shot, release rate (28).
+4. ~~Time is not priced~~: done for the shot. `expected_goals` takes a delay,
+   and the shot after a carry or a setting touch is priced against the
+   defence as it will be then. The volley is struck, not carried (goals 46%
+   at n=24), the long-range row shoots from 17.5 m not 11.6. Left: the
+   release rate (28), and the first-time finish off the cut-back (12%).
 5. Conceding corners (50, 5), then pressing as a unit (the lane-cutter).
 6. Scanning memory (the switch is never generated), then the one-two as one
    candidate.
