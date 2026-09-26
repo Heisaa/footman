@@ -105,6 +105,11 @@ nearby marker far below football's completion. It is the next thing.
    (space 0.80/0.84, in time 0.87/0.90, lane 0.75/0.70, struck 0.87/0.87) --
    the correlated terms, multiplied. `tools/_lowpass_probe.gd`. `CORRELATED`
    failed on this once; a fresh idea is wanted, not that one again.
+   By failure mode (`tools/_failmode_probe.gd`, six matches): on the passes it
+   rates safest the lane says 1.2% cut and 4% are, the arrival says 5.6% lost
+   and 9-11% are -- the model is too extreme at both ends, not biased overall.
+   Letting a defender facing away turn into the lane (dropping the
+   `_bearing_in_arc` zero in `_cut_chance`) moved nothing and was reverted.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named
