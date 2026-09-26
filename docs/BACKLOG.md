@@ -34,9 +34,10 @@ Left:
 Most of the list comes from four causes, so they go first:
 
 1. ~~The unseen defender braked~~ and ~~nothing read the score~~: done.
-2. **Wide play is steered infield** (51): the facing tax on every carry off
-   goal-facing, and a value map flat at the byline. Moves crosses, the
-   pull-back and some corners.
+2. ~~Wide play is steered infield~~ (51): done. The map's forward is toward
+   the goal, the carry is charged along the run, and a pass for a shot is out
+   of the length prior. The winger reaches the line and cuts it back; crosses
+   stay rare until the box is attacked (3).
 3. **Off-ball men only re-plan when the man on the ball decides** (29, 33):
    re-plan on events -- a wide man with his head up, a ball struck into space.
 4. **Time is not priced**: a touch-then-act option is scored as if the

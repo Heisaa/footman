@@ -178,8 +178,15 @@ func _bake_expected_threat() -> void:
 			var dist := SimConsts.horizontal_length(step)
 			if dist > MOVE_MAX:
 				continue
-			# Forward is toward the goal being attacked, which is +X here.
-			var forward: float = step.x / maxf(dist, 0.01)
+			# Forward is toward the goal being attacked -- toward the goal mouth,
+			# not along +X. The same thing in midfield; not on the flank near
+			# the byline, where +X runs off the pitch and the ball football
+			# plays next is the one across and back, the cut-back. Along +X
+			# the kernel spent its forward weight on cells that do not exist
+			# and the flank read flat to the line (51).
+			var to_goal := SimConsts.horizontal(Vector3(SimConsts.HALF_LENGTH, 0.0, 0.0) - from)
+			var forward: float = step.dot(to_goal.normalized()) / maxf(dist, 0.01) \
+				if to_goal.length() > 0.5 else step.x / maxf(dist, 0.01)
 			var w: float = exp(-dist / MOVE_LAMBDA) \
 				* (1.0 + MOVE_FORWARD_BIAS * maxf(forward, 0.0))
 			var keep: float = maxf(MOVE_KEEP_NEAR - dist * MOVE_KEEP_PER_M,

@@ -22,7 +22,7 @@ defensive pass ends with a re-watch of the attack.
 | Through ball in behind | built | `_add_passes`, `_behind_aim` |
 | Shot, with a chosen placement | built | `_add_shot`, `_pick_shot_aim` |
 | Clearance | built | `_add_clear` |
-| Carry, eight probed directions | built — its room ends at the goalkeeper, not the paint; priced as a man with the ball at his feet | `_add_dribbles`, `keeper_room` |
+| Carry, eight probed directions | built — its room ends at the goalkeeper, not the paint; priced as a man with the ball at his feet, charged for the body along his run rather than his hips alone | `_add_dribbles`, `keeper_room`, `_carry_facing` |
 | Knock past a man, and race him | built — at any pace, past either shoulder, sized by the run he can make | `_add_burst`, `stride_run`, `_meet_ball` |
 | Hold — the settling touch | built | `_add_hold`, `_play_hold` |
 | The dwell — a free man keeps it a beat and looks again | built | `SimDecision.scan_gain` |
@@ -61,7 +61,7 @@ defensive pass ends with a re-watch of the attack.
 | Hold width on the touchline | built | `SimOffBall._wide_point` |
 | Overlap, underlap, third man, switch | built | `SimPatterns` |
 | Break on the counter | built | `SimDecision.break_on`, `SimOffBall` |
-| Attack a cross — near post, far post, the pull-back | partial — three claimed points, the cross aimed at the man; the pull-back never fires in a match because nothing reaches the byline (51) | `SimOffBall._box_claims`, `SimDecision._add_pullback` |
+| Attack a cross — near post, far post, the pull-back | partial — three claimed points, the cross aimed at the man; the winger now goes down the line and cuts it back, and the man it reaches holds it instead of striking (the time step) | `SimOffBall._box_claims`, `SimDecision._add_pullback`, `SHOT_PASS_LENGTH` |
 | Arrive as the ball does | built | `SimOffBall.MEET_EASE` |
 | Link the defence to the strikers | built — the playmaker and half of each central midfielder stand between the lines in possession (30 has the rest) | `SimMovement._link_station` |
 | Be served when the run is made | partial — the run in behind is served; the box run rarely (33) | `SimOffBall`, `_add_passes` |

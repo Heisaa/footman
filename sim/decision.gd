@@ -1381,6 +1381,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# the area, where the difference is the whole answer to the keeper's
 			# one-on-one. (Folds into `gain` before the factors are noted, so the
 			# chain's focus column is approximate for these rare candidates.)
+			var for_a_shot := false
 			if ctx.pitch.in_opponent_penalty_area(player.team, lead):
 				# Carries the appetite for the same reason `_carry_shot_gain`
 				# does: the shot this ball buys competes with the shot the
@@ -1390,9 +1391,17 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 					ctx.pitch.target_goal(player.team))
 				var square: float = square_xg * SQUARE_CONVERT \
 					* ctx.config.shot_appetite_at(square_xg)
+				for_a_shot = square > gain
 				gain = maxf(gain, square)
 			var length_bias := 1.0 / (1.0 + raw_distance * 0.21) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
+			# The prior is football's pass-length distribution, which is about
+			# circulation. A ball played for the shot -- the square ball, the
+			# cut-back from the byline -- is priced by the shot it buys, and at
+			# 0.27 for thirteen metres the cut-back lost to a one-metre carry
+			# every time the winger reached the line (51).
+			if for_a_shot:
+				length_bias = maxf(length_bias, SHOT_PASS_LENGTH)
 			var call := _call_bias(ctx, mate)
 			var give_go := _give_and_go_bias(ctx, player, mate_id)
 			var touch := receiver_touch(mate)
@@ -4325,7 +4334,7 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 		# that as a *choice*. The race in `_escape_value` already charges him for
 		# the momentum he has to shed to get there; this is the separate question
 		# of whether the ball goes where he meant it to.
-		success *= open_skill * press * escape * SimTouch.facing_control(player, dir)
+		success *= open_skill * press * escape * _carry_facing(player, dir)
 		# And it is only a carry if the ball is still on the field afterwards.
 		#
 		# Priced on what he *wanted* to do, not on what the touchline has already
@@ -4401,7 +4410,7 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 				"ctrl": ctx.value.control_at_pass(ctx, landing, player.team, when, player.id, chal_id),
 				"escape": escape,
 				"skill_press": open_skill * press,
-				"face": SimTouch.facing_control(player, dir),
+				"face": _carry_facing(player, dir),
 				"in_play": _in_play_odds(ctx, player, dir, wanted),
 				"lane": _lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id),
 			}
@@ -6864,3 +6873,28 @@ static func _near_segment(point: Vector3, a: Vector3, b: Vector3, radius: float,
 		var dir := ab / sqrt(length_sq)
 		at += Vector3(-dir.z, 0.0, dir.x) * (-4.0 * bow * t * (1.0 - t))
 	return SimConsts.horizontal_length(point - at) <= radius
+
+
+## The floor on the length prior for a pass whose value is the receiver's shot.
+const SHOT_PASS_LENGTH := 0.8
+
+
+## The body's charge on a carry along `dir`: the hips' (`SimTouch.facing_control`),
+## or the run's when he is going that way already, whichever is kinder.
+##
+## A carry is several touches along the run, and the first is the only one the
+## hips have to be turned for; the turn itself is charged as time by the legs.
+## Charged on the hips alone, a winger going down the line with them half open
+## to the goal paid 0.63 to 0.72 on every carry toward the byline and nothing on
+## the one infield, which is the largest steer `tools/_byline_probe.gd` found
+## (51). Moving under `CARRY_RUN_SPEED` he has no run to play along.
+const CARRY_RUN_SPEED := 2.0
+
+
+static func _carry_facing(player: SimPlayer, dir: Vector3) -> float:
+	var hips := SimTouch.facing_control(player, dir)
+	var run := SimConsts.horizontal(player.vel)
+	if run.length() < CARRY_RUN_SPEED:
+		return hips
+	var along := clampf(run.normalized().dot(dir.normalized()), 0.0, 1.0)
+	return maxf(hips, lerpf(hips, 1.0, along * along))
