@@ -12,7 +12,7 @@ var checks := 0
 ##
 ## The distinction is not "slow", it is what the check can see. A statistical
 ## claim needs matches by the dozen and is measuring an engine that is missing
-## parts (CLAUDE.md, "What this is judged by"), so it belongs with `smoke` and
+## parts (CLAUDE.md), so it belongs with `smoke` and
 ## `accept` rather than in the check that runs on every change.
 static var bands := false
 

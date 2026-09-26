@@ -622,3 +622,25 @@ runs both.** Look for the pattern in the name.
 reproduced the measured total at two of three distances was still wrong: cutting
 the elevation error to a third moved the real ball by 7% where the formula said
 60%. A sum that matches is not a split that matches.
+
+## Words that are not synonyms
+
+**Pressure and challenge.** Pressure is company; challenge is a man arriving to
+take it off you. A diagnostic bucketed on pressure calls the tailgated carrier
+*free*.
+
+**A carry and a hold.** Both are `dribble` touches in the log and they are
+opposite acts: one covers ground, one refuses to.
+
+**Horizon and reach.** The distance a carry's direction is *judged* over, against
+the distance the ball is *knocked*. Two numbers, deliberately.
+
+**`ahead` and how far the ball travels.** `ahead` is the gap struck open against a
+man who keeps running; the ball's own journey is two or three times that. Every
+touchline bug in this engine's history was a check of the room against the first.
+
+**A body and an option.** Counting teammates near the ball says nothing about
+whether there is a pass on.
+
+**Completed and good.** A side that rolls every ball back to its centre halves
+completes 95% of them and has done nothing. `xT gained` is the honest measure.

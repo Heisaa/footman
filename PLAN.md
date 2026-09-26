@@ -9,7 +9,7 @@ structure. The models, constants and criteria here are the design, and they hold
 they are expressed.
 
 This file is the spec and nothing else. Where the build has got to is `docs/STATUS.md`; what
-football exists and what is proposed is `docs/THE_FOOTBALL.md`; owner decisions and amendments to
+football exists is `docs/THE_FOOTBALL.md`; what is next is `docs/BACKLOG.md`; owner decisions and amendments to
 this document are `DECISIONS.md`.
 
 ---
@@ -820,11 +820,10 @@ behaviour rather than a defect. Say which, and let the owner look.
 | Corners per team | 0.5 – 20 | 5 |
 | Distance covered per player | 6 – 15 km | 2 |
 
-**The ceiling on goals is suspended for the attacking pass** (§11.4), which is temporary and ends
-with it. The attack is being built out against a defence missing most of its behaviours, so a high
+**The ceiling on goals is suspended until the defensive pass closes** (§11.4). The attack was built out against a defence missing most of its behaviours, so a high
 count is the intended shape of a half-built engine rather than breakage, and 8 would fire on every
 mechanic that lands. 16 stands in its place — enough to catch the failure the wire is for, twenty
-goals a game — and **returns to 8 when the defensive pass lands**
+goals a game — and **returns to 8 when the defensive pass closes**
 (`GOALS_CEILING_SETTLED` in `tools/validation.gd`). The lower bound is unchanged, and every other
 range holds in both directions.
 
@@ -988,21 +987,19 @@ tuning targets enforced only at the freeze. A golden digest moving after a delib
 change is expected; re-record it. A digest moving when nothing should have changed behaviour is a
 real finding.
 
-### 11.4 One half of football at a time: the attack first
+### 11.4 One half of football at a time
 
-The table above describes the finished game, and the engine is not being built toward it in one
-pass. **The attacking pass comes first, and it is meant to overshoot.** The defensive layer is
-missing most of its behaviours — nobody blocks a shot with his body, nobody jockeys, nobody covers
-the man who was beaten, no side steps up, the penalty area does not resist a carrier — so an attack
-built against it scores far more than the same attack will once the defence exists. Balancing the
-goal count now would fit the attack to the absence of the defence: §11.1.1's argument, applied to a
-whole layer instead of a constant.
+The table above describes the finished game, and the engine is not built toward it in one pass.
+**The attack came first, and was meant to overshoot**: an attack built against a defence missing
+most of its behaviours scores far more than it will once the defence exists, and balancing goals
+then would fit the attack to the absence of the defence — §11.1.1's argument applied to a whole
+layer.
 
-Until the owner calls the switch, which is called by eye and not by a number: goals per match is
-expected well above 2.9–4.1 and above the suspended ceiling of 8; attacking behaviour is the work;
-and a defensive mechanic is not a response to a high score. It is the next pass, held in
-`docs/THE_FOOTBALL.md` in the order it is wanted. Then the tuning freeze, where the bands are fitted
-once to the engine both passes produce. `DECISIONS.md` (eighth amendment) is the record.
+**The defensive pass opened 2026-09-02.** Goals are meant to fall as it lands. The goals ceiling
+stays suspended at 16 until the owner closes the pass by eye; then it returns to 8, the attack is
+re-watched against the finished defence, and the tuning freeze fits the bands once to the engine
+both passes produce. `DECISIONS.md` (eighth amendment) is the record; `docs/STATUS.md` says
+which pass is open.
 
 ---
 

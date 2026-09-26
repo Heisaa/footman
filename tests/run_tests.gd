@@ -14,8 +14,7 @@ extends SceneTree
 ## before simulating a sample rather than a match: `test_tactics` alone was 112
 ## match-minutes, more than the whole of the rest of the suite.
 ##
-## **What the suite is for** (CLAUDE.md, "Verification is proportional to the
-## change"): it is the check that has to be cheap enough to run on any change.
+## **What the suite is for** (CLAUDE.md): it is the check that has to be cheap enough to run on any change.
 ## Breadth across seeds is what `smoke` and `gate` are for, and a rate measured
 ## over many matches is what `accept` is for. Nothing here should simulate a
 ## match longer than the shortest one that can fail.

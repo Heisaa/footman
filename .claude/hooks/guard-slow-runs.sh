@@ -4,11 +4,11 @@
 #
 # The problem it solves is not cost, it is attention. A test suite or a batch is
 # minutes of simulation that answers a question nobody asked, against an engine
-# that is missing parts (CLAUDE.md, "What this is judged by"). The instruments
+# that is missing parts (CLAUDE.md). The instruments
 # that see the thing being built are `./run.sh check`, a short
 # `./run.sh diagnose`, and the owner's eyes.
 #
-# Three tiers, matching CLAUDE.md, "Which runs are mine, which are yours":
+# Three tiers, matching CLAUDE.md:
 #
 #   allow  check, a short diagnose, the four sub-second test cases, and
 #          record-golden -- which CLAUDE.md *requires* after a mechanic change,

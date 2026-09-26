@@ -1148,7 +1148,7 @@ const CONTEST_WINDOW := 1.1
 ## the chaser looks half-hearted, or gives up on carries he should be getting
 ## across, raise them; 0.92 and 7.0 were the first values and read the same on
 ## the diagnostic. They were trimmed to hold a shot count up, which is not a
-## reason -- see "What this is judged by" in CLAUDE.md.
+## reason -- see CLAUDE.md.
 const RECOVERY_PACE := 0.85
 
 

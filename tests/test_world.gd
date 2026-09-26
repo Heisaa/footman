@@ -1,8 +1,7 @@
 extends SimTestCase
 ## The identity layer: names, tails, beliefs, squads and a fixture list.
 ##
-## Everything here is a check on a mechanism rather than on a figure (CLAUDE.md,
-## "Test and debug with causality in mind"). Whether a squad *reads* right is a
+## Everything here is a check on a mechanism rather than on a figure (CLAUDE.md). Whether a squad *reads* right is a
 ## thing the owner judges by looking at `./run.sh world`; what this asserts is
 ## that the machinery underneath it did what it says -- the pool a surname came
 ## from, the tail that was forced, the belief that moved toward the truth, the

@@ -145,7 +145,7 @@ static func _trace(list: Array[SimScenario], index: int, quality: float) -> void
 ## The outcome table says how a situation ended and cannot say why. This says
 ## which acts the attacking side chose, and it is the only one of the two that
 ## separates **an act that is never a candidate from an act that is chosen and
-## fails** -- the distinction `docs/THE_FOOTBALL.md` says this project has been
+## fails** -- the distinction `CLAUDE.md` says this project has been
 ## caught by three times. A column of zeroes under `header` in a corner is not a
 ## heading problem.
 static func _acts(list: Array[SimScenario], trials: int, quality: float) -> void:

@@ -1,0 +1,132 @@
+# Backlog
+
+What is next for the football, in order. Numbers are stable and cited from code;
+`docs/THE_FOOTBALL.md` indexes every number, built or open. The long entries
+these came from, with every measurement, are `git show
+931380d:docs/THE_FOOTBALL.md`.
+
+Order within a pass: how wrong the match looks without it, cheapest first.
+
+## The current pass: defence
+
+Opened 2026-09-02 (`PLAN.md` §11.4). Goals are meant to fall as it lands.
+
+Built: the block and the box defended, the keeper narrowing the angle, where a
+parry goes (3), the escort, the wall, the deliberate foul, the offside trap, the
+jockey, the step-in, cover, the committed move (52). A scenario re-watch of the
+attack at n=160 was done the same day.
+
+Left:
+
+1. **The rest of 5.** The clearing header under a cross, and a defender who
+   closes a man taking a dropping ball down (`volley` row: he takes it down and
+   carries three touches at twelve metres unchallenged).
+2. **50, corners.** About 0.3 a team a match against a sanity floor of 0.5 and
+   football's 3-8. A corner is conceded: it needs the block, the wide parry and
+   the clearing header. No attacking mechanic should try to move it.
+3. **Close the pass.** The owner calls it by eye. Then restore the goals ceiling
+   (`GOALS_CEILING_SETTLED` in `tools/validation.gd`) and re-watch the attack:
+   every attacking row was judged against no defence, so expect rework and treat
+   it as scheduled, not a regression.
+
+## Open proposals
+
+1. **33 — the runner ahead of the ball.** The chain now runs end to end: the
+   run in behind is offered to 70% of committed runners, scores best rarely and
+   is played rarely. What is left is rate — how often the run is made and picked
+   — which is frequency tuning, not mechanism. The `box` run is made about fifty
+   times a match and received 5%.
+2. **51 — nothing takes the ball to the byline.** The cut-back and the cross from
+   the line are built and wait on a ball that never arrives (the pull-back offered
+   0 times in fifty match-minutes). `tools/_byline_probe.gd`: the value map prices
+   the byline cell level with the infield one, and the facing tax (0.46-0.72 on
+   any carry off the man's goal-facing) steers every carry infield. Open question:
+   should a multi-touch carry pay first-touch facing on its whole direction, when
+   locomotion already charges the turn as time?
+3. **29 — a corner the attacking side attacks.** The delivery lands 5-13 m off
+   the post aimed at and the nearest of ours is 5-9 m from it. Headed attempts
+   run at a fifth of football's rate. The run and the cross are rarely live in the
+   same tick in open play: the off-ball layer re-assigns intent only when a man on
+   the ball is deciding, and the wide moment falls between.
+4. **30 — the rest of positional play.** The link station is built; the middle
+   third still holds about 70% of touches. The owner wants fewer offsides, by eye,
+   though the count sits inside its band.
+5. **34 — nothing reads the score or the clock.** `ctx.score` is read by nothing
+   that decides. One function from goal difference and minutes left onto the dials
+   the plans already set (`directness`, `line_height`, `counter`,
+   `retention_bias`, `QUOTA`), and its mirror for the side protecting a lead. It
+   must change the shape of the match, not scale scoring. It makes goals correlated
+   within a match; measure with `chains --against`.
+6. **28 — touch rate.** The ball is played on about every second; football takes
+   two to three. The carry repricing and the two tempos (37) moved it little. Tied
+   to the density question below.
+7. **24 — the pass model is under-confident, and it is `space`.** The terms fail
+   together and are multiplied as if they did not. Do not close it with a scale
+   factor. Its named mechanic (`SimDecision.CORRELATED`) was built and failed on
+   mechanism.
+8. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
+   and forward is not long. Whether it should prefer length is a football question;
+   `test_tactics`'s directional check is t-gated until it is decided. Its named
+   mechanic (`LENGTH_COST_DIRECT`) failed.
+9. **38 and 44 — attributes make a player better, never different.** The draw
+   `lerpf(0.35 + 0.3 * q, q, relevance)` spans 0.07 of attribute across roles
+   against 0.12 of draw spread, and can only pull an attribute up: a player has
+   strengths and no weaknesses, and a centre-back is as quick as a striker. The
+   owner's shape is traits, a separate layer beside the attributes. Open: does a
+   trait attach to a candidate's score or its generation (a value knob cannot
+   create an option); drawn or authored; can a viewer see one unprompted. Touches
+   every player, so it is the owner's call and waits for 33 and 30.
+10. **43 — a goal kick is nine passes in his own half and a turnover.** Nowhere
+    forward to put the ball: 30 and 33 seen from the keeper. Should follow them.
+11. **19 — paired-run contrast.** An instrument. Two runs diverge within seconds of
+    the first different decision, so a diff measures a different match; the only
+    honest output is the divergence tick (a knob that never diverges is dead).
+
+### Faults found and not fixed
+
+- `SimDecision._lead_point` caps the lead at the destination of a committed run,
+  so a lofted ball over the top whose flight outlasts the run is under-led. Same
+  fix as `_behind_aim`'s meeting-point loop; keep the cap for the ball to feet.
+- `SET_PASS_SUCCESS` is a flat 0.62 estimate, not the scored pass.
+- A first-time lofted ball is charged twice, in `off_balance` and in strike sigma.
+- `line_broken` corrects the through ball only; the lofted ball measured worse
+  with it.
+
+### Reverted, to retry later
+
+Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and
+`CROSS_ON` were reverted on goal cost, measured in an engine missing 33 and 51:
+retry after those. `CORRELATED`, `LENGTH_COST_DIRECT` and `line_broken` on the
+lofted ball failed on mechanism and are closed.
+
+## The density question
+
+The match is sparse: about a tenth of football's per-match totals (passes,
+shots, fouls, distance), because 93 minutes of match clock hold 9.3 minutes of
+ticks. Two readings:
+
+- **The match holds too little football.** Then the §11 per-match density rows
+  cannot be hit at `clock_rate` 10 and §11 needs re-basing at the tuning freeze.
+- **The football inside it is wrong** (ball moves every second, most passes go
+  backward or square, little reaches the box). Then the proposals above are the work.
+
+Not exclusive. The owner's call (2026-08-25): pass density at 1.5-1.75x football
+by eye. Tempo priors saturate and cannot deliver it; the release rate is 28 and
+37's subject. Do not tune toward either reading meanwhile.
+
+## Watching
+
+What an eye will see because it is not built yet. Seeing one is the list
+working. Mark anything wrong that is *not* here with `M`: the engine has it and
+does it badly, which is the valuable kind.
+
+- A man ahead of the ball stands still, or runs and is never found (33).
+- The ball is played on within a second of arriving, every time (28).
+- A corner comes down metres from the nearest attacker (29).
+- A header in the box goes anywhere but at goal (29).
+- Nobody takes the ball to the byline (51).
+- The last ten minutes look like the first ten, whatever the score (34).
+- The better side is more accurate and plays the same football (38).
+- The ball almost never goes behind for a corner (50).
+- A carrier runs into a defender and loses it: the softmax declining the shield
+  and the cut, a tuning fact.

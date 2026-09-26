@@ -1645,7 +1645,7 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 ##
 ## So the same fact, kept as timing rather than as worth. Priced -- the run into
 ## the box lifted while a man is wide -- it was measured at 6 headed attempts for
-## 23 shots and 13 goals and struck; `docs/THE_FOOTBALL.md`, the knobs. What is
+## 23 shots and 13 goals and struck; `docs/BACKLOG.md`, "Reverted". What is
 ## left is when the striker goes: he sets off as the winger's head comes up, and
 ## on any other phase he holds, because where a man should be standing is not what
 ## a value knob answers.

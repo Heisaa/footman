@@ -1326,7 +1326,7 @@ const HOLD_ANIM_SECONDS := 0.35
 ## whatever pace the man playing it is going. `dribble`'s `settle` says why that
 ## is a different act from a carry rather than a smaller one.
 ##
-## It is still a `dribble` touch in the log, which `docs/GLOSSARY.md` warns about
+## It is still a `dribble` touch in the log, which `docs/INVARIANTS.md` warns about
 ## and nothing here changes: a hold is an action, not a touch kind.
 ##
 ## The anim is named here rather than in `_anim_for`, and for the same reason:

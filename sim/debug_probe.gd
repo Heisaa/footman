@@ -335,7 +335,7 @@ static func _label_option(label: String) -> Dictionary:
 ## plays this carry. `Vector3.INF` for everything that is not one.
 ##
 ## It is a different point from the option's own `point`, and the gap between
-## them is the distinction `docs/GLOSSARY.md` draws between the horizon and the
+## them is the distinction `docs/INVARIANTS.md` draws between the horizon and the
 ## reach. An ordinary carry's `point` is the *horizon*: how far the direction can
 ## be pursued at all, which is what every term in the score is read at. The ball
 ## does not go there. It goes `carry_travel(ahead)`, which is a good deal shorter
