@@ -57,7 +57,7 @@ not current value.
 
 `./run.sh scenario --checks`, `./run.sh pose-audit` and `diagnose`'s "Moments
 to watch" (`docs/DIAGNOSTICS.md`). What they found is in `docs/BACKLOG.md`.
-Held scenario checks all pass; the pose audit fails three categories.
+Held scenario checks all pass, and the pose audit passes on seeds 3, 7 and 11.
 
 ## Waiting on the owner's eye
 

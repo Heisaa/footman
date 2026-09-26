@@ -94,7 +94,7 @@ Left:
 
 ### Found by the checks, 2026-09-26
 
-`scenario --checks` at 8 trials and `pose-audit --seed 3`. Each is a `wanted`
+`scenario --checks` at 8 trials. Each is a `wanted`
 check or an audit category; watch its bookmark before building on it.
 
 - **The defender never wins a race** (`race`): the striker got there first in 8
@@ -109,13 +109,6 @@ check or an audit category; watch its bookmark before building on it.
 - **A throw-in in the final third is lost**: the next touch is theirs or the
   ball goes out.
 - **The counter-press wins it back 1 time in 8**; the two nearest do close.
-- **Poses** (seed 3, 60 s): a planted foot jumps up to 37 cm in one frame when
-  the anim switches (TURN to JOG); the swinging foot passes 10-18 cm through
-  the grass, and a third of figure-frames have a sole over 4 cm under it; 45%
-  of footed strikes have no boot within 25 cm of the ball, because a
-  first-time ball is struck from about 0.8 m (the sim's reach is longer than
-  the drawn leg).
-
 ### Reverted, to retry later
 
 Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and

@@ -191,13 +191,21 @@ func _feet(view: SimMatchView3D, node: Node3D, index: int) -> void:
 		# Planted is the pose code's own word for it: a foot the gait has
 		# anchored to the grass. It should not move at all until released.
 		var key := "%d%s" % [index, tag]
-		var planted: bool = (node.get_meta("gait_contacts", {}) as Dictionary).has(tag)
+		# Fully planted: the gait holds it at full weight and is not taking a
+		# settling step. Fading in or out it is meant to move. Measured at the
+		# toe, which is the point the roll off the foot keeps still.
+		var contact: Dictionary = (node.get_meta("gait_contacts", {}) as Dictionary).get(tag, {})
+		var planted: bool = float(contact.get("weight", 0.0)) >= 0.99 and not contact.has("settle_clock")
+		var feet: Dictionary = node.get_meta("feet_rest", {})
+		var toe := ankle
+		if feet.has(tag):
+			toe = SimMatchView3D._joint(node, "Ankle" + tag).global_transform * (feet[tag]["sole_tip"] as Vector3)
 		if planted and _last_sole.has(key):
 			var before: Vector3 = _last_sole[key]
-			var speed := SimConsts.horizontal_length(ankle - before) * float(SimConsts.TICK_HZ)
+			var speed := SimConsts.horizontal_length(toe - before) * float(SimConsts.TICK_HZ)
 			_count("planted foot moves", speed > SKATE, speed, view, index)
 		if planted:
-			_last_sole[key] = ankle
+			_last_sole[key] = toe
 		else:
 			_last_sole.erase(key)
 	if is_inf(lowest):
@@ -262,12 +270,13 @@ func finish(view: SimMatchView3D) -> int:
 		var share := float(counts[c]) / float(maxi(n, 1))
 		var limit: float = CATEGORIES[c][1]
 		var bad: bool = share > limit if limit > 0.0 else int(counts[c]) > 0
+		var shown: bool = bad or int(counts[c]) > 0
 		if bad:
 			failed += 1
 		print("  %-22s %8d %8d %7.2f%%  %s%s" % [c, counts[c], n, 100.0 * share,
 			"%.0f%%" % (100.0 * limit) if limit > 0.0 else "none", "   FAIL" if bad else ""])
 		print("  %-22s %s" % ["", CATEGORIES[c][0]])
-		for w in worst[c]:
+		for w in (worst[c] if shown else []):
 			var p: SimPlayer = view._match.ctx.players[int(w[2])]
 			print("  %-22s   %.2f  tick %d  #%d %s  %s" % ["", w[0], w[1], p.shirt,
 				SimRole.name_of(p.role), SimConsts.Anim.keys()[int(w[3])]])

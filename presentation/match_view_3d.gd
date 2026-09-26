@@ -2453,6 +2453,7 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	_pose_hold_contacts(node, index, clock, anim, t)
 	if anim == SimConsts.Anim.STUMBLE and kick.x <= 0.0:
 		_pose_stumble_contacts(node, u)
+	_floor_feet(node)
 
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
@@ -2490,8 +2491,54 @@ static func _cache_feet(node: Node3D) -> void:
 			sole_tip = Vector3((low.x + high.x) * 0.5, low.y, high.z)
 		feet[tag] = {"ankle": node.to_local(ankle.global_position), "tip": tip,
 			"inside": inside, "sole_tip": sole_tip,
-			"sole": Vector3(sole_tip.x, sole_tip.y, (low.z + high.z) * 0.5 if low.is_finite() else 0.04)}
+			"sole": Vector3(sole_tip.x, sole_tip.y, (low.z + high.z) * 0.5 if low.is_finite() else 0.04),
+			"underside": _underside(ankle)}
 	node.set_meta("feet_rest", feet)
+
+
+## The boot's real underside, in the ankle's frame: every distinct vertex within
+## 5 cm of its lowest, thinned to about two dozen. The cached `sole` point is a
+## bounding-box corner and sits centimetres off the drawn boot once it rotates;
+## these are what the grass actually meets.
+static func _underside(ankle: Node3D) -> PackedVector3Array:
+	var to_ankle := ankle.global_transform.affine_inverse()
+	var unique := {}
+	for m in ankle.find_children("*", "MeshInstance3D", true, false):
+		var mesh := m as MeshInstance3D
+		if mesh.mesh == null:
+			continue
+		var into := to_ankle * mesh.global_transform
+		for v in mesh.mesh.get_faces():
+			unique[(into * v).snappedf(0.005)] = true
+	var low := INF
+	for v in unique:
+		low = minf(low, (v as Vector3).y)
+	var under: Array = unique.keys().filter(func(v: Vector3) -> bool: return v.y <= low + 0.05)
+	var out := PackedVector3Array()
+	for i in under.size():
+		if i % maxi(1, under.size() / 24) == 0:
+			out.append(under[i])
+	return out
+
+
+## Last thing each frame: any boot below the turf is lifted onto it, keeping
+## its angle. The gait's swing leg is forward kinematics under a body that dips
+## and bobs, so without this the swinging boot passed through the grass.
+func _floor_feet(node: Node3D) -> void:
+	var feet: Dictionary = node.get_meta("feet_rest", {})
+	for tag in ["L", "R"]:
+		if not feet.has(tag):
+			continue
+		var ankle := _joint(node, "Ankle" + tag)
+		if ankle == null:
+			continue
+		var xf := ankle.global_transform
+		var under: float = INF
+		for p in (feet[tag]["underside"] as PackedVector3Array):
+			var at := xf * p
+			under = minf(under, at.y - _turf(at.x, at.z))
+		if under < -0.005:
+			_solve_leg(node, tag, ankle.global_position + Vector3.UP * -under, ankle.global_basis, 1.0)
 
 
 ## Ground contact is solved after the gait and kick have been blended. It
@@ -2529,12 +2576,20 @@ func _pose_strike_contacts(node: Node3D, index: int, clock: float, kick: Vector4
 		* (1.0 - smoothstep(0.04, 0.16, since_strike)) * kick.x
 	# Sink into the support knee, then rise into the recovery step.
 	node.position.y -= 0.035 * weight
-	_solve_leg(node, support, node.get_meta("contact_anchor"),
-		node.get_meta("contact_basis"), weight)
 	var contact: Vector3 = _curr.player_contact[index]
 	var line: Vector3 = _curr.player_strike_line[index]
 	if not contact.is_finite() or line.length_squared() < 0.01:
+		_solve_leg(node, support, node.get_meta("contact_anchor"),
+			node.get_meta("contact_basis"), weight)
 		return
+	# Reach for a ball the leg cannot get to standing, before either leg is
+	# solved, so the support foot is placed under the lunging body.
+	var reach_meet := (1.0 - smoothstep(0.0, 0.12, absf(since_strike))) * kick.x
+	var reach_at := contact + Vector3(0.0, _turf(contact.x, contact.z), 0.0) \
+		- line * BALL_DRAW_RADIUS - node.global_basis * Vector3(feet[kicking]["tip"])
+	_lunge_toward(node, kicking, reach_at, reach_meet)
+	_solve_leg(node, support, node.get_meta("contact_anchor"),
+		node.get_meta("contact_basis"), weight)
 	# Meet the back of the drawn ball with the boot tip at the strike. A
 	# short window preserves the authored backswing and follow-through.
 	var meet := (1.0 - smoothstep(0.0, 0.07, absf(since_strike))) * kick.x
@@ -2554,6 +2609,43 @@ func _pose_strike_contacts(node: Node3D, index: int, clock: float, kick: Vector4
 	var target := contact - line * SimConsts.BALL_RADIUS * BALL_VISUAL_SCALE \
 		- foot_basis * tip
 	_solve_leg(node, kicking, target, foot_basis, meet, knee_direction)
+
+
+## Lunges the figure toward a contact its leg cannot reach standing: sinks,
+## then tilts about the feet toward the ball, both capped and both scaled by
+## `weight`. The sim's reach (`SimConsts.CONTROL_RANGE`, 0.9 m) was fitted to a
+## leg of 0.46 of height; the drawn toy's is 0.26, so standing it reaches about
+## 0.6 m, and a ball struck at the sim's reach was kicked by a boot half a metre
+## short of it. Rotation and height only: where he stands is the sim's.
+func _lunge_toward(node: Node3D, tag: String, ankle_target: Vector3, weight: float) -> void:
+	if weight <= 0.0:
+		return
+	var hip := _joint(node, "Hip" + tag)
+	var knee := _joint(node, "Knee" + tag)
+	var ankle := _joint(node, "Ankle" + tag)
+	if hip == null or knee == null or ankle == null:
+		return
+	var reach := (hip.global_position.distance_to(knee.global_position)
+		+ knee.global_position.distance_to(ankle.global_position)) * 0.97
+	var across := SimConsts.horizontal_length(hip.global_position - ankle_target)
+	var height := hip.global_position.y - ankle_target.y
+	if hip.global_position.distance_to(ankle_target) <= reach:
+		return
+	var sink := LUNGE_SINK
+	if across < reach:
+		sink = minf(height - sqrt(reach * reach - across * across), LUNGE_SINK)
+	node.position.y -= maxf(sink, 0.0) * weight
+	var short := hip.global_position.distance_to(ankle_target) - reach
+	var direction := SimConsts.horizontal(ankle_target - node.global_position)
+	if short <= 0.0 or direction.length_squared() < 1e-6:
+		return
+	var tall := maxf(hip.global_position.y - node.global_position.y, 0.2)
+	var tilt := minf(asin(minf(short / tall, 1.0)), LUNGE_TILT) * weight
+	node.global_rotate(Vector3.UP.cross(direction.normalized()).normalized(), tilt)
+
+
+const LUNGE_SINK := 0.12
+const LUNGE_TILT := 0.45
 
 
 ## Two rigid leg segments, with the knee bending toward the figure's front.
@@ -2609,17 +2701,61 @@ static func _set_joint_world_rotation(joint: Node3D, rotation: Quaternion) -> vo
 	joint.basis = Basis(local).scaled_local(rest_scale)
 
 
+## The body sinks over a planted foot that has trailed out of reach, rather than
+## the foot being let go. The leg is nearly straight at rest and the gait's bob
+## lifts the hips highest just as the stance foot trails furthest, so without
+## this the reach ran out mid-stance on most strides and the foot was released
+## early -- a slide, or a pop of up to half a metre. Vertical only, and capped:
+## the simulation owns where he is, the view only how he bends.
+func _sink_to_reach(node: Node3D, contacts: Dictionary) -> void:
+	var drop := 0.0
+	for tag in contacts:
+		var contact: Dictionary = contacts[tag]
+		var weight: float = contact.get("weight", 0.0)
+		if weight <= 0.0 or contact.has("settle_clock"):
+			continue
+		var hip := _joint(node, "Hip" + tag)
+		var knee := _joint(node, "Knee" + tag)
+		var ankle := _joint(node, "Ankle" + tag)
+		if hip == null or knee == null or ankle == null:
+			continue
+		var reach := (hip.global_position.distance_to(knee.global_position)
+			+ knee.global_position.distance_to(ankle.global_position)) * CONTACT_REACH
+		var anchor: Vector3 = contact["anchor"]
+		var across := SimConsts.horizontal_length(hip.global_position - anchor)
+		if across >= reach:
+			continue
+		var height := hip.global_position.y - anchor.y
+		drop = maxf(drop, (height - sqrt(reach * reach - across * across)) * weight)
+	node.position.y -= clampf(drop, 0.0, CONTACT_SINK)
+
+
+## How much of the leg's length a planted stance may use, and how far the body
+## may sink to keep it there.
+const CONTACT_REACH := 0.92
+const CONTACT_SINK := 0.09
+
+
+## Seconds a planted foot takes to hand back from its anchor to the gait.
+const CONTACT_RELEASE := 0.1
+
+
 ## Keep a supporting foot in world space from touchdown to toe-off. Swing
 ## feet still follow the gait. Each foot samples its own patch of the turf.
 func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 	var feet: Dictionary = node.get_meta("feet_rest", {})
 	var contacts: Dictionary = node.get_meta("gait_contacts", {})
 	var previous: float = node.get_meta("gait_contact_clock", clock)
-	if clock < previous or clock - previous > 0.25:
+	# A restart puts him on his spot in one tick; his planted feet go with him.
+	var root: Vector3 = node.get_meta("gait_contact_root", node.global_position)
+	if clock < previous or clock - previous > 0.25 \
+			or SimConsts.horizontal_length(node.global_position - root) > 1.0:
 		contacts.clear()
 	node.set_meta("gait_contact_clock", clock)
+	node.set_meta("gait_contact_root", node.global_position)
 	var phase: float = node.get_meta("gait_phase", 0.0)
 	var speed: float = node.get_meta("gait_speed", 0.0)
+	_sink_to_reach(node, contacts)
 	for tag in ["L", "R"]:
 		if tag == skip:
 			contacts.erase(tag)
@@ -2635,22 +2771,30 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 		var angle := wrapf(phase + (PI if tag == "R" else 0.0), -PI, PI)
 		var stance := (angle + half_stance) / (2.0 * half_stance)
 		var standing := speed < 0.08
-		if not standing and (stance < 0.0 or stance >= 1.0):
-			contacts.erase(tag)
-			continue
 		var rest: Vector3 = feet[tag]["ankle"]
 		var contact: Dictionary = contacts.get(tag, {})
-		# A stepped frame can skip the swing. A wrapping stance still means
-		# a new touchdown, even when both drawn frames show this foot down.
-		if not contact.is_empty() and not standing \
-				and stance < float(contact["phase"]):
-			contact.clear()
+		var outside: bool = not standing and (stance < 0.0 or stance >= 1.0)
+		if outside and float(contact.get("weight", 0.0)) <= 0.0:
+			contacts.erase(tag)
+			continue
+		# A stepped frame can skip the swing. A new touchdown is the leg having
+		# come round through mid-swing since the last frame, which is the phase
+		# passing angle pi -- not the stance share falling, which it also does
+		# when a change of pace moves the edges of the stance window, and which
+		# re-planted a standing foot a third of a metre away in one frame.
+		if not contact.is_empty() and not standing and contact.has("angle"):
+			var advanced := fposmod(angle - float(contact["angle"]), TAU)
+			if float(contact["angle"]) + advanced > PI:
+				contact.clear()
 		if contact.is_empty():
+			if outside:
+				continue
 			var anchor := ankle.global_position
 			anchor.y = _turf(anchor.x, anchor.z) + (node.global_basis * rest).y
 			contact = {"anchor": anchor, "basis": node.global_basis,
 				"phase": stance, "clock": clock}
 		contact["phase"] = stance
+		contact["angle"] = angle
 		contacts[tag] = contact
 		var anchor: Vector3 = contact["anchor"]
 		var basis: Basis = contact["basis"]
@@ -2686,7 +2830,9 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 		else:
 			contact.erase("settle_clock")
 		var weight := smoothstep(0.0, 0.045, clock - float(contact["clock"]))
-		if not standing:
+		if outside:
+			weight = 0.0
+		elif not standing:
 			weight *= 1.0 - smoothstep(0.82, 1.0, stance)
 		# An interruption or sudden change of direction may leave an old
 		# plant behind. Release it before it could lock the knee straight.
@@ -2698,6 +2844,12 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 			+ knee.global_position.distance_to(ankle.global_position)
 		var distance := hip.global_position.distance_to(anchor)
 		weight *= 1.0 - smoothstep(reach * 0.94, reach * 1.04, distance)
+		# And never faster than `CONTACT_RELEASE`: a foot comes off the grass,
+		# it does not jump off it.
+		weight = maxf(weight, float(contact.get("weight", 0.0)) - maxf(clock - previous, 0.0) / CONTACT_RELEASE)
+		if weight <= 0.0 and outside:
+			contacts.erase(tag)
+			continue
 		# Roll off the toe while its contact point stays fixed. The ankle
 		# rises around that point, rather than dragging a flat boot away.
 		var push := 0.0 if standing else smoothstep(0.6, 0.94, stance) \
@@ -2705,6 +2857,7 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 		var pushed := (basis.orthonormalized() * Basis(Vector3.RIGHT, push)).scaled_local(basis.get_scale())
 		var toe: Vector3 = feet[tag]["sole_tip"]
 		anchor += basis * toe - pushed * toe
+		contact["weight"] = weight
 		_solve_leg(node, tag, anchor, pushed, weight)
 	node.set_meta("gait_contacts", contacts)
 
@@ -2743,9 +2896,24 @@ func _pose_receive_contacts(node: Node3D, index: int) -> void:
 
 ## Actual contacts for actions with no queued plant. Keep these separate from
 ## the forecast used during a pass's wind-up. Never move the ball to the boot.
+## Footed strikes. A planned one is met by `_pose_strike_contacts`; one with no
+## wind-up -- first time, or struck the moment it was reached -- is met here, at
+## the touch, or nothing takes the boot to the ball at all.
+const FOOTED_STRIKES := [
+	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS,
+	SimTelemetry.Touch.THROUGH_BALL, SimTelemetry.Touch.CROSS,
+	SimTelemetry.Touch.SHOT, SimTelemetry.Touch.CLEARANCE,
+]
+
+
 func _pose_touch_contacts(node: Node3D, index: int, clock: float, anim: int, age: float, dribbling: bool) -> void:
-	var active := dribbling or anim in [SimConsts.Anim.TRAP, SimConsts.Anim.TACKLE, SimConsts.Anim.VOLLEY]
-	if not active or age < 0.0 or age > 0.3:
+	var unplanned := anim in [SimConsts.Anim.KICK_LIGHT, SimConsts.Anim.KICK_HARD] \
+		and FOOTED_STRIKES.has(_curr.player_touch_kind[index]) \
+		and int(node.get_meta("contact_plant", -1)) < 0
+	var active := dribbling or unplanned or anim in [SimConsts.Anim.TRAP, SimConsts.Anim.TACKLE, SimConsts.Anim.VOLLEY]
+	# The drawn frame trails the snapshot by up to a tick, so the touch tick
+	# itself is drawn at an age of about minus one tick.
+	if not active or age < -SimConsts.DT or age > 0.3:
 		node.set_meta("touch_support_tick", -1)
 		return
 	var contact: Vector3 = _curr.player_touch_pos[index]
@@ -2768,14 +2936,16 @@ func _pose_touch_contacts(node: Node3D, index: int, clock: float, anim: int, age
 		node.set_meta("touch_support_anchor", anchor)
 		node.set_meta("touch_support_basis", node.global_basis)
 		node.set_meta("touch_support_tick", tick)
-	if not dribbling:
-		_solve_leg(node, support, node.get_meta("touch_support_anchor"),
-			node.get_meta("touch_support_basis"), 1.0 - smoothstep(0.06, 0.22, age))
 	var line := SimConsts.horizontal(_curr.player_touch_out[index]).normalized()
 	var basis := node.global_basis
 	var point: Vector3 = feet[kicking]["tip"]
 	var meet := 1.0 - smoothstep(0.0, 0.09, age)
 	var knee_direction := Vector3.ZERO
+	if unplanned and _curr.player_sidefoot[index] == 1:
+		var yaw := -atan2(line.z, line.x) + PI * 0.5 + _out(foot) * PI * 0.5
+		basis = Basis(Vector3.UP, yaw).scaled_local(node.global_basis.get_scale())
+		point = feet[kicking]["inside"]
+		knee_direction = basis.z
 	if anim == SimConsts.Anim.TRAP:
 		# Present the inside to the arriving ball, then give in its direction.
 		var incoming := SimConsts.horizontal(_curr.player_touch_in[index]).normalized()
@@ -2789,6 +2959,13 @@ func _pose_touch_contacts(node: Node3D, index: int, clock: float, anim: int, age
 		meet = 1.0 - smoothstep(0.08, 0.22, age)
 	contact.y = maxf(contact.y, BALL_DRAW_RADIUS) + _turf(contact.x, contact.z)
 	var target := contact - line * BALL_DRAW_RADIUS - basis * point
+	if unplanned:
+		_lunge_toward(node, kicking, target, meet)
+	# The support leg after the lunge, so it is placed under the body that is
+	# actually there.
+	if not dribbling:
+		_solve_leg(node, support, node.get_meta("touch_support_anchor"),
+			node.get_meta("touch_support_basis"), 1.0 - smoothstep(0.06, 0.22, age))
 	_solve_leg(node, kicking, target, basis, meet, knee_direction)
 
 
