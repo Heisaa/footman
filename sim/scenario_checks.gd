@@ -69,7 +69,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 		"long-range":
 			c.append(_shot_from("shoots from range", 20.0, true))
 		"race":
-			c.append(_faster_wins("the faster man gets there first", true))
+			c.append(_faster_wins("the faster man gets there first"))
 		"aerial":
 			c.append(_header_any("somebody heads it"))
 			c.append(SimScenario.never(_bounces_untouched("it bounces between them untouched")))
@@ -126,7 +126,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(_errand_seen("the defender jockeys him", SimMovement.Errand.JOCKEY, false))
 			c.append(_errand_seen("steps in when he runs at him", SimMovement.Errand.STEP_IN, false, true))
 		"late-chase":
-			c.append(_bodies_past_ball("a seventh man goes past the ball (34)", 7, true))
+			c.append(_last_man_above("the side squeezes up: its last man averages above -15 m", -15.0))
 	return c
 
 
@@ -450,3 +450,16 @@ static func _bodies_past_ball(label: String, n: int, wanted: bool) -> SimScenari
 static func _mark(wanted: bool, c: SimScenario.Check) -> SimScenario.Check:
 	c.wanted = wanted
 	return c
+
+
+## The deepest outfielder of the side, averaged over the trial once three
+## seconds have gone, stands above `x` in the side's own frame (halfway is 0).
+static func _last_man_above(label: String, x: float, wanted := false) -> SimScenario.Check:
+	return _mark(wanted, SimScenario.on_tick(label, func(sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool:
+		var deepest := INF
+		for p in ctx.players:
+			if p.team == sc.attacking_team and p.on_pitch and not p.is_keeper:
+				deepest = minf(deepest, ctx.pitch.orient(sc.attacking_team, p.pos).x)
+		st["sum"] = float(st.get("sum", 0.0)) + deepest
+		st["n"] = int(st.get("n", 0)) + 1
+		return int(st["n"]) >= 3 * SimConsts.TICK_HZ and float(st["sum"]) / float(st["n"]) > x))

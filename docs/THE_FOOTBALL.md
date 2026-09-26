@@ -141,7 +141,7 @@ header; between, the chest.
 | The body as its own state — side-step, backpedal | built | `SimPlayer.look_target` |
 | The head turning to scan | absent — the head turns with the hips | `SimMatchView3D.pose_gait` |
 | Morale | absent — written on a goal, read by nothing | `SimMatch` |
-| Reading the score and the clock | absent (34) | |
+| Reading the score and the clock | built — behind late, the plan's dials go more direct, riskier and higher, the shape squeezes up to 10 m and one more man goes in behind and into the box; ahead late, the reverse | `SimGameState` |
 
 ## Proposal numbers
 
@@ -169,7 +169,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 31 | The one-two | built |
 | 32 | Inviting contact, the feint at a standstill | built |
 | 33 | The runner ahead of the ball | generated and served; rate open |
-| 34 | The score and the clock | open |
+| 34 | The score and the clock | built, `SimGameState` |
 | 35 | The stronger foot | built |
 | 36 | Bend by the foot | built |
 | 37 | The two tempos | built |
@@ -179,7 +179,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 41 | The orientation beat, enforced | built |
 | 42 | The aerial duel, and nodding it down | built |
 | 43 | The goal kick | open |
-| 44 | A centre-back as fast as a striker | race fixed; the draw open |
+| 44 | A centre-back as fast as a striker | race fixed, and the unseen defender no longer brakes; the draw open |
 | 45 | The take-on | built |
 | 46 | Where the shot is taken from, the settling touch | built |
 | 47 | The ball running away from its carrier | built |

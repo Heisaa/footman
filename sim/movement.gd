@@ -655,8 +655,9 @@ static func _insert_ranked(pid: int, t: float) -> void:
 # --- Target selection -------------------------------------------------------
 
 
-## The pace of a chaser who has not yet reacted to the strike: legs that have
-## had no news do not sprint. See the gate below.
+## The pace a chaser who has not yet reacted to the strike may speed up to:
+## legs that have had no news do not sprint. A man already running keeps his
+## pace. See the gate below.
 const UNSEEN_PACE := 0.35
 
 ## How far past the intercept the man a ball in behind was struck to carries his
@@ -824,9 +825,15 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		# sprinted the tick a ball was played over it from a striker at its
 		# back. Same clock, one answer -- and his own side's ball is exempt in
 		# the clock itself, it is their ball.
+		#
+		# Unseen, he cannot speed up; he does not brake either. Capped flat at
+		# `UNSEEN_PACE`, a centre-back already running with a striker braked
+		# from 5.4 to 3.6 m/s in the quarter-second before he reacted, and lost
+		# every race in `race` -- eight of eight, faster or not.
 		if ctx.ball.last_touch_team != p.team \
 				and SimDuel.ball_news_age(ctx, p) < p.reaction:
-			p.move_speed_cap = minf(p.move_speed_cap, p.max_speed() * UNSEEN_PACE)
+			var going := SimConsts.horizontal_length(p.vel)
+			p.move_speed_cap = minf(p.move_speed_cap, maxf(p.max_speed() * UNSEEN_PACE, going))
 		# A shield is a body between the man and the ball. `_play_hold` chose
 		# it; this is where it is made: the hips turned away from the
 		# challenger, and the pace held under the strafe cap so they stay
@@ -1054,6 +1061,10 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 		lerpf(3.0, 9.0, tactics.tempo) * squeeze,
 		phase)
 	x += phase_shift
+	# The score and the clock: a side chasing the game goes up, one protecting
+	# a lead sits in (`SimGameState`, 34).
+	if not p.is_keeper:
+		x += SimGameState.push(ctx, p.team, phase)
 
 	# A defender never positions behind their own goal line.
 	x = clampf(x, -pitch.half_length + 4.0, pitch.half_length - 1.0)

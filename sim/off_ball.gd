@@ -779,7 +779,7 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 	var quota: Array = SETTLE_QUOTA if SimTempo.phase_of(ctx, team) == SimTempo.SETTLE else QUOTA
 	for i in _pick_ids.size():
 		var kind: int = _pick_kinds[i]
-		if used[kind] >= int(quota[kind]):
+		if used[kind] >= int(quota[kind]) + SimGameState.extra_runners(ctx, team, kind):
 			chose_blocked[kind] += 1
 			continue
 		var pid: int = _pick_ids[i]

@@ -7,6 +7,9 @@ var club_name := "Home"
 var short_name := "HOM"
 var formation: SimFormation = SimFormation.four_three_three()
 var tactics: SimTactics = null
+## The plan's own dials, which `tactics` is written from once the score and the
+## clock start to move it (`SimGameState`). Null until then.
+var plan: SimTactics = null
 ## Players in slot order: index i occupies formation slot i.
 var players: Array[SimPlayer] = []
 ## Players available on the bench.

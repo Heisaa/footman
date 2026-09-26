@@ -1146,9 +1146,13 @@ static func race_behind() -> SimScenario:
 			cb.pos = at + Vector3(-dir * 4.0, 0.0, -1.2)
 			cb.vel = Vector3(dir * PACE, 0.0, 0.0)
 			_face(cb, ctx.pitch.target_goal(team))
-			# The ball already running away from both of them.
-			_put_in_flight(ctx, Vector3(at.x, SimConsts.BALL_RADIUS, at.z),
-				Vector3(dir * 9.0, 0.0, 0.0))
+			# The ball already running away from both of them, far enough that
+			# pace decides it. Knocked 9 m/s from level with them it was a
+			# thirteen-metre race, which the striker's head start -- he knows
+			# where it is going, the defender reacts -- settled whoever was
+			# quicker.
+			_put_in_flight(ctx, Vector3(at.x + dir * 4.0, SimConsts.BALL_RADIUS, at.z),
+				Vector3(dir * 11.0, 0.0, 0.0))
 			ctx.update_possession())
 
 
@@ -1578,8 +1582,8 @@ static func jockey_drill() -> SimScenario:
 			ctx.update_possession())
 
 
-## A goal down with four minutes left, on the ball at halfway. Nothing reads
-## the score yet (**34**), so this is the ordinary football of the first minute.
+## A goal down with four minutes left, on the ball at halfway (**34**,
+## `SimGameState`).
 static func late_chase() -> SimScenario:
 	return _make("late-chase", "a goal down, four minutes left, ball at halfway",
 		"Bodies pour forward past the ball and it goes long early. A side chasing the game.", 7.0,
@@ -1588,12 +1592,15 @@ static func late_chase() -> SimScenario:
 			var dir := ctx.pitch.attack_dir(team)
 			var at := Vector3(-4.0 * dir, 0.0, 0.0)
 			var holder := _one(ctx, team, [SimRole.CB, SimRole.DM])
-			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), holder)
-			holder.pos = at
-			_face(holder, ctx.pitch.target_goal(team))
+			# The score and the clock before the side is placed: it has been
+			# chasing for a while, and stands like it.
 			ctx.period = SimConsts.Period.SECOND_HALF
 			ctx.clock = ctx.config.minutes * 60.0 - 240.0
 			ctx.score = [0, 1] if team == SimConsts.TEAM_HOME else [1, 0]
+			SimGameState.apply(ctx)
+			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), holder)
+			holder.pos = at
+			_face(holder, ctx.pitch.target_goal(team))
 			ctx.update_possession())
 
 

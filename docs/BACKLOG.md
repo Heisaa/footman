@@ -29,6 +29,22 @@ Left:
    every attacking row was judged against no defence, so expect rework and treat
    it as scheduled, not a regression.
 
+## The order, 2026-09-26
+
+Most of the list comes from four causes, so they go first:
+
+1. ~~The unseen defender braked~~ and ~~nothing read the score~~: done.
+2. **Wide play is steered infield** (51): the facing tax on every carry off
+   goal-facing, and a value map flat at the byline. Moves crosses, the
+   pull-back and some corners.
+3. **Off-ball men only re-plan when the man on the ball decides** (29, 33):
+   re-plan on events -- a wide man with his head up, a ball struck into space.
+4. **Time is not priced**: a touch-then-act option is scored as if the
+   defence waits. Volley, pull-back finish, chip, range shot, release rate (28).
+5. Conceding corners (50, 5), then pressing as a unit (the lane-cutter).
+6. Scanning memory (the switch is never generated), then the one-two as one
+   candidate.
+
 ## Open proposals
 
 1. **33 — the runner ahead of the ball.** The chain now runs end to end: the
@@ -51,24 +67,18 @@ Left:
 4. **30 — the rest of positional play.** The link station is built; the middle
    third still holds about 70% of touches. The owner wants fewer offsides, by eye,
    though the count sits inside its band.
-5. **34 — nothing reads the score or the clock.** `ctx.score` is read by nothing
-   that decides. One function from goal difference and minutes left onto the dials
-   the plans already set (`directness`, `line_height`, `counter`,
-   `retention_bias`, `QUOTA`), and its mirror for the side protecting a lead. It
-   must change the shape of the match, not scale scoring. It makes goals correlated
-   within a match; measure with `chains --against`.
-6. **28 — touch rate.** The ball is played on about every second; football takes
+5. **28 — touch rate.** The ball is played on about every second; football takes
    two to three. The carry repricing and the two tempos (37) moved it little. Tied
    to the density question below.
-7. **24 — the pass model is under-confident, and it is `space`.** The terms fail
+6. **24 — the pass model is under-confident, and it is `space`.** The terms fail
    together and are multiplied as if they did not. Do not close it with a scale
    factor. Its named mechanic (`SimDecision.CORRELATED`) was built and failed on
    mechanism.
-8. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
+7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named
    mechanic (`LENGTH_COST_DIRECT`) failed.
-9. **38 and 44 — attributes make a player better, never different.** The draw
+8. **38 and 44 — attributes make a player better, never different.** The draw
    `lerpf(0.35 + 0.3 * q, q, relevance)` spans 0.07 of attribute across roles
    against 0.12 of draw spread, and can only pull an attribute up: a player has
    strengths and no weaknesses, and a centre-back is as quick as a striker. The
@@ -76,9 +86,9 @@ Left:
    trait attach to a candidate's score or its generation (a value knob cannot
    create an option); drawn or authored; can a viewer see one unprompted. Touches
    every player, so it is the owner's call and waits for 33 and 30.
-10. **43 — a goal kick is nine passes in his own half and a turnover.** Nowhere
+9. **43 — a goal kick is nine passes in his own half and a turnover.** Nowhere
     forward to put the ball: 30 and 33 seen from the keeper. Should follow them.
-11. **19 — paired-run contrast.** An instrument. Two runs diverge within seconds of
+10. **19 — paired-run contrast.** An instrument. Two runs diverge within seconds of
     the first different decision, so a diff measures a different match; the only
     honest output is the divergence tick (a knob that never diverges is dead).
 
@@ -97,9 +107,8 @@ Left:
 `scenario --checks` at 8 trials. Each is a `wanted`
 check or an audit category; watch its bookmark before building on it.
 
-- **The defender never wins a race** (`race`): the striker got there first in 8
-  of 8, including every seed where the centre-back was faster (by up to
-  1 m/s). 44 is not the draw alone; the defender does not race.
+- ~~The defender never wins a race~~: he braked to 35% of his pace until he
+  reacted. Fixed; `race` also lengthened so pace decides it.
 - **Scenario acts that never happen in 8 trials**: the long diagonal (`switch`),
   a shot from 20 m+ (`long-range`), the one-two (`wall-pass`), the pass to the
   overlapping full-back (`overlap`), a chip or rounding the keeper
