@@ -2614,7 +2614,7 @@ static func _lofted_lead(ctx: SimContext, mate: SimPlayer, believed: Vector3, tr
 	for share in LOFTED_LEADS:
 		var at := _keep_in_play(ctx, believed.lerp(far, share))
 		at.y = 0.0
-		var own := ctx.value.control_at_time(ctx, at, mate.team, travel, -1)
+		var own := ctx.value.control_at_pass(ctx, at, mate.team, travel, mate.id, -1, true)
 		if own > best_own + 1e-4:
 			best_own = own
 			best = at
