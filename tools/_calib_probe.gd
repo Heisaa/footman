@@ -1,0 +1,48 @@
+extends SceneTree
+## Pass-model calibration pooled over several matches: what the model said
+## against what arrived, by kind and bucket, and each factor's mean on the
+## balls that arrived against the ones that did not.
+func _initialize() -> void:
+	var sums := PackedFloat32Array()
+	var parts := PackedFloat32Array()
+	var minutes := float(OS.get_environment("CAL_MIN")) if OS.has_environment("CAL_MIN") else 30.0
+	for sd in [3, 7, 11, 19, 23, 29, 31, 37, 41, 43]:
+		var opts := SimRunner.Options.new()
+		opts.seed_value = sd
+		opts.minutes = minutes
+		var m := SimRunner.build(opts)
+		m.run_to_completion()
+		if sums.size() != SimDecision.calib.size():
+			sums.resize(SimDecision.calib.size())
+			parts.resize(SimDecision.calib_parts.size())
+		for i in sums.size():
+			sums[i] += SimDecision.calib[i]
+		for i in parts.size():
+			parts[i] += SimDecision.calib_parts[i]
+	var nb := SimDecision.CALIB_BUCKETS.size() + 1
+	for kind in [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS, SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]:
+		var line := "%-12s" % SimDecision.Action.keys()[kind]
+		var tn := 0.0
+		var ts := 0.0
+		var tok := 0.0
+		for b in nb:
+			var base: int = (kind * nb + b) * SimDecision.CAL_SLOTS
+			var n := sums[base + SimDecision.CAL_N]
+			if n <= 0.0:
+				continue
+			tn += n
+			ts += sums[base + SimDecision.CAL_SAID]
+			tok += sums[base + SimDecision.CAL_OK]
+			line += "  [%s n%d said %.2f got %.2f]" % [b, int(n), sums[base + SimDecision.CAL_SAID] / n, sums[base + SimDecision.CAL_OK] / n]
+		print(line)
+		if tn > 0:
+			print("   total n%d said %.2f got %.2f" % [int(tn), ts / tn, tok / tn])
+			var fl := "   factors (arrived / not):"
+			for k in SimDecision.PARTS:
+				var side_ok: int = kind * SimDecision.CALIB_KIND_STRIDE + 1 * SimDecision.CALIB_PART_STRIDE
+				var side_no: int = kind * SimDecision.CALIB_KIND_STRIDE
+				var nok := parts[side_ok]
+				var nno := parts[side_no]
+				fl += " %s %.2f/%.2f" % [["space","in time","lane","control","struck"][k], parts[side_ok + 1 + k] / maxf(nok, 1), parts[side_no + 1 + k] / maxf(nno, 1)]
+			print(fl)
+	quit()

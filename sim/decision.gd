@@ -2851,8 +2851,25 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 	# A ball along the floor has no `control` term. See `receiver_touch`: whether
 	# the man takes it cleanly is not whether the ball reaches him, and it is
 	# priced on what the pass is worth instead.
-	_note_parts(space, in_time, lane, 1.0, struck)
-	return clampf(space * in_time * lane * struck, 0.0, 0.99)
+	# A ball into space that misses its mark is not a lost ball: it is a ball on
+	# other grass, and the lofted ball already prices it there (`_scattered`).
+	# Charged as lost, the through ball said 0.48 over six matches and arrived
+	# 64% of the time. To feet the miss is the ball running past a standing man,
+	# and the pass to feet was already calibrated, so it stays as it was.
+	var delivered := struck
+	if into_space and space > 1e-4:
+		var line := SimConsts.horizontal(to - from)
+		if line.length_squared() > 1e-6:
+			var off := line.normalized() * SimTouch.long_sigma(player, player.attrs.passing,
+				distance, SimTouch.LONG_GROUND)
+			var missed := 0.5 * (
+				ctx.value.control_at_pass(ctx, _keep_in_play(ctx, to + off), player.team,
+					travel + windup, receiver.id, player.id, true)
+				+ ctx.value.control_at_pass(ctx, _keep_in_play(ctx, to - off), player.team,
+					travel + windup, receiver.id, player.id, true))
+			delivered = clampf(lerpf(missed, space, struck) / space, 0.0, 1.0)
+	_note_parts(space, in_time, lane, 1.0, delivered)
+	return clampf(space * in_time * lane * delivered, 0.0, 0.99)
 
 
 ## How sure the receiver is of being where the ball is going. `margin` is the
@@ -3021,7 +3038,14 @@ const AERIAL_TOLERANCE := 1.8
 static func _lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = Action.LOFTED_PASS, windup: float = 0.0) -> float:
 	# A ball in the air cannot be cut out along the ground, but it is harder to
 	# control and easier to attack in the air.
-	var arrival := ctx.value.control_at_time(ctx, to, player.team, flight + windup, player.id)
+	# The ball is aimed at a man, so the contest at the drop is the one an aimed
+	# ball is priced with: another body takes it only by getting in front of it
+	# (`control_at_pass`), not by drawing level in a neutral race to the grass.
+	# The race is what the ground pass stopped using and was calibrated by;
+	# kept for the air it read 0.62 on the lofted balls that arrived and 0.58 on
+	# the ones that did not, and 0.39 against 0.38 for the cross.
+	var arrival := ctx.value.control_at_pass(ctx, to, player.team, flight + windup,
+		receiver.id, player.id, true)
 	var aerial: float = lerpf(0.55, 0.95, (receiver.attrs.heading + receiver.attrs.jumping) * 0.5)
 	var distance := SimConsts.horizontal_length(to - ctx.ball.pos)
 	# The skill the ball is *struck* with. `SimTouch.lofted_pass` hits a cross with
@@ -3057,8 +3081,21 @@ static func _lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, fli
 	var delivered: float = clampf(lands / maxf(arrival, 1e-4), 0.0, 1.0)
 	# `struck` carries the passer's own skill as well here, and the two terms a
 	# ground ball has and this one does not come back as 1.0 rather than as a gap.
-	_note_parts(arrival, 1.0, 1.0, aerial, delivered * lerpf(0.7, 0.95, skill))
-	return clampf(arrival * aerial * delivered * lerpf(0.7, 0.95, skill), 0.0, 0.97)
+	# The receiver's head only matters where somebody else goes up with him:
+	# the share of the drop he does not already own. Charged on every ball it
+	# was a constant -- 0.77 on the lofted balls that arrived and 0.76 on the
+	# ones that did not, over six matches -- and with the passer's skill charged
+	# a second time on top of `execution_accuracy`, which already reads it, the
+	# model said 0.36 for balls that arrived 65% of the time.
+	var contested := aerial_contest(arrival, aerial)
+	_note_parts(arrival, 1.0, 1.0, contested, delivered)
+	return clampf(arrival * contested * delivered, 0.0, 0.97)
+
+
+## The aerial ability's share of a lofted ball's success: nothing where the drop
+## is his, all of `aerial` where it is at best an even contest.
+static func aerial_contest(arrival: float, aerial: float) -> float:
+	return lerpf(1.0, aerial, clampf(2.0 * (1.0 - arrival), 0.0, 1.0))
 
 
 ## Who owns the grass a mis-hit ball actually lands on, as the mean of the two
