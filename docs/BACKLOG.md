@@ -88,16 +88,23 @@ nearby marker far below football's completion. It is the next thing.
    run at a fifth of football's rate. The run and the cross are rarely live in the
    same tick in open play: the off-ball layer re-assigns intent only when a man on
    the ball is deciding, and the wide moment falls between.
-4. **30 — the rest of positional play.** The link station is built; the middle
-   third still holds about 70% of touches. The owner wants fewer offsides, by eye,
+4. **30 — the rest of positional play.** The link station is built; touches
+   by third are now 21/51/28% (four matches, 2026-09-26), close to football. The owner wants fewer offsides, by eye,
    though the count sits inside its band.
-5. **28 — touch rate.** The ball is played on about every second; football takes
-   two to three. The carry repricing and the two tempos (37) moved it little. Tied
-   to the density question below.
+5. **28 — touch rate** — no longer the problem stated. A man holds the ball
+   1.2 s on average (2.5 s in an attack), a pass comes every five seconds of
+   play, and passes are now too *few*: 98 a team against the owner's 132-154.
+   Carries and passes are both calibrated (said 0.85, kept 90% in an open lane;
+   passes above), so the balance is a value question, and a tuning one.
 6. **24 — the pass model's calibration** — done for the ball in the air,
    2026-09-26, ten full matches, said against arrived: ground 0.80/0.77,
    lofted 0.36/0.65 -> 0.66/0.61, through 0.38/0.54 -> 0.57/0.58, cross
    0.28/0.45 -> 0.47/0.62 (n=16). `tools/_calib_probe.gd` pools the tallies.
+   What is left of 24 is the ground pass rated risky: under 0.55 it said
+   about 0.42 and 57% arrived, and no factor separates arrived from lost there
+   (space 0.80/0.84, in time 0.87/0.90, lane 0.75/0.70, struck 0.87/0.87) --
+   the correlated terms, multiplied. `tools/_lowpass_probe.gd`. `CORRELATED`
+   failed on this once; a fresh idea is wanted, not that one again.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named

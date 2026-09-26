@@ -221,6 +221,10 @@ static var calib := PackedFloat32Array()
 ## ground pass is three quarters of every played ball and the aerial branch cannot
 ## be seen at all.
 static var calib_parts := PackedFloat32Array()
+## Every played ball's factors and whether it arrived, for a probe that wants
+## them one at a time. Off unless asked; nothing in `sim/` reads it.
+static var calib_logging := false
+static var calib_log: Array = []
 const CALIB_PART_STRIDE := PARTS + 1
 const CALIB_KIND_STRIDE := 2 * CALIB_PART_STRIDE
 
@@ -406,6 +410,11 @@ static func note_pass_outcome(passer: int, touch: int, ok: bool) -> void:
 	calib[base + CAL_SAID] += model
 	if ok:
 		calib[base + CAL_OK] += 1.0
+	if calib_logging:
+		var row := [action, ok]
+		for k in PARTS:
+			row.append(_flight[passer * PARTS + k])
+		calib_log.append(row)
 	var side := action * CALIB_KIND_STRIDE + (1 if ok else 0) * CALIB_PART_STRIDE
 	calib_parts[side] += 1.0
 	for k in PARTS:

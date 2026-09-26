@@ -28,29 +28,24 @@ matters.
 
 ## Known rough
 
-Figures are from early September, at `clock_rate` 10. Treat them as direction,
-not current value.
+Four full matches at `clock_rate` 10, 2026-09-26 (`tools/_tempo_probe.gd`), per
+team: 98 passes at 70% completed, 7.1 shots, 1.5 goals, 1.0 corners; touches by
+third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote.
 
 - **Two fast tests failed as of 2026-09-02** and predate that day's work:
   `test_value_field` (peak threat 0.126 against a floor of 0.15) and
-  `test_distances` (a moving man's 20 m and 40 m lofted passes finish 27.3 m and
-  46.0 m out against ceilings of 26 and 46). Unchecked since.
-- **Corners** run about 1.6 a team a match (sixteen halves, 2026-09-26), above
-  the 0.5 sanity floor and under football's 3-8.
+  `test_distances` (lofted passes finish 27.3 m and 46.0 m out against ceilings
+  of 26 and 46). Unchecked since.
+- **Passes are few**: 98 a team against the owner's 132-154 (2026-08-25). It was
+  104 before today's work, so the August 169-192 were already stale.
+- **Corners** about 1.0-1.6 a team a match, above the 0.5 floor and under
+  football's 3-8.
 - **The goals ceiling is suspended** at 16 until the defensive pass closes
-  (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`).
-- **The match is sparse**: about a tenth of football's per-match totals. The
-  density question in `docs/BACKLOG.md` is the owner's.
-- **Conversion is high**: roughly a third of shots score against football's
-  tenth. Part is the compressed match's scoring fit, which is the format; part
-  is a defence still being built.
-- **The middle third holds about 70% of touches**, the final third about 17%.
+  (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`). Goals are 3.0 a match
+  now, inside the 2.9-4.1 target.
 - **The side stands about 9 m off its own shape** and spreads over 7 of 15 grid
-  cells where a side spread properly uses 8 or 9 (`diagnose`, `The clump`,
-  `Holding the shape`).
-- **Headed attempts are a fifth of football's** (BACKLOG 29).
-- **Squad quality shows in ball control, not in chance creation.** Whether the
-  better side looks better is the owner's to check:
+  cells where a side spread properly uses 8 or 9 (`diagnose`, `The clump`).
+- **Squad quality shows in ball control, not in chance creation.**
   `match_view_3d.QUALITY_LADDER` walks 0.6 v 0.6, 1.0 v 1.0 and 1.0 v 0.6.
 
 ## Checks without the eye
