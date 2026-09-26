@@ -15,6 +15,7 @@ func run() -> void:
 	_test_squad_has_one_or_two_tails()
 	_test_forced_tail_reaches_the_tail()
 	_test_reputation_moves_the_mean()
+	_test_a_role_has_weaknesses()
 	_test_epithets_only_on_tails()
 	_test_knowledge_starts_vague_and_sharpens()
 	_test_best_eleven_fills_the_shape()
@@ -117,6 +118,25 @@ func _test_forced_tail_reaches_the_tail() -> void:
 	# The exchange is the point: a tail is uneven, not merely better.
 	var plain := WorldGen.player(rng, 4, SimRole.ST, 0.5, weights)
 	check(hammer.attrs.power > plain.attrs.power, "the tail is above the ordinary man where it is named")
+
+
+func _test_a_role_has_weaknesses() -> void:
+	# The draw's centres, which is the mechanism: a role's strength at his
+	# level, what it has no view on at or under it, its weakness below that, at
+	# every level a club can be.
+	for quality in [0.30, 0.55, 0.80]:
+		var off := SimAttributes.off_role_level(quality)
+		check(off <= quality, "off-role is drawn above his own level at %.2f" % quality)
+		check_near(SimAttributes.profile_centre(quality, off, 1.0), quality, 1e-6, "a full strength is drawn at his level")
+		check_less(SimAttributes.profile_centre(quality, off, -0.5), off, "a weakness is drawn under the off-role level at %.2f" % quality)
+		# Pace, the one the backlog named: a centre-back's is a weakness and a
+		# winger's the whole point of him.
+		var cb_pace := SimAttributes.profile_centre(quality, off, float(SimRole.generation_profile(SimRole.CB)["pace"]))
+		var w_pace := SimAttributes.profile_centre(quality, off, float(SimRole.generation_profile(SimRole.WIDE)["pace"]))
+		check_less(cb_pace, w_pace, "a centre-back is drawn as quick as a winger at %.2f" % quality)
+	# The weakness is for the draw alone: a quick centre-back is still rated
+	# above a slow one.
+	check_greater(float(SimRole.attribute_weights(SimRole.CB)["pace"]), 0.0, "pace stopped counting in a centre-back's rating")
 
 
 func _test_reputation_moves_the_mean() -> void:

@@ -121,18 +121,39 @@ static func left_foot_chance(side: float) -> float:
 	return lerpf(LEFT_FOOTED, LEFT_FOOTED_ON_RIGHT, clampf(side, 0.0, 1.0))
 
 
+## How far under the off-role level the role's deepest weakness is drawn.
+const WEAKNESS_DROP := 0.25
+
+
+## Where an attribute his role has no view on is drawn, for a man of `quality`.
+##
+## Toward the middle of the population, so a top player is not good at
+## everything -- but never above his own level, or below quality 0.5 a striker
+## would tackle better than he shoots. At his level rather than under it,
+## because off-role includes touch and passing, and a gap under a bottom-club
+## man puts a third of his squad under `WorldNickname`'s calamity bar.
+static func off_role_level(quality: float) -> float:
+	return minf(0.35 + 0.3 * quality, quality)
+
+
+## The centre of the draw for one attribute. `lean` is its entry in
+## `SimRole.generation_profile`: 1 draws it at his quality, 0 at the off-role
+## level, -1 a `WEAKNESS_DROP` under that.
+static func profile_centre(quality: float, off_role: float, lean: float) -> float:
+	if lean >= 0.0:
+		return lerpf(off_role, quality, minf(lean, 1.0))
+	return off_role + WEAKNESS_DROP * maxf(lean, -1.0)
+
+
 ## Generates a plausible attribute set for a role at a given quality (0..1),
 ## with `spread` controlling how lumpy the player is. `side` is where the slot
 ## stands across the pitch, -1 to 1, and is read by the foot alone.
 static func generate(rng: SimRng, role: int, quality: float, spread: float = 0.12, side: float = 0.0) -> SimAttributes:
 	var a := SimAttributes.new()
-	var weights: Dictionary = SimRole.attribute_weights(role)
+	var profile: Dictionary = SimRole.generation_profile(role)
+	var off_role := off_role_level(quality)
 	for key in ALL:
-		# Role-relevant attributes cluster near the player's quality; the rest
-		# drift toward the middle of the population.
-		var relevance := float(weights.get(key, 0.0))
-		var centre: float = lerpf(0.35 + 0.3 * quality, quality, clampf(relevance, 0.0, 1.0))
-		var v: float = rng.gauss_clamped(centre, spread, 2.5)
+		var v: float = rng.gauss_clamped(profile_centre(quality, off_role, float(profile.get(key, 0.0))), spread, 2.5)
 		a.set(key, clampf(v, 0.05, 0.99))
 	if role == SimRole.GK:
 		for key in KEEPING:

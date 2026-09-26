@@ -114,14 +114,17 @@ nearby marker far below football's completion. It is the next thing.
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named
    mechanic (`LENGTH_COST_DIRECT`) failed.
-8. **38 and 44 — attributes make a player better, never different.** The draw
-   `lerpf(0.35 + 0.3 * q, q, relevance)` spans 0.07 of attribute across roles
-   against 0.12 of draw spread, and can only pull an attribute up: a player has
-   strengths and no weaknesses, and a centre-back is as quick as a striker. The
-   owner's shape is traits, a separate layer beside the attributes. Open: does a
-   trait attach to a candidate's score or its generation (a value knob cannot
-   create an option); drawn or authored; can a viewer see one unprompted. Touches
-   every player, so it is the owner's call and waits for 33 and 30.
+8. **38 and 44 — traits beside the attributes.** Roles now have weaknesses:
+   `SimRole._WEAKNESSES` draws a role's typical gaps below the off-role level,
+   so at quality 0.55 a centre-back's pace centres at 0.39 against a winger's
+   0.55, and a striker's tackling at 0.27 (`tools/_role_shape_probe.gd`). What
+   is left is the owner's shape: traits, a separate layer that makes two men in
+   one role differ. Open: does a trait attach to a candidate's score or its
+   generation (a value knob cannot create an option); drawn or authored; can a
+   viewer see one unprompted. Waits for 33 and 30.
+   At the bottom of the band (quality 0.30) the draw sits at the man's own
+   level rather than above it, so 4.2 men a squad fall under
+   `WorldNickname`'s absolute calamity bar, from 2.4.
 9. **43 — a goal kick is nine passes in his own half and a turnover.** Nowhere
     forward to put the ball: 30 and 33 seen from the keeper. Should follow them.
 10. **19 — paired-run contrast.** An instrument. Two runs diverge within seconds of
