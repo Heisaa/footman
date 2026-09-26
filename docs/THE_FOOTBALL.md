@@ -65,6 +65,7 @@ defensive pass ends with a re-watch of the attack.
 | Arrive as the ball does | built | `SimOffBall.MEET_EASE` |
 | Link the defence to the strikers | built — the playmaker and half of each central midfielder stand between the lines in possession (30 has the rest) | `SimMovement._link_station` |
 | Be served when the run is made | partial — the run in behind is served; the box run rarely (33) | `SimOffBall`, `_add_passes` |
+| Attack the box while a cross is coming | built — the box run is lifted while a man of ours is wide on the ball in the final third, the man on the ball never claims a box point, and a far-side runner is judged by his distance from goal, not from the ball | `SimOffBall.BOX_CROSS_RUN`, `_box_claims` |
 
 ## Defending
 

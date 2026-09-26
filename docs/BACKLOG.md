@@ -38,8 +38,14 @@ Most of the list comes from four causes, so they go first:
    the goal, the carry is charged along the run, and a pass for a shot is out
    of the length prior. The winger reaches the line and cuts it back; crosses
    stay rare until the box is attacked (3).
-3. **Off-ball men only re-plan when the man on the ball decides** (29, 33):
-   re-plan on events -- a wide man with his head up, a ball struck into space.
+3. ~~Too few men attack the box when a cross is coming~~ (29): done, and the
+   cause was not the one named here. The off-ball layer re-plans every 12
+   ticks already; what limited the box was the winger on the ball claiming one
+   of the three points himself, and range caps measured from the ball (42 m)
+   and a 26 m run cap that refused the far winger and the late midfielder.
+   Two men now attack the box while the winger has it, up from one. Crosses
+   stay rare, and that reads honest: carrying to the line and cutting back is
+   priced above a cross to two men.
 4. **Time is not priced**: a touch-then-act option is scored as if the
    defence waits. Volley, pull-back finish, chip, range shot, release rate (28).
 5. Conceding corners (50, 5), then pressing as a unit (the lane-cutter).

@@ -344,7 +344,7 @@ const BEHIND_WHY := [
 	"on the list",
 ]
 const BOX_WHY := [
-	"not his job", "too far from the ball", "not in their half", "already offside",
+	"not his job", "too far from goal", "not in their half", "already offside",
 	"no point free for him", "on the list",
 ]
 static var behind_why := PackedInt32Array()
@@ -682,6 +682,8 @@ const GIVE_AND_GO_RUN := 1.5
 ## multiplies BEHIND and SPACE by the same number, and space is what he mostly
 ## takes -- 385 to 15 on seed 7.
 const BREAK_RUN := 3.0
+## The lift on attacking the box while a cross is coming (`_cross_coming`).
+const BOX_CROSS_RUN := 2.5
 ## And what the pressure gate below relaxes to while it is on. A regain happens
 ## in the most crowded pocket on the pitch, so `BEHIND_MAX_PRESSURE` refuses the
 ## run at exactly the moment football makes it. The gate is right in settled
@@ -766,7 +768,11 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 			continue
 		if ctx.tick_index < _ready[pid]:
 			continue
-		if p.dist_to(ball) > RANGE:
+		# Far from the ball and far from their goal, he is holding shape. Far
+		# from the ball and near their goal, he is the far-side runner a cross
+		# is for, and `_box_point` is the one option that asks about him.
+		if p.dist_to(ball) > RANGE \
+				and SimConsts.horizontal_length(p.pos - ctx.pitch.target_goal(team)) > BOX_RANGE:
 			continue
 		# A pattern already has this man running somewhere specific. Two ideas
 		# about where one player should be is one too many.
@@ -974,6 +980,16 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 			_scores[BEHIND] *= lift
 		if not is_inf(_scores[SPACE]):
 			_scores[SPACE] *= lift
+
+	# And the cross coming: a man of ours wide in the final third with the ball
+	# is the moment the box is attacked, by the men whose points they are. The
+	# same shape as the two lifts above and after it, on the one run it is
+	# about. `CROSS_ON` was this as a flat worth, reverted on goal cost measured
+	# before the winger could reach the line (51) -- the argument the notes said
+	# to re-try it on. Probed in `cross-right` before it: while the winger had
+	# the ball, one man ran at the box and eight held station.
+	if not is_inf(_scores[BOX]) and _cross_coming(ctx, team):
+		_scores[BOX] *= BOX_CROSS_RUN
 
 	# And the break, which is the same shape applied to the whole side. Both
 	# options are non-negative here too, so the lift cannot turn a bad idea into
@@ -1439,10 +1455,11 @@ static func _note_channel(ctx: SimContext, team: int, point: Vector3, line: floa
 		behind_gap_n += 1
 
 
-## How far a man will run to attack a cross, and how far from the ball he can be
-## and still be part of the move.
-const BOX_MAX_RUN := 26.0
-const BOX_RANGE := 42.0
+## How far a man will run to attack a cross -- a late run from midfield
+## included, whose lateness `_box_reach` charges -- and how far from the goal
+## he can start it.
+const BOX_MAX_RUN := 36.0
+const BOX_RANGE := 45.0
 ## Whether he is there for it: 1 if he arrives inside the window, decaying to 0
 ## across `BOX_LATE`. One function, so the target he picks and the score the run
 ## gets are the same question asked once.
@@ -1571,7 +1588,10 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 	if not SimRole.is_attacking(p.role) and p.role != SimRole.CM:
 		box_why[0] += 1
 		return Vector3.INF
-	if p.dist_to(ball) > BOX_RANGE:
+	# Near enough to the box, not to the ball: the far winger forty-odd metres
+	# from a ball on the other flank is twenty from the far post, which is the
+	# run he makes. `BOX_MAX_RUN` in the claims and `_box_reach` decide.
+	if SimConsts.horizontal_length(p.pos - ctx.pitch.target_goal(team)) > BOX_RANGE:
 		box_why[1] += 1
 		return Vector3.INF
 	var dir := ctx.pitch.attack_dir(team)
@@ -1749,13 +1769,15 @@ static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary
 	# a man who can only just reach the far post still takes it if nobody better
 	# is going, and does not take it off a man who is arriving on time.
 	var pairs: Array = []
+	# The man on the ball is the one delivering it: a point he claims is a
+	# point nobody attacks. Measured in `cross-right`, the winger held one of
+	# the three on every trial he was nearest to it.
+	var carrier := ctx.ball.last_touch_player
 	for pid in ctx.team_players[team]:
 		var m: SimPlayer = ctx.players[pid]
-		if m.is_keeper or not m.on_pitch:
+		if m.is_keeper or not m.on_pitch or pid == carrier:
 			continue
 		if not SimRole.is_attacking(m.role) and m.role != SimRole.CM:
-			continue
-		if m.dist_to(ball) > BOX_RANGE:
 			continue
 		# The same offside test the caller applies to himself, so a man who would
 		# be refused it cannot stand on a point and keep somebody else off it.
