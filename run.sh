@@ -86,8 +86,8 @@ usage: ./run.sh <command> [args]
   view3d [--seed N]         open the 3D match view (needs a display).
   study [--seed N]          repeat the pass at quarter speed, framed with its
                             receiver; space pause, [ ] speed, . step, R replay.
-  animation-study          close-up loops for the nine animation groups.
-      [--group 1-9]        1-9 select, N next, R replay, space pause,
+  animation-study          close-up loops for the ten animation groups.
+      [--group 1-10]       1-9, 0 select, N next, R replay, space pause,
                             [ ] speed, comma/period step back/forward.
       [--world N]           two generated clubs of the league at world seed N
       [--home-club K]       instead of SimSquadGen squads: the clubs parade

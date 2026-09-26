@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery"]
 const SECONDS := 8.0
 
 
@@ -55,6 +55,16 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		9:
+			var directions := [Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, -1.0), Vector3(1.0, 0.0, 0.0), Vector3(-1.0, 0.0, 0.0)]
+			var travel: Vector3 = directions[clip]
+			var elapsed := clampf(age, 0.0, 0.45)
+			s.player_pos[0] = travel * (0.65 * elapsed - 0.45 * elapsed * elapsed)
+			s.player_vel[0] = travel * (0.65 - 0.9 * elapsed) if age >= 0.0 and age < 0.45 else Vector3.ZERO
+			if age >= 0.0 and age < 0.45:
+				s.player_anim[0] = SimConsts.Anim.STUMBLE
+			s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, -3.0)
+			return "Stumble: catch the step, load the knee and recover — " + ["left", "right", "forward", "backward"][clip]
 		7:
 			if clip < 2:
 				var roll := clampf(age, 0.0, 0.8)
@@ -151,9 +161,13 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 			return ("Cushion a pass" if trap else "Nudge while moving") + _foot_name(s)
 		2:
 			if clip < 2:
-				s.player_shielding[0] = 1
+				s.player_shielding[0] = 1 if u >= 0.25 and u < 1.35 else 0
+				var travel := maxf(u - 1.4, 0.0)
+				s.player_pos[0].x = travel * travel * 2.0
+				s.player_vel[0].x = travel * 4.0
+				s.player_anim[0] = SimConsts.Anim.JOG if travel > 0.0 else SimConsts.Anim.IDLE
 				s.player_pos[1] = Vector3(-0.3, 0.0, -0.65 if clip == 0 else 0.65)
-				return "Shield: opponent on the " + ("right" if clip == 0 else "left")
+				return "Shield: widen, brace and step away — pressure on the " + ("right" if clip == 0 else "left")
 			s.player_facing[1] = PI
 			s.ball_pos = contact + Vector3(maxf(age, 0.0) * 1.5, 0.0, 0.0)
 			if age >= 0.0:
