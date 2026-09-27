@@ -52,6 +52,12 @@ var player_plant := PackedInt32Array()
 var player_contact := PackedVector3Array()
 var player_strike_line := PackedVector3Array()
 var player_sidefoot := PackedByteArray()
+## What his arms are saying, from what the sim knows (`SimMatch._gesture_of`):
+## the run in behind calling for it, the back line stepping up for offside,
+## the wall covering up, the set-piece taker's signal, the keeper placing his
+## wall.
+enum Gesture { NONE, CALL, TRAP, WALL, TAKER, ORGANISE }
+var player_gesture := PackedInt32Array()
 ## Where the keeper's dive meets the ball (`SimPlayer.anim_dive_at`).
 var player_dive_at := PackedVector3Array()
 ## The last body contact (`SimPlayer.anim_bump_*`).
@@ -119,6 +125,7 @@ func resize(n: int) -> void:
 	player_strike_style.resize(n)
 	player_bump_tick.resize(n)
 	player_dive_at.resize(n)
+	player_gesture.resize(n)
 	player_dive_at.fill(Vector3.INF)
 	player_bump_tick.fill(-1000)
 	player_bump_from.resize(n)
@@ -170,6 +177,7 @@ func copy_from(other: SimSnapshot) -> void:
 	player_strike_style = other.player_strike_style.duplicate()
 	player_bump_tick = other.player_bump_tick.duplicate()
 	player_dive_at = other.player_dive_at.duplicate()
+	player_gesture = other.player_gesture.duplicate()
 	player_bump_from = other.player_bump_from.duplicate()
 	player_touch_kind = other.player_touch_kind.duplicate()
 	player_touch_tick = other.player_touch_tick.duplicate()

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks", "Falls, challenge, block", "Keeper"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks", "Falls, challenge, block", "Keeper", "Gestures and reactions"]
 const SECONDS := 8.0
 
 
@@ -47,6 +47,7 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_scan_tick.fill(-1000)
 	s.player_bump_tick.fill(-1000)
 	s.player_dive_at.fill(Vector3.INF)
+	s.player_gesture.fill(SimSnapshot.Gesture.NONE)
 	s.player_bump_from.fill(Vector3.ZERO)
 	s.player_aerial_tick.fill(-1)
 	s.player_aerial_pos.fill(Vector3.INF)
@@ -64,6 +65,46 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		17:
+			s.player_facing[0] = PI * 0.5
+			s.player_facing[1] = PI * 0.5
+			match clip:
+				0:
+					s.player_pos[0].x = 2.4 * (u - 1.0)
+					s.player_vel[0].x = 2.4
+					s.player_anim[0] = SimConsts.Anim.RUN
+					s.player_facing[0] = 0.0
+					if u > 0.4:
+						s.player_gesture[0] = SimSnapshot.Gesture.CALL
+					return "Running in behind: an arm up for it"
+				1:
+					s.in_play = false
+					s.player_on_pitch[1] = 1
+					s.player_pos[0] = Vector3(-0.5, 0.0, 0.0)
+					s.player_pos[1] = Vector3(0.5, 0.0, 0.0)
+					s.player_team[1] = 0
+					s.player_gesture[0] = SimSnapshot.Gesture.WALL
+					s.player_gesture[1] = SimSnapshot.Gesture.WALL
+					s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, 9.0)
+					return "The wall covering up"
+				2:
+					s.in_play = u < 1.0
+					var shot := int(round((float(clip) * 2.0 + 0.3) / SimConsts.DT))
+					if u >= 0.3:
+						_touch(s, shot, SimTelemetry.Touch.SHOT, contact, Vector3.ZERO, Vector3(20.0, 2.0, 0.0))
+					s.ball_pos = Vector3(8.0, SimConsts.BALL_RADIUS, -4.0)
+					s.player_on_pitch[1] = 1
+					s.player_pos[1] = Vector3(1.6, 0.0, 0.0)
+					s.player_gesture[1] = SimSnapshot.Gesture.TAKER if u < 1.0 else SimSnapshot.Gesture.NONE
+					return "His shot wide: disbelief (and a taker's arm up beside him)"
+			s.player_on_pitch[1] = 1
+			s.player_team[1] = 0
+			s.player_pos[1] = Vector3(2.0, 0.0, 1.0)
+			if u >= 0.3 and u < 1.5:
+				s.player_anim[1] = SimConsts.Anim.FALL
+				s.player_bump_tick[1] = int(round((float(clip) * 2.0 + 0.3) / SimConsts.DT))
+				s.player_bump_from[1] = Vector3(0.0, 0.0, -1.0)
+			return "A teammate fouled: the appeal"
 		16:
 			s.player_facing[0] = PI * 0.5
 			if clip == 0:

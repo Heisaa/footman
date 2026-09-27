@@ -695,6 +695,12 @@ func write_snapshot(snap: SimSnapshot) -> void:
 	snap.ball_pos = ctx.ball.pos
 	snap.ball_vel = ctx.ball.vel
 	snap.ball_spin = ctx.ball.spin
+	# Each side's deepest outfielder, along its own attack, for the back line's
+	# gesture.
+	var deepest := [INF, INF]
+	for q in ctx.players:
+		if q.on_pitch and not q.is_keeper:
+			deepest[q.team] = minf(deepest[q.team], q.pos.x * ctx.pitch.attack_dir(q.team))
 	for i in ctx.players.size():
 		var p := ctx.players[i]
 		snap.player_id[i] = p.id
@@ -717,6 +723,7 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_strike_style[i] = p.anim_strike_style
 		snap.player_bump_tick[i] = p.anim_bump_tick
 		snap.player_dive_at[i] = p.anim_dive_at
+		snap.player_gesture[i] = _gesture_of(p, deepest)
 		snap.player_bump_from[i] = p.anim_bump_from
 		snap.player_touch_kind[i] = p.anim_touch_kind
 		snap.player_touch_tick[i] = p.anim_touch_tick
@@ -736,9 +743,38 @@ func write_snapshot(snap: SimSnapshot) -> void:
 	snap.in_play = ctx.in_play
 
 
+## What his arms say (`SimSnapshot.Gesture`), read off what the sim already
+## knows and changing none of it. The back line is within `TRAP_LINE` of its
+## deepest man while a trap (`SimDefending.consider_trap`) is under
+## `TRAP_GESTURE` seconds old.
+const TRAP_GESTURE := 1.2
+const TRAP_LINE := 3.5
+
+
+func _gesture_of(p: SimPlayer, deepest: Array) -> int:
+	if not p.on_pitch:
+		return SimSnapshot.Gesture.NONE
+	if not ctx.in_play:
+		if p.in_wall:
+			return SimSnapshot.Gesture.WALL
+		if ctx.restart_taker == p.id and p.strike_at < 0 and ctx.restart_kind in [
+				SimSetPiece.Kind.CORNER, SimSetPiece.Kind.FREE_KICK, SimSetPiece.Kind.INDIRECT_FREE_KICK]:
+			return SimSnapshot.Gesture.TAKER
+		if p.is_keeper and not ctx.restart_wall.is_empty() and p.team != ctx.restart_team:
+			return SimSnapshot.Gesture.ORGANISE
+		return SimSnapshot.Gesture.NONE
+	if not p.is_keeper and ctx.trap_tick.size() == 2 \
+			and float(ctx.tick_index - ctx.trap_tick[p.team]) * SimConsts.DT < TRAP_GESTURE \
+			and p.pos.x * ctx.pitch.attack_dir(p.team) - float(deepest[p.team]) < TRAP_LINE:
+		return SimSnapshot.Gesture.TRAP
+	if SimOffBall.intent_of(ctx, p) == SimOffBall.BEHIND and ctx.ball.last_touch_player != p.id:
+		return SimSnapshot.Gesture.CALL
+	return SimSnapshot.Gesture.NONE
+
+
 ## A ball in the air his run will meet at chest or head height, soon: the
 ## first forecast point within `AERIAL_REACH` of where his current run puts
-## him inside `AERIAL_LEAD`, for any man chasing it for his side. For the view
+## him inside `AERIAL_LEAD`, and below the top of his leap (`SimAerial.leap_reach`), for any man chasing it for his side. For the view
 ## to take off before the header and get the chest out before the ball, where
 ## otherwise both start at contact. Nothing in the sim reads it, and no draw
 ## or movement is made here; he may still lose the ball to someone else.
@@ -765,7 +801,7 @@ func _write_aerial_forecast(snap: SimSnapshot) -> void:
 			if seconds > AERIAL_LEAD or (trajectory.out_index >= 0 and i >= trajectory.out_index):
 				break
 			var point := trajectory.points[i]
-			if point.y < AERIAL_LOW or point.y > AERIAL_HIGH:
+			if point.y < AERIAL_LOW or point.y > minf(AERIAL_HIGH, SimAerial.leap_reach(p)):
 				continue
 			if SimConsts.horizontal(point - p.pos - p.vel * seconds).length() > AERIAL_REACH:
 				continue

@@ -2526,6 +2526,7 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		node.set_meta("slide_clock", -100.0)
 	if locomotion and not named and kick.x <= 0.0:
 		_pose_stand(node, index, clock)
+	_pose_gesture(node, index, clock, locomotion and not named and kick.x <= 0.0)
 	if anim != SimConsts.Anim.STUMBLE and anim != SimConsts.Anim.FALL and _bumped(index, BRACE_SECONDS):
 		var age := (lerpf(float(_prev.tick), float(_curr.tick), _alpha) - float(_curr.player_bump_tick[index])) * SimConsts.DT
 		var into := node.global_basis.orthonormalized().inverse() * _curr.player_bump_from[index]
@@ -2606,8 +2607,8 @@ func _fall_dir(node: Node3D, index: int) -> Vector2:
 ## in a frame (`air_y`).
 const TAKEOFF_SECONDS := 0.2
 const LOAD_SECONDS := 0.2
-## Within this of the top of his head, a ball is a header.
-const HEAD_BAND := 0.3
+## Above this far under his head's centre, a ball is a header; below, the chest.
+const HEAD_BAND := 0.1
 
 
 func _pose_aerial(node: Node3D, index: int, clock: float, allowed: bool, airborne_act: bool) -> bool:
@@ -2677,6 +2678,127 @@ static func pose_takeoff(node: Node3D, load: float, rise: float) -> void:
 	_blend(node, "Neck", -0.2, 0.0, rise)
 
 
+## What his arms say, over whatever his legs are doing. The sim's
+## `SimSnapshot.Gesture` -- the run in behind with an arm up for it, the back
+## line's arm up for offside, the wall's hands covering, the taker's arm up,
+## the keeper pointing his wall into place -- and two reactions read here off
+## the snapshot: disbelief from a man whose shot was saved or missed
+## (`SHOT_REACT`), and both arms up from the teammates of a man fouled near
+## them (`APPEAL_*`). Eased in and out at `GESTURE_EASE`.
+const GESTURE_EASE := 4.0
+const SHOT_REACT := Vector2(0.6, 3.0)
+const APPEAL_RANGE := 18.0
+const APPEAL_SECONDS := 1.4
+enum React { NONE = 100, DISBELIEF, APPEAL }
+
+
+func _pose_gesture(node: Node3D, index: int, clock: float, allowed: bool) -> void:
+	var kind := _reaction(node, index)
+	if kind == React.NONE:
+		kind = _curr.player_gesture[index]
+	var previous: float = node.get_meta("gesture_clock", -1.0)
+	node.set_meta("gesture_clock", clock)
+	var w: float = node.get_meta("gesture_w", 0.0)
+	var shown: int = node.get_meta("gesture_kind", SimSnapshot.Gesture.NONE)
+	var target := 1.0 if allowed and kind != SimSnapshot.Gesture.NONE else 0.0
+	if kind != SimSnapshot.Gesture.NONE and kind != shown:
+		# A new gesture comes in from nothing rather than morphing from the old.
+		if w <= 0.05 or previous < 0.0:
+			shown = kind
+		target = 0.0
+	var dt := clock - previous
+	if previous < 0.0 or dt < 0.0 or dt > 0.25:
+		w = target
+		shown = kind if kind != SimSnapshot.Gesture.NONE else shown
+	else:
+		w = move_toward(w, target, dt * GESTURE_EASE)
+	node.set_meta("gesture_w", w)
+	node.set_meta("gesture_kind", shown)
+	if w > 0.0:
+		pose_gesture(node, shown, clock + float(index) * 0.7, w, int(node.get_meta("variant", 0)))
+
+
+## Whether the snapshot says he should be reacting: a shot of his saved or
+## missed (no goal, and play stopped or the keeper had it), or a teammate
+## fouled near him.
+func _reaction(node: Node3D, index: int) -> int:
+	var now := lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+	if _curr.player_touch_kind[index] == SimTelemetry.Touch.SHOT:
+		var shot: int = _curr.player_touch_tick[index]
+		var score: int = _curr.score[0] + _curr.score[1]
+		if int(node.get_meta("shot_tick", -1)) != shot:
+			node.set_meta("shot_tick", shot)
+			node.set_meta("shot_score", score)
+		var age := (now - float(shot)) * SimConsts.DT
+		if age > SHOT_REACT.x and age < SHOT_REACT.y and score == int(node.get_meta("shot_score", score)):
+			var stopped := not _curr.in_play
+			for j in _curr.player_count:
+				if _curr.player_team[j] != _curr.player_team[index] and _curr.player_touch_tick[j] > shot \
+						and _curr.player_touch_kind[j] in [SimTelemetry.Touch.KEEPER_CATCH, SimTelemetry.Touch.KEEPER_PARRY]:
+					stopped = true
+			if stopped:
+				return React.DISBELIEF
+	for j in _curr.player_count:
+		if j == index or _curr.player_team[j] != _curr.player_team[index] or _curr.player_anim[j] != SimConsts.Anim.FALL:
+			continue
+		var age := (now - float(_curr.player_bump_tick[j])) * SimConsts.DT
+		if age >= 0.0 and age < APPEAL_SECONDS \
+				and _curr.player_pos[j].distance_to(_curr.player_pos[index]) < APPEAL_RANGE:
+			return React.APPEAL
+	return React.NONE
+
+
+static func pose_gesture(node: Node3D, kind: int, t: float, w: float, variant: int) -> void:
+	match kind:
+		SimSnapshot.Gesture.CALL:
+			# One arm up and forward: in behind, play it.
+			_blend(node, "ShoulderR", -2.7, 0.2, w)
+			_blend(node, "ElbowR", -0.15, 0.0, w)
+		SimSnapshot.Gesture.TRAP, SimSnapshot.Gesture.TAKER:
+			# Straight up: offside, or the signal before the kick.
+			_blend(node, "ShoulderR", -3.0, 0.1, w)
+			_blend(node, "ElbowR", -0.05, 0.0, w)
+		SimSnapshot.Gesture.WALL:
+			# Hands low and crossed in front, a little hunched.
+			_blend(node, "ShoulderL", -0.5, 0.3, w)
+			_blend(node, "ShoulderR", -0.5, -0.3, w)
+			_blend(node, "ElbowL", -0.6, 0.0, w)
+			_blend(node, "ElbowR", -0.6, 0.0, w)
+			var spine := _joint(node, "Spine")
+			if spine != null:
+				spine.rotation.x += 0.12 * w
+		SimSnapshot.Gesture.ORGANISE:
+			# An arm out to the side, pushed out again every second or so.
+			var push := 0.5 + 0.5 * sin(t * 5.0)
+			_blend(node, "ShoulderL", -0.2, -lerpf(1.2, 1.55, push), w)
+			_blend(node, "ElbowL", -0.1, 0.0, w)
+		React.APPEAL:
+			_blend(node, "ShoulderL", -2.9, -0.55, w)
+			_blend(node, "ShoulderR", -2.9, 0.55, w)
+			_blend(node, "ElbowL", -0.2, 0.0, w)
+			_blend(node, "ElbowR", -0.2, 0.0, w)
+		React.DISBELIEF:
+			if variant % 2 == 0:
+				# Arms out, palms up, head back: how was that not in.
+				_blend(node, "ShoulderL", -0.4, -0.85, w)
+				_blend(node, "ShoulderR", -0.4, 0.85, w)
+				_blend(node, "ElbowL", -0.7, 0.0, w)
+				_blend(node, "ElbowR", -0.7, 0.0, w)
+				var neck := _joint(node, "Neck")
+				if neck != null:
+					neck.rotation.x -= 0.35 * w
+			else:
+				for tag in ["L", "R"]:
+					var shoulder := _joint(node, "Shoulder" + tag)
+					if shoulder != null:
+						shoulder.quaternion = shoulder.quaternion.slerp(hands_on_hips(tag), w)
+				_blend(node, "ElbowL", -1.7, 0.0, w)
+				_blend(node, "ElbowR", -1.7, 0.0, w)
+				var neck := _joint(node, "Neck")
+				if neck != null:
+					neck.rotation.x += 0.4 * w
+
+
 ## A man standing is not a statue. His weight drifts from foot to foot on a
 ## slow clock of his own; with the ball near and play on he sets, knees soft
 ## and chest over his feet; at a stoppage some men put their hands on their
@@ -2694,7 +2816,7 @@ func _pose_stand(node: Node3D, index: int, clock: float) -> void:
 	var rest := 0.0
 	if _curr.in_play:
 		ready = 1.0 - smoothstep(STAND_READY_NEAR, STAND_READY_FAR, d)
-	elif index % 3 != 1:
+	elif index % 3 != 1 and _curr.player_gesture[index] == SimSnapshot.Gesture.NONE:
 		rest = 1.0
 	pose_stand(node, clock + float(index) * 2.3, still, ready, rest * still)
 
@@ -4472,8 +4594,8 @@ static func _punch_lift(node: Node3D) -> float:
 ## is the landing: knees still folded, arms still out, coming upright.
 const HEADER_LAND := 0.7
 ## The most a footballer leaves the ground by. Half a metre is a good leap at a
-## cross, and the figure's own head is already 1.7 m up, so this is a ball at 2.2
-## — about as high as anything gets headed.
+## cross; with the head's centre at about 1.4 m (`_head_height`), that meets a
+## ball at 1.9 on this figure's scale.
 const HEADER_LIFT_MAX := 0.5
 
 
@@ -4549,6 +4671,13 @@ static func _header_lift(node: Node3D) -> float:
 ## Where this figure's head sits when it is standing — its centre, which is where
 ## a ball meets a forehead. Read off the joints it was built from, and cached: it
 ## never changes, and it varies with height the way the leg length does.
+##
+## **The Head joint is the pivot, not the head.** It sits at the chin, and on
+## this figure the head is a third of the man: the pivot is at 1.12 m on a
+## 1.8 m figure whose head runs from 0.99 to 1.80. Taken as the centre, every
+## leap was about a quarter of a metre too high. The centre is read off the
+## head's own meshes, in the joint's frame, so the pose it is read in does not
+## matter.
 static func _head_height(node: Node3D) -> float:
 	if not node.has_meta("head_height"):
 		var neck := _joint(node, "Neck")
@@ -4556,6 +4685,18 @@ static func _head_height(node: Node3D) -> float:
 		var y := 1.7
 		if neck != null and head != null:
 			y = _spine_base(node) + neck.position.y + head.position.y
+			var low := INF
+			var high := -INF
+			var into := head.global_transform.affine_inverse()
+			for child in head.find_children("*", "MeshInstance3D", true, false):
+				var mesh := child as MeshInstance3D
+				var box := mesh.get_aabb()
+				for corner in 8:
+					var at := into * (mesh.global_transform * box.get_endpoint(corner))
+					low = minf(low, at.y)
+					high = maxf(high, at.y)
+			if is_finite(low) and is_finite(high):
+				y += (low + high) * 0.5 * head.global_basis.get_scale().y
 		node.set_meta("head_height", y)
 	return node.get_meta("head_height")
 
