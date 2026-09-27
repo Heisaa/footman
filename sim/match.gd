@@ -52,10 +52,11 @@ func _stage(name: String, since: int) -> int:
 
 
 func setup(config: SimMatchConfig) -> void:
-	# The two layers that keep state outside the context. Static state outlives
-	# the match that filled it, so a match built after another one in the same
-	# process — a batch, the view's `R`, its rewind, the second pass of
-	# `determinism` — has to start from the same blank the first one did.
+	# The whole-match tallies, which are static. Static state outlives the match
+	# that filled it, so a match built after another one in the same process — a
+	# batch, the view's `R`, its rewind, the second pass of `determinism` — has
+	# to start its counts from the same blank the first one did. Match state
+	# lives on the context and starts blank with it (`docs/INVARIANTS.md`).
 	SimOffBall.reset()
 	SimMovement.reset()
 	SimDuel.cynical_moments = 0
@@ -747,7 +748,7 @@ func _write_receive_forecast(snap: SimSnapshot) -> void:
 	if not p.on_pitch or p.is_keeper or p.down or p.strike_at >= 0 \
 			or ctx.ball.last_touch_player == id or ctx.ball.last_touch_team != p.team:
 		return
-	if SimMovement.chase_role_of(id) != SimMovement.CHASE_PRIMARY:
+	if SimMovement.chase_role_of(ctx, id) != SimMovement.CHASE_PRIMARY:
 		return
 	var relative := SimConsts.horizontal(ctx.ball.vel - p.vel)
 	if relative.dot(SimConsts.horizontal(p.pos - ctx.ball.pos)) <= 0.0:

@@ -182,39 +182,20 @@ static var _near_scores := PackedFloat32Array()
 const CHASE_TICKS := 3
 
 
-## Chase role per player id: 0 none, 1 primary, 2 support. A flat array rather
-## than a dictionary of lists, because this is read for every player every tick.
+## Chase role per player id: 0 none, 1 primary, 2 support
+## (`SimContext.chase_role`).
 enum { CHASE_NONE, CHASE_PRIMARY, CHASE_SUPPORT }
-
-static var _chase_role := PackedInt32Array()
-
-## Raw time-to-the-ball for every player the assignment actually weighed up,
-## INF for everyone else. Kept because it is already computed: knowing that the
-## man opposite can be there in the same second is what turns a chase into a
-## race, and recomputing it for that would be walking the forecast twice.
-static var _chase_time := PackedFloat32Array()
-
-## Whether this player is currently in a race, latched. See `_contest_pace`.
-static var _contest_latch := PackedInt32Array()
-
-## Which side of the ball each support presser chose to close, latched for the
-## length of his press and zero when he is not pressing. See
-## `_support_press_point`, which is the only reader and the only writer.
-static var _press_side := PackedFloat32Array()
-## The man whose passing lane each support presser is standing in, latched for
-## the press as `_press_side` is; -1 for none.
-static var _press_lane := PackedInt32Array()
 
 
 ## Read-only views of the assignment, for the debug overlay. The anti-swarm guard
 ## lives in `_assign_chasers` and nowhere else; these two say what it decided and
 ## are read by nothing in `sim/`.
-static func chase_role_of(id: int) -> int:
-	return _chase_role[id] if id >= 0 and id < _chase_role.size() else CHASE_NONE
+static func chase_role_of(ctx: SimContext, id: int) -> int:
+	return ctx.chase_role[id] if id >= 0 and id < ctx.chase_role.size() else CHASE_NONE
 
 
-static func chase_time_of(id: int) -> float:
-	return _chase_time[id] if id >= 0 and id < _chase_time.size() else INF
+static func chase_time_of(ctx: SimContext, id: int) -> float:
+	return ctx.chase_time[id] if id >= 0 and id < ctx.chase_time.size() else INF
 
 
 ## The arms of `_recompute_target`, in the order the ladder tries them. Each is
@@ -249,20 +230,12 @@ const ERRAND_NAMES := [
 ]
 
 
-## Clears the chase assignment, for the same reason `SimOffBall.reset` exists: it
-## is static, it outlives the context that made it, and the first ticks of a new
-## match read it before the first assignment has run.
+## Clears the whole-match tallies, which are static and outlive the context.
+## The assignment itself lives on the context and starts empty with it.
 static func reset() -> void:
-	_chase_role = PackedInt32Array()
-	_chase_time = PackedFloat32Array()
-	_press_side = PackedFloat32Array()
-	_press_lane = PackedInt32Array()
-	_contest_latch = PackedInt32Array()
-	_cover = PackedInt32Array([-1, -1])
 	covers_taken = 0
 	escorts = 0
 	step_ins = 0
-	_trap_tick = PackedInt32Array([-100000, -100000])
 	traps_sprung = 0
 	trap_triggers = 0
 	link_asked = 0
@@ -285,7 +258,7 @@ static func update(ctx: SimContext) -> void:
 	# up later spent three ticks braking toward the middle of the pitch, lost
 	# half a metre a second, and never got it back: the quicker of the two won
 	# 10 races out of 18, and 18 out of 18 once he decided on the first tick.
-	var first := _chase_role.size() != ctx.players.size()
+	var first := ctx.chase_role.size() != ctx.players.size()
 	if first or ctx.tick_index % (CHASE_TICKS * stride) == 0:
 		_assign_chasers(ctx)
 	# Who is offering himself for a pass, and in which of the several ways there
@@ -349,18 +322,18 @@ static func _orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
 ## press sends three -- and nobody else moves toward the ball at all.
 static func _assign_chasers(ctx: SimContext) -> void:
 	var n := ctx.players.size()
-	if _chase_role.size() != n:
-		_chase_role.resize(n)
-		_chase_time.resize(n)
-		_press_side.resize(n)
-		_press_lane.resize(n)
-		_contest_latch.resize(n)
+	if ctx.chase_role.size() != n:
+		ctx.chase_role.resize(n)
+		ctx.chase_time.resize(n)
+		ctx.press_side.resize(n)
+		ctx.press_lane.resize(n)
+		ctx.contest_latch.resize(n)
 		for i in n:
-			_contest_latch[i] = 0
-			_press_lane[i] = -1
+			ctx.contest_latch[i] = 0
+			ctx.press_lane[i] = -1
 	for i in n:
-		_chase_role[i] = CHASE_NONE
-		_chase_time[i] = INF
+		ctx.chase_role[i] = CHASE_NONE
+		ctx.chase_time[i] = INF
 
 	var ball_ground := ctx.ball.ground_pos()
 	var carrier := ctx.possession_player
@@ -409,7 +382,7 @@ static func _assign_chasers(ctx: SimContext) -> void:
 			# Kept before the adjustments below, which are preferences about who
 			# ought to go rather than statements about who can get there. Only
 			# the physical time means anything to a race.
-			_chase_time[pid] = t
+			ctx.chase_time[pid] = t
 			# Players who should be holding a defensive station are reluctant to
 			# leave it, so the nearest body is not automatically the presser.
 			#
@@ -443,17 +416,17 @@ static func _assign_chasers(ctx: SimContext) -> void:
 			# if the ball is inside the plan's engagement distance -- this is
 			# what stops a whole team converging on it.
 			if i == 0:
-				_chase_role[_rank_ids[i]] = CHASE_PRIMARY
+				ctx.chase_role[_rank_ids[i]] = CHASE_PRIMARY
 				continue
 			# A ball in the air has no lane behind it to close, so the second and
 			# third men go at the ball as well. This is what makes a near post, a
 			# far post and a second ball exist at all.
 			if aerial:
-				_chase_role[_rank_ids[i]] = CHASE_PRIMARY
+				ctx.chase_role[_rank_ids[i]] = CHASE_PRIMARY
 				continue
 			var p := ctx.players[_rank_ids[i]]
 			if p.dist_to(ball_ground) <= tactics.engage_distance():
-				_chase_role[_rank_ids[i]] = CHASE_SUPPORT
+				ctx.chase_role[_rank_ids[i]] = CHASE_SUPPORT
 		# The man on the ball goes to the ball whatever the ranking said, because
 		# he is chasing his own touch. Not the man who has just passed it: his
 		# touch was played to somebody else, and it is that man's to go and get.
@@ -469,8 +442,8 @@ static func _assign_chasers(ctx: SimContext) -> void:
 		var passed_it_on := ctx.ball.intended_target >= 0 \
 			and ctx.ball.intended_target != carrier
 		if carrier >= 0 and ctx.players[carrier].team == team \
-				and _chase_role[carrier] == CHASE_NONE and not passed_it_on:
-			_chase_role[carrier] = CHASE_PRIMARY
+				and ctx.chase_role[carrier] == CHASE_NONE and not passed_it_on:
+			ctx.chase_role[carrier] = CHASE_PRIMARY
 		if loose:
 			_add_nearby_chaser(ctx, team, receiver, ball_ground)
 		_pick_cover(ctx, team)
@@ -479,9 +452,9 @@ static func _assign_chasers(ctx: SimContext) -> void:
 	# that the next press he is given picks one afresh, rather than inheriting
 	# whichever side he happened to be on in some earlier phase.
 	for i in n:
-		if _chase_role[i] != CHASE_SUPPORT:
-			_press_side[i] = 0.0
-			_press_lane[i] = -1
+		if ctx.chase_role[i] != CHASE_SUPPORT:
+			ctx.press_side[i] = 0.0
+			ctx.press_lane[i] = -1
 
 
 ## How many men a side sends at a ball in the air.
@@ -547,24 +520,24 @@ static func _add_nearby_chaser(ctx: SimContext, team: int, receiver: int, ball_g
 	var going := -1
 	var going_t := INF
 	for pid in _rank_ids:
-		if _chase_role[pid] == CHASE_PRIMARY and _chase_time[pid] < going_t:
+		if ctx.chase_role[pid] == CHASE_PRIMARY and ctx.chase_time[pid] < going_t:
 			going = pid
-			going_t = _chase_time[pid]
+			going_t = ctx.chase_time[pid]
 	var added := 0
 	for pid in _rank_ids:
 		if added >= NEARBY_EXTRA:
 			return
-		if _chase_role[pid] != CHASE_NONE:
+		if ctx.chase_role[pid] != CHASE_NONE:
 			continue
-		if _chase_time[pid] > NEARBY_SECONDS:
+		if ctx.chase_time[pid] > NEARBY_SECONDS:
 			continue
 		if ctx.players[pid].dist_to(ball_ground) > NEARBY_RANGE:
 			continue
-		if _chase_time[pid] + CONTEST_DEAD_HEAT >= going_t:
+		if ctx.chase_time[pid] + CONTEST_DEAD_HEAT >= going_t:
 			continue
 		if going >= 0:
-			_chase_role[going] = CHASE_SUPPORT
-		_chase_role[pid] = CHASE_PRIMARY
+			ctx.chase_role[going] = CHASE_SUPPORT
+		ctx.chase_role[pid] = CHASE_PRIMARY
 		added += 1
 
 
@@ -688,7 +661,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# An arm that wants the body held sets a look; every other arm faces the run.
 	p.look_target = Vector3.INF
 	p.escorting = false
-	var role: int = _chase_role[p.id]
+	var role: int = ctx.chase_role[p.id]
 	var is_primary := role == CHASE_PRIMARY
 	var is_support := role == CHASE_SUPPORT
 
@@ -873,7 +846,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 				SimOffBall.meet_ease[1] += 1
 		p.move_deadband = 0.25
 		return
-	if _cover.size() == 2 and _cover[p.team] == p.id:
+	if ctx.cover.size() == 2 and ctx.cover[p.team] == p.id:
 		p.errand = Errand.COVER
 		p.move_target = cover_point(ctx, p.team)
 		p.move_speed_cap = p.max_speed() * 0.92
@@ -1045,7 +1018,7 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 
 	# Defensive line height. Only the back line and the pivot are anchored to
 	# it; the front line hangs off the shape ahead of them.
-	var line_shift := tactics.line_x(pitch) - _default_line_x(team, pitch)
+	var line_shift := tactics.line_x(pitch) - _default_line_x(ctx, team, pitch)
 	var anchor: float = 1.0 if SimRole.is_defensive(p.role) else lerpf(0.65, 0.2, float(SimRole.is_attacking(p.role)))
 	x += line_shift * anchor
 
@@ -1110,14 +1083,12 @@ static func _build_up_width(ctx: SimContext, p: SimPlayer, ball_x: float, phase:
 
 
 ## Canonical X of the formation's own back line, used as the reference the
-## tactical line height shifts away from. Constant for a match, so cached.
-static var _line_x_cache := {}
-
-
-static func _default_line_x(team: SimTeam, pitch: SimPitch) -> float:
+## tactical line height shifts away from. Constant for a match, so cached
+## (`SimContext.line_x_cache`).
+static func _default_line_x(ctx: SimContext, team: SimTeam, pitch: SimPitch) -> float:
 	var key := team.formation.display_name + "|" + str(pitch.half_length)
-	if _line_x_cache.has(key):
-		return _line_x_cache[key]
+	if ctx.line_x_cache.has(key):
+		return ctx.line_x_cache[key]
 	var deepest := 0.0
 	var n := 0
 	for i in team.formation.roles.size():
@@ -1126,7 +1097,7 @@ static func _default_line_x(team: SimTeam, pitch: SimPitch) -> float:
 			deepest += pitch.scale_point(team.formation.homes[i]).x
 			n += 1
 	var value: float = deepest / maxf(float(n), 1.0) if n > 0 else -pitch.half_length * 0.61
-	_line_x_cache[key] = value
+	ctx.line_x_cache[key] = value
 	return value
 
 
@@ -1388,18 +1359,18 @@ static func _contest_pace(ctx: SimContext, p: SimPlayer) -> float:
 	# turnovers -- 53 interceptions to 104 on one seed -- and left 56% of
 	# regains lost again inside two and a half seconds. Pinball, not football.
 	if not _ball_is_loose(ctx):
-		_contest_latch[p.id] = 0
+		ctx.contest_latch[p.id] = 0
 		return 0.0
-	var mine := _chase_time[p.id]
+	var mine := ctx.chase_time[p.id]
 	if is_inf(mine):
-		_contest_latch[p.id] = 0
+		ctx.contest_latch[p.id] = 0
 		return 0.0
 	var theirs := INF
 	for oid in ctx.opponent_ids(p.team):
-		if _chase_role[oid] != CHASE_NONE:
-			theirs = minf(theirs, _chase_time[oid])
+		if ctx.chase_role[oid] != CHASE_NONE:
+			theirs = minf(theirs, ctx.chase_time[oid])
 	if is_inf(theirs):
-		_contest_latch[p.id] = 0
+		ctx.contest_latch[p.id] = 0
 		return 0.0
 	var margin := absf(theirs - mine)
 	# Latched, because this reads its own output.
@@ -1419,12 +1390,12 @@ static func _contest_pace(ctx: SimContext, p: SimPlayer) -> float:
 	# it holds until the race is *decided*, which is a margin outside the whole
 	# window rather than outside the dead heat. Everything else is the taper as
 	# it was.
-	if _contest_latch[p.id] != 0:
+	if ctx.contest_latch[p.id] != 0:
 		if margin <= CONTEST_WINDOW:
 			return 1.0
-		_contest_latch[p.id] = 0
+		ctx.contest_latch[p.id] = 0
 	if margin <= CONTEST_DEAD_HEAT:
-		_contest_latch[p.id] = 1
+		ctx.contest_latch[p.id] = 1
 		return 1.0
 	return clampf(1.0 - (margin - CONTEST_DEAD_HEAT) / (CONTEST_WINDOW - CONTEST_DEAD_HEAT), 0.0, 1.0)
 
@@ -1454,7 +1425,6 @@ const TRAP_MIN_DEPTH := 18.0
 const TRAP_BALL_AHEAD := 8.0
 const TRAP_BAIT := 5.0
 
-static var _trap_tick := PackedInt32Array([-100000, -100000])
 ## Traps sprung, whole match, and the refreshes on which the trigger held.
 ## Read by `diagnose`.
 static var traps_sprung := 0
@@ -1463,9 +1433,9 @@ static var trap_triggers := 0
 
 ## Metres the line is lifted by a live trap, 0 when none is.
 static func trap_lift(ctx: SimContext, team: int) -> float:
-	if _trap_tick.size() != 2:
+	if ctx.trap_tick.size() != 2:
 		return 0.0
-	var age: float = float(ctx.tick_index - _trap_tick[team]) * SimConsts.DT
+	var age: float = float(ctx.tick_index - ctx.trap_tick[team]) * SimConsts.DT
 	if age < 0.0 or age > TRAP_RISE + TRAP_HOLD + TRAP_FALL:
 		return 0.0
 	if age < TRAP_RISE:
@@ -1476,15 +1446,15 @@ static func trap_lift(ctx: SimContext, team: int) -> float:
 
 
 static func _consider_trap(ctx: SimContext, team: int) -> void:
-	if _trap_tick.size() != 2:
-		_trap_tick = PackedInt32Array([-100000, -100000])
+	if ctx.trap_tick.size() != 2:
+		ctx.trap_tick = PackedInt32Array([-100000, -100000])
 	# Off the last touch, not `possession_player`: that is -1 for most of a
 	# pass's flight, and the pass played back is the trigger.
 	var ball := ctx.ball
 	if ball.last_touch_team != SimConsts.other_team(team) or ball.last_touch_player < 0 \
 			or ball.last_touch_player >= ctx.players.size() or not ctx.offside_on:
 		return
-	if float(ctx.tick_index - _trap_tick[team]) * SimConsts.DT < TRAP_COOLDOWN:
+	if float(ctx.tick_index - ctx.trap_tick[team]) * SimConsts.DT < TRAP_COOLDOWN:
 		return
 	var tactics := ctx.tactics(team)
 	if tactics.offside_trap <= 0.05:
@@ -1518,7 +1488,7 @@ static func _consider_trap(ctx: SimContext, team: int) -> void:
 	trap_triggers += 1
 	if not ctx.rng.chance(TRAP_PER_SECOND * tactics.offside_trap * float(CHASE_TICKS) * SimConsts.DT):
 		return
-	_trap_tick[team] = ctx.tick_index
+	ctx.trap_tick[team] = ctx.tick_index
 	traps_sprung += 1
 	ctx.log_event(SimTelemetry.Ev.TRAP, {"team": team, "line": line_x})
 
@@ -1753,8 +1723,6 @@ const COVER_BEATEN_BEHIND := 0.35
 ## How far a man will come to cover.
 const COVER_REACH := 14.0
 
-## Who is covering, per team; -1 for nobody.
-static var _cover := PackedInt32Array([-1, -1])
 ## How many times a cover was taken up, whole match. Read by `diagnose`.
 static var covers_taken := 0
 
@@ -1803,14 +1771,14 @@ static func cover_point(ctx: SimContext, team: int) -> Vector3:
 ## covering keeps it while the carrier is still beating somebody and he is
 ## still eligible.
 static func _pick_cover(ctx: SimContext, team: int) -> void:
-	if _cover.size() != 2:
-		_cover = PackedInt32Array([-1, -1])
+	if ctx.cover.size() != 2:
+		ctx.cover = PackedInt32Array([-1, -1])
 	var carrier := _beaten_on(ctx, team)
 	if carrier == null:
-		_cover[team] = -1
+		ctx.cover[team] = -1
 		return
 	var point := cover_point(ctx, team)
-	var current: int = _cover[team]
+	var current: int = ctx.cover[team]
 	if current >= 0 and _cover_eligible(ctx, ctx.players[current], carrier, point):
 		return
 	var best := -1
@@ -1825,13 +1793,13 @@ static func _pick_cover(ctx: SimContext, team: int) -> void:
 			best = pid
 	if best >= 0 and best != current:
 		covers_taken += 1
-	_cover[team] = best
+	ctx.cover[team] = best
 
 
 static func _cover_eligible(ctx: SimContext, d: SimPlayer, carrier: SimPlayer, point: Vector3) -> bool:
 	if not d.on_pitch or d.is_keeper or d.recovery_ticks > 0:
 		return false
-	if d.id < _chase_role.size() and _chase_role[d.id] == CHASE_PRIMARY:
+	if d.id < ctx.chase_role.size() and ctx.chase_role[d.id] == CHASE_PRIMARY:
 		return false
 	# Not the beaten man himself: he is behind the play.
 	if ctx.tick_index - d.dispossessed_tick < BEATEN_TICKS:
@@ -1894,13 +1862,13 @@ static func _support_press_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 	# 34-40% of consecutive samples, where every other arm had come under 3.5.
 	# The same fix, and the same reason, as the chase assignment's own stagger.
 	var lateral := Vector3(-toward_goal.z, 0.0, toward_goal.x) / d
-	var side: float = _press_side[p.id] if p.id < _press_side.size() else 0.0
+	var side: float = ctx.press_side[p.id] if p.id < ctx.press_side.size() else 0.0
 	if is_zero_approx(side):
 		side = signf(lateral.dot(p.pos - ball))
 		if is_zero_approx(side):
 			side = 1.0
-		if p.id < _press_side.size():
-			_press_side[p.id] = side
+		if p.id < ctx.press_side.size():
+			ctx.press_side[p.id] = side
 	var fan: float = lerpf(PRESS_FAN_FAR, PRESS_FAN_NEAR, _box_lane_weight(ctx, p.team, ball))
 	return ctx.pitch.clamp_to_pitch(base + lateral * side * fan, 1.0)
 
@@ -1914,10 +1882,10 @@ const PRESS_LANE_SHARE := 0.4
 
 static func _press_lane_point(ctx: SimContext, p: SimPlayer, ball: Vector3) -> Vector3:
 	var carrier := ctx.possession_player
-	if carrier < 0 or ctx.players[carrier].team == p.team or p.id >= _press_lane.size():
+	if carrier < 0 or ctx.players[carrier].team == p.team or p.id >= ctx.press_lane.size():
 		return Vector3.INF
 	var them := SimConsts.other_team(p.team)
-	var mate := _press_lane[p.id]
+	var mate := ctx.press_lane[p.id]
 	if mate < 0 or not ctx.players[mate].on_pitch or ctx.players[mate].team != them \
 			or ctx.players[mate].dist_to(ball) > PRESS_LANE_RANGE:
 		mate = -1
@@ -1932,7 +1900,7 @@ static func _press_lane_point(ctx: SimContext, p: SimPlayer, ball: Vector3) -> V
 			# One lane each.
 			var taken := false
 			for sid in ctx.team_players[p.team]:
-				if sid != p.id and sid < _press_lane.size() and _press_lane[sid] == oid:
+				if sid != p.id and sid < ctx.press_lane.size() and ctx.press_lane[sid] == oid:
 					taken = true
 					break
 			if taken:
@@ -1941,7 +1909,7 @@ static func _press_lane_point(ctx: SimContext, p: SimPlayer, ball: Vector3) -> V
 			if worth > best:
 				best = worth
 				mate = oid
-		_press_lane[p.id] = mate
+		ctx.press_lane[p.id] = mate
 	if mate < 0:
 		return Vector3.INF
 	var to := SimConsts.horizontal(ctx.players[mate].pos - ball)
@@ -2121,7 +2089,7 @@ static func _hold_the_line(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 	# Where the back line as a whole should be, from the formation rather than
 	# from wherever these players happen to have ended up. Constant for the
 	# match, so it reuses the same cache as the line-height reference.
-	var formation_depth := _default_line_x(team, ctx.pitch)
+	var formation_depth := _default_line_x(ctx, team, ctx.pitch)
 	var tactics := team.ensure_tactics()
 	var line_depth := shape.x * dir
 	# Pull each defender toward the shared line, then step it up by the trap.

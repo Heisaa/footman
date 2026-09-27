@@ -259,20 +259,6 @@ const CROSS_COMING_HOLD := 1.0
 const MEET_EASE := 2.2
 const MEET_PACE := 0.9
 
-## Live intent per player id, and where it is going. Flat arrays rather than
-## dictionaries because the movement layer reads them for every player, every
-## tick.
-static var _intent := PackedInt32Array()
-static var _point := PackedVector3Array()
-static var _until := PackedInt32Array()
-static var _ready := PackedInt32Array()
-static var _since := PackedInt32Array()
-## The check phase of a show: the point it goes to, and the tick it runs until.
-static var _check_point := PackedVector3Array()
-static var _check_until := PackedInt32Array()
-## Where a show holds, a stride short of its point, until the ball is coming.
-static var _hold_point := PackedVector3Array()
-
 ## Per-match tallies by kind: how many of each were made, how many ended with
 ## the ball at that player's feet, and how far he ran to offer.
 ##
@@ -457,25 +443,23 @@ static var _weights := PackedFloat32Array()
 # --- The layer --------------------------------------------------------------
 
 
-## Clears everything this layer keeps outside the context. `SimMatch.setup` calls
-## it, because a second match in the same process must not inherit the first
-## one's runs.
-##
-## This used to be done inside `update`, on `ctx.tick_index == 0`, and it never
-## fired once: tick 0 is the kick-off, the ball is dead, and the movement layer —
-## which is what calls `update` — only runs while the ball is in play. So every
-## match after the first in a process started with the previous match's intents
-## and diverged from the same seed run on its own. `docs/INVARIANTS.md` has it.
+## Clears the tallies, which are static and outlive the context. `SimMatch.setup`
+## calls it. The offers themselves live on the context and start blank with it
+## (`docs/INVARIANTS.md`).
 static func reset() -> void:
-	_resize(0)
+	_offered.resize(0)
+	_best_weight.resize(0)
+	_rest_kind.resize(0)
+	_born.resize(0)
+	_clear_tallies()
 
 
 ## Called once per tick from the movement layer, before anyone's target is
 ## recomputed.
 static func update(ctx: SimContext) -> void:
 	var n := ctx.players.size()
-	if _intent.size() != n:
-		_resize(n)
+	if ctx.offer_intent.size() != n:
+		_resize(ctx, n)
 	var stride := ctx.config.decision_stride()
 	if ctx.tick_index % (ASSIGN_TICKS * stride) != 0:
 		return
@@ -502,11 +486,11 @@ static func update(ctx: SimContext) -> void:
 ## the ball is lost must end on that tick and not up to a fifth of a second
 ## later.
 static func intent_of(ctx: SimContext, p: SimPlayer) -> int:
-	if p.id >= _intent.size() or _intent[p.id] == NONE:
+	if p.id >= ctx.offer_intent.size() or ctx.offer_intent[p.id] == NONE:
 		return NONE
-	if ctx.possession_team != p.team or ctx.tick_index >= _until[p.id]:
+	if ctx.possession_team != p.team or ctx.tick_index >= ctx.offer_until[p.id]:
 		return NONE
-	return _intent[p.id]
+	return ctx.offer_intent[p.id]
 
 
 ## Where a man who has gone somewhere specific is going, or Vector3.INF.
@@ -527,15 +511,15 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	# Check away and come back: for the first beat of a marked show, the point
 	# is the check -- a few metres the wrong way, taking the marker with it --
 	# and only then the ball. See `_commit`.
-	if kind == SHOW and ctx.tick_index < _check_until[p.id]:
-		return _check_point[p.id]
+	if kind == SHOW and ctx.tick_index < ctx.offer_check_until[p.id]:
+		return ctx.offer_check_point[p.id]
 	# Arriving as the ball does: he holds a stride short of the show point and
 	# meets the struck ball moving, instead of standing on the spot waiting for
 	# it. Released by the strike itself -- `intended_target` is him.
 	if kind == SHOW:
 		if ctx.ball.intended_target != p.id:
 			meet_ease[0] += 1
-			return _hold_point[p.id]
+			return ctx.offer_hold_point[p.id]
 		meet_ease[1] += 1
 	# Timing the run in behind: the run itself goes at full depth -- a pass is
 	# priced off a man already moving, and holding him at the line until the
@@ -558,7 +542,7 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	# ticks -- and `BOX_EASE` below was never reached at all. Probed: nought ticks
 	# of either arm over three matches. A dead mechanic reads as a live one in
 	# every diagnostic, because a run to a point is a run to a point.
-	var point := _point[p.id]
+	var point := ctx.offer_point[p.id]
 	# Timing the arrival at a cross: until the ball is up, he holds short of the
 	# spot -- arriving as the ball does, not standing on the six-yard line
 	# waiting for it.
@@ -585,7 +569,7 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 static func drift_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	if intent_of(ctx, p) != SPACE:
 		return Vector3.ZERO
-	var d: Vector3 = _point[p.id]
+	var d: Vector3 = ctx.offer_point[p.id]
 	# The same arrival timed for the drift: the last stride is kept in hand
 	# until the ball is struck to him, so he is still moving when it comes.
 	# The passer aims at the finished drift (`destination_for` is unchanged).
@@ -630,9 +614,9 @@ static func destination_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 		return override
 	match intent_of(ctx, p):
 		SHOW, BEHIND, BOX, SECOND, WIDE:
-			return _point[p.id]
+			return ctx.offer_point[p.id]
 		SPACE:
-			return SimMovement.shape_position(ctx, p) + _point[p.id]
+			return SimMovement.shape_position(ctx, p) + ctx.offer_point[p.id]
 		_:
 			# A decoy is the one run not made to receive, so it is not a
 			# destination the passer is offered.
@@ -643,7 +627,7 @@ static func pace_for(ctx: SimContext, p: SimPlayer) -> float:
 	var kind := intent_of(ctx, p)
 	# The check is made at a walk-and-a-half; the come-back is the sprint. A
 	# box runner eases until the ball is up, then attacks it.
-	if kind == SHOW and ctx.tick_index < _check_until[p.id]:
+	if kind == SHOW and ctx.tick_index < ctx.offer_check_until[p.id]:
 		return CHECK_PACE
 	if kind == SHOW and ctx.ball.intended_target == p.id:
 		return MEET_PACE
@@ -736,7 +720,7 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 	var used := PackedInt32Array()
 	used.resize(KIND_NAMES.size())
 	for pid in ctx.team_players[team]:
-		var live: int = _intent[pid]
+		var live: int = ctx.offer_intent[pid]
 		if live != NONE:
 			used[live] += 1
 
@@ -763,10 +747,10 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# it for are the two runs that are about a moment rather than a position.
 		# `_consider` enforces which, and the rest below is untouched -- a man
 		# recovering from a sprint stays recovering.
-		var live: int = _intent[pid]
+		var live: int = ctx.offer_intent[pid]
 		if live != NONE and live != SPACE:
 			continue
-		if ctx.tick_index < _ready[pid]:
+		if ctx.tick_index < ctx.offer_ready[pid]:
 			continue
 		# Far from the ball and far from their goal, he is holding shape. Far
 		# from the ball and near their goal, he is the far-side runner a cross
@@ -793,8 +777,8 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# every tally it feeds is closed the way a lapsed one is, and without the
 		# rest a finished run earns: he is not stopping, he is going somewhere
 		# better.
-		if _intent[pid] != NONE:
-			switched[_intent[pid]] += 1
+		if ctx.offer_intent[pid] != NONE:
+			switched[ctx.offer_intent[pid]] += 1
 			_retire(ctx, pid, false)
 			used[SPACE] = maxi(used[SPACE] - 1, 0)
 		used[kind] += 1
@@ -816,11 +800,11 @@ static func _sample_regain(ctx: SimContext, team: int, carrier: int, ball: Vecto
 		if pid == carrier or p.is_keeper or not p.on_pitch:
 			continue
 		regain_men[w] += 1
-		if _intent[pid] != NONE:
-			regain_live[w * kinds + _intent[pid]] += 1
-		elif ctx.tick_index < _ready[pid]:
+		if ctx.offer_intent[pid] != NONE:
+			regain_live[w * kinds + ctx.offer_intent[pid]] += 1
+		elif ctx.tick_index < ctx.offer_ready[pid]:
 			regain_resting[w * kinds + _rest_kind[pid]] += 1
-			regain_rest_left[w] += float(_ready[pid] - ctx.tick_index) / float(SimConsts.TICK_HZ)
+			regain_rest_left[w] += float(ctx.offer_ready[pid] - ctx.tick_index) / float(SimConsts.TICK_HZ)
 		elif p.dist_to(ball) > RANGE:
 			regain_far[w] += 1
 		elif SimPatterns.movement_override(ctx, p) != Vector3.INF:
@@ -1053,16 +1037,16 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 ## One-way, like the rest of the tallies. Nothing in `sim/` reads it back and it
 ## never touches `ctx.rng`, so a match runs identically whether or not anyone is
 ## looking at it.
-static func note_offer(mate_id: int, share: float, succ := 0.0, gain := 0.0,
+static func note_offer(ctx: SimContext, mate_id: int, share: float, succ := 0.0, gain := 0.0,
 		loss := 0.0, bias := 0.0, gap := 0.0, space := 0.0, in_time := 0.0,
 		lane := 0.0, struck := 0.0, run := 0.0, marker := 0.0) -> void:
-	if mate_id < 0 or mate_id >= _intent.size() or _intent[mate_id] == NONE:
+	if mate_id < 0 or mate_id >= ctx.offer_intent.size() or ctx.offer_intent[mate_id] == NONE:
 		return
 	_offered[mate_id] = 1
 	_best_weight[mate_id] = maxf(_best_weight[mate_id], share)
 	# And what the ball to him was priced at, so a run that is offered and never
 	# played can be read for the term that beat it rather than argued about.
-	var kind: int = _intent[mate_id]
+	var kind: int = ctx.offer_intent[mate_id]
 	if priced.size() < KIND_NAMES.size() * PRICED_COLS:
 		priced.resize(KIND_NAMES.size() * PRICED_COLS)
 	var base := kind * PRICED_COLS
@@ -1096,47 +1080,47 @@ static var priced := PackedFloat32Array()
 ## window, skipped by reassignment like any live run, and judged by the same
 ## tallies. Scenarios only; a match never calls it.
 static func plant(ctx: SimContext, p: SimPlayer, kind: int, point: Vector3, seconds: float) -> void:
-	if _intent.size() != ctx.players.size():
-		_resize(ctx.players.size())
-	_intent[p.id] = kind
-	_point[p.id] = point
+	if ctx.offer_intent.size() != ctx.players.size():
+		_resize(ctx, ctx.players.size())
+	ctx.offer_intent[p.id] = kind
+	ctx.offer_point[p.id] = point
 	_offered[p.id] = 0
 	_best_weight[p.id] = 0.0
 	_born[p.id] = 0
-	_check_until[p.id] = 0
-	_until[p.id] = ctx.tick_index + int(seconds * float(SimConsts.TICK_HZ))
-	_since[p.id] = ctx.tick_index
+	ctx.offer_check_until[p.id] = 0
+	ctx.offer_until[p.id] = ctx.tick_index + int(seconds * float(SimConsts.TICK_HZ))
+	ctx.offer_since[p.id] = ctx.tick_index
 	made[kind] += 1
 
 
 static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_window: bool = false) -> void:
-	_intent[pid] = kind
-	_point[pid] = point
+	ctx.offer_intent[pid] = kind
+	ctx.offer_point[pid] = point
 	_offered[pid] = 0
 	_best_weight[pid] = 0.0
 	# Check away and come back. Only a marked man has anybody to lose: the
 	# check drags the marker the wrong way for a beat, and the burst back to
 	# the show point is what arrives free. Unmarked, he just comes.
-	_check_until[pid] = 0
+	ctx.offer_check_until[pid] = 0
 	if kind == SHOW:
 		var mover := ctx.players[pid]
 		var marker := ctx.nearest_to(mover.pos, SimConsts.other_team(mover.team))
 		if marker != null and not marker.is_keeper and marker.dist_to(mover.pos) < CHECK_MARKED:
 			var away := SimConsts.horizontal(mover.pos - ctx.ball.ground_pos())
 			if away.length() > 0.5:
-				_check_point[pid] = ctx.pitch.clamp_to_pitch(
+				ctx.offer_check_point[pid] = ctx.pitch.clamp_to_pitch(
 					mover.pos + away.normalized() * CHECK_AWAY, 1.5)
-				_check_until[pid] = ctx.tick_index + int(CHECK_SECONDS * float(SimConsts.TICK_HZ))
+				ctx.offer_check_until[pid] = ctx.tick_index + int(CHECK_SECONDS * float(SimConsts.TICK_HZ))
 		# The last stride of the show, held in hand. Latched here so the hold
 		# point does not swing with the live ball.
 		var short := SimConsts.horizontal(point - ctx.ball.ground_pos())
-		_hold_point[pid] = point if short.length() < 1.0 \
+		ctx.offer_hold_point[pid] = point if short.length() < 1.0 \
 			else ctx.pitch.clamp_to_pitch(point + short.normalized() * MEET_EASE, 1.5)
 	_born[pid] = 1 if in_window else 0
 	if in_window:
 		born[kind] += 1
-	_until[pid] = ctx.tick_index + int(float(HOLD_SECONDS[kind]) * float(SimConsts.TICK_HZ))
-	_since[pid] = ctx.tick_index
+	ctx.offer_until[pid] = ctx.tick_index + int(float(HOLD_SECONDS[kind]) * float(SimConsts.TICK_HZ))
+	ctx.offer_since[pid] = ctx.tick_index
 	made[kind] += 1
 	# A drift is stored as a displacement, so how far he is going to run is the
 	# length of it rather than the distance to a point on the pitch.
@@ -1164,12 +1148,12 @@ static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_win
 ## back on the pitch: a run that was run pays for itself, a run that was called
 ## off does not.
 static func _expire(ctx: SimContext) -> void:
-	for i in _intent.size():
-		var kind: int = _intent[i]
+	for i in ctx.offer_intent.size():
+		var kind: int = ctx.offer_intent[i]
 		if kind == NONE:
 			continue
 		var p := ctx.players[i]
-		if ctx.possession_team == p.team and ctx.tick_index < _until[i] and p.on_pitch:
+		if ctx.possession_team == p.team and ctx.tick_index < ctx.offer_until[i] and p.on_pitch:
 			continue
 		_retire(ctx, i)
 
@@ -1182,7 +1166,7 @@ static func _expire(ctx: SimContext) -> void:
 ## `rest` is the difference between them -- a lapsed run has been made and earns
 ## its recovery, and a drift given up halfway has not.
 static func _retire(ctx: SimContext, i: int, rest_after := true) -> void:
-	var kind: int = _intent[i]
+	var kind: int = ctx.offer_intent[i]
 	if kind == NONE:
 		return
 	var p := ctx.players[i]
@@ -1193,12 +1177,12 @@ static func _retire(ctx: SimContext, i: int, rest_after := true) -> void:
 		# A run the team's own turnover cut off mid-stride is counted apart from
 		# one that simply was not found. They fail for opposite reasons and the
 		# fix for one is no use against the other.
-		var served: float = clampf(float(ctx.tick_index - _since[i])
+		var served: float = clampf(float(ctx.tick_index - ctx.offer_since[i])
 			/ maxf(float(HOLD_SECONDS[kind]) * float(SimConsts.TICK_HZ), 1.0), 0.0, 1.0)
-		var got_it := ctx.ball.last_touch_player == i and ctx.ball.last_touch_tick >= _since[i]
+		var got_it := ctx.ball.last_touch_player == i and ctx.ball.last_touch_tick >= ctx.offer_since[i]
 		if got_it:
 			received[kind] += 1
-		elif ctx.active_shot_tick >= _since[i]:
+		elif ctx.active_shot_tick >= ctx.offer_since[i]:
 			# The possession ended in a shot while he was running. Whoever has the
 			# ball now is a keeper who caught it or a defender who blocked it, and
 			# counting that as the run being cut short is counting the attack
@@ -1222,12 +1206,12 @@ static func _retire(ctx: SimContext, i: int, rest_after := true) -> void:
 			born_offered[kind] += _offered[i]
 			born_weight[kind] += _best_weight[i]
 			born_received[kind] += 1 if got_it else 0
-		_intent[i] = NONE
+		ctx.offer_intent[i] = NONE
 		_born[i] = 0
 		if not rest_after:
 			return
 		var rest: float = float(REST_SECONDS[kind]) * served * lerpf(1.3, 0.7, p.attrs.work_rate)
-		_ready[i] = ctx.tick_index + int(rest * float(SimConsts.TICK_HZ))
+		ctx.offer_ready[i] = ctx.tick_index + int(rest * float(SimConsts.TICK_HZ))
 		_rest_kind[i] = kind
 
 
@@ -1669,19 +1653,17 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 ## left is when the striker goes: he sets off as the winger's head comes up, and
 ## on any other phase he holds, because where a man should be standing is not what
 ## a value knob answers.
-## Latched per side, because the question is about a moment and the answer was
-## being thrown away every tick. `reset` clears it.
-static var _cross_tick := [-1, -1]
-static var _cross_until := [-1, -1]
+## Latched per side (`SimContext.cross_until`), because the question is about a
+## moment and the answer was being thrown away every tick.
 
 
 static func _cross_coming(ctx: SimContext, team: int) -> bool:
-	if _cross_tick[team] != ctx.tick_index:
-		_cross_tick[team] = ctx.tick_index
+	if ctx.cross_tick[team] != ctx.tick_index:
+		ctx.cross_tick[team] = ctx.tick_index
 		if _wide_on_the_ball(ctx, team):
-			_cross_until[team] = ctx.tick_index \
+			ctx.cross_until[team] = ctx.tick_index \
 				+ int(CROSS_COMING_HOLD * float(SimConsts.TICK_HZ))
-	return ctx.tick_index <= int(_cross_until[team])
+	return ctx.tick_index <= int(ctx.cross_until[team])
 
 
 ## A man of this side on the ball, wide, in the final third.
@@ -1736,15 +1718,6 @@ static func box_targets(ctx: SimContext, team: int, ball: Vector3) -> Array:
 	]
 
 
-## Who takes which point, decided once for the side.
-##
-## Held for the tick it was computed on, because every man on the side asks the
-## same question of the same positions and the answer cannot differ between them.
-## A static outlives the match, so `reset` clears the tick.
-static var _claim_tick := [-1, -1]
-static var _claims := [{}, {}]
-
-
 ## Who is attacking a given one of the three points, or -1 if nobody is.
 ##
 ## The cross asks this. Before it did, `_add_crosses` picked its target on which
@@ -1761,8 +1734,8 @@ static func box_claimant(ctx: SimContext, team: int, ball: Vector3, index: int) 
 
 
 static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary:
-	if _claim_tick[team] == ctx.tick_index:
-		return _claims[team]
+	if ctx.box_claim_tick[team] == ctx.tick_index:
+		return ctx.box_claims[team]
 	var targets := box_targets(ctx, team, ball)
 	# Every pair of a man who could go and a point he could take, worth first.
 	# The worth is the point's, the race is his, and both belong in the ranking:
@@ -1813,8 +1786,8 @@ static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary
 			continue
 		taken[i] = true
 		claims[pid] = [pair[3], i]
-	_claim_tick[team] = ctx.tick_index
-	_claims[team] = claims
+	ctx.box_claim_tick[team] = ctx.tick_index
+	ctx.box_claims[team] = claims
 	return claims
 
 
@@ -2091,36 +2064,46 @@ static func _race(ctx: SimContext, p: SimPlayer, point: Vector3) -> float:
 # --- State ------------------------------------------------------------------
 
 
-static func _resize(n: int) -> void:
-	_intent.resize(n)
-	_point.resize(n)
-	_until.resize(n)
-	_ready.resize(n)
-	_since.resize(n)
+static func _resize(ctx: SimContext, n: int) -> void:
+	ctx.offer_intent.resize(n)
+	ctx.offer_point.resize(n)
+	ctx.offer_until.resize(n)
+	ctx.offer_ready.resize(n)
+	ctx.offer_since.resize(n)
+	ctx.offer_check_point.resize(n)
+	ctx.offer_check_until.resize(n)
+	ctx.offer_hold_point.resize(n)
 	_offered.resize(n)
 	_best_weight.resize(n)
 	_rest_kind.resize(n)
 	_born.resize(n)
-	_check_point.resize(n)
-	_check_until.resize(n)
-	_hold_point.resize(n)
-	_clear()
+	_clear(ctx)
 
 
-static func _clear() -> void:
-	for i in _intent.size():
-		_intent[i] = NONE
-		_point[i] = Vector3.ZERO
-		_until[i] = 0
-		_ready[i] = 0
-		_since[i] = 0
+## Clears the match's offers, and the tallies with them.
+static func _clear(ctx: SimContext) -> void:
+	for i in ctx.offer_intent.size():
+		ctx.offer_intent[i] = NONE
+		ctx.offer_point[i] = Vector3.ZERO
+		ctx.offer_until[i] = 0
+		ctx.offer_ready[i] = 0
+		ctx.offer_since[i] = 0
+		ctx.offer_check_point[i] = Vector3.ZERO
+		ctx.offer_check_until[i] = 0
+		ctx.offer_hold_point[i] = Vector3.ZERO
+	ctx.box_claim_tick = [-1, -1]
+	ctx.box_claims = [{}, {}]
+	ctx.cross_tick = [-1, -1]
+	ctx.cross_until = [-1, -1]
+	_clear_tallies()
+
+
+static func _clear_tallies() -> void:
+	for i in _offered.size():
 		_offered[i] = 0
 		_best_weight[i] = 0.0
 		_rest_kind[i] = NONE
 		_born[i] = 0
-		_check_point[i] = Vector3.ZERO
-		_check_until[i] = 0
-		_hold_point[i] = Vector3.ZERO
 	regain_passes.resize(2)
 	regain_men.resize(2)
 	regain_rest_left.resize(2)
@@ -2183,10 +2166,6 @@ static func _clear() -> void:
 	switched.resize(KIND_NAMES.size())
 	for i in switched.size():
 		switched[i] = 0
-	_claim_tick = [-1, -1]
-	_claims = [{}, {}]
-	_cross_tick = [-1, -1]
-	_cross_until = [-1, -1]
 	chose_seen.resize(KIND_NAMES.size())
 	chose_share.resize(KIND_NAMES.size())
 	chose_won.resize(KIND_NAMES.size())

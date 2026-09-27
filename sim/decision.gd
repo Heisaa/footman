@@ -252,7 +252,6 @@ static func reset() -> void:
 	lost.resize(Action.size() * LOST_STRIDE)
 	for i in lost.size():
 		lost[i] = 0.0
-	_exposure_tick = -1
 	exposure_sum = 0.0
 	exposure_line = 0.0
 	exposure_n = 0.0
@@ -5420,9 +5419,6 @@ static func _stretch_applied(ctx: SimContext, team: int, point: Vector3, ablate:
 	return out
 
 
-static var _exposure := PackedFloat32Array()
-static var _exposure_tick := -1
-
 ## What the exposure multiplier actually came out at over the match, so a constant
 ## chosen for a range the engine never reaches shows up as one. Summed once per
 ## tick per team, alongside where the line was that made it.
@@ -5431,17 +5427,15 @@ static var exposure_line := 0.0
 static var exposure_n := 0.0
 
 
-## Cached per tick, because it is a fact about the shape rather than about any one
-## candidate and `score_of` is called a dozen-odd times per decision.
+## Cached per tick on the context (`SimContext.exposure`), because it is a fact
+## about the shape rather than about any one candidate and `score_of` is called a
+## dozen-odd times per decision.
 static func turnover_exposure(ctx: SimContext, team: int) -> float:
-	if _exposure.size() != 2:
-		_exposure.resize(2)
-		_exposure_tick = -1
-	if _exposure_tick != ctx.tick_index:
-		_exposure_tick = ctx.tick_index
-		_exposure[0] = _measure_exposure(ctx, 0)
-		_exposure[1] = _measure_exposure(ctx, 1)
-	return _exposure[team] if team == 0 or team == 1 else 1.0
+	if ctx.exposure_tick != ctx.tick_index:
+		ctx.exposure_tick = ctx.tick_index
+		ctx.exposure[0] = _measure_exposure(ctx, 0)
+		ctx.exposure[1] = _measure_exposure(ctx, 1)
+	return ctx.exposure[team] if team == 0 or team == 1 else 1.0
 
 
 static func _measure_exposure(ctx: SimContext, team: int) -> float:
@@ -6263,7 +6257,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 			if offer >= 0:
 				var at := i * PARTS
 				var has_parts := _cand_parts.size() >= at + PARTS
-				SimOffBall.note_offer(offer, _weights[i] / total,
+				SimOffBall.note_offer(ctx, offer, _weights[i] / total,
 					float(_candidates[i]["success"]), float(_candidates[i]["gain"]),
 					float(_candidates[i]["loss"]), float(_candidates[i].get("bias", 1.0)),
 					_scores[i] - best,

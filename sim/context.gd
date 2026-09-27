@@ -179,6 +179,78 @@ var restart_taker := -1
 var restart_hold := 0
 ## Positions players are walking to for the restart, keyed by player id.
 var restart_spots := {}
+## The men standing in a free kick's wall.
+var restart_wall := PackedInt32Array()
+## The restart tick on which every man was first on his spot, or -1.
+var restart_set_since := -1
+## Whether the taker has been sent from his run-up to the ball.
+var restart_run_up := false
+## The corner routine: the post the delivery is aimed at, the other one, the
+## two men sent to them, and whether they have been sent yet.
+var corner_target := Vector3.INF
+var corner_other := Vector3.INF
+var corner_runners := PackedInt32Array()
+var corner_planted := false
+
+# --- Offers for the ball, owned by the off-ball module ------------------------
+
+## Live intent per player id, and where it is going. Flat arrays rather than
+## dictionaries because the movement layer reads them for every player, every
+## tick.
+var offer_intent := PackedInt32Array()
+var offer_point := PackedVector3Array()
+var offer_until := PackedInt32Array()
+var offer_ready := PackedInt32Array()
+var offer_since := PackedInt32Array()
+## The check phase of a show: the point it goes to, and the tick it runs until.
+var offer_check_point := PackedVector3Array()
+var offer_check_until := PackedInt32Array()
+## Where a show holds, a stride short of its point, until the ball is coming.
+var offer_hold_point := PackedVector3Array()
+## Whether a cross is coming, per side: the tick it was last asked and the tick
+## the answer holds until. See `SimOffBall._cross_coming`.
+var cross_tick := [-1, -1]
+var cross_until := [-1, -1]
+## Who takes which of the three box points, per side, held for the tick it was
+## computed on, because every man on the side asks the same question of the
+## same positions and the answer cannot differ between them.
+var box_claim_tick := [-1, -1]
+var box_claims := [{}, {}]
+
+# --- Owned by the decision module --------------------------------------------
+
+## How exposed each side is to a turnover, and the tick it was measured on. See
+## `SimDecision.turnover_exposure`.
+var exposure := PackedFloat32Array([1.0, 1.0])
+var exposure_tick := -1
+
+# --- Chasing, pressing and the line, owned by the movement module ------------
+
+## Chase role per player id (`SimMovement.CHASE_*`). A flat array rather than a
+## dictionary of lists, because this is read for every player every tick.
+var chase_role := PackedInt32Array()
+## Raw time-to-the-ball for every player the assignment actually weighed up,
+## INF for everyone else. Kept because it is already computed: knowing that the
+## man opposite can be there in the same second is what turns a chase into a
+## race, and recomputing it for that would be walking the forecast twice.
+var chase_time := PackedFloat32Array()
+## Whether this player is currently in a race, latched. See
+## `SimMovement._contest_pace`.
+var contest_latch := PackedInt32Array()
+## Which side of the ball each support presser chose to close, latched for the
+## length of his press and zero when he is not pressing. See
+## `SimMovement._support_press_point`, which is the only reader and the only
+## writer.
+var press_side := PackedFloat32Array()
+## The man whose passing lane each support presser is standing in, latched for
+## the press as `press_side` is; -1 for none.
+var press_lane := PackedInt32Array()
+## The tick each side last sprang its offside trap.
+var trap_tick := PackedInt32Array([-100000, -100000])
+## Who is covering, per team; -1 for nobody.
+var cover := PackedInt32Array([-1, -1])
+## Each side's formation back line, keyed by formation and pitch.
+var line_x_cache := {}
 
 ## Per-keeper shot-response state, keyed by player id. Owned by the keeper
 ## module.

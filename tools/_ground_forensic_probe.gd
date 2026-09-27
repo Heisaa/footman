@@ -185,14 +185,14 @@ func _track(ctx: SimContext, c: Dictionary) -> void:
 			var rel := SimConsts.horizontal(r.pos - ball.pos)
 			c["rec_aim_lat"] = absf(rel.x * -n.z + rel.z * n.x)
 	c["flight_ticks"] = int(c.get("flight_ticks", 0)) + 1
-	if SimMovement._chase_role.size() > t and SimMovement._chase_role[t] == SimMovement.CHASE_PRIMARY:
+	if ctx.chase_role.size() > t and ctx.chase_role[t] == SimMovement.CHASE_PRIMARY:
 		c["primary"] = int(c.get("primary", 0)) + 1
-	elif SimMovement._chase_role.size() > t:
+	elif ctx.chase_role.size() > t:
 		# Who went instead, and how his time to the ball stood against the
 		# receiver's.
 		var other := -1
 		for pid in ctx.team_players[r.team]:
-			if SimMovement._chase_role[pid] == SimMovement.CHASE_PRIMARY:
+			if ctx.chase_role[pid] == SimMovement.CHASE_PRIMARY:
 				other = pid
 		if other < 0:
 			c["no_primary"] = int(c.get("no_primary", 0)) + 1
@@ -200,8 +200,8 @@ func _track(ctx: SimContext, c: Dictionary) -> void:
 			c["other_primary"] = int(c.get("other_primary", 0)) + 1
 			if other == int(c["passer"]):
 				c["other_is_passer"] = int(c.get("other_is_passer", 0)) + 1
-			if SimMovement._chase_time[t] < INF and SimMovement._chase_time[other] < INF:
-				c["rank_time"] = float(c.get("rank_time", 0.0)) + SimMovement._chase_time[t] - SimMovement._chase_time[other]
+			if ctx.chase_time[t] < INF and ctx.chase_time[other] < INF:
+				c["rank_time"] = float(c.get("rank_time", 0.0)) + ctx.chase_time[t] - ctx.chase_time[other]
 				c["rank_n"] = int(c.get("rank_n", 0)) + 1
 	if d <= SimConsts.CONTROL_RANGE:
 		c["reach"] = int(c.get("reach", 0)) + 1

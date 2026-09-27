@@ -30,12 +30,14 @@ a trigger plus a nudge — and what makes them worth having is that they are nam
 visible and counted. A pattern that fires and never resolves teaches the player
 nothing, and is a bug.
 
-**Simulation state kept in a static is reset from `SimMatch.setup`.** Most of a
-match lives on the context and dies with it; `SimOffBall`'s intents and
-`SimMovement`'s chase assignment are arrays outside it, and a static outlives the
-match that filled it. Reset where a new match is a *fact*, never on
-`ctx.tick_index == 0` from inside the layer — a layer that only runs in play
-never sees tick 0. Determinism is what this protects.
+**Match state lives on the context, never in a static.** A static outlives the
+match that filled it, so anything a later tick reads — an intent, a latch, a
+chase assignment, a corner routine — is a field on `SimContext` and starts blank
+with it. A static is only a whole-match tally for `diagnose`, scratch reused
+inside one call, or a cache of a pure function. Tallies are reset from
+`SimMatch.setup`, where a new match is a *fact*, never on `ctx.tick_index == 0`
+from inside the layer — a layer that only runs in play never sees tick 0.
+Determinism is what this protects.
 
 **The anti-swarm guard lives in `SimMovement._assign_chasers`** and nowhere else.
 Only an explicitly chosen handful of players per team may move toward the ball.

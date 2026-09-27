@@ -285,8 +285,6 @@ const WALL_GAP := 0.6
 ## How far outside the near post the wall's outer man stands.
 const WALL_OVERLAP := 0.7
 
-static var _wall_ids := PackedInt32Array()
-
 
 static func _wall_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
 	var goal := ctx.pitch.target_goal(team)
@@ -324,21 +322,21 @@ static func _wall_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
 			order.append(d)
 	order.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
 		return a.dist_sq_to(spot) < b.dist_sq_to(spot))
-	_wall_ids.clear()
+	ctx.restart_wall.clear()
 	for i in mini(men, order.size()):
 		var d := order[i]
 		var offset: float = WALL_OVERLAP - float(i) * WALL_GAP
 		ctx.restart_spots[d.id] = ctx.pitch.clamp_to_pitch(centre + across * offset, 0.3)
 		d.in_wall = true
-		_wall_ids.append(d.id)
+		ctx.restart_wall.append(d.id)
 
 
 ## Every wall stands down: after the kick, and at any new restart.
 static func _clear_wall(ctx: SimContext) -> void:
-	for pid in _wall_ids:
+	for pid in ctx.restart_wall:
 		if pid >= 0 and pid < ctx.players.size():
 			ctx.players[pid].in_wall = false
-	_wall_ids.clear()
+	ctx.restart_wall.clear()
 
 
 ## How far from goal a free kick is one the side loads the box for, and how many
@@ -427,10 +425,10 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 	ctx.restart_spots.clear()
 	SimDecision.cancel_all(ctx)
 	_clear_wall(ctx)
-	_corner_target = Vector3.INF
-	_corner_planted = false
-	_set_since = -1
-	_run_up = false
+	ctx.corner_target = Vector3.INF
+	ctx.corner_planted = false
+	ctx.restart_set_since = -1
+	ctx.restart_run_up = false
 	ctx.ball.reset(spot)
 	ctx.ball.last_touch_team = team
 	ctx.ball.last_touch_player = -1
@@ -691,7 +689,7 @@ static func update(ctx: SimContext) -> void:
 	# up (`_take`), the ball is dead until the strike, and the corner's runners
 	# keep going to their posts meanwhile.
 	if taker != null and taker.strike_at >= 0:
-		if ctx.restart_kind == Kind.CORNER and _corner_planted:
+		if ctx.restart_kind == Kind.CORNER and ctx.corner_planted:
 			_steer_corner_runners(ctx)
 		SimDecision.tick_windups(ctx)
 		return
@@ -717,25 +715,25 @@ static func update(ctx: SimContext) -> void:
 	# (owner, 2026-09-02); the cap is `SET_PIECE_WAIT` now.
 	var waited: bool
 	if _waits_for_the_signal(ctx.restart_kind):
-		if _set_since < 0 and _everyone_set(ctx):
-			_set_since = ctx.restart_ticks
+		if ctx.restart_set_since < 0 and _everyone_set(ctx):
+			ctx.restart_set_since = ctx.restart_ticks
 		var cap := _compress(ctx, SET_PIECE_WAIT, SET_PIECE_WAIT)
-		var signal_at: int = cap if _set_since < 0 else mini(_set_since + _compress(ctx, SIGNAL_DELAY, SIGNAL_DELAY), cap)
-		if not _run_up:
+		var signal_at: int = cap if ctx.restart_set_since < 0 else mini(ctx.restart_set_since + _compress(ctx, SIGNAL_DELAY, SIGNAL_DELAY), cap)
+		if not ctx.restart_run_up:
 			# Waiting at his run-up, facing the ball.
 			taker.look_target = ctx.restart_pos
 			if ctx.restart_ticks < signal_at:
 				return
 			# The signal: he goes to the ball, and the corner routine's runs go
 			# with him -- his run-up is their head start.
-			_run_up = true
+			ctx.restart_run_up = true
 			var back := SimConsts.horizontal(ctx.restart_pos - _taker_target(ctx, ctx.restart_pos, taker.team)).normalized()
 			ctx.restart_spots[taker.id] = ctx.restart_pos + back * TAKER_STANCE
 			if ctx.restart_kind == Kind.CORNER:
 				_corner_plant(ctx)
 		taker.look_target = Vector3.INF
 		taker.steer_to(ctx.restart_spots[taker.id], taker.max_speed(), 0.15)
-		if ctx.restart_kind == Kind.CORNER and _corner_planted:
+		if ctx.restart_kind == Kind.CORNER and ctx.corner_planted:
 			_steer_corner_runners(ctx)
 		ready = taker.dist_to(ctx.restart_pos) <= SimConsts.CONTROL_RANGE
 		waited = ctx.restart_ticks >= cap
@@ -761,7 +759,7 @@ static func update(ctx: SimContext) -> void:
 ## The corner's runners are steered from here: the movement ladder does not
 ## run over a dead ball.
 static func _steer_corner_runners(ctx: SimContext) -> void:
-	for pid in _corner_runners:
+	for pid in ctx.corner_runners:
 		if pid >= 0 and pid < ctx.players.size():
 			var runner := ctx.players[pid]
 			var point := SimOffBall.destination_for(ctx, runner)
@@ -833,7 +831,7 @@ static func release(ctx: SimContext, taker: SimPlayer, act: Dictionary) -> void:
 		if int(act["action"]) == SimDecision.Action.SHOOT:
 			# The wall goes up with the strike. `SimDuel.block_chance` already
 			# judges it as a body that jumps; this is the body doing it.
-			for pid in _wall_ids:
+			for pid in ctx.restart_wall:
 				ctx.players[pid].play_anim(SimConsts.Anim.JUMP, 0.5)
 	ctx.restart_kind = -1
 	ctx.restart_taker = -1
@@ -945,9 +943,6 @@ const SIGNAL_DELAY := SimConsts.TICK_HZ * 2
 const SET_TOLERANCE := 1.5
 const SET_PIECE_WAIT := SimConsts.TICK_HZ * 10
 
-static var _set_since := -1
-## Whether the taker has been sent from his run-up to the ball.
-static var _run_up := false
 ## How far behind the ball the taker of a corner or free kick waits, on the
 ## line from where he is going to send it: a run-up, facing the ball, rather
 ## than a man standing over it with his back to the goal.
@@ -997,11 +992,6 @@ const CORNER_NEAR := Vector3(-5.5, 0.0, 3.2)
 const CORNER_FAR := Vector3(-6.5, 0.0, -4.0)
 const CORNER_RUN_SECONDS := 3.0
 
-static var _corner_target := Vector3.INF
-static var _corner_other := Vector3.INF
-static var _corner_runners := PackedInt32Array()
-static var _corner_planted := false
-
 
 ## Chooses the routine at the restart: which post, and which two go.
 static func _corner_choose(ctx: SimContext, team: int, spot: Vector3) -> void:
@@ -1011,9 +1001,9 @@ static func _corner_choose(ctx: SimContext, team: int, spot: Vector3) -> void:
 	var near_post := goal + Vector3(CORNER_NEAR.x * dir, 0.0, CORNER_NEAR.z * side)
 	var far_post := goal + Vector3(CORNER_FAR.x * dir, 0.0, CORNER_FAR.z * side)
 	var to_near := ctx.rng.chance(CORNER_NEAR_SHARE)
-	_corner_target = near_post if to_near else far_post
-	_corner_other = far_post if to_near else near_post
-	_corner_planted = false
+	ctx.corner_target = near_post if to_near else far_post
+	ctx.corner_other = far_post if to_near else near_post
+	ctx.corner_planted = false
 	# The runners: the two attackers the spots put deepest in the box.
 	var runners: Array[SimPlayer] = []
 	for pid in ctx.team_players[team]:
@@ -1028,19 +1018,19 @@ static func _corner_choose(ctx: SimContext, team: int, spot: Vector3) -> void:
 	runners.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
 		return SimConsts.horizontal_length(goal - ctx.restart_spots[a.id]) \
 			> SimConsts.horizontal_length(goal - ctx.restart_spots[b.id]))
-	_corner_runners.clear()
+	ctx.corner_runners.clear()
 	for i in mini(2, runners.size()):
-		_corner_runners.append(runners[i].id)
+		ctx.corner_runners.append(runners[i].id)
 
 
 ## Sends the routine's runners, once.
 static func _corner_plant(ctx: SimContext) -> void:
-	if _corner_planted or is_inf(_corner_target.x):
+	if ctx.corner_planted or is_inf(ctx.corner_target.x):
 		return
-	_corner_planted = true
-	var points := [_corner_target, _corner_other]
-	for i in _corner_runners.size():
-		var pid := _corner_runners[i]
+	ctx.corner_planted = true
+	var points := [ctx.corner_target, ctx.corner_other]
+	for i in ctx.corner_runners.size():
+		var pid := ctx.corner_runners[i]
 		if pid >= 0 and pid < ctx.players.size():
 			SimOffBall.plant(ctx, ctx.players[pid], SimOffBall.BOX, points[i], CORNER_RUN_SECONDS)
 
@@ -1051,17 +1041,17 @@ static func _corner_plant(ctx: SimContext) -> void:
 ## only question that decides it -- `docs/THE_FOOTBALL.md` 36 -- and a
 ## right-footer at the left flag whips it in; `SimDecision.strike` draws it.
 static func _plan_corner(ctx: SimContext, taker: SimPlayer) -> Dictionary:
-	if is_inf(_corner_target.x):
+	if is_inf(ctx.corner_target.x):
 		_corner_choose(ctx, taker.team, ctx.restart_pos)
 	_corner_plant(ctx)
-	var target := _corner_target
+	var target := ctx.corner_target
 	var aim := Vector3(target.x, 2.1, target.z + ctx.rng.range_float(-0.8, 0.8))
 	var mate: SimPlayer = null
-	if _corner_runners.size() > 0 and _corner_runners[0] < ctx.players.size():
-		mate = ctx.players[_corner_runners[0]]
+	if ctx.corner_runners.size() > 0 and ctx.corner_runners[0] < ctx.players.size():
+		mate = ctx.players[ctx.corner_runners[0]]
 	if mate == null:
 		mate = ctx.nearest_to(target, taker.team, taker.id)
-	_corner_target = Vector3.INF
+	ctx.corner_target = Vector3.INF
 	return {"action": SimDecision.Action.CROSS, "point": aim, "flight": 1.35,
 		"target": mate.id if mate != null else -1}
 
@@ -1079,7 +1069,7 @@ static func _plan_free_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 	var direct_allowed := ctx.restart_kind == Kind.FREE_KICK
 	if direct_allowed and distance < 30.0 and ctx.rng.chance(0.6):
 		var z: float = ctx.rng.range_float(-1.0, 1.0) * (ctx.pitch.goal_half_width - 0.5)
-		if not _wall_ids.is_empty():
+		if not ctx.restart_wall.is_empty():
 			# Round the wall: the side the keeper has, not the one the wall
 			# stands across. The wall covers the near post.
 			var near_z: float = signf(ctx.restart_pos.z) if absf(ctx.restart_pos.z) > 0.3 else 1.0

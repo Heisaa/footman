@@ -100,7 +100,7 @@ func capture(ctx: SimContext) -> void:
 		challenge[i] = ctx.challenge_on(p)
 		intent[i] = SimOffBall.intent_of(ctx, p)
 		intent_point[i] = SimOffBall.destination_for(ctx, p)
-		chase[i] = SimMovement.chase_role_of(p.id)
+		chase[i] = SimMovement.chase_role_of(ctx, p.id)
 		marking[i] = p.marking_target
 		next_decision[i] = p.next_decision_tick - ctx.tick_index
 
