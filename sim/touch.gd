@@ -52,7 +52,7 @@ const DRIBBLE_AIM_BASE := 0.085
 ## against a 2.44 m bar. Measured over three seeds, twelve shots from the
 ## penalty spot produced two on target, against a real two-thirds.
 ##
-## The damage was not confined to the finishing. `SimDecision.expected_goals` is
+## The damage was not confined to the finishing. `SimShotOptions.expected_goals` is
 ## calibrated against real shot data — 0.26 from the penalty spot, and it says so
 ## — and never reads this number, so the decision layer priced every shot as a
 ## footballer's while the execution layer struck it like nobody's. That is the
@@ -722,7 +722,7 @@ const CROSS_CURL_SIGMA := 9.0
 const SHOT_CURL := 1.9
 const SHOT_CURL_SIGMA := 1.3
 ## And the bend a shot *means*, when the decision layer has found a blocker the
-## curl takes out of the corridor (`SimDecision._add_shot`). `SHOT_CURL` is
+## curl takes out of the corridor (`SimShotOptions._add_shot`). `SHOT_CURL` is
 ## shape -- the small bend every strike carries; this is intent, a footballer's
 ## whip, and it bows a 20 m shot about half a metre (`SimBallistics.curl_bow`)
 ## -- a ball around a body. Technique scales it before it gets here. Starting
@@ -1471,7 +1471,7 @@ const VOLLEY_POWER := 1.12
 ## shot range, and the body behind it. Nobody strikes one hard off his back
 ## foot -- the same reach the passes are clamped to, applied to the one number
 ## a shot is made of, so a man with the goal behind him gets a scuffed poke at
-## it and has to turn to hit it properly. `SimDecision.expected_goals` prices
+## it and has to turn to hit it properly. `SimShotOptions.expected_goals` prices
 ## the same factor, and the block thrown on the plant reads this pace.
 static func shot_speed(player: SimPlayer, power: float, line: Vector3) -> float:
 	var speed: float = lerpf(SimConsts.SHOT_SPEED_MIN, SimConsts.SHOT_SPEED_MAX,

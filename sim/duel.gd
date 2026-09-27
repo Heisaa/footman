@@ -321,7 +321,7 @@ static func block_chance(ctx: SimContext, o: SimPlayer, shooter: SimPlayer, from
 
 
 ## The share of a shot from `from` at `aim` that gets past every body in lunge
-## range. What `SimDecision.expected_goals` charges for the near bodies.
+## range. What `SimShotOptions.expected_goals` charges for the near bodies.
 static func block_survival(ctx: SimContext, shooter: SimPlayer, from: Vector3, aim: Vector3,
 		speed: float, windup: float = 0.0) -> float:
 	var dir := SimConsts.horizontal(aim - from)

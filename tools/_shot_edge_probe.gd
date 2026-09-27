@@ -42,10 +42,10 @@ func _init() -> void:
 				break
 			var goal := ctx.pitch.target_goal(p.team)
 			var from := ctx.ball.pos
-			var aim := SimDecision._pick_shot_aim(ctx, p, goal)
-			var xg := SimDecision.expected_goals(ctx, p, from, aim)
-			var surv := SimDuel.block_survival(ctx, p, from, aim, SimDecision.SHOT_PRICED_SPEED)
-			var nb := SimDecision._shot_blockers(ctx, p, from, aim)
+			var aim := SimShotOptions._pick_shot_aim(ctx, p, goal)
+			var xg := SimShotOptions.expected_goals(ctx, p, from, aim)
+			var surv := SimDuel.block_survival(ctx, p, from, aim, SimShotOptions.SHOT_PRICED_SPEED)
+			var nb := SimShotOptions._shot_blockers(ctx, p, from, aim)
 			print("  t%d #%d at (%.1f, %.1f) vel %.1f  ready %.2f  press %.2f  xg %.4f  surv %.2f  blockers %d  dist %.1f" % [
 				t, p.id, from.x, from.z, SimConsts.horizontal_length(p.vel),
 				SimDecision.readiness(ctx, p), ctx.pressure_on(p), xg, surv, nb,
@@ -54,14 +54,14 @@ func _init() -> void:
 				var o := ctx.players[oid]
 				if o.dist_to(from) < 8.0:
 					print("     opp #%d at (%.1f, %.1f) d %.1f  chance %.2f" % [o.id, o.pos.x, o.pos.z, o.dist_to(from),
-						SimDuel.block_chance(ctx, o, p, from, SimConsts.horizontal(aim - from).normalized(), SimDecision.SHOT_PRICED_SPEED)])
+						SimDuel.block_chance(ctx, o, p, from, SimConsts.horizontal(aim - from).normalized(), SimShotOptions.SHOT_PRICED_SPEED)])
 			var attack := ctx.pitch.attack_dir(p.team)
 			for i in 8:
 				var angle := TAU * float(i) / 8.0
 				var dir := Vector3(cos(angle), 0.0, sin(angle))
 				for dist in [1.0, 3.0]:
 					var target: Vector3 = from + dir * dist
-					var xg_t := SimDecision.expected_goals(ctx, p, target, aim)
+					var xg_t := SimShotOptions.expected_goals(ctx, p, target, aim)
 					print("     dir %d (fwd %.1f side %.1f) +%.0fm: xg %.4f  carry_shot_gain %.4f" % [i, dir.x * attack, dir.z, dist, xg_t,
 						SimDecision._carry_shot_gain(ctx, p, target)])
 			var cands := SimDecision.options_for(ctx, p)

@@ -57,13 +57,13 @@ const AERIAL_RANGE := 1.4
 ## How near the goal a man will head one at it, in metres.
 const HEADER_SHOT_RANGE := 18.0
 ## What a header is worth against the same chance struck with a foot, from a
-## player who cannot head a ball to one who can. `SimDecision.expected_goals` is
+## player who cannot head a ball to one who can. `SimShotOptions.expected_goals` is
 ## calibrated on shots, and a header is a worse way of hitting the target than a
 ## shot is -- less pace, less placement, and no second look.
 const HEADER_XG_WORST := 0.25
 const HEADER_XG_BEST := 0.75
 ## Below this there is no attempt worth making and he plays it as a ball rather
-## than as a chance. Lower than the shot floor in `SimDecision._add_shot`,
+## than as a chance. Lower than the shot floor in `SimShotOptions._add_shot`,
 ## because a header at goal costs nothing and keeps the ball in a dangerous
 ## place even when it misses.
 const HEADER_SHOT_FLOOR := 0.015
@@ -224,7 +224,7 @@ static func duel_skill(p: SimPlayer) -> float:
 ## The chance a ball at chest height has to be worth before a man strikes it as
 ## it comes rather than taking it down.
 ##
-## Twice the floor `SimDecision._add_shot` puts under a shot on the floor, and
+## Twice the floor `SimShotOptions._add_shot` puts under a shot on the floor, and
 ## that gap is the whole of the rule. Hitting a dropping ball first time is the
 ## hardest thing on this list and a footballer only does it when the chance is
 ## actually there; anywhere else he kills it and shoots off the deck a moment
@@ -258,7 +258,7 @@ static func _head(ctx: SimContext, player: SimPlayer) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	if player.dist_to(goal) <= HEADER_SHOT_RANGE:
 		var aim := _goal_aim(ctx, player, goal)
-		var quality := SimDecision.expected_goals(ctx, player, ctx.ball.pos, aim) \
+		var quality := SimShotOptions.expected_goals(ctx, player, ctx.ball.pos, aim) \
 			* lerpf(HEADER_XG_WORST, HEADER_XG_BEST, player.attrs.heading)
 		if quality >= HEADER_SHOT_FLOOR:
 			_note(ctx, player, "header at goal, xG %.2f" % quality)
@@ -296,7 +296,7 @@ static func _head(ctx: SimContext, player: SimPlayer) -> void:
 static func _play_off_the_body(ctx: SimContext, player: SimPlayer) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	if player.dist_to(goal) <= HEADER_SHOT_RANGE:
-		var chance := SimDecision.expected_goals(ctx, player, ctx.ball.pos, goal)
+		var chance := SimShotOptions.expected_goals(ctx, player, ctx.ball.pos, goal)
 		if chance >= VOLLEY_XG_FLOOR:
 			_note(ctx, player, "on the volley, xG %.2f" % chance)
 			SimDecision.choose_and_execute(ctx, player)

@@ -178,7 +178,7 @@ func shot_appetite() -> float:
 
 
 ## The appetite a shot of this quality earns. `quality` is expected goals, on the
-## scale `SimDecision.expected_goals` returns. Everything that prices a strike --
+## scale `SimShotOptions.expected_goals` returns. Everything that prices a strike --
 ## the shot, the chip, the square ball to a man facing goal, and the carry toward
 ## a shot -- asks this rather than the flat one, so the fit stays one object and
 ## the football decides which shot gets taken.

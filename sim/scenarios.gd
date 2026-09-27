@@ -158,7 +158,7 @@ static func one_v_one_clear() -> SimScenario:
 
 ## The keeper has committed and is closing the space down. The chip and going
 ## round him are the football answers, and both are built acts
-## (`SimDecision._add_chip`, `_round_the_keeper`).
+## (`SimShotOptions._add_chip`, `_round_the_keeper`).
 static func one_v_one_onrushing() -> SimScenario:
 	return _one_v_one("1v1-onrushing", "through, and the keeper has left his line",
 		"Chips him or goes round him. A shot into his body is the failure.",
