@@ -5,7 +5,7 @@ extends SceneTree
 ## stands, a man is inside `FEINT_RANGE`, that man is closing at 1.5 m/s, and
 ## there is a scored probe across him. A zero in the acts table cannot say
 ## which of those it was, so this runs the situations built for it and reads
-## `SimDecision.feint_gate` after each trial.
+## the match's `SimDecisionTally.feint_gate` after each trial.
 ##     godot --headless --script res://tools/_feint_probe.gd
 
 const SEEDS := 25
@@ -34,16 +34,14 @@ func _init() -> void:
 			opts.minutes = 90.0
 			opts.scenario = s
 			var m := SimRunner.build(opts)
-			SimDecision.reset_rare()
-			SimDecision.reset()
 			var r := s.run(m)
 			for slot in LOST_SLOTS:
-				lost[slot] += SimDecision.lost_at(SimDecision.Action.FEINT, slot)
+				lost[slot] += m.ctx.tallies.decision.lost_at(SimDecision.Action.FEINT, slot)
 			feints += r.feints
 			for g in SimDecision.FEINT_GATES.size():
-				gates[g] += SimDecision.feint_gate[g]
-			offered += SimDecision.rare_offered[SimDecision.RARE_FEINT]
-			played += SimDecision.rare_played[SimDecision.RARE_FEINT]
+				gates[g] += m.ctx.tallies.decision.feint_gate[g]
+			offered += m.ctx.tallies.decision.rare_offered[SimDecision.RARE_FEINT]
+			played += m.ctx.tallies.decision.rare_played[SimDecision.RARE_FEINT]
 		var parts := PackedStringArray()
 		for g in SimDecision.FEINT_GATES.size():
 			parts.append("%s %d" % [SimDecision.FEINT_GATES[g], gates[g]])

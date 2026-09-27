@@ -4,7 +4,7 @@ extends SceneTree
 ## `space` x `in time` against balls lost at the arrival. Observed rates
 ## against the model's mean for each.
 func _initialize() -> void:
-	SimDecision.calib_logging = true
+	ctx.tallies.decision.calib_logging = true
 	var n := 0
 	var cut := 0
 	var at_arrival := 0
@@ -13,7 +13,6 @@ func _initialize() -> void:
 	var struck_miss := 0.0
 	var by_band := {}
 	for sd in [3, 7, 11, 19, 23, 29]:
-		SimDecision.calib_log = []
 		var opts := SimRunner.Options.new()
 		opts.seed_value = sd
 		var m := SimRunner.build(opts)
@@ -34,8 +33,8 @@ func _initialize() -> void:
 					var line: Vector3 = SimConsts.horizontal(pr[1] - pr[0])
 					if line.length() > 1.0:
 						lost_at = SimConsts.horizontal(e["from"] - pr[0]).dot(line) / line.length_squared()
-			while seen_log < SimDecision.calib_log.size():
-				var r: Array = SimDecision.calib_log[seen_log]
+			while seen_log < ctx.tallies.decision.calib_log.size():
+				var r: Array = ctx.tallies.decision.calib_log[seen_log]
 				seen_log += 1
 				if int(r[0]) != SimDecision.Action.GROUND_PASS:
 					continue

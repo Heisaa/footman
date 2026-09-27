@@ -12,13 +12,13 @@ func _initialize() -> void:
 		opts.minutes = minutes
 		var m := SimRunner.build(opts)
 		m.run_to_completion()
-		if sums.size() != SimDecision.calib.size():
-			sums.resize(SimDecision.calib.size())
-			parts.resize(SimDecision.calib_parts.size())
+		if sums.size() != m.ctx.tallies.decision.calib.size():
+			sums.resize(m.ctx.tallies.decision.calib.size())
+			parts.resize(m.ctx.tallies.decision.calib_parts.size())
 		for i in sums.size():
-			sums[i] += SimDecision.calib[i]
+			sums[i] += m.ctx.tallies.decision.calib[i]
 		for i in parts.size():
-			parts[i] += SimDecision.calib_parts[i]
+			parts[i] += m.ctx.tallies.decision.calib_parts[i]
 	var nb := SimDecision.CALIB_BUCKETS.size() + 1
 	for kind in [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS, SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]:
 		var line := "%-12s" % SimDecision.Action.keys()[kind]

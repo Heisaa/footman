@@ -264,7 +264,7 @@ func _a_challenge_inside_it_rushes_the_strike() -> void:
 
 	_place(ctx, holder, mate, 0.0)
 	SimDecision._execute(ctx, holder, c, false)
-	SimDecision.cancel_windup(holder)
+	SimDecision.cancel_windup(ctx, holder)
 	check_equal(holder.strike_at, -1, "a challenge that takes the ball cancels the strike")
 	check_equal(holder.commit_ticks, 0, "and releases the body")
 	check_equal(holder.anim_plant_tick, -1, "cancellation releases the drawn supporting foot")

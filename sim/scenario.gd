@@ -568,11 +568,11 @@ static func played_rare(label: String, acts: Array, wanted := false) -> Check:
 		var i := SimDecision.RARE_ACTS.find(act)
 		assert(i >= 0, "no rare act named " + str(act))
 		which.append(i)
-	return on_tick(label, func(_sc: SimScenario, _ctx: SimContext, st: Dictionary) -> bool:
+	return on_tick(label, func(_sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool:
 		var now := 0
 		for i in which:
-			if SimDecision.rare_played.size() > i:
-				now += SimDecision.rare_played[i]
+			if ctx.tallies.decision.rare_played.size() > i:
+				now += ctx.tallies.decision.rare_played[i]
 		if not st.has("base"):
 			st["base"] = now
 		return now > int(st["base"]), wanted)

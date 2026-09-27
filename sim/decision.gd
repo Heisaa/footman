@@ -186,7 +186,6 @@ static func _undo(index: int, term: int) -> float:
 		return SimAblation.neutral_of(slot)
 	return _cand_factors[at]
 
-static var lost := PackedFloat32Array()
 
 ## Scratch for the tally: the best-scoring candidate of each kind this decision.
 static var _best_of_kind := PackedInt32Array()
@@ -211,101 +210,16 @@ const CAL_N := 0
 const CAL_SAID := 1
 const CAL_OK := 2
 const CAL_SLOTS := 3
-## Per pass kind and bucket: how many balls, what the model said, how many arrived.
-static var calib := PackedFloat32Array()
-## And per pass kind and outcome (0 given away, 1 arrived): a count and the
-## factors summed.
-##
-## Per kind, because the kinds are two different models sharing a table and a
-## factor can be a constant in one and the whole story in the other. Pooled, the
-## ground pass is three quarters of every played ball and the aerial branch cannot
-## be seen at all.
-static var calib_parts := PackedFloat32Array()
 ## Every played ball's factors and whether it arrived, for a probe that wants
 ## them one at a time. Off unless asked; nothing in `sim/` reads it.
 static var calib_logging := false
-static var calib_log: Array = []
-## And every pass claim as it is made, `[passer, action, target, point]`, so a
-## probe can look at the world the moment the ball was chosen. Same switch.
-static var calib_claims: Array = []
 const CALIB_PART_STRIDE := PARTS + 1
 const CALIB_KIND_STRIDE := 2 * CALIB_PART_STRIDE
-
-## What the model claimed about the ball a man has in flight, kept until it
-## resolves. One entry per player, because a man has one ball in flight at a time
-## -- so the claim and the outcome are the same ball, and not a join by order that
-## an unresolved pass would shift onto somebody else's.
-static var _flight := PackedFloat32Array()
-static var _flight_kind := PackedInt32Array()
-static var _flight_action := PackedInt32Array()
-
-
-## Clears the rejection tally. Called from `SimMatch.setup` with the rest of the
-## static state, because a static outlives the match that filled it.
-static func reset() -> void:
-	reset_rare()
-	unseen = 0
-	shortlisted = 0
-	lists = 0
-	lists_capped = 0
-	dropped = 0
-	lost.resize(Action.size() * LOST_STRIDE)
-	for i in lost.size():
-		lost[i] = 0.0
-	exposure_sum = 0.0
-	exposure_line = 0.0
-	exposure_n = 0.0
-	stretch_sum = 0.0
-	stretch_n = 0.0
-	stretch_hi = 0.0
-	break_decisions = 0.0
-	break_in_window = 0.0
-	break_on_sum = 0.0
-	break_exposed_sum = 0.0
-	break_secure_sum = 0.0
-	break_hist.resize(BREAK_BUCKETS.size() + 1)
-	for i in break_hist.size():
-		break_hist[i] = 0
-	behind_gate.resize(BEHIND_GATES.size())
-	for i in behind_gate.size():
-		behind_gate[i] = 0.0
-	behind_gate_run.resize(BEHIND_GATES.size())
-	for i in behind_gate_run.size():
-		behind_gate_run[i] = 0.0
-	behind_reach_sum = 0.0
-	behind_reach_n = 0
-	calib.resize(Action.size() * (CALIB_BUCKETS.size() + 1) * CAL_SLOTS)
-	for i in calib.size():
-		calib[i] = 0.0
-	calib_parts.resize(Action.size() * CALIB_KIND_STRIDE)
-	for i in calib_parts.size():
-		calib_parts[i] = 0.0
-	_flight.resize(0)
-	_flight_kind.resize(0)
-	_flight_action.resize(0)
-	_set_worth = 0.0
-	tally_set = 0
-	tally_dummy = 0
-	tally_windup = 0
-	tally_rushed = 0
-	tally_cancelled = 0
-	tally_shield = 0
-	tally_feint = 0
-	tally_beat = 0
-	tally_beat_foul = 0
-
-
-## One slot of the tally, for the diagnostics to read.
-static func lost_at(kind: int, slot: int) -> float:
-	var i := kind * LOST_STRIDE + slot
-	return lost[i] if i >= 0 and i < lost.size() else 0.0
 
 
 ## Files every kind that was on the list and did not get played, against the one
 ## that did.
-static func _note_rejections(passer: int, chosen: int) -> void:
-	if lost.size() != Action.size() * LOST_STRIDE:
-		reset()
+static func _note_rejections(ctx: SimContext, passer: int, chosen: int) -> void:
 	if _best_of_kind.size() != Action.size():
 		_best_of_kind.resize(Action.size())
 	for k in Action.size():
@@ -317,7 +231,7 @@ static func _note_rejections(passer: int, chosen: int) -> void:
 			_best_of_kind[kind] = i
 	var won: Dictionary = _candidates[chosen]
 	var won_kind := int(won["action"])
-	_note_in_flight(passer, won_kind, chosen)
+	_note_in_flight(ctx, passer, won_kind, chosen)
 	if is_pass(won_kind):
 		var won_at := chosen * PARTS
 		if won_at + PARTS <= _cand_parts.size():
@@ -325,38 +239,38 @@ static func _note_rejections(passer: int, chosen: int) -> void:
 			for k in PARTS:
 				model *= _cand_parts[won_at + k]
 			var won_base := won_kind * LOST_STRIDE
-			lost[won_base + PLAYED_N] += 1.0
-			lost[won_base + PLAYED_MODEL] += model
-			lost[won_base + PLAYED_SPACE] += _cand_parts[won_at + PART_SPACE]
-			lost[won_base + PLAYED_IN_TIME] += _cand_parts[won_at + PART_IN_TIME]
-			lost[won_base + PLAYED_LANE] += _cand_parts[won_at + PART_LANE]
-			lost[won_base + PLAYED_CONTROL] += _cand_parts[won_at + PART_CONTROL]
-			lost[won_base + PLAYED_STRUCK] += _cand_parts[won_at + PART_STRUCK]
+			ctx.tallies.decision.lost[won_base + PLAYED_N] += 1.0
+			ctx.tallies.decision.lost[won_base + PLAYED_MODEL] += model
+			ctx.tallies.decision.lost[won_base + PLAYED_SPACE] += _cand_parts[won_at + PART_SPACE]
+			ctx.tallies.decision.lost[won_base + PLAYED_IN_TIME] += _cand_parts[won_at + PART_IN_TIME]
+			ctx.tallies.decision.lost[won_base + PLAYED_LANE] += _cand_parts[won_at + PART_LANE]
+			ctx.tallies.decision.lost[won_base + PLAYED_CONTROL] += _cand_parts[won_at + PART_CONTROL]
+			ctx.tallies.decision.lost[won_base + PLAYED_STRUCK] += _cand_parts[won_at + PART_STRUCK]
 	for k in Action.size():
 		var i: int = _best_of_kind[k]
 		if i < 0 or i == chosen:
 			continue
 		var c: Dictionary = _candidates[i]
 		var base := k * LOST_STRIDE
-		lost[base + LOST_N] += 1.0
-		lost[base + LOST_SUCCESS] += float(c.get("success", 0.0))
-		lost[base + LOST_GAIN] += float(c.get("gain", 0.0))
-		lost[base + LOST_LOSS] += float(c.get("loss", 0.0))
-		lost[base + LOST_BIAS] += float(c.get("bias", 1.0))
-		lost[base + LOST_SCORE] += float(c.get("score", 0.0))
-		lost[base + WON_SUCCESS] += float(won.get("success", 0.0))
-		lost[base + WON_GAIN] += float(won.get("gain", 0.0))
-		lost[base + WON_LOSS] += float(won.get("loss", 0.0))
-		lost[base + WON_BIAS] += float(won.get("bias", 1.0))
-		lost[base + WON_SCORE] += float(won.get("score", 0.0))
+		ctx.tallies.decision.lost[base + LOST_N] += 1.0
+		ctx.tallies.decision.lost[base + LOST_SUCCESS] += float(c.get("success", 0.0))
+		ctx.tallies.decision.lost[base + LOST_GAIN] += float(c.get("gain", 0.0))
+		ctx.tallies.decision.lost[base + LOST_LOSS] += float(c.get("loss", 0.0))
+		ctx.tallies.decision.lost[base + LOST_BIAS] += float(c.get("bias", 1.0))
+		ctx.tallies.decision.lost[base + LOST_SCORE] += float(c.get("score", 0.0))
+		ctx.tallies.decision.lost[base + WON_SUCCESS] += float(won.get("success", 0.0))
+		ctx.tallies.decision.lost[base + WON_GAIN] += float(won.get("gain", 0.0))
+		ctx.tallies.decision.lost[base + WON_LOSS] += float(won.get("loss", 0.0))
+		ctx.tallies.decision.lost[base + WON_BIAS] += float(won.get("bias", 1.0))
+		ctx.tallies.decision.lost[base + WON_SCORE] += float(won.get("score", 0.0))
 		if is_pass(k):
 			var at := i * PARTS
 			if at + PARTS <= _cand_parts.size():
-				lost[base + LOST_SPACE] += _cand_parts[at + PART_SPACE]
-				lost[base + LOST_IN_TIME] += _cand_parts[at + PART_IN_TIME]
-				lost[base + LOST_LANE] += _cand_parts[at + PART_LANE]
-				lost[base + LOST_CONTROL] += _cand_parts[at + PART_CONTROL]
-				lost[base + LOST_STRUCK] += _cand_parts[at + PART_STRUCK]
+				ctx.tallies.decision.lost[base + LOST_SPACE] += _cand_parts[at + PART_SPACE]
+				ctx.tallies.decision.lost[base + LOST_IN_TIME] += _cand_parts[at + PART_IN_TIME]
+				ctx.tallies.decision.lost[base + LOST_LANE] += _cand_parts[at + PART_LANE]
+				ctx.tallies.decision.lost[base + LOST_CONTROL] += _cand_parts[at + PART_CONTROL]
+				ctx.tallies.decision.lost[base + LOST_STRUCK] += _cand_parts[at + PART_STRUCK]
 
 
 ## The touch each pass action is struck as, so a claim made about a candidate can
@@ -372,71 +286,56 @@ const PASS_TOUCH := {
 ## Files what the model said about the ball this man is about to strike, and
 ## clears the slot for anything that is not a pass, so a claim can never outlive
 ## the decision that made it.
-static func _note_in_flight(passer: int, action: int, chosen: int) -> void:
+static func _note_in_flight(ctx: SimContext, passer: int, action: int, chosen: int) -> void:
 	if passer < 0:
 		return
-	if _flight_kind.size() <= passer:
-		_flight_kind.resize(passer + 1)
-		_flight_action.resize(passer + 1)
-		_flight.resize((passer + 1) * PARTS)
+	if ctx.tallies.decision.in_flight_kind.size() <= passer:
+		ctx.tallies.decision.in_flight_kind.resize(passer + 1)
+		ctx.tallies.decision.in_flight_action.resize(passer + 1)
+		ctx.tallies.decision.in_flight.resize((passer + 1) * PARTS)
 	var at := chosen * PARTS
 	if not is_pass(action) or at + PARTS > _cand_parts.size():
-		_flight_kind[passer] = -1
+		ctx.tallies.decision.in_flight_kind[passer] = -1
 		return
-	_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
-	_flight_action[passer] = action
+	ctx.tallies.decision.in_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
+	ctx.tallies.decision.in_flight_action[passer] = action
 	if calib_logging:
-		calib_claims.append([passer, action, int(_candidates[chosen].get("target", -1)),
+		ctx.tallies.decision.calib_claims.append([passer, action, int(_candidates[chosen].get("target", -1)),
 			_candidates[chosen].get("point", Vector3.ZERO)])
 	for k in PARTS:
-		_flight[passer * PARTS + k] = _cand_parts[at + k]
+		ctx.tallies.decision.in_flight[passer * PARTS + k] = _cand_parts[at + k]
 
 
 ## And what became of it, from wherever the pass resolves. `touch` is checked
 ## against the claim so a restart -- a throw-in is a pass kind and never came out
 ## of a decision -- cannot be filed against the last ball this man played.
-static func note_pass_outcome(passer: int, touch: int, ok: bool) -> void:
-	if passer < 0 or passer >= _flight_kind.size():
+static func note_pass_outcome(ctx: SimContext, passer: int, touch: int, ok: bool) -> void:
+	if passer < 0 or passer >= ctx.tallies.decision.in_flight_kind.size():
 		return
-	if _flight_kind[passer] != touch or touch < 0:
+	if ctx.tallies.decision.in_flight_kind[passer] != touch or touch < 0:
 		return
-	var action := _flight_action[passer]
-	_flight_kind[passer] = -1
-	if calib.size() != Action.size() * (CALIB_BUCKETS.size() + 1) * CAL_SLOTS:
-		reset()
+	var action := ctx.tallies.decision.in_flight_action[passer]
+	ctx.tallies.decision.in_flight_kind[passer] = -1
 	var model := 1.0
 	for k in PARTS:
-		model *= _flight[passer * PARTS + k]
+		model *= ctx.tallies.decision.in_flight[passer * PARTS + k]
 	var b := 0
 	while b < CALIB_BUCKETS.size() and model >= float(CALIB_BUCKETS[b]):
 		b += 1
 	var base := (action * (CALIB_BUCKETS.size() + 1) + b) * CAL_SLOTS
-	calib[base + CAL_N] += 1.0
-	calib[base + CAL_SAID] += model
+	ctx.tallies.decision.calib[base + CAL_N] += 1.0
+	ctx.tallies.decision.calib[base + CAL_SAID] += model
 	if ok:
-		calib[base + CAL_OK] += 1.0
+		ctx.tallies.decision.calib[base + CAL_OK] += 1.0
 	if calib_logging:
 		var row := [action, ok]
 		for k in PARTS:
-			row.append(_flight[passer * PARTS + k])
-		calib_log.append(row)
+			row.append(ctx.tallies.decision.in_flight[passer * PARTS + k])
+		ctx.tallies.decision.calib_log.append(row)
 	var side := action * CALIB_KIND_STRIDE + (1 if ok else 0) * CALIB_PART_STRIDE
-	calib_parts[side] += 1.0
+	ctx.tallies.decision.calib_parts[side] += 1.0
 	for k in PARTS:
-		calib_parts[side + 1 + k] += _flight[passer * PARTS + k]
-
-
-## One bucket of one kind, for the diagnostics to read.
-static func calib_at(kind: int, bucket: int, slot: int) -> float:
-	var i := (kind * (CALIB_BUCKETS.size() + 1) + bucket) * CAL_SLOTS + slot
-	return calib[i] if i >= 0 and i < calib.size() else 0.0
-
-
-## And one factor of one kind, on the balls that arrived or the ones that did not.
-## `slot` is -1 for the count and a `PART_*` otherwise.
-static func calib_part_at(kind: int, arrived: bool, slot: int) -> float:
-	var i := kind * CALIB_KIND_STRIDE + (1 if arrived else 0) * CALIB_PART_STRIDE + slot + 1
-	return calib_parts[i] if i >= 0 and i < calib_parts.size() else 0.0
+		ctx.tallies.decision.calib_parts[side + 1 + k] += ctx.tallies.decision.in_flight[passer * PARTS + k]
 
 
 ## The kinds whose `success` is a product of the five factors above.
@@ -622,44 +521,19 @@ const REGAIN_WINDOW := 2.0
 ##
 ## Indexed by `RARE_ACTS`. One-way, like every tally here.
 const RARE_ACTS := ["chip", "round him", "dummy", "cut back", "open it", "bend it", "trivela", "feint"]
-static var rare_offered := PackedInt32Array()
-static var rare_played := PackedInt32Array()
 
 
-static func reset_rare() -> void:
-	feint_gate.resize(FEINT_GATES.size())
-	for i in FEINT_GATES.size():
-		feint_gate[i] = 0
-	rare_offered.resize(RARE_ACTS.size())
-	rare_played.resize(RARE_ACTS.size())
-	for i in RARE_ACTS.size():
-		rare_offered[i] = 0
-		rare_played[i] = 0
+static func _note_shortlist_unseen(ctx: SimContext) -> void:
+	ctx.tallies.decision.unseen += 1
 
 
-## Teammates refused a place on the list because the passer could not see them.
-static var unseen := 0
-static var shortlisted := 0
-## And refused for the other reason: the list is `MAX_PASS_TARGETS` long. Counted
-## because a cap that never binds and a cap that throws away half the team look
-## identical from outside, and the answer decides whether the number is worth
-## paying for. `dropped` excludes the men the guarantees below put back.
-static var lists := 0
-static var lists_capped := 0
-static var dropped := 0
-
-
-static func _note_shortlist_unseen() -> void:
-	unseen += 1
-
-
-static func _note_rare(which: int, played: bool) -> void:
-	if rare_offered.size() != RARE_ACTS.size():
-		rare_offered.resize(RARE_ACTS.size())
-		rare_played.resize(RARE_ACTS.size())
-	rare_offered[which] += 1
+static func _note_rare(ctx: SimContext, which: int, played: bool) -> void:
+	if ctx.tallies.decision.rare_offered.size() != RARE_ACTS.size():
+		ctx.tallies.decision.rare_offered.resize(RARE_ACTS.size())
+		ctx.tallies.decision.rare_played.resize(RARE_ACTS.size())
+	ctx.tallies.decision.rare_offered[which] += 1
 	if played:
-		rare_played[which] += 1
+		ctx.tallies.decision.rare_played[which] += 1
 
 
 const RARE_CHIP := 0
@@ -982,7 +856,7 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 			# bend back out.
 			var bought := pow(0.72, float(bent_blockers - straight_blockers))
 			quality = minf(quality * bought, 0.92)
-			_note_rare(RARE_BEND, false)
+			_note_rare(ctx, RARE_BEND, false)
 			_note_factor(SimAblation.F_CURL, bought)
 		else:
 			# The trivela, same fallback as the driven ball's: the natural bend
@@ -994,7 +868,7 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 				var bought := pow(0.72, float(flip_blockers - straight_blockers)) \
 					* TRIVELA_CONTROL
 				quality = minf(quality * bought, 0.92)
-				_note_rare(RARE_TRIVELA, false)
+				_note_rare(ctx, RARE_TRIVELA, false)
 				_note_factor(SimAblation.F_CURL, bought)
 	if quality < 0.025:
 		return
@@ -1228,7 +1102,7 @@ static func _add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: V
 	var quality := _chip_quality(ctx, player, from, goal, off_line)
 	if quality < 0.02:
 		return
-	_note_rare(RARE_CHIP, false)
+	_note_rare(ctx, RARE_CHIP, false)
 	_candidates.append({
 		"action": Action.SHOOT,
 		# Solved as a dropping arc: the aim is the grass just over the line, and
@@ -1300,7 +1174,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 	var on := break_on(ctx, player, regain)
 	var secure: float = lerpf(1.0, 1.7, regain * (1.0 - on))
 	var brk: float = lerpf(1.0, BREAK_BIAS, on)
-	_note_break(on, turnover_exposure(ctx, SimConsts.other_team(player.team)), secure, regain)
+	_note_break(ctx, on, turnover_exposure(ctx, SimConsts.other_team(player.team)), secure, regain)
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	# Nobody plays a measured pass off a ball that is still bouncing. This is
@@ -1547,7 +1421,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 					if lane_bent >= lane_straight + CURL_MIN:
 						curl = meant
 						bow = b
-						_note_rare(RARE_BEND, false)
+						_note_rare(ctx, RARE_BEND, false)
 						# What the bend is worth to `success`: the exact
 						# multiplier the lane term gains from it, after the
 						# `DRIVEN_LANE` buy-back both lanes get, so `--ablate`
@@ -1564,7 +1438,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 							curl = -meant
 							bow = -b
 							trivela = true
-							_note_rare(RARE_TRIVELA, false)
+							_note_rare(ctx, RARE_TRIVELA, false)
 							_note_factor(SimAblation.F_CURL,
 								lerpf(lane_flip, 1.0, DRIVEN_LANE) / straight_buy
 								* TRIVELA_CONTROL)
@@ -1692,8 +1566,8 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				# Refused on range, and the distance is filed: the lofted ball
 				# over the top serves 24-55 m, so a refusal inside that band is
 				# a man another act can still reach.
-				behind_reach_sum += t_distance
-				behind_reach_n += 1
+				ctx.tallies.decision.behind_reach_sum += t_distance
+				ctx.tallies.decision.behind_reach_n += 1
 			else:
 				_note_behind_gate(mate_id, BEHIND_OFFERED)
 				var t_pace := behind_pace(ctx, t_distance, mate)
@@ -1845,7 +1719,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			})
 			_keep_parts()
 			_keep_factors()
-	_close_behind_gates()
+	_close_behind_gates(ctx)
 
 
 ## How wide he has to be before he is looking to cross, as a fraction of the half
@@ -2014,7 +1888,7 @@ static func _add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	# was on the list at all, and counting the same moment twice would move it
 	# without anything about the football changing.
 	if offered:
-		_note_rare(RARE_PULLBACK, false)
+		_note_rare(ctx, RARE_PULLBACK, false)
 
 
 ## Whether a pull-back to this man is already on the list, by the mark
@@ -2281,7 +2155,7 @@ static func _shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pac
 		# perception should never be generated at all -- scoring it and then
 		# discarding it would leave it in every tally as a ball he turned down.
 		if not SimPerception.can_see(ctx, player, mate, 1.0 - SimTempo.tempo_of(ctx, player.team)):
-			_note_shortlist_unseen()
+			_note_shortlist_unseen(ctx)
 			continue
 		var dx := mate.pos.x - from.x
 		var dz := mate.pos.z - from.z
@@ -2305,14 +2179,14 @@ static func _shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pac
 		var i := 0
 		while i < _short_scores.size() and _short_scores[i] >= score:
 			i += 1
-		shortlisted += 1
+		ctx.tallies.decision.shortlisted += 1
 		_short_ids.insert(i, mate_id)
 		_short_scores.insert(i, score)
 
-	lists += 1
+	ctx.tallies.decision.lists += 1
 	if _short_ids.size() <= MAX_PASS_TARGETS:
 		return _short_ids
-	lists_capped += 1
+	ctx.tallies.decision.lists_capped += 1
 	# Keep the best few, but never drop the nearest couple: the safe ball has to
 	# stay on the table even when it looks worthless.
 	var kept := _short_ids.slice(0, MAX_PASS_TARGETS)
@@ -2361,7 +2235,7 @@ static func _shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pac
 			switch_z = across
 		if switch_id >= 0:
 			kept.append(switch_id)
-	dropped += _short_ids.size() - kept.size()
+	ctx.tallies.decision.dropped += _short_ids.size() - kept.size()
 	return kept
 
 
@@ -3496,7 +3370,7 @@ static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 			_keep_factors()
 			offered = true
 	if offered:
-		_note_rare(RARE_OPENING, false)
+		_note_rare(ctx, RARE_OPENING, false)
 
 
 ## The feint: a body turned without the ball, and the knock the other way.
@@ -3513,22 +3387,22 @@ static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 ## `RARE_FEINT` counts whether it was on the list at all, which is the first
 ## thing to know about it (CLAUDE.md, "a value knob cannot create an option").
 static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer) -> void:
-	if feint_gate.size() != FEINT_GATES.size():
-		feint_gate.resize(FEINT_GATES.size())
+	if ctx.tallies.decision.feint_gate.size() != FEINT_GATES.size():
+		ctx.tallies.decision.feint_gate.resize(FEINT_GATES.size())
 	if uncontrolled or challenger == null or challenger.recovery_ticks > 0:
-		feint_gate[0] += 1
+		ctx.tallies.decision.feint_gate[0] += 1
 		return
 	if player.speed() >= 1.5:
-		feint_gate[1] += 1
+		ctx.tallies.decision.feint_gate[1] += 1
 		return
 	var gap := challenger.dist_to(player.pos)
 	if gap > FEINT_RANGE or gap < 1e-3:
-		feint_gate[2] += 1
+		ctx.tallies.decision.feint_gate[2] += 1
 		return
 	var to_me := SimConsts.horizontal(player.pos - challenger.pos) / gap
 	var closing: float = challenger.vel.dot(to_me)
 	if closing < 1.5:
-		feint_gate[3] += 1
+		ctx.tallies.decision.feint_gate[3] += 1
 		return
 	var to_man := -to_me
 	var odds := beat_odds(player, challenger, closing, true)
@@ -3545,7 +3419,7 @@ static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, c
 				best = d
 				probe = c
 		if probe.is_empty():
-			feint_gate[4] += 1
+			ctx.tallies.decision.feint_gate[4] += 1
 			continue
 		var stood: float = float(probe["success"])
 		var left: float = clampf(stood / maxf(float(probe.get("escape", 1.0)), 0.05), stood, 0.98)
@@ -3570,15 +3444,14 @@ static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, c
 		_keep_factors()
 		offered = true
 	if offered:
-		feint_gate[5] += 1
-		_note_rare(RARE_FEINT, false)
+		ctx.tallies.decision.feint_gate[5] += 1
+		_note_rare(ctx, RARE_FEINT, false)
 
 
 ## Which test the feint failed, per decision it was asked on. The off-ball
 ## table's "first test failed" for this act: a zero on the list is a gate
-## before it is a price. Reset with the rare acts.
+## before it is a price.
 const FEINT_GATES := ["no man closing", "moving", "too far", "not committed", "no probe", "offered"]
-static var feint_gate := PackedInt32Array()
 
 
 ## The race for a dribble's landing point, between the carrier and the man
@@ -4167,20 +4040,6 @@ const BEAT_BASE := 0.45
 const BEAT_RECOVERY := 0.45
 const BEAT_FOUL := 0.16
 
-## Tallies for the mechanics that leave no event of their own. One-way, reset
-## from `reset()` like everything else static here.
-static var tally_set := 0
-static var tally_dummy := 0
-## The planted foot: wind-ups begun, strikes rushed by a challenge inside
-## them, and wind-ups cancelled -- the ball taken, or the body thrown.
-static var tally_windup := 0
-static var tally_rushed := 0
-static var tally_cancelled := 0
-static var tally_shield := 0
-static var tally_feint := 0
-static var tally_beat := 0
-static var tally_beat_foul := 0
-
 
 ## What a carry is worth where it puts him, over and above the grass: the shot
 ## he would have from there.
@@ -4286,7 +4145,7 @@ static func _round_the_keeper(ctx: SimContext, player: SimPlayer, dir: Vector3) 
 			continue
 		if _near_segment(o.pos, player.pos, goal, 3.0):
 			return false
-	_note_rare(RARE_ROUND, false)
+	_note_rare(ctx, RARE_ROUND, false)
 	return true
 
 
@@ -4355,15 +4214,15 @@ static func beat_odds(player: SimPlayer, challenger: SimPlayer, closing: float, 
 ## The roll, and what follows it: the man left for `BEAT_RECOVERY`, or the foul.
 ## True when the foul stopped play.
 static func _beat_roll(ctx: SimContext, player: SimPlayer, challenger: SimPlayer, closing: float, standing: bool) -> bool:
-	tally_feint += 1
+	ctx.tallies.decision.tally_feint += 1
 	if ctx.rng.chance(beat_odds(player, challenger, closing, standing)):
-		tally_beat += 1
+		ctx.tallies.decision.tally_beat += 1
 		# Left. The recovery is the turn he now has to make from a standing
 		# start, and it is what the eye reads as a man being beaten.
 		challenger.recovery_ticks = maxi(challenger.recovery_ticks,
 			int(BEAT_RECOVERY * float(SimConsts.TICK_HZ)))
 		if ctx.rng.chance(BEAT_FOUL * lerpf(0.6, 1.5, challenger.attrs.aggression)):
-			tally_beat_foul += 1
+			ctx.tallies.decision.tally_beat_foul += 1
 			SimReferee.award_foul(ctx, challenger, player, closing)
 			return true
 	return false
@@ -5104,7 +4963,7 @@ static func _add_dummy(ctx: SimContext, player: SimPlayer) -> void:
 	var lane := _lane_survival(ctx, player, from, spot, when, FEET_TAIL)
 	var success: float = lane * lerpf(0.7, 0.92, mate.attrs.first_touch)
 	var xt := ctx.value.xt_at(player.team, spot, ctx.pitch)
-	_note_rare(RARE_DUMMY, false)
+	_note_rare(ctx, RARE_DUMMY, false)
 	_candidates.append({
 		"action": Action.DUMMY,
 		"target": mate_id,
@@ -5383,12 +5242,6 @@ const STRETCH_MAX := 2.0
 const RECOVER_FREE := 1.0
 const RECOVER_GONE := 3.0
 
-## What the stretch multiplier actually came out at over the match, like
-## `exposure_sum` above and for the same reason.
-static var stretch_sum := 0.0
-static var stretch_n := 0.0
-static var stretch_hi := 0.0
-
 
 static func turnover_stretch(ctx: SimContext, team: int, point: Vector3) -> float:
 	var best := INF
@@ -5412,19 +5265,11 @@ static func _stretch_applied(ctx: SimContext, team: int, point: Vector3, ablate:
 		return 1.0
 	var out := turnover_stretch(ctx, team, point)
 	if ablate < 0:
-		stretch_sum += out
-		stretch_n += 1.0
-		if out > stretch_hi:
-			stretch_hi = out
+		ctx.tallies.decision.stretch_sum += out
+		ctx.tallies.decision.stretch_n += 1.0
+		if out > ctx.tallies.decision.stretch_hi:
+			ctx.tallies.decision.stretch_hi = out
 	return out
-
-
-## What the exposure multiplier actually came out at over the match, so a constant
-## chosen for a range the engine never reaches shows up as one. Summed once per
-## tick per team, alongside where the line was that made it.
-static var exposure_sum := 0.0
-static var exposure_line := 0.0
-static var exposure_n := 0.0
 
 
 ## Cached per tick on the context (`SimContext.exposure`), because it is a fact
@@ -5458,9 +5303,9 @@ static func _measure_exposure(ctx: SimContext, team: int) -> float:
 	var full: float = maxf(ctx.pitch.half_length * 2.0, 1.0)
 	var t: float = clampf((line / full - EXPOSURE_FROM) / maxf(EXPOSURE_TO - EXPOSURE_FROM, 0.01), 0.0, 1.0)
 	var out: float = lerpf(1.0, EXPOSURE_MAX, t)
-	exposure_sum += out
-	exposure_line += line / full
-	exposure_n += 1.0
+	ctx.tallies.decision.exposure_sum += out
+	ctx.tallies.decision.exposure_line += line / full
+	ctx.tallies.decision.exposure_n += 1.0
 	return out
 
 
@@ -5595,12 +5440,6 @@ static func break_on(ctx: SimContext, player: SimPlayer, regain: float) -> float
 ## The same one-way contract as every other tally in this file: written as the
 ## engine passes, never read back by it.
 const BREAK_BUCKETS := [0.05, 0.25, 0.50, 0.75]
-static var break_decisions := 0.0
-static var break_in_window := 0.0
-static var break_on_sum := 0.0
-static var break_exposed_sum := 0.0
-static var break_secure_sum := 0.0
-static var break_hist := PackedInt32Array()
 
 
 ## Which gate refused a ball in behind to a man who was actually making the run.
@@ -5621,21 +5460,12 @@ const BEHIND_GATES := [
 	"not on his list", "over 45 m away", "not moving forward yet", "not a runner",
 	"not in behind anybody", "out of striking range", "offered",
 ]
-static var behind_gate := PackedFloat32Array()
 ## Probe switch: when true, a dribble candidate carries a "parts" dictionary of
 ## its success factors. Off in play -- the dictionary is allocation per probe --
 ## and turned on only by the factor probes in tools/.
 static var debug_parts := false
 ## Probe-only: the softmax plays the knock past a man whenever it is listed.
 static var debug_force_push := false
-## The same tally again, committed runners only. The full population answers for
-## generation; this one answers for the serve -- the man who has set off is who
-## stage 2 of the order is about, and the shares above drown him twenty to one.
-static var behind_gate_run := PackedFloat32Array()
-## The distance of the ball the range gate refused, so "out of striking range"
-## names a length and not just a share.
-static var behind_reach_sum := 0.0
-static var behind_reach_n := 0
 ## Per player, for the decision being built. -1 is a man who is not making the run
 ## and is therefore not part of the population at all.
 static var _behind_state := PackedInt32Array()
@@ -5664,10 +5494,10 @@ static func _open_behind_gates(ctx: SimContext, player: SimPlayer) -> void:
 	if _behind_state.size() != ctx.players.size():
 		_behind_state.resize(ctx.players.size())
 		_behind_running.resize(ctx.players.size())
-	if behind_gate.size() != BEHIND_GATES.size():
-		behind_gate.resize(BEHIND_GATES.size())
-	if behind_gate_run.size() != BEHIND_GATES.size():
-		behind_gate_run.resize(BEHIND_GATES.size())
+	if ctx.tallies.decision.behind_gate.size() != BEHIND_GATES.size():
+		ctx.tallies.decision.behind_gate.resize(BEHIND_GATES.size())
+	if ctx.tallies.decision.behind_gate_run.size() != BEHIND_GATES.size():
+		ctx.tallies.decision.behind_gate_run.resize(BEHIND_GATES.size())
 	for i in _behind_state.size():
 		_behind_state[i] = -1
 		_behind_running[i] = 0
@@ -5691,29 +5521,29 @@ static func _note_behind_gate(mate_id: int, gate: int) -> void:
 
 
 ## And files them, once the whole shortlist has been walked.
-static func _close_behind_gates() -> void:
+static func _close_behind_gates(ctx: SimContext) -> void:
 	for i in _behind_state.size():
 		if _behind_state[i] >= 0:
-			behind_gate[_behind_state[i]] += 1.0
+			ctx.tallies.decision.behind_gate[_behind_state[i]] += 1.0
 			if i < _behind_running.size() and _behind_running[i] == 1:
-				behind_gate_run[_behind_state[i]] += 1.0
+				ctx.tallies.decision.behind_gate_run[_behind_state[i]] += 1.0
 			_behind_state[i] = -1
 
 
-static func _note_break(on: float, exposed: float, secure: float, regain: float) -> void:
-	break_decisions += 1.0
+static func _note_break(ctx: SimContext, on: float, exposed: float, secure: float, regain: float) -> void:
+	ctx.tallies.decision.break_decisions += 1.0
 	if regain <= 0.0:
 		return
-	if break_hist.size() != BREAK_BUCKETS.size() + 1:
-		break_hist.resize(BREAK_BUCKETS.size() + 1)
-	break_in_window += 1.0
-	break_on_sum += on
-	break_exposed_sum += exposed
-	break_secure_sum += secure
+	if ctx.tallies.decision.break_hist.size() != BREAK_BUCKETS.size() + 1:
+		ctx.tallies.decision.break_hist.resize(BREAK_BUCKETS.size() + 1)
+	ctx.tallies.decision.break_in_window += 1.0
+	ctx.tallies.decision.break_on_sum += on
+	ctx.tallies.decision.break_exposed_sum += exposed
+	ctx.tallies.decision.break_secure_sum += secure
 	var b := 0
 	while b < BREAK_BUCKETS.size() and on >= float(BREAK_BUCKETS[b]):
 		b += 1
-	break_hist[b] += 1
+	ctx.tallies.decision.break_hist[b] += 1
 
 
 ## What a ball played forward on the break is multiplied by. Applied to the
@@ -6280,7 +6110,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 				best_push = i
 		if best_push >= 0:
 			idx = best_push
-	_note_rejections(player.id, idx)
+	_note_rejections(ctx, player.id, idx)
 	if SimChoices.enabled:
 		_note_choice(ctx, player, idx)
 	_last_pick = idx
@@ -6590,7 +6420,7 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 				strike(ctx, player, c)
 		Action.DRIBBLE:
 			if c.has("opening"):
-				_note_rare(RARE_OPENING, true)
+				_note_rare(ctx, RARE_OPENING, true)
 			if _try_beat(ctx, player, c["dir"]):
 				return  # The cut drew the foul; play is stopping.
 			SimTouch.dribble(ctx, player, c["dir"], c["space"], float(c.get("push", 0.0)), float(c.get("away", 0.0)), float(c.get("max_ahead", INF)))
@@ -6601,7 +6431,7 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 			# the man rolled for now: he has committed, and what he has
 			# committed to is settled here. The knock past him is the next
 			# decision's, with the man in recovery and the body to turn back.
-			_note_rare(RARE_FEINT, true)
+			_note_rare(ctx, RARE_FEINT, true)
 			var sell: Vector3 = c["sell"]
 			player.look_target = player.pos + sell * 2.0
 			player.touch_cooldown = maxf(player.touch_cooldown, FEINT_HOLD)
@@ -6621,12 +6451,12 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 			# The setting touch: a metre out of the feet, onto the line of the
 			# strike it was scored for. The turn happens as he steps onto it.
 			player.settling = true
-			tally_set += 1
+			ctx.tallies.decision.tally_set += 1
 			SimTouch.settle(ctx, player, c["dir"], settle_room(ctx, player, c["dir"], SET_AHEAD))
 		Action.DUMMY:
 			# He lets it run. No touch is played; the cooldown is what stops him
 			# being a contender again while the ball goes past him.
-			tally_dummy += 1
+			ctx.tallies.decision.tally_dummy += 1
 			player.touch_cooldown = maxf(player.touch_cooldown, float(c.get("wait", 0.4)))
 		Action.HOLD:
 			_play_hold(ctx, player, uncontrolled, c.get("dir", Vector3.ZERO))
@@ -6644,7 +6474,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 		Action.SHOOT:
 			# The candidate's signed bend executes, as the pass's does.
 			if c.has("curl"):
-				_note_rare(RARE_TRIVELA if c.get("trivela", false) else RARE_BEND, true)
+				_note_rare(ctx, RARE_TRIVELA if c.get("trivela", false) else RARE_BEND, true)
 			SimTouch.shot(ctx, player, c["aim"], c["power"], c["first_time"], c["success"],
 				bool(c.get("chip", false)), float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
@@ -6652,7 +6482,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 			# The candidate's signed bend executes -- never `curl_for` re-read
 			# here, where the foot could disagree with the one that was priced.
 			if c.has("curl"):
-				_note_rare(RARE_TRIVELA if c.get("trivela", false) else RARE_BEND, true)
+				_note_rare(ctx, RARE_TRIVELA if c.get("trivela", false) else RARE_BEND, true)
 			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"],
 				SimTelemetry.Touch.GROUND_PASS, xv, ft, float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
@@ -6812,7 +6642,7 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	player.strike_act["anim"] = SimTouch.windup_anim(kind, distance, power)
 	if run_ticks == 0:
 		_plant_anim(player)
-	tally_windup += 1
+	ctx.tallies.decision.tally_windup += 1
 	ctx.log_event(SimTelemetry.Ev.WINDUP, {
 		"p": player.id,
 		"team": player.team,
@@ -6836,7 +6666,7 @@ static func _plant_anim(player: SimPlayer) -> void:
 
 
 ## Lets go of a queued strike: the ball was taken, or the body thrown.
-static func cancel_windup(player: SimPlayer) -> void:
+static func cancel_windup(ctx: SimContext, player: SimPlayer) -> void:
 	if player.strike_at < 0:
 		return
 	player.strike_at = -1
@@ -6848,13 +6678,13 @@ static func cancel_windup(player: SimPlayer) -> void:
 		player.commit_planted = false
 		player.plant_face = INF
 		player.plant_turn = 0.0
-	tally_cancelled += 1
+	ctx.tallies.decision.tally_cancelled += 1
 
 
 ## A dead ball cancels every wind-up: nobody strikes a ball that has stopped.
 static func cancel_all(ctx: SimContext) -> void:
 	for p in ctx.players:
-		cancel_windup(p)
+		cancel_windup(ctx, p)
 
 
 ## The strike goes: at the end of the wind-up, or rushed by a challenge that
@@ -6865,7 +6695,7 @@ static func fire(ctx: SimContext, player: SimPlayer, rushed := 0.0) -> void:
 	var act := player.strike_act
 	player.rushed = clampf(rushed, 0.0, 1.0)
 	if player.rushed > 0.0:
-		tally_rushed += 1
+		ctx.tallies.decision.tally_rushed += 1
 	var stood: bool = player.commit_planted and SimConsts.horizontal_length(player.vel) < STRIKE_CARRY
 	if player.commit_planted:
 		# The hips land where the price said; a rushed strike goes with the
@@ -6913,7 +6743,7 @@ static func tick_windups(ctx: SimContext) -> bool:
 				and p.dist_to(ctx.ball.pos) > PLANT_REACH:
 			lost = true
 		if lost:
-			cancel_windup(p)
+			cancel_windup(ctx, p)
 			continue
 		if ctx.tick_index >= int(p.strike_act.get("plant_tick", 0)):
 			_plant_anim(p)
@@ -6965,7 +6795,7 @@ static func _play_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 	# the log can tell holding a man off from standing over the ball.
 	if ctx.challenge_on(player) > SHIELD_ON:
 		player.shielding = true
-		tally_shield += 1
+		ctx.tallies.decision.tally_shield += 1
 	SimTouch.settle(ctx, player, dir, settle_room(ctx, player, dir, HOLD_AHEAD))
 
 

@@ -87,8 +87,7 @@ static func _one(ctx: SimContext, back: float, pace: float) -> String:
 	# Zeroed so the tally below reads this row alone. It is the engine's own count
 	# of which gate refused a man making the run, and it is the only way a "no ball
 	# was offered" row can name a cause instead of leaving one to be guessed at.
-	SimDecision.behind_gate.resize(SimDecision.BEHIND_GATES.size())
-	SimDecision.behind_gate.fill(0.0)
+	ctx.tallies.decision.behind_gate.fill(0.0)
 	var best := {}
 	for c in SimDecision.options_for(ctx, passer):
 		if int(c["action"]) != SimDecision.Action.THROUGH_BALL:
@@ -98,7 +97,7 @@ static func _one(ctx: SimContext, back: float, pace: float) -> String:
 	if best.is_empty():
 		return "%-9s %7.0f m/s %9s  %s" % [
 			"%.0f m" % back, pace, "committed" if committed else "projected",
-			"none offered — " + _refused(committed)]
+			"none offered — " + _refused(ctx, committed)]
 
 	var aim: Vector3 = best["point"]
 	var length := SimConsts.horizontal_length(aim - passer.pos)
@@ -134,11 +133,11 @@ static func _one(ctx: SimContext, back: float, pace: float) -> String:
 ## same tally — **only ever sees men the off-ball layer has committed to a run.**
 ## Every `projected` row here is invisible to it, and so is every projected ball in
 ## a match. That is the branch this thread found aiming a flat 12.6 m ahead.
-static func _refused(committed: bool) -> String:
+static func _refused(ctx: SimContext, committed: bool) -> String:
 	var parts := PackedStringArray()
-	for i in SimDecision.behind_gate.size():
-		if SimDecision.behind_gate[i] > 0.0 and i != SimDecision.BEHIND_OFFERED:
-			parts.append("%s x%d" % [SimDecision.BEHIND_GATES[i], int(SimDecision.behind_gate[i])])
+	for i in ctx.tallies.decision.behind_gate.size():
+		if ctx.tallies.decision.behind_gate[i] > 0.0 and i != SimDecision.BEHIND_OFFERED:
+			parts.append("%s x%d" % [SimDecision.BEHIND_GATES[i], int(ctx.tallies.decision.behind_gate[i])])
 	if not parts.is_empty():
 		return ", ".join(parts)
 	if committed:

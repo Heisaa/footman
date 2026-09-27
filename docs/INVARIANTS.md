@@ -33,11 +33,13 @@ nothing, and is a bug.
 **Match state lives on the context, never in a static.** A static outlives the
 match that filled it, so anything a later tick reads — an intent, a latch, a
 chase assignment, a corner routine — is a field on `SimContext` and starts blank
-with it. A static is only a whole-match tally for `diagnose`, scratch reused
-inside one call, or a cache of a pure function. Tallies are reset from
-`SimMatch.setup`, where a new match is a *fact*, never on `ctx.tick_index == 0`
-from inside the layer — a layer that only runs in play never sees tick 0.
-Determinism is what this protects.
+with it. So are the whole-match tallies `diagnose` reads (`ctx.tallies`, one
+class per module in `sim/tallies/`). A static is only scratch reused inside one
+call, a cache of a pure function, or an instrument's switch; the two
+instruments that keep counts of their own, `SimAblation` and `SimChoices`, are
+reset from `SimMatch.setup`, where a new match is a *fact*, never on
+`ctx.tick_index == 0` from inside the layer — a layer that only runs in play
+never sees tick 0. Determinism is what this protects.
 
 **The anti-swarm guard lives in `SimMovement._assign_chasers`** and nowhere else.
 Only an explicitly chosen handful of players per team may move toward the ball.

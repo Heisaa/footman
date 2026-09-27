@@ -61,7 +61,6 @@ var _calib := PackedFloat32Array()
 
 func _run(sd: int, minutes: float, f: FileAccess) -> void:
 	SimDecision.calib_logging = true
-	SimDecision.calib_claims = []
 	var opts := SimRunner.Options.new()
 	opts.seed_value = sd
 	opts.minutes = minutes
@@ -74,8 +73,8 @@ func _run(sd: int, minutes: float, f: FileAccess) -> void:
 		m.tick()
 		# Claims first: a ball chosen and struck in the same tick is filed in
 		# that order. A man with a ball in flight is not choosing another.
-		while seen_claims < SimDecision.calib_claims.size():
-			var cl: Array = SimDecision.calib_claims[seen_claims]
+		while seen_claims < ctx.tallies.decision.calib_claims.size():
+			var cl: Array = ctx.tallies.decision.calib_claims[seen_claims]
 			seen_claims += 1
 			if int(cl[1]) != SimDecision.Action.GROUND_PASS:
 				open.erase(int(cl[0]))
@@ -116,10 +115,10 @@ func _run(sd: int, minutes: float, f: FileAccess) -> void:
 		elif int(e["ev"]) == SimTelemetry.Ev.PASS_ATTEMPT:
 			passes += 1
 	print("MATCH %d goals %d shots %d passes %d" % [sd, ctx.score[0] + ctx.score[1], shots, passes])
-	if _calib.size() != SimDecision.calib.size():
-		_calib.resize(SimDecision.calib.size())
+	if _calib.size() != ctx.tallies.decision.calib.size():
+		_calib.resize(ctx.tallies.decision.calib.size())
 	for k in _calib.size():
-		_calib[k] += SimDecision.calib[k]
+		_calib[k] += ctx.tallies.decision.calib[k]
 
 
 ## The man the ball is for, against the ball, every tick of the flight: how
@@ -217,7 +216,7 @@ func _snapshot(ctx: SimContext, cl: Array) -> Dictionary:
 	var point: Vector3 = cl[3]
 	var parts := []
 	for k in SimDecision.PARTS:
-		parts.append(SimDecision._flight[passer.id * SimDecision.PARTS + k])
+		parts.append(ctx.tallies.decision.in_flight[passer.id * SimDecision.PARTS + k])
 	var pos := {}
 	var vel := {}
 	for p in ctx.players:

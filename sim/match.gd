@@ -52,12 +52,12 @@ func _stage(name: String, since: int) -> int:
 
 
 func setup(config: SimMatchConfig) -> void:
-	# The whole-match tallies, which are static. Static state outlives the match
-	# that filled it, so a match built after another one in the same process — a
-	# batch, the view's `R`, its rewind, the second pass of `determinism` — has
-	# to start its counts from the same blank the first one did. Match state
-	# lives on the context and starts blank with it (`docs/INVARIANTS.md`).
-	SimDecision.reset()
+	# The two instruments that keep static counts. Static state outlives the
+	# match that filled it, so a match built after another one in the same
+	# process — a batch, the view's `R`, its rewind, the second pass of
+	# `determinism` — has to start its counts from the same blank the first one
+	# did. Match state and the tallies live on the context and start blank with
+	# it (`docs/INVARIANTS.md`).
 	SimAblation.reset()
 	SimChoices.reset()
 	ctx.config = config

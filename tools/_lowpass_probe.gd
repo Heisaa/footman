@@ -2,15 +2,14 @@ extends SceneTree
 ## Ground passes the model rated under 0.55: each factor's mean on the ones that
 ## arrived against the ones that did not, and how many of each.
 func _initialize() -> void:
-	SimDecision.calib_logging = true
+	m.ctx.tallies.decision.calib_logging = true
 	var rows: Array = []
 	for sd in [3, 7, 11, 19, 23, 29]:
-		SimDecision.calib_log = []
 		var opts := SimRunner.Options.new()
 		opts.seed_value = sd
 		var m := SimRunner.build(opts)
 		m.run_to_completion()
-		rows.append_array(SimDecision.calib_log)
+		rows.append_array(m.ctx.tallies.decision.calib_log)
 	var names := ["space", "in time", "lane", "control", "struck"]
 	for band in [[0.0, 0.55], [0.55, 0.8], [0.8, 1.01]]:
 		var sums := [[0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0]]

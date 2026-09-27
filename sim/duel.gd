@@ -648,7 +648,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 	if loser != null:
 		# A strike he was winding up is not struck: the challenge landed
 		# inside the backlift and took the ball, or him.
-		SimDecision.cancel_windup(loser)
+		SimDecision.cancel_windup(ctx, loser)
 		loser.touch_cooldown = maxf(loser.touch_cooldown, ctx.rng.range_float(0.55, 1.1))
 		loser.recovery_ticks = maxi(loser.recovery_ticks, int(ctx.rng.range_float(0.1, 0.35) * SimConsts.TICK_HZ))
 		# And it shows: he went up and missed it, or he was knocked off it.
@@ -828,7 +828,7 @@ static func _resolve_pass_outcome(ctx: SimContext, receiver: SimPlayer, complete
 	# And back to the model that priced it, which is the only place its claim can
 	# be set beside the ball rather than beside an average. A tally and nothing
 	# else; nothing in `sim/` reads it back.
-	SimDecision.note_pass_outcome(passer_id, ball.last_touch_kind, success)
+	SimDecision.note_pass_outcome(ctx, passer_id, ball.last_touch_kind, success)
 	ctx.log_event(SimTelemetry.Ev.PASS_OUTCOME, {
 		"p": passer_id,
 		"team": passer.team,

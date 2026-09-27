@@ -62,15 +62,21 @@ var chose_won := PackedInt32Array()
 var chose_blocked := PackedInt32Array()
 var chose_men := 0
 
+## The first test of the off-ball gate each man failed, per run, indexed by
+## `SimOffBall.BEHIND_WHY`, `BOX_WHY` and `WIDE_WHY`.
 var behind_why := PackedInt32Array()
 var box_why := PackedInt32Array()
-
 var wide_why := PackedInt32Array()
 
+## Box runs by the point taken, indexed by `SimOffBall.BOX_TARGETS`.
 var box_target := PackedInt32Array()
 
+## Box runs holding against attacking the cross, indexed by
+## `SimOffBall.BOX_EASE_NAMES`, which says why.
 var box_ease := PackedInt32Array()
 
+## The same two halves for the show and the drift, indexed by
+## `SimOffBall.MEET_EASE_NAMES`.
 var meet_ease := PackedInt32Array()
 
 ## Drifts abandoned for a run, by the kind that was given up. A man mid-drift can
@@ -135,6 +141,8 @@ var live_best_weight := PackedFloat32Array()
 var rest_kind := PackedInt32Array()
 var live_born := PackedInt32Array()
 
+## What the ball to each kind of offer was priced at, `SimOffBall.PRICED_COLS`
+## columns a kind, filled by `SimOffBall.note_offer`.
 var priced := PackedFloat32Array()
 
 ## Where the generated run points land against the line's defenders: lateral
