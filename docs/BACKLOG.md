@@ -212,9 +212,11 @@ check or an audit category; watch its bookmark before building on it.
 `./run.sh act-audit --seed 3`, one match. Acts sent off the man's facing
 (the tick before), and turns faster than his turn rate:
 
-- **The foot clearance ignores the body**: median 114 degrees off his facing,
-  6 of 15 past 120. `SimTouch.clearance`; the clearing header's fix
-  (`SimAerial.NECK_ARC`) is the model.
+- ~~The foot clearance ignores the body~~: `SimTouch.clear_line` with a
+  leg's reach (`FOOT_ARC`, 100 degrees), priced along the same line; the
+  put-out only where the leg reaches. Outfield clearances past 120 degrees:
+  seeds 3/7/11, 6/0/3 -> 0/0/0. A throw-in with nobody to find is now thrown
+  (was logged as a kicked clearance at a boot's pace).
 - **Headers other than the clear are not bounded**: to a man median 101
   degrees, 4 of 11 past 120; at goal 1 of 7 past 120.
 - **A first-time strike can go straight behind him**: a shot 176 degrees off

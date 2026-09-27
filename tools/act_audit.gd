@@ -87,7 +87,9 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 				# A header by what it was for: only the clearing one is bounded
 				# by the body so far (`SimAerial.NECK_ARC`).
 				var key: Variant = kind
-				if kind == SimTelemetry.Touch.HEADER:
+				if ctx.players[pid].is_keeper:
+					key = SimTelemetry.touch_name(kind) + " (keeper)"
+				elif kind == SimTelemetry.Touch.HEADER:
 					key = "header " + SimAerial.INTENT_NAMES[clampi(int(e.get("head", 0)), 0, SimAerial.INTENT_NAMES.size() - 1)]
 				_add(aimed, key, [rad_to_deg(face.angle_to(v)), tick, pid])
 		if not ctx.in_play:

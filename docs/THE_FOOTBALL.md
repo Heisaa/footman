@@ -22,7 +22,7 @@ defensive pass ends with a re-watch of the attack.
 | Through ball in behind | built | `SimPassOptions.add_passes`, `SimPassModel.behind_aim` |
 | Shot, with a chosen placement | built | `SimShotOptions.add_shot`, `SimShotOptions.pick_shot_aim` |
 | A shot later is priced against the defence then | built — the shot a carry or a setting touch leads to is scored with the blockers and the pressure that will have closed by the time it is struck, so the chance on offer is taken rather than carried into two men | `SimShotOptions.expected_goals` (`delay`), `_pressure_after` |
-| Clearance | built | `SimHoldOptions.add_clear` |
+| Clearance | built — along the line his body allows: upfield and wide, else the touchline, else behind wide of the post; priced along the same line | `SimHoldOptions.add_clear`, `SimTouch.clear_line`, `FOOT_ARC` |
 | Carry, eight probed directions | built — its room ends at the goalkeeper, not the paint; priced as a man with the ball at his feet, charged for the body along his run rather than his hips alone | `SimCarryOptions.add_dribbles`, `keeper_room`, `SimExecution.carry_facing` |
 | Knock past a man, and race him | built — at any pace, past either shoulder, sized by the run he can make | `_add_burst`, `stride_run`, `_meet_ball` |
 | Hold — the settling touch | built | `SimHoldOptions.add_hold`, `SimExecution.play_hold` |

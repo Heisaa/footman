@@ -874,25 +874,92 @@ static func _log_shot(ctx: SimContext, player: SimPlayer, from: Vector3, aim_poi
 		SimConsts.horizontal_length(ctx.ball.vel), from.y, ctx.ball.vel.y, 0.0)
 
 
-## High and away from goal. Wide by nature: it is a panic action.
-static func clearance(ctx: SimContext, player: SimPlayer, out: Vector3 = Vector3.INF) -> void:
-	if out.is_finite():
-		_put_out(ctx, player, out)
-		return
-	var away := ctx.pitch.target_goal(player.team) - player.pos
-	away.y = 0.0
+## The ways a clearance can go, in the order a defender wants them
+## (`clear_line`), and the last resort: as near the first as his body allows.
+enum { CLEAR_AWAY, CLEAR_WIDE, CLEAR_BEHIND, CLEAR_FORCED }
+## How far off the way his hips face a swung leg can send it: wider than a
+## neck (`SimAerial.NECK_ARC`), the hook and the slice included. Unbounded,
+## the foot clearance went a median 114 degrees off his facing and 6 in 15
+## past 120 (`./run.sh act-audit --seed 3`).
+const FOOT_ARC := deg_to_rad(100.0)
+## Behind: aimed this far outside the post on his own line.
+const BEHIND_WIDE := 8.0
+
+
+## Where a clearance goes, and which of the four ways that is: upfield and
+## toward the nearest touchline; failing that, out toward the touchline;
+## failing that, behind his own line wide of the post, for the corner; and
+## failing all three, the edge of `arc` nearest the first. He takes the first
+## his body can reach. The side is the nearer touchline, or, central, the side
+## he already faces: the body's, not a coin's. Read by the decision layer to
+## price the clear (`SimHoldOptions.add_clear`) and by both clearances to play
+## it, so the price and the ball are the same line. `[dir, way]`.
+static func clear_line(ctx: SimContext, player: SimPlayer, arc: float) -> Array:
+	var away := SimConsts.horizontal(ctx.pitch.target_goal(player.team) - player.pos)
 	if away.length_squared() < 1e-6:
 		away = Vector3(ctx.pitch.attack_dir(player.team), 0.0, 0.0)
 	away = away.normalized()
-	# Bias toward the nearest touchline: clearances go long and wide.
-	var side: float = signf(player.pos.z) if absf(player.pos.z) > 2.0 else (1.0 if ctx.rng.chance(0.5) else -1.0)
-	var dir := (away + Vector3(0.0, 0.0, side * 0.3)).normalized()
-	var speed: float = lerpf(16.0, 26.0, player.attrs.power) * ctx.rng.range_float(0.85, 1.1)
+	var face := player.heading_dir()
+	var side: float = signf(player.pos.z) if absf(player.pos.z) > 2.0 else (1.0 if face.z >= 0.0 else -1.0)
+	var wanted: Array[Vector3] = [
+		(away + Vector3(0.0, 0.0, side * 0.45)).normalized(),
+		(away * 0.25 + Vector3(0.0, 0.0, side)).normalized(),
+	]
+	var ways := [CLEAR_AWAY, CLEAR_WIDE]
+	var own_line := ctx.pitch.own_goal(player.team).x
+	for s in [side, -side]:
+		var post := Vector3(own_line, 0.0, s * (ctx.pitch.goal_half_width + BEHIND_WIDE))
+		var behind := SimConsts.horizontal(post - player.pos)
+		if behind.length_squared() > 1e-6:
+			wanted.append(behind.normalized())
+			ways.append(CLEAR_BEHIND)
+	var dir := Vector3.ZERO
+	var nearest := INF
+	for i in wanted.size():
+		var off := face.angle_to(wanted[i])
+		if off <= arc:
+			return [wanted[i], ways[i]]
+		if off < nearest:
+			nearest = off
+			dir = _rotate_flat(face, signf(face.cross(wanted[i]).y) * arc)
+	return [dir, CLEAR_FORCED]
+
+
+## A flat direction turned by `angle` about the vertical, in the same sense
+## `Vector3.cross(...).y` measures it.
+static func _rotate_flat(v: Vector3, angle: float) -> Vector3:
+	var c := cos(angle)
+	var s := sin(angle)
+	return Vector3(v.x * c + v.z * s, 0.0, -v.x * s + v.z * c)
+
+
+## High and away from goal, along the line his body allows (`clear_line`). A
+## goalkeeper's kick or punch is not a leg swung across the hips, and neither
+## is a throw-in hurled long with nobody to find (`thrown`); both keep the old
+## line, upfield and wide. From the touchline the body's line is out of play
+## again.
+static func clearance(ctx: SimContext, player: SimPlayer, out: Vector3 = Vector3.INF, thrown := false) -> void:
+	if out.is_finite():
+		_put_out(ctx, player, out)
+		return
+	var dir: Vector3
+	if player.is_keeper or thrown:
+		var away := SimConsts.horizontal(ctx.pitch.target_goal(player.team) - player.pos)
+		if away.length_squared() < 1e-6:
+			away = Vector3(ctx.pitch.attack_dir(player.team), 0.0, 0.0)
+		var side: float = signf(player.pos.z) if absf(player.pos.z) > 2.0 else (1.0 if ctx.rng.chance(0.5) else -1.0)
+		dir = (away.normalized() + Vector3(0.0, 0.0, side * 0.3)).normalized()
+	else:
+		dir = clear_line(ctx, player, FOOT_ARC)[0]
+	# A throw is an arm's pace, not a boot's, and is logged as the throw it
+	# is: logged as a clearance, the `throw-in` scenario never saw it thrown.
+	var speed: float = lerpf(12.0, 17.0, player.attrs.power) if thrown else lerpf(16.0, 26.0, player.attrs.power)
+	speed *= ctx.rng.range_float(0.85, 1.1)
 	var elevation: float = ctx.rng.range_float(0.5, 0.85)
 	var vel := dir * (speed * cos(elevation)) + Vector3(0.0, speed * sin(elevation), 0.0)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.power * 0.5 + 0.25, 20.0, 0.2)
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, 0.2, 1.0)
-	apply(ctx, player, SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
+	apply(ctx, player, SimTelemetry.Touch.THROW_IN if thrown else SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
 
 
 ## The ball played over a line on purpose: low, firm and not far, at `out`.

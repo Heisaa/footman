@@ -334,7 +334,21 @@ static func add_clear(ctx: SimContext, player: SimPlayer) -> void:
 		return
 	if depth > 18.0 and ctx.pressure_on(player) < 0.8 and chal < 0.8:
 		return
-	var landing := ctx.pitch.orient(player.team, Vector3(minf(player.pos.x * ctx.pitch.attack_dir(player.team) + 40.0, ctx.pitch.half_length - 5.0), 0.0, 0.0))
+	# Priced along the line his body will send it (`SimTouch.clear_line`), the
+	# same line the execution plays: a clear that can only go behind is the
+	# corner it concedes, not forty metres upfield.
+	var line := SimTouch.clear_line(ctx, player, SimTouch.FOOT_ARC)
+	var way := int(line[1])
+	var landing := ctx.pitch.clamp_to_pitch(player.pos + (line[0] as Vector3) * CLEAR_REACH, 1.0)
+	if way == SimTouch.CLEAR_AWAY:
+		landing = ctx.pitch.orient(player.team, Vector3(minf(player.pos.x * ctx.pitch.attack_dir(player.team) + 40.0, ctx.pitch.half_length - 5.0), 0.0, 0.0))
+	var gain: float = ctx.value.xt_at(player.team, landing, ctx.pitch) * 0.7
+	# The point of a clearance is what it avoids, so its loss term is the
+	# threat it removes rather than the one it creates.
+	var loss: float = ctx.value.xt_at(SimConsts.other_team(player.team), landing, ctx.pitch) * 0.5
+	if way == SimTouch.CLEAR_BEHIND:
+		gain = 0.0
+		loss = CORNER_WORTH
 	SimDecision.candidates.append({
 		"action": SimDecision.Action.CLEAR,
 		"end": landing,
@@ -343,10 +357,8 @@ static func add_clear(ctx: SimContext, player: SimPlayer) -> void:
 		# answer to a challenge: every other option's success falls as the man
 		# arrives and this one used to be a flat 0.42 whatever was happening.
 		"success": 0.42 * lerpf(1.0, 0.65, clampf(chal, 0.0, 1.0)),
-		"gain": ctx.value.xt_at(player.team, landing, ctx.pitch) * 0.7,
-		# The point of a clearance is what it avoids, so its loss term is the
-		# threat it removes rather than the one it creates.
-		"loss": ctx.value.xt_at(SimConsts.other_team(player.team), landing, ctx.pitch) * 0.5,
+		"gain": gain,
+		"loss": loss,
 		# Deliberately not lifted by the challenge, and deliberately not lifted by
 		# a regain either. The gate above already says a clearance is available
 		# *because* a man is coming; paying for the same fact twice is what made it
@@ -373,6 +385,9 @@ const PUT_OUT_CHALLENGE := 0.6
 const PUT_OUT_BYLINE := 12.0
 ## What a corner is worth to the side taking it, as expected threat.
 const CORNER_WORTH := 0.03
+## Where a clear sent sideways or forced is priced as landing: this far along
+## its line, inside the pitch.
+const CLEAR_REACH := 30.0
 const PUT_OUT_SUCCESS := 0.9
 
 
@@ -391,6 +406,12 @@ static func _add_put_out(ctx: SimContext, player: SimPlayer, depth: float, chal:
 		out = Vector3(at.x, 0.0, side * (ctx.pitch.half_width + 3.0))
 		worth = ctx.value.xt_at(SimConsts.other_team(player.team),
 			Vector3(at.x, 0.0, side * ctx.pitch.half_width), ctx.pitch) * 0.3
+	# Only a line his leg can reach from the way he faces (`SimTouch.FOOT_ARC`).
+	# Offered whatever the body, it was played 176 degrees behind him
+	# (`./run.sh act-audit --seed 3`).
+	var to_out := SimConsts.horizontal(out - at)
+	if to_out.length_squared() > 1e-6 and player.heading_dir().angle_to(to_out) > SimTouch.FOOT_ARC:
+		return
 	SimDecision.candidates.append({
 		"action": SimDecision.Action.CLEAR,
 		"out": out,

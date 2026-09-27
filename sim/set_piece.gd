@@ -905,7 +905,7 @@ static func _throw_target(ctx: SimContext, taker: SimPlayer) -> SimPlayer:
 static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
 	var mate := _throw_target(ctx, taker)
 	if mate == null:
-		SimTouch.clearance(ctx, taker)
+		SimTouch.clearance(ctx, taker, Vector3.INF, true)
 		return
 	var d := taker.dist_to(mate.pos)
 	# Every throw-in is a ball out of the hands and over the head, so every one of

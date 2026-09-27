@@ -3,12 +3,14 @@ extends SimTestCase
 ## The clearing header under a cross: the man going to meet their ball in the
 ## air watches it in (`SimMovement.orient_under_ball`), and his header goes
 ## where his body can send it (`SimAerial.NECK_ARC`), behind for the corner
-## when upfield is behind him.
+## when upfield is behind him. The foot clearance reads the same line
+## (`SimTouch.clear_line`, `FOOT_ARC`).
 
 
 func run() -> void:
 	_watches_it_in()
 	_heads_it_where_he_faces()
+	_kicks_it_where_he_faces()
 
 
 static func _settled_match() -> SimMatch:
@@ -74,3 +76,21 @@ func _heads_it_where_he_faces() -> void:
 				"and wide of the post: behind for the corner")
 		else:
 			check_greater(v.x * dir, 0.0, "facing upfield, it is headed upfield")
+
+
+## The foot clearance reads the same line with a swung leg's reach
+## (`SimTouch.FOOT_ARC`): facing his own goal, it is not hacked upfield
+## behind him.
+func _kicks_it_where_he_faces() -> void:
+	var ctx := _settled_match().ctx
+	var p := _defender(ctx)
+	var dir := ctx.pitch.attack_dir(p.team)
+	p.pos = ctx.pitch.penalty_spot(p.team) + Vector3(0.0, 0.0, 3.0)
+	p.vel = Vector3.ZERO
+	var toward := ctx.pitch.own_goal(p.team) - p.pos
+	p.facing = atan2(toward.z, toward.x)
+	ctx.ball.reset(p.pos + Vector3(-0.5 * dir, SimConsts.BALL_RADIUS, 0.0))
+	SimTouch.clearance(ctx, p)
+	var v := SimConsts.horizontal(ctx.ball.vel)
+	check_less(v.x * dir, 0.0, "facing his own goal, the foot clearance is not hacked upfield behind him")
+	check_less(p.heading_dir().angle_to(v), SimTouch.FOOT_ARC + 0.4, "it goes within a leg's reach of his facing")
