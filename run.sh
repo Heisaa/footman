@@ -84,6 +84,11 @@ usage: ./run.sh <command> [args]
       [--bookmarks]         speed. Counts, distributions and the worst case of
                             each; --bookmarks writes those for view3d.
                             --scenario NAME audits one set situation.
+  harvest [--seeds 1,2,3]   the moments 1.5 s before each cross and shot of
+      [--out FILE]          those matches, saved (default runs/harvest.json)
+                            for `scenario --harvest FILE`, which replays each
+                            on fresh seeds and says how often the act comes
+                            again: the situations the engine really reaches.
   replay --tick T           every decision around one tick of one seed, in
       [--scenario NAME]     --scenario opens a named situation instead of a
                             kick-off, so the candidate list behind a scenario row
@@ -497,7 +502,7 @@ case "$cmd" in
 		done
 		parallel_tactics "$per_arm" "$workers" ${rest+"${rest[@]}"}
 		;;
-	match|diagnose|act-audit|chains|batch|perf|determinism|aggregate|compare|replay|behind|box|strike|control|scenario|world)
+	match|diagnose|act-audit|harvest|chains|batch|perf|determinism|aggregate|compare|replay|behind|box|strike|control|scenario|world)
 	               exec "$GODOT" --headless --script res://tools/headless_main.gd -- "$cmd" "$@" ;;
 	""|-h|--help)  usage ;;
 	*)             echo "unknown command: $cmd" >&2; usage; exit 2 ;;

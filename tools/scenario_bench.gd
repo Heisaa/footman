@@ -74,6 +74,9 @@ static func run(flags: Dictionary) -> int:
 	var trials := int(flags.get("trials", CHECK_TRIALS if checks_only else TRIALS))
 	var quality := float(flags.get("quality", 0.6))
 	var list: Array[SimScenario] = []
+	if flags.has("harvest"):
+		return _harvested(Harvest.load_scenarios(String(flags["harvest"])),
+			int(flags.get("trials", CHECK_TRIALS)), quality)
 	for s in SimScenarios.all():
 		if only == "" or s.name == only:
 			list.append(s)
@@ -249,6 +252,45 @@ static func _where_it_broke(c: SimScenario.Check, k: int, results: Array) -> voi
 			if furthest.has(g):
 				parts.append("%s %d" % [g, int(furthest[g])])
 		print("              furthest gate reached, trials: %s" % ", ".join(parts))
+
+
+## Harvested moments (`Harvest`), each run `trials` times on fresh seeds: per
+## kind, how often the act came again, as a spread over the moments, and the
+## moments where it came least. A moment where it never comes again is a
+## situation the engine reached and cannot reach twice.
+static func _harvested(list: Array[SimScenario], trials: int, quality: float) -> int:
+	if list.is_empty():
+		print("no harvested moments")
+		return 1
+	var by_kind := {}
+	for s in list:
+		var results := _results(s, trials, quality)
+		var again := 0
+		for r in results:
+			if (r as SimScenario.Result).fired[0] == 1:
+				again += 1
+		var kind := s.name.split("-")[1]
+		if not by_kind.has(kind):
+			by_kind[kind] = []
+		by_kind[kind].append([float(again) / float(trials), s.name])
+	print("Harvested moments, %.1f s before the act, %d trials each on fresh seeds" % [Harvest.LEAD, trials])
+	for kind in by_kind:
+		var rows: Array = by_kind[kind]
+		rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+		var mean := 0.0
+		var buckets := [0, 0, 0, 0]
+		for r in rows:
+			var share := float(r[0])
+			mean += share
+			buckets[0 if share == 0.0 else (1 if share <= 0.25 else (2 if share < 0.75 else 3))] += 1
+		print("  %-6s %3d moments: the act again in %.0f%% of trials on average" % [kind, rows.size(),
+			100.0 * mean / float(rows.size())])
+		print("         moments by how often: never %d, up to a quarter %d, a quarter to three quarters %d, three quarters and up %d" % buckets)
+		var least := PackedStringArray()
+		for r in rows.slice(0, 3):
+			least.append("%s %.0f%%" % [r[1], 100.0 * float(r[0])])
+		print("         least: %s" % ", ".join(least))
+	return 0
 
 
 ## What the defence did with the balls it won (`Result.after`).

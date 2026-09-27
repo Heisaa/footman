@@ -60,6 +60,14 @@ tier strides the layer being measured.
   joints, and a footed strike with no boot near the ball. Measured off the drawn
   meshes, not the pose code's own numbers. Writes a bookmark for the worst moment
   of each failing category.
+- **`./run.sh harvest [--seeds 1,2,3]`** (~17 s a match), then
+  **`./run.sh scenario --harvest runs/harvest.json`**: the moments 1.5 s
+  before each cross and shot the matches played, saved with everyone where
+  they stood (`tools/harvest.gd`) and replayed on fresh seeds. Per kind, how
+  often the act comes again, and the moments where it came least. A
+  hand-built row is a guess at the situation, and a wrong guess reads like a
+  missing mechanism (`jockey`); these are the situations the engine reaches.
+  Runs in progress, marking and the clock are not saved.
 - **`./run.sh act-audit [--seed N] [--scenario NAME] [--bookmarks]`** (~17 s
   a match): every act against the body that played it (`tools/act_audit.gd`).
   Reach from the ball at the touch, per kind, flagged past the kind's own

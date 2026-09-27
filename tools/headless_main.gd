@@ -56,6 +56,24 @@ func _initialize() -> void:
 			_cmd_tactics(flags)
 		"diagnose":
 			_cmd_diagnose(flags)
+		"harvest":
+			var out := []
+			for seed_text in String(flags.get("seeds", "1,2,3")).split(","):
+				var opts := _options(flags)
+				opts.seed_value = int(seed_text)
+				Harvest.collect(SimRunner.build(opts), opts.seed_value, out)
+			var path := String(flags.get("out", "runs/harvest.json"))
+			DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+			var file := FileAccess.open(path, FileAccess.WRITE)
+			if file == null:
+				printerr("could not write %s" % path)
+			else:
+				file.store_string(JSON.stringify(out))
+				file.close()
+				var kinds := {}
+				for e in out:
+					kinds[e["kind"]] = int(kinds.get(e["kind"], 0)) + 1
+				print("harvested %d moments %s to %s" % [out.size(), str(kinds), path])
 		"act-audit":
 			var opts := _options(flags)
 			var replay := "--clock-rate %s" % opts.clock_rate
