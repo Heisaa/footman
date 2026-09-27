@@ -2,8 +2,93 @@ class_name SimDecisionTally
 extends RefCounted
 ## Whole-match tallies of the decision module. See `SimTallies`.
 
+## Which term an option that was on the list lost on.
+##
+## `received` in the off-ball table says a run was not found. It cannot say
+## whether the ball to it scored badly or scored perfectly well and was beaten by
+## something better, and those want opposite fixes -- one is the pass model, the
+## other is the rest of the list. Guessing between them is how two changes went in
+## backwards in one afternoon.
+##
+## So: on every decision, the best-scoring candidate of each kind is compared with
+## the one actually played, and the four numbers the score is made of are summed
+## for both sides. The averages come out as "a through ball, when it was the best
+## of its kind and lost, had a success of 0.24 against the played option's 0.58" --
+## which names the term without anybody having to reason about the softmax.
+##
+## Counted rather than logged, and for the same reason as `SimOffBall`'s tallies:
+## a decision happens several times a second, `SimTelemetry.canonical_text` is
+## hashed by the golden replay test, and a diagnostic has no business moving a
+## digest. Nothing in `sim/` reads it back and it never touches `ctx.rng`.
+const LOST_N := 0
+const LOST_SUCCESS := 1
+const LOST_GAIN := 2
+const LOST_LOSS := 3
+const LOST_BIAS := 4
+const LOST_SCORE := 5
+const WON_SUCCESS := 6
+const WON_GAIN := 7
+const WON_LOSS := 8
+const WON_BIAS := 9
+const WON_SCORE := 10
+## And the five factors the losing candidate's `success` is a product of, for the
+## pass kinds. A success of 0.05 can be one factor at 0.05 or three at 0.4, and
+## those are unrelated faults in unrelated code, so the product on its own sends
+## you looking in the wrong place.
+const LOST_SPACE := 11
+const LOST_IN_TIME := 12
+const LOST_LANE := 13
+const LOST_CONTROL := 14
+const LOST_STRUCK := 15
+## And the same model's claim about the balls it *played*, which is the only
+## thing that can calibrate it.
+##
+## `LOST_SUCCESS` is the best rejected candidate of its kind and `completed` in
+## the diagnostics is what the played ones did, so the two sit in one table and
+## are not comparable: selection puts the second above the first by however much
+## that kind is selected, and a kind that loses fourteen times for every one it
+## plays is selected hard. A through ball reading 0.12 against 56% completed was
+## either a model that is wrong by a factor of five or a model that is right and
+## picking well, and nothing in the project could tell those apart.
+##
+## `PLAYED_MODEL` is the same number for the same balls: the product of the five
+## factors, for the candidate that got played, averaged over the ones that did.
+## Against the completion rate of that same population it is a calibration and
+## not an insinuation. It is the product rather than `success` because
+## `off_balance` is a penalty on the choice and not a claim about the ball.
+## The same five factors again, for the played ball, because a calibration gap is
+## a product and a product names nothing.
+const PLAYED_N := 16
+const PLAYED_MODEL := 17
+const PLAYED_SPACE := 18
+const PLAYED_IN_TIME := 19
+const PLAYED_LANE := 20
+const PLAYED_CONTROL := 21
+const PLAYED_STRUCK := 22
+const LOST_STRIDE := 23
+
+## Generated against chosen, for the acts that exist and almost never happen.
+##
+## `The small acts` counts what got played: `chips 0`, `cuts tried 5, beat his man
+## 0`. A zero there has two causes that want opposite fixes -- the act was never a
+## candidate, or it was a candidate every time and lost the softmax -- and this
+## project has been caught by the first four times. One tally, so the next zero is
+## answered by reading a line rather than by adding an instrument.
+##
+## Indexed by `RARE_ACTS`. One-way, like every tally here.
+const RARE_ACTS := ["chip", "round him", "dummy", "cut back", "open it", "bend it", "trivela", "feint"]
+const RARE_CHIP := 0
+const RARE_ROUND := 1
+const RARE_DUMMY := 2
+const RARE_PULLBACK := 3
+const RARE_OPENING := 4
+const RARE_BEND := 5
+const RARE_TRIVELA := 6
+const RARE_FEINT := 7
+
+
 ## Per action kind, the candidates that lost the softmax against the one played:
-## `SimDecision.LOST_STRIDE` slots a kind, named by the `LOST_*`, `WON_*` and
+## `LOST_STRIDE` slots a kind, named by the `LOST_*`, `WON_*` and
 ## `PLAYED_*` constants there. Read through `lost_at`.
 var lost := PackedFloat32Array()
 
@@ -20,7 +105,7 @@ var calib := PackedFloat32Array()
 var calib_parts := PackedFloat32Array()
 
 ## Every played ball's factors and whether it arrived, one row each, while
-## `SimDecision.calib_logging` is on.
+## `calib_logging` is on.
 var calib_log: Array = []
 
 ## And every pass claim as it is made, `[passer, action, target, point]`, so a
@@ -35,7 +120,7 @@ var in_flight := PackedFloat32Array()
 var in_flight_kind := PackedInt32Array()
 var in_flight_action := PackedInt32Array()
 
-## Generated against chosen for the rare acts, indexed by `SimDecision.RARE_ACTS`,
+## Generated against chosen for the rare acts, indexed by `RARE_ACTS`,
 ## which says why they are counted.
 var rare_offered := PackedInt32Array()
 var rare_played := PackedInt32Array()
@@ -111,30 +196,194 @@ var behind_reach_n := 0
 
 func _init() -> void:
 	feint_gate.resize(SimCarryOptions.FEINT_GATES.size())
-	rare_offered.resize(SimDecision.RARE_ACTS.size())
-	rare_played.resize(SimDecision.RARE_ACTS.size())
-	lost.resize(SimDecision.Action.size() * SimDecision.LOST_STRIDE)
+	rare_offered.resize(RARE_ACTS.size())
+	rare_played.resize(RARE_ACTS.size())
+	lost.resize(SimDecision.Action.size() * LOST_STRIDE)
 	break_hist.resize(SimPassOptions.BREAK_BUCKETS.size() + 1)
 	behind_gate.resize(SimPassOptions.BEHIND_GATES.size())
 	behind_gate_run.resize(SimPassOptions.BEHIND_GATES.size())
-	calib.resize(SimDecision.Action.size() * (SimDecision.CALIB_BUCKETS.size() + 1) * SimDecision.CAL_SLOTS)
-	calib_parts.resize(SimDecision.Action.size() * SimDecision.CALIB_KIND_STRIDE)
+	calib.resize(SimDecision.Action.size() * (CALIB_BUCKETS.size() + 1) * CAL_SLOTS)
+	calib_parts.resize(SimDecision.Action.size() * CALIB_KIND_STRIDE)
 
 
 ## One slot of the tally, for the diagnostics to read.
 func lost_at(kind: int, slot: int) -> float:
-	var i := kind * SimDecision.LOST_STRIDE + slot
+	var i := kind * LOST_STRIDE + slot
 	return lost[i] if i >= 0 and i < lost.size() else 0.0
 
 
 ## One bucket of one kind, for the diagnostics to read.
 func calib_at(kind: int, bucket: int, slot: int) -> float:
-	var i := (kind * (SimDecision.CALIB_BUCKETS.size() + 1) + bucket) * SimDecision.CAL_SLOTS + slot
+	var i := (kind * (CALIB_BUCKETS.size() + 1) + bucket) * CAL_SLOTS + slot
 	return calib[i] if i >= 0 and i < calib.size() else 0.0
 
 
 ## And one factor of one kind, on the balls that arrived or the ones that did not.
 ## `slot` is -1 for the count and a `PART_*` otherwise.
 func calib_part_at(kind: int, arrived: bool, slot: int) -> float:
-	var i := kind * SimDecision.CALIB_KIND_STRIDE + (1 if arrived else 0) * SimDecision.CALIB_PART_STRIDE + slot + 1
+	var i := kind * CALIB_KIND_STRIDE + (1 if arrived else 0) * CALIB_PART_STRIDE + slot + 1
 	return calib_parts[i] if i >= 0 and i < calib_parts.size() else 0.0
+
+
+## Scratch for the tally: the best-scoring candidate of each kind this decision.
+var _best_of_kind := PackedInt32Array()
+
+## --- The model against what became of the ball ------------------------------
+##
+## `PLAYED_MODEL` beside `completed` says the model is out by a factor and stops
+## there. It is a mean against a mean, so it cannot say whether the factor is one
+## term charging for something that never happens or every term being a little
+## strict, and those are different repairs in different functions.
+##
+## What separates them is the same balls resolved one at a time. A factor that is
+## a probability of something the match can actually do is *higher on the balls
+## that arrived than on the ones that did not*; a factor that is a flat discount
+## on a thing nothing resolves reads the same on both, and its whole contribution
+## is a constant the model is wrong by.
+##
+## Buckets of the product carry the other half: a model that is strict but ordered
+## rises across them, and one that is not ordered at all is not a model.
+const CALIB_BUCKETS := [0.25, 0.40, 0.55, 0.70, 0.85]
+const CAL_N := 0
+const CAL_SAID := 1
+const CAL_OK := 2
+const CAL_SLOTS := 3
+## Every played ball's factors and whether it arrived, for a probe that wants
+## them one at a time. Off unless asked; nothing in `sim/` reads it.
+static var calib_logging := false
+const CALIB_PART_STRIDE := SimDecision.PARTS + 1
+const CALIB_KIND_STRIDE := 2 * CALIB_PART_STRIDE
+
+
+## Files every kind that was on the list and did not get played, against the one
+## that did.
+func record_choice(passer: int, chosen: int) -> void:
+	if _best_of_kind.size() != SimDecision.Action.size():
+		_best_of_kind.resize(SimDecision.Action.size())
+	for k in SimDecision.Action.size():
+		_best_of_kind[k] = -1
+	for i in SimDecision.candidates.size():
+		var kind := int(SimDecision.candidates[i]["action"])
+		var at: int = _best_of_kind[kind]
+		if at < 0 or float(SimDecision.candidates[i]["score"]) > float(SimDecision.candidates[at]["score"]):
+			_best_of_kind[kind] = i
+	var won: Dictionary = SimDecision.candidates[chosen]
+	var won_kind := int(won["action"])
+	_note_in_flight(passer, won_kind, chosen)
+	if SimDecision.is_pass(won_kind):
+		var won_at := chosen * SimDecision.PARTS
+		if won_at + SimDecision.PARTS <= SimDecision.cand_parts.size():
+			var model := 1.0
+			for k in SimDecision.PARTS:
+				model *= SimDecision.cand_parts[won_at + k]
+			var won_base := won_kind * LOST_STRIDE
+			lost[won_base + PLAYED_N] += 1.0
+			lost[won_base + PLAYED_MODEL] += model
+			lost[won_base + PLAYED_SPACE] += SimDecision.cand_parts[won_at + SimDecision.PART_SPACE]
+			lost[won_base + PLAYED_IN_TIME] += SimDecision.cand_parts[won_at + SimDecision.PART_IN_TIME]
+			lost[won_base + PLAYED_LANE] += SimDecision.cand_parts[won_at + SimDecision.PART_LANE]
+			lost[won_base + PLAYED_CONTROL] += SimDecision.cand_parts[won_at + SimDecision.PART_CONTROL]
+			lost[won_base + PLAYED_STRUCK] += SimDecision.cand_parts[won_at + SimDecision.PART_STRUCK]
+	for k in SimDecision.Action.size():
+		var i: int = _best_of_kind[k]
+		if i < 0 or i == chosen:
+			continue
+		var c: Dictionary = SimDecision.candidates[i]
+		var base := k * LOST_STRIDE
+		lost[base + LOST_N] += 1.0
+		lost[base + LOST_SUCCESS] += float(c.get("success", 0.0))
+		lost[base + LOST_GAIN] += float(c.get("gain", 0.0))
+		lost[base + LOST_LOSS] += float(c.get("loss", 0.0))
+		lost[base + LOST_BIAS] += float(c.get("bias", 1.0))
+		lost[base + LOST_SCORE] += float(c.get("score", 0.0))
+		lost[base + WON_SUCCESS] += float(won.get("success", 0.0))
+		lost[base + WON_GAIN] += float(won.get("gain", 0.0))
+		lost[base + WON_LOSS] += float(won.get("loss", 0.0))
+		lost[base + WON_BIAS] += float(won.get("bias", 1.0))
+		lost[base + WON_SCORE] += float(won.get("score", 0.0))
+		if SimDecision.is_pass(k):
+			var at := i * SimDecision.PARTS
+			if at + SimDecision.PARTS <= SimDecision.cand_parts.size():
+				lost[base + LOST_SPACE] += SimDecision.cand_parts[at + SimDecision.PART_SPACE]
+				lost[base + LOST_IN_TIME] += SimDecision.cand_parts[at + SimDecision.PART_IN_TIME]
+				lost[base + LOST_LANE] += SimDecision.cand_parts[at + SimDecision.PART_LANE]
+				lost[base + LOST_CONTROL] += SimDecision.cand_parts[at + SimDecision.PART_CONTROL]
+				lost[base + LOST_STRUCK] += SimDecision.cand_parts[at + SimDecision.PART_STRUCK]
+
+
+## The touch each pass action is struck as, so a claim made about a candidate can
+## be matched to the ball that resolves. One map, because two would drift.
+const PASS_TOUCH := {
+	SimDecision.Action.GROUND_PASS: SimTelemetry.Touch.GROUND_PASS,
+	SimDecision.Action.LOFTED_PASS: SimTelemetry.Touch.LOFTED_PASS,
+	SimDecision.Action.THROUGH_BALL: SimTelemetry.Touch.THROUGH_BALL,
+	SimDecision.Action.CROSS: SimTelemetry.Touch.CROSS,
+}
+
+
+## Files what the model said about the ball this man is about to strike, and
+## clears the slot for anything that is not a pass, so a claim can never outlive
+## the decision that made it.
+func _note_in_flight(passer: int, action: int, chosen: int) -> void:
+	if passer < 0:
+		return
+	if in_flight_kind.size() <= passer:
+		in_flight_kind.resize(passer + 1)
+		in_flight_action.resize(passer + 1)
+		in_flight.resize((passer + 1) * SimDecision.PARTS)
+	var at := chosen * SimDecision.PARTS
+	if not SimDecision.is_pass(action) or at + SimDecision.PARTS > SimDecision.cand_parts.size():
+		in_flight_kind[passer] = -1
+		return
+	in_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
+	in_flight_action[passer] = action
+	if calib_logging:
+		calib_claims.append([passer, action, int(SimDecision.candidates[chosen].get("target", -1)),
+			SimDecision.candidates[chosen].get("point", Vector3.ZERO)])
+	for k in SimDecision.PARTS:
+		in_flight[passer * SimDecision.PARTS + k] = SimDecision.cand_parts[at + k]
+
+
+## And what became of it, from wherever the pass resolves. `touch` is checked
+## against the claim so a restart -- a throw-in is a pass kind and never came out
+## of a decision -- cannot be filed against the last ball this man played.
+func note_pass_outcome(passer: int, touch: int, ok: bool) -> void:
+	if passer < 0 or passer >= in_flight_kind.size():
+		return
+	if in_flight_kind[passer] != touch or touch < 0:
+		return
+	var action := in_flight_action[passer]
+	in_flight_kind[passer] = -1
+	var model := 1.0
+	for k in SimDecision.PARTS:
+		model *= in_flight[passer * SimDecision.PARTS + k]
+	var b := 0
+	while b < CALIB_BUCKETS.size() and model >= float(CALIB_BUCKETS[b]):
+		b += 1
+	var base := (action * (CALIB_BUCKETS.size() + 1) + b) * CAL_SLOTS
+	calib[base + CAL_N] += 1.0
+	calib[base + CAL_SAID] += model
+	if ok:
+		calib[base + CAL_OK] += 1.0
+	if calib_logging:
+		var row := [action, ok]
+		for k in SimDecision.PARTS:
+			row.append(in_flight[passer * SimDecision.PARTS + k])
+		calib_log.append(row)
+	var side := action * CALIB_KIND_STRIDE + (1 if ok else 0) * CALIB_PART_STRIDE
+	calib_parts[side] += 1.0
+	for k in SimDecision.PARTS:
+		calib_parts[side + 1 + k] += in_flight[passer * SimDecision.PARTS + k]
+
+
+func note_shortlist_unseen() -> void:
+	unseen += 1
+
+
+func note_rare(which: int, played: bool) -> void:
+	if rare_offered.size() != RARE_ACTS.size():
+		rare_offered.resize(RARE_ACTS.size())
+		rare_played.resize(RARE_ACTS.size())
+	rare_offered[which] += 1
+	if played:
+		rare_played[which] += 1

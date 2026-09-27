@@ -129,7 +129,7 @@ static func add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			SimDecision.keep_factors()
 			offered = true
 	if offered:
-		SimDecision.note_rare(ctx, SimDecision.RARE_OPENING, false)
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_OPENING, false)
 
 
 ## The feint: a body turned without the ball, and the knock the other way.
@@ -204,7 +204,7 @@ static func add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, ch
 		offered = true
 	if offered:
 		ctx.tallies.decision.feint_gate[5] += 1
-		SimDecision.note_rare(ctx, SimDecision.RARE_FEINT, false)
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_FEINT, false)
 
 
 ## Which test the feint failed, per decision it was asked on. The off-ball
@@ -358,7 +358,7 @@ static func _round_the_keeper(ctx: SimContext, player: SimPlayer, dir: Vector3) 
 			continue
 		if SimExecution.near_segment(o.pos, player.pos, goal, 3.0):
 			return false
-	SimDecision.note_rare(ctx, SimDecision.RARE_ROUND, false)
+	ctx.tallies.decision.note_rare(SimDecisionTally.RARE_ROUND, false)
 	return true
 
 

@@ -65,7 +65,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 			# bend back out.
 			var bought := pow(0.72, float(bent_blockers - straight_blockers))
 			quality = minf(quality * bought, 0.92)
-			SimDecision.note_rare(ctx, SimDecision.RARE_BEND, false)
+			ctx.tallies.decision.note_rare(SimDecisionTally.RARE_BEND, false)
 			SimDecision.note_factor(SimAblation.F_CURL, bought)
 		else:
 			# The trivela, same fallback as the driven ball's: the natural bend
@@ -77,7 +77,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 				var bought := pow(0.72, float(flip_blockers - straight_blockers)) \
 					* SimDecision.TRIVELA_CONTROL
 				quality = minf(quality * bought, 0.92)
-				SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA, false)
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA, false)
 				SimDecision.note_factor(SimAblation.F_CURL, bought)
 	if quality < 0.025:
 		return
@@ -311,7 +311,7 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 	var quality := _chip_quality(ctx, player, from, goal, off_line)
 	if quality < 0.02:
 		return
-	SimDecision.note_rare(ctx, SimDecision.RARE_CHIP, false)
+	ctx.tallies.decision.note_rare(SimDecisionTally.RARE_CHIP, false)
 	SimDecision.candidates.append({
 		"action": SimDecision.Action.SHOOT,
 		# Solved as a dropping arc: the aim is the grass just over the line, and

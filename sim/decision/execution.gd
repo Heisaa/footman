@@ -19,7 +19,7 @@ static func execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrol
 				strike(ctx, player, c)
 		SimDecision.Action.DRIBBLE:
 			if c.has("opening"):
-				SimDecision.note_rare(ctx, SimDecision.RARE_OPENING, true)
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_OPENING, true)
 			if SimCarryOptions.try_beat(ctx, player, c["dir"]):
 				return  # The cut drew the foul; play is stopping.
 			SimTouch.dribble(ctx, player, c["dir"], c["space"], float(c.get("push", 0.0)), float(c.get("away", 0.0)), float(c.get("max_ahead", INF)))
@@ -30,7 +30,7 @@ static func execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrol
 			# the man rolled for now: he has committed, and what he has
 			# committed to is settled here. The knock past him is the next
 			# decision's, with the man in recovery and the body to turn back.
-			SimDecision.note_rare(ctx, SimDecision.RARE_FEINT, true)
+			ctx.tallies.decision.note_rare(SimDecisionTally.RARE_FEINT, true)
 			var sell: Vector3 = c["sell"]
 			player.look_target = player.pos + sell * 2.0
 			player.touch_cooldown = maxf(player.touch_cooldown, SimDecision.FEINT_HOLD)
@@ -73,7 +73,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 		SimDecision.Action.SHOOT:
 			# The candidate's signed bend executes, as the pass's does.
 			if c.has("curl"):
-				SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA if c.get("trivela", false) else SimDecision.RARE_BEND, true)
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
 			SimTouch.shot(ctx, player, c["aim"], c["power"], c["first_time"], c["success"],
 				bool(c.get("chip", false)), float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
@@ -81,7 +81,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 			# The candidate's signed bend executes -- never `curl_for` re-read
 			# here, where the foot could disagree with the one that was priced.
 			if c.has("curl"):
-				SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA if c.get("trivela", false) else SimDecision.RARE_BEND, true)
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
 			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"],
 				SimTelemetry.Touch.GROUND_PASS, xv, ft, float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))

@@ -19,28 +19,28 @@ func _initialize() -> void:
 			sums[i] += m.ctx.tallies.decision.calib[i]
 		for i in parts.size():
 			parts[i] += m.ctx.tallies.decision.calib_parts[i]
-	var nb := SimDecision.CALIB_BUCKETS.size() + 1
+	var nb := SimDecisionTally.CALIB_BUCKETS.size() + 1
 	for kind in [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS, SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]:
 		var line := "%-12s" % SimDecision.Action.keys()[kind]
 		var tn := 0.0
 		var ts := 0.0
 		var tok := 0.0
 		for b in nb:
-			var base: int = (kind * nb + b) * SimDecision.CAL_SLOTS
-			var n := sums[base + SimDecision.CAL_N]
+			var base: int = (kind * nb + b) * SimDecisionTally.CAL_SLOTS
+			var n := sums[base + SimDecisionTally.CAL_N]
 			if n <= 0.0:
 				continue
 			tn += n
-			ts += sums[base + SimDecision.CAL_SAID]
-			tok += sums[base + SimDecision.CAL_OK]
-			line += "  [%s n%d said %.2f got %.2f]" % [b, int(n), sums[base + SimDecision.CAL_SAID] / n, sums[base + SimDecision.CAL_OK] / n]
+			ts += sums[base + SimDecisionTally.CAL_SAID]
+			tok += sums[base + SimDecisionTally.CAL_OK]
+			line += "  [%s n%d said %.2f got %.2f]" % [b, int(n), sums[base + SimDecisionTally.CAL_SAID] / n, sums[base + SimDecisionTally.CAL_OK] / n]
 		print(line)
 		if tn > 0:
 			print("   total n%d said %.2f got %.2f" % [int(tn), ts / tn, tok / tn])
 			var fl := "   factors (arrived / not):"
 			for k in SimDecision.PARTS:
-				var side_ok: int = kind * SimDecision.CALIB_KIND_STRIDE + 1 * SimDecision.CALIB_PART_STRIDE
-				var side_no: int = kind * SimDecision.CALIB_KIND_STRIDE
+				var side_ok: int = kind * SimDecisionTally.CALIB_KIND_STRIDE + 1 * SimDecisionTally.CALIB_PART_STRIDE
+				var side_no: int = kind * SimDecisionTally.CALIB_KIND_STRIDE
 				var nok := parts[side_ok]
 				var nno := parts[side_no]
 				fl += " %s %.2f/%.2f" % [["space","in time","lane","control","struck"][k], parts[side_ok + 1 + k] / maxf(nok, 1), parts[side_no + 1 + k] / maxf(nno, 1)]

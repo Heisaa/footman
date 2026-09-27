@@ -722,7 +722,7 @@ const OFFER_RANGE := 35.0
 static func _why_it_lost(t: SimTallies) -> void:
 	var any := false
 	for kind in SimDecision.Action.size():
-		if t.decision.lost_at(kind, SimDecision.LOST_N) > 0.0:
+		if t.decision.lost_at(kind, SimDecisionTally.LOST_N) > 0.0:
 			any = true
 	if not any:
 		return
@@ -737,19 +737,19 @@ static func _why_it_lost(t: SimTallies) -> void:
 	print("  %-13s %7s %15s %17s %17s %9s" % [
 		"", "times", "success", "gain", "loss", "score gap"])
 	for kind in SimDecision.Action.size():
-		var n := t.decision.lost_at(kind, SimDecision.LOST_N)
+		var n := t.decision.lost_at(kind, SimDecisionTally.LOST_N)
 		if n < 1.0:
 			continue
 		print("  %-13s %7d %7.2f v %-5.2f %8.4f v %-6.4f %8.4f v %-6.4f %+9.4f" % [
 			SimDebug.ACTION_NAMES[kind], int(n),
-			t.decision.lost_at(kind, SimDecision.LOST_SUCCESS) / n,
-			t.decision.lost_at(kind, SimDecision.WON_SUCCESS) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_GAIN) / n,
-			t.decision.lost_at(kind, SimDecision.WON_GAIN) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_LOSS) / n,
-			t.decision.lost_at(kind, SimDecision.WON_LOSS) / n,
-			(t.decision.lost_at(kind, SimDecision.LOST_SCORE)
-				- t.decision.lost_at(kind, SimDecision.WON_SCORE)) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_SUCCESS) / n,
+			t.decision.lost_at(kind, SimDecisionTally.WON_SUCCESS) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_GAIN) / n,
+			t.decision.lost_at(kind, SimDecisionTally.WON_GAIN) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_LOSS) / n,
+			t.decision.lost_at(kind, SimDecisionTally.WON_LOSS) / n,
+			(t.decision.lost_at(kind, SimDecisionTally.LOST_SCORE)
+				- t.decision.lost_at(kind, SimDecisionTally.WON_SCORE)) / n,
 		])
 
 
@@ -1529,7 +1529,7 @@ static func _what_a_term_is_worth() -> void:
 static func _why_the_pass_lost(events: Array, t: SimTallies) -> void:
 	var any := false
 	for kind in SimDecision.Action.size():
-		if SimDecision.is_pass(kind) and t.decision.lost_at(kind, SimDecision.LOST_N) > 0.0:
+		if SimDecision.is_pass(kind) and t.decision.lost_at(kind, SimDecisionTally.LOST_N) > 0.0:
 			any = true
 	if not any:
 		return
@@ -1549,20 +1549,20 @@ static func _why_the_pass_lost(events: Array, t: SimTallies) -> void:
 	for kind in SimDecision.Action.size():
 		if not SimDecision.is_pass(kind):
 			continue
-		var n := t.decision.lost_at(kind, SimDecision.LOST_N)
+		var n := t.decision.lost_at(kind, SimDecisionTally.LOST_N)
 		if n < 1.0:
 			continue
-		var touch: int = SimDecision.PASS_TOUCH.get(kind, -1)
+		var touch: int = SimDecisionTally.PASS_TOUCH.get(kind, -1)
 		var res: int = int(resolved.get(touch, 0))
 		var rate := "  -" if res == 0 else "%9.0f%%" % (100.0 * float(ok.get(touch, 0)) / float(res))
 		print("    %-11s %8.2f %8.2f %8.2f %9.2f %8.2f %9.2f %10s" % [
 			SimDebug.ACTION_NAMES[kind],
-			t.decision.lost_at(kind, SimDecision.LOST_SPACE) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_IN_TIME) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_LANE) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_CONTROL) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_STRUCK) / n,
-			t.decision.lost_at(kind, SimDecision.LOST_SUCCESS) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_SPACE) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_IN_TIME) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_LANE) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_CONTROL) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_STRUCK) / n,
+			t.decision.lost_at(kind, SimDecisionTally.LOST_SUCCESS) / n,
 			rate,
 		])
 	print("    a ball in the air has no `in time` and no `lane`, and a ball on the floor has")
@@ -1573,20 +1573,20 @@ static func _why_the_pass_lost(events: Array, t: SimTallies) -> void:
 	for kind in SimDecision.Action.size():
 		if not SimDecision.is_pass(kind):
 			continue
-		var n := t.decision.lost_at(kind, SimDecision.PLAYED_N)
+		var n := t.decision.lost_at(kind, SimDecisionTally.PLAYED_N)
 		if n < 1.0:
 			continue
-		var touch: int = SimDecision.PASS_TOUCH.get(kind, -1)
+		var touch: int = SimDecisionTally.PASS_TOUCH.get(kind, -1)
 		var res: int = int(resolved.get(touch, 0))
 		var rate := "  -" if res == 0 else "%9.0f%%" % (100.0 * float(ok.get(touch, 0)) / float(res))
 		print("    %-11s %8.2f %8.2f %8.2f %9.2f %8.2f %9.2f %10s" % [
 			SimDebug.ACTION_NAMES[kind],
-			t.decision.lost_at(kind, SimDecision.PLAYED_SPACE) / n,
-			t.decision.lost_at(kind, SimDecision.PLAYED_IN_TIME) / n,
-			t.decision.lost_at(kind, SimDecision.PLAYED_LANE) / n,
-			t.decision.lost_at(kind, SimDecision.PLAYED_CONTROL) / n,
-			t.decision.lost_at(kind, SimDecision.PLAYED_STRUCK) / n,
-			t.decision.lost_at(kind, SimDecision.PLAYED_MODEL) / n,
+			t.decision.lost_at(kind, SimDecisionTally.PLAYED_SPACE) / n,
+			t.decision.lost_at(kind, SimDecisionTally.PLAYED_IN_TIME) / n,
+			t.decision.lost_at(kind, SimDecisionTally.PLAYED_LANE) / n,
+			t.decision.lost_at(kind, SimDecisionTally.PLAYED_CONTROL) / n,
+			t.decision.lost_at(kind, SimDecisionTally.PLAYED_STRUCK) / n,
+			t.decision.lost_at(kind, SimDecisionTally.PLAYED_MODEL) / n,
 			rate,
 		])
 	# `said` against `completed` is the calibration, and it is the only thing here
@@ -1607,7 +1607,7 @@ static func _why_the_pass_lost(events: Array, t: SimTallies) -> void:
 
 
 ## And the same calibration one ball at a time, which is what says *which* factor
-## is wrong. See `SimDecision.CALIB_BUCKETS`.
+## is wrong. See `SimDecisionTally.CALIB_BUCKETS`.
 ##
 ## Two questions, and the table above can answer neither. Is the model ordered --
 ## does a ball it likes more actually arrive more often -- and is each factor
@@ -1616,11 +1616,11 @@ static func _why_the_pass_lost(events: Array, t: SimTallies) -> void:
 ## probability's clothes, and its whole contribution is the amount the model is
 ## out by.
 static func _how_wrong_the_model_is(t: SimTallies) -> void:
-	var buckets := SimDecision.CALIB_BUCKETS.size() + 1
+	var buckets := SimDecisionTally.CALIB_BUCKETS.size() + 1
 	var n := 0.0
 	for kind in SimDecision.Action.size():
 		for b in buckets:
-			n += t.decision.calib_at(kind, b, SimDecision.CAL_N)
+			n += t.decision.calib_at(kind, b, SimDecisionTally.CAL_N)
 	if n < 1.0:
 		return
 	print("\n  is it ordered?  (%d played balls that resolved, by what the model said)" % int(n))
@@ -1630,19 +1630,19 @@ static func _how_wrong_the_model_is(t: SimTallies) -> void:
 		var said := 0.0
 		var ok := 0.0
 		for kind in SimDecision.Action.size():
-			count += t.decision.calib_at(kind, b, SimDecision.CAL_N)
-			said += t.decision.calib_at(kind, b, SimDecision.CAL_SAID)
-			ok += t.decision.calib_at(kind, b, SimDecision.CAL_OK)
+			count += t.decision.calib_at(kind, b, SimDecisionTally.CAL_N)
+			said += t.decision.calib_at(kind, b, SimDecisionTally.CAL_SAID)
+			ok += t.decision.calib_at(kind, b, SimDecisionTally.CAL_OK)
 		if count < 1.0:
 			continue
 		var label := ""
 		if b == 0:
-			label = "under %.2f" % float(SimDecision.CALIB_BUCKETS[0])
-		elif b == SimDecision.CALIB_BUCKETS.size():
-			label = "%.2f up" % float(SimDecision.CALIB_BUCKETS[b - 1])
+			label = "under %.2f" % float(SimDecisionTally.CALIB_BUCKETS[0])
+		elif b == SimDecisionTally.CALIB_BUCKETS.size():
+			label = "%.2f up" % float(SimDecisionTally.CALIB_BUCKETS[b - 1])
 		else:
 			label = "%.2f - %.2f" % [
-				float(SimDecision.CALIB_BUCKETS[b - 1]), float(SimDecision.CALIB_BUCKETS[b])]
+				float(SimDecisionTally.CALIB_BUCKETS[b - 1]), float(SimDecisionTally.CALIB_BUCKETS[b])]
 		print("    %-13s %7d %8.2f %10.0f%%" % [label, int(count), said / count, 100.0 * ok / count])
 	print("\n  and which factor knew  (each kind, split by what became of the ball)")
 	print("    %-11s %6s %9s %12s %9s" % ["", "balls", "arrived", "given away", "spread"])
@@ -5099,10 +5099,10 @@ static func _new_mechanics(events: Array, t: SimTallies) -> void:
 	# Generated against played, for the acts that read zero. A zero on the left is
 	# a gate and a zero on the right with a number on the left is the softmax
 	# declining it, and those are fixed in different files.
-	if t.decision.rare_offered.size() == SimDecision.RARE_ACTS.size():
+	if t.decision.rare_offered.size() == SimDecisionTally.RARE_ACTS.size():
 		var parts := PackedStringArray()
-		for i in SimDecision.RARE_ACTS.size():
-			parts.append("%s %d offered / %d played" % [SimDecision.RARE_ACTS[i],
+		for i in SimDecisionTally.RARE_ACTS.size():
+			parts.append("%s %d offered / %d played" % [SimDecisionTally.RARE_ACTS[i],
 				t.decision.rare_offered[i], t.decision.rare_played[i]])
 		print("  and were they even on the list:  %s" % ",  ".join(parts))
 	if t.decision.feint_gate.size() == SimCarryOptions.FEINT_GATES.size():

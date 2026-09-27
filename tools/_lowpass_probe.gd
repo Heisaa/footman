@@ -2,7 +2,7 @@ extends SceneTree
 ## Ground passes the model rated under 0.55: each factor's mean on the ones that
 ## arrived against the ones that did not, and how many of each.
 func _initialize() -> void:
-	SimDecision.calib_logging = true
+	SimDecisionTally.calib_logging = true
 	var rows: Array = []
 	for sd in [3, 7, 11, 19, 23, 29]:
 		var opts := SimRunner.Options.new()

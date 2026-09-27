@@ -46,12 +46,12 @@ func _initialize() -> void:
 	# kind, summed across workers by whoever reads them.
 	for kind in [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
 			SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]:
-		var nb := SimDecision.CALIB_BUCKETS.size() + 1
+		var nb := SimDecisionTally.CALIB_BUCKETS.size() + 1
 		var line := "CALIB %s" % SimDecision.Action.keys()[kind]
 		for b in nb:
-			var base: int = (kind * nb + b) * SimDecision.CAL_SLOTS
-			line += " %d %.3f %d" % [int(_calib[base + SimDecision.CAL_N]),
-				_calib[base + SimDecision.CAL_SAID], int(_calib[base + SimDecision.CAL_OK])]
+			var base: int = (kind * nb + b) * SimDecisionTally.CAL_SLOTS
+			line += " %d %.3f %d" % [int(_calib[base + SimDecisionTally.CAL_N]),
+				_calib[base + SimDecisionTally.CAL_SAID], int(_calib[base + SimDecisionTally.CAL_OK])]
 		print(line)
 	quit()
 
@@ -60,7 +60,7 @@ var _calib := PackedFloat32Array()
 
 
 func _run(sd: int, minutes: float, f: FileAccess) -> void:
-	SimDecision.calib_logging = true
+	SimDecisionTally.calib_logging = true
 	var opts := SimRunner.Options.new()
 	opts.seed_value = sd
 	opts.minutes = minutes

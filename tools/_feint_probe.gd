@@ -10,9 +10,9 @@ extends SceneTree
 
 const SEEDS := 25
 const ROWS := ["take-on", "hold-up", "1v1-chased", "pocket"]
-const LOST_SLOTS := [SimDecision.LOST_N, SimDecision.LOST_SUCCESS, SimDecision.WON_SUCCESS,
-	SimDecision.LOST_GAIN, SimDecision.WON_GAIN, SimDecision.LOST_LOSS, SimDecision.WON_LOSS,
-	SimDecision.LOST_SCORE, SimDecision.WON_SCORE]
+const LOST_SLOTS := [SimDecisionTally.LOST_N, SimDecisionTally.LOST_SUCCESS, SimDecisionTally.WON_SUCCESS,
+	SimDecisionTally.LOST_GAIN, SimDecisionTally.WON_GAIN, SimDecisionTally.LOST_LOSS, SimDecisionTally.WON_LOSS,
+	SimDecisionTally.LOST_SCORE, SimDecisionTally.WON_SCORE]
 
 
 func _init() -> void:
@@ -40,19 +40,19 @@ func _init() -> void:
 			feints += r.feints
 			for g in SimCarryOptions.FEINT_GATES.size():
 				gates[g] += m.ctx.tallies.decision.feint_gate[g]
-			offered += m.ctx.tallies.decision.rare_offered[SimDecision.RARE_FEINT]
-			played += m.ctx.tallies.decision.rare_played[SimDecision.RARE_FEINT]
+			offered += m.ctx.tallies.decision.rare_offered[SimDecisionTally.RARE_FEINT]
+			played += m.ctx.tallies.decision.rare_played[SimDecisionTally.RARE_FEINT]
 		var parts := PackedStringArray()
 		for g in SimCarryOptions.FEINT_GATES.size():
 			parts.append("%s %d" % [SimCarryOptions.FEINT_GATES[g], gates[g]])
 		print("%-12s %s | offered %d, played %d, feints logged %d" % [
 			name, ",  ".join(parts), offered, played, feints])
-		var n: float = lost[SimDecision.LOST_N]
+		var n: float = lost[SimDecisionTally.LOST_N]
 		if n > 0.0:
 			print("             lost %d times: success %.2f v %.2f  gain %.4f v %.4f  loss %.4f v %.4f  score gap %+.4f" % [
 				int(n),
-				lost[SimDecision.LOST_SUCCESS] / n, lost[SimDecision.WON_SUCCESS] / n,
-				lost[SimDecision.LOST_GAIN] / n, lost[SimDecision.WON_GAIN] / n,
-				lost[SimDecision.LOST_LOSS] / n, lost[SimDecision.WON_LOSS] / n,
-				(lost[SimDecision.LOST_SCORE] - lost[SimDecision.WON_SCORE]) / n])
+				lost[SimDecisionTally.LOST_SUCCESS] / n, lost[SimDecisionTally.WON_SUCCESS] / n,
+				lost[SimDecisionTally.LOST_GAIN] / n, lost[SimDecisionTally.WON_GAIN] / n,
+				lost[SimDecisionTally.LOST_LOSS] / n, lost[SimDecisionTally.WON_LOSS] / n,
+				(lost[SimDecisionTally.LOST_SCORE] - lost[SimDecisionTally.WON_SCORE]) / n])
 	quit()

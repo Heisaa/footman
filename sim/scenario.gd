@@ -559,13 +559,13 @@ static func happened(label: String, kind: int, ours := true, wanted := false) ->
 		return int(e["ev"]) == kind and (int(e.get("team", -1)) == sc.attacking_team) == ours, wanted)
 
 
-## One of the rare acts `acts` (`SimDecision.RARE_ACTS`) played during the
+## One of the rare acts `acts` (`SimDecisionTally.RARE_ACTS`) played during the
 ## trial. Read off the decision layer's own tally, because a chip or a feint
 ## leaves no touch kind of its own.
 static func played_rare(label: String, acts: Array, wanted := false) -> Check:
 	var which: Array[int] = []
 	for act in acts:
-		var i := SimDecision.RARE_ACTS.find(act)
+		var i := SimDecisionTally.RARE_ACTS.find(act)
 		assert(i >= 0, "no rare act named " + str(act))
 		which.append(i)
 	return on_tick(label, func(_sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool:

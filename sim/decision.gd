@@ -24,71 +24,6 @@ extends RefCounted
 ## the probes' name tables.
 enum Action { HOLD, DRIBBLE, GROUND_PASS, LOFTED_PASS, THROUGH_BALL, CROSS, SHOOT, CLEAR, SET, DUMMY, FEINT }
 
-## Which term an option that was on the list lost on.
-##
-## `received` in the off-ball table says a run was not found. It cannot say
-## whether the ball to it scored badly or scored perfectly well and was beaten by
-## something better, and those want opposite fixes -- one is the pass model, the
-## other is the rest of the list. Guessing between them is how two changes went in
-## backwards in one afternoon.
-##
-## So: on every decision, the best-scoring candidate of each kind is compared with
-## the one actually played, and the four numbers the score is made of are summed
-## for both sides. The averages come out as "a through ball, when it was the best
-## of its kind and lost, had a success of 0.24 against the played option's 0.58" --
-## which names the term without anybody having to reason about the softmax.
-##
-## Counted rather than logged, and for the same reason as `SimOffBall`'s tallies:
-## a decision happens several times a second, `SimTelemetry.canonical_text` is
-## hashed by the golden replay test, and a diagnostic has no business moving a
-## digest. Nothing in `sim/` reads it back and it never touches `ctx.rng`.
-const LOST_N := 0
-const LOST_SUCCESS := 1
-const LOST_GAIN := 2
-const LOST_LOSS := 3
-const LOST_BIAS := 4
-const LOST_SCORE := 5
-const WON_SUCCESS := 6
-const WON_GAIN := 7
-const WON_LOSS := 8
-const WON_BIAS := 9
-const WON_SCORE := 10
-## And the five factors the losing candidate's `success` is a product of, for the
-## pass kinds. A success of 0.05 can be one factor at 0.05 or three at 0.4, and
-## those are unrelated faults in unrelated code, so the product on its own sends
-## you looking in the wrong place.
-const LOST_SPACE := 11
-const LOST_IN_TIME := 12
-const LOST_LANE := 13
-const LOST_CONTROL := 14
-const LOST_STRUCK := 15
-## And the same model's claim about the balls it *played*, which is the only
-## thing that can calibrate it.
-##
-## `LOST_SUCCESS` is the best rejected candidate of its kind and `completed` in
-## the diagnostics is what the played ones did, so the two sit in one table and
-## are not comparable: selection puts the second above the first by however much
-## that kind is selected, and a kind that loses fourteen times for every one it
-## plays is selected hard. A through ball reading 0.12 against 56% completed was
-## either a model that is wrong by a factor of five or a model that is right and
-## picking well, and nothing in the project could tell those apart.
-##
-## `PLAYED_MODEL` is the same number for the same balls: the product of the five
-## factors, for the candidate that got played, averaged over the ones that did.
-## Against the completion rate of that same population it is a calibration and
-## not an insinuation. It is the product rather than `success` because
-## `off_balance` is a penalty on the choice and not a claim about the ball.
-## The same five factors again, for the played ball, because a calibration gap is
-## a product and a product names nothing.
-const PLAYED_N := 16
-const PLAYED_MODEL := 17
-const PLAYED_SPACE := 18
-const PLAYED_IN_TIME := 19
-const PLAYED_LANE := 20
-const PLAYED_CONTROL := 21
-const PLAYED_STRUCK := 22
-const LOST_STRIDE := 23
-
 ## Slots of `_parts`, which is what a success model leaves behind for the tally.
 ##
 ## Named for what they mean rather than for either model's internals, so the two
@@ -191,157 +126,6 @@ static func _undo(index: int, term: int) -> float:
 	if at < 0 or at >= _cand_factors.size():
 		return SimAblation.neutral_of(slot)
 	return _cand_factors[at]
-
-
-## Scratch for the tally: the best-scoring candidate of each kind this decision.
-static var _best_of_kind := PackedInt32Array()
-
-## --- The model against what became of the ball ------------------------------
-##
-## `PLAYED_MODEL` beside `completed` says the model is out by a factor and stops
-## there. It is a mean against a mean, so it cannot say whether the factor is one
-## term charging for something that never happens or every term being a little
-## strict, and those are different repairs in different functions.
-##
-## What separates them is the same balls resolved one at a time. A factor that is
-## a probability of something the match can actually do is *higher on the balls
-## that arrived than on the ones that did not*; a factor that is a flat discount
-## on a thing nothing resolves reads the same on both, and its whole contribution
-## is a constant the model is wrong by.
-##
-## Buckets of the product carry the other half: a model that is strict but ordered
-## rises across them, and one that is not ordered at all is not a model.
-const CALIB_BUCKETS := [0.25, 0.40, 0.55, 0.70, 0.85]
-const CAL_N := 0
-const CAL_SAID := 1
-const CAL_OK := 2
-const CAL_SLOTS := 3
-## Every played ball's factors and whether it arrived, for a probe that wants
-## them one at a time. Off unless asked; nothing in `sim/` reads it.
-static var calib_logging := false
-const CALIB_PART_STRIDE := PARTS + 1
-const CALIB_KIND_STRIDE := 2 * CALIB_PART_STRIDE
-
-
-## Files every kind that was on the list and did not get played, against the one
-## that did.
-static func _note_rejections(ctx: SimContext, passer: int, chosen: int) -> void:
-	if _best_of_kind.size() != Action.size():
-		_best_of_kind.resize(Action.size())
-	for k in Action.size():
-		_best_of_kind[k] = -1
-	for i in candidates.size():
-		var kind := int(candidates[i]["action"])
-		var at: int = _best_of_kind[kind]
-		if at < 0 or float(candidates[i]["score"]) > float(candidates[at]["score"]):
-			_best_of_kind[kind] = i
-	var won: Dictionary = candidates[chosen]
-	var won_kind := int(won["action"])
-	_note_in_flight(ctx, passer, won_kind, chosen)
-	if is_pass(won_kind):
-		var won_at := chosen * PARTS
-		if won_at + PARTS <= cand_parts.size():
-			var model := 1.0
-			for k in PARTS:
-				model *= cand_parts[won_at + k]
-			var won_base := won_kind * LOST_STRIDE
-			ctx.tallies.decision.lost[won_base + PLAYED_N] += 1.0
-			ctx.tallies.decision.lost[won_base + PLAYED_MODEL] += model
-			ctx.tallies.decision.lost[won_base + PLAYED_SPACE] += cand_parts[won_at + PART_SPACE]
-			ctx.tallies.decision.lost[won_base + PLAYED_IN_TIME] += cand_parts[won_at + PART_IN_TIME]
-			ctx.tallies.decision.lost[won_base + PLAYED_LANE] += cand_parts[won_at + PART_LANE]
-			ctx.tallies.decision.lost[won_base + PLAYED_CONTROL] += cand_parts[won_at + PART_CONTROL]
-			ctx.tallies.decision.lost[won_base + PLAYED_STRUCK] += cand_parts[won_at + PART_STRUCK]
-	for k in Action.size():
-		var i: int = _best_of_kind[k]
-		if i < 0 or i == chosen:
-			continue
-		var c: Dictionary = candidates[i]
-		var base := k * LOST_STRIDE
-		ctx.tallies.decision.lost[base + LOST_N] += 1.0
-		ctx.tallies.decision.lost[base + LOST_SUCCESS] += float(c.get("success", 0.0))
-		ctx.tallies.decision.lost[base + LOST_GAIN] += float(c.get("gain", 0.0))
-		ctx.tallies.decision.lost[base + LOST_LOSS] += float(c.get("loss", 0.0))
-		ctx.tallies.decision.lost[base + LOST_BIAS] += float(c.get("bias", 1.0))
-		ctx.tallies.decision.lost[base + LOST_SCORE] += float(c.get("score", 0.0))
-		ctx.tallies.decision.lost[base + WON_SUCCESS] += float(won.get("success", 0.0))
-		ctx.tallies.decision.lost[base + WON_GAIN] += float(won.get("gain", 0.0))
-		ctx.tallies.decision.lost[base + WON_LOSS] += float(won.get("loss", 0.0))
-		ctx.tallies.decision.lost[base + WON_BIAS] += float(won.get("bias", 1.0))
-		ctx.tallies.decision.lost[base + WON_SCORE] += float(won.get("score", 0.0))
-		if is_pass(k):
-			var at := i * PARTS
-			if at + PARTS <= cand_parts.size():
-				ctx.tallies.decision.lost[base + LOST_SPACE] += cand_parts[at + PART_SPACE]
-				ctx.tallies.decision.lost[base + LOST_IN_TIME] += cand_parts[at + PART_IN_TIME]
-				ctx.tallies.decision.lost[base + LOST_LANE] += cand_parts[at + PART_LANE]
-				ctx.tallies.decision.lost[base + LOST_CONTROL] += cand_parts[at + PART_CONTROL]
-				ctx.tallies.decision.lost[base + LOST_STRUCK] += cand_parts[at + PART_STRUCK]
-
-
-## The touch each pass action is struck as, so a claim made about a candidate can
-## be matched to the ball that resolves. One map, because two would drift.
-const PASS_TOUCH := {
-	Action.GROUND_PASS: SimTelemetry.Touch.GROUND_PASS,
-	Action.LOFTED_PASS: SimTelemetry.Touch.LOFTED_PASS,
-	Action.THROUGH_BALL: SimTelemetry.Touch.THROUGH_BALL,
-	Action.CROSS: SimTelemetry.Touch.CROSS,
-}
-
-
-## Files what the model said about the ball this man is about to strike, and
-## clears the slot for anything that is not a pass, so a claim can never outlive
-## the decision that made it.
-static func _note_in_flight(ctx: SimContext, passer: int, action: int, chosen: int) -> void:
-	if passer < 0:
-		return
-	if ctx.tallies.decision.in_flight_kind.size() <= passer:
-		ctx.tallies.decision.in_flight_kind.resize(passer + 1)
-		ctx.tallies.decision.in_flight_action.resize(passer + 1)
-		ctx.tallies.decision.in_flight.resize((passer + 1) * PARTS)
-	var at := chosen * PARTS
-	if not is_pass(action) or at + PARTS > cand_parts.size():
-		ctx.tallies.decision.in_flight_kind[passer] = -1
-		return
-	ctx.tallies.decision.in_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
-	ctx.tallies.decision.in_flight_action[passer] = action
-	if calib_logging:
-		ctx.tallies.decision.calib_claims.append([passer, action, int(candidates[chosen].get("target", -1)),
-			candidates[chosen].get("point", Vector3.ZERO)])
-	for k in PARTS:
-		ctx.tallies.decision.in_flight[passer * PARTS + k] = cand_parts[at + k]
-
-
-## And what became of it, from wherever the pass resolves. `touch` is checked
-## against the claim so a restart -- a throw-in is a pass kind and never came out
-## of a decision -- cannot be filed against the last ball this man played.
-static func note_pass_outcome(ctx: SimContext, passer: int, touch: int, ok: bool) -> void:
-	if passer < 0 or passer >= ctx.tallies.decision.in_flight_kind.size():
-		return
-	if ctx.tallies.decision.in_flight_kind[passer] != touch or touch < 0:
-		return
-	var action := ctx.tallies.decision.in_flight_action[passer]
-	ctx.tallies.decision.in_flight_kind[passer] = -1
-	var model := 1.0
-	for k in PARTS:
-		model *= ctx.tallies.decision.in_flight[passer * PARTS + k]
-	var b := 0
-	while b < CALIB_BUCKETS.size() and model >= float(CALIB_BUCKETS[b]):
-		b += 1
-	var base := (action * (CALIB_BUCKETS.size() + 1) + b) * CAL_SLOTS
-	ctx.tallies.decision.calib[base + CAL_N] += 1.0
-	ctx.tallies.decision.calib[base + CAL_SAID] += model
-	if ok:
-		ctx.tallies.decision.calib[base + CAL_OK] += 1.0
-	if calib_logging:
-		var row := [action, ok]
-		for k in PARTS:
-			row.append(ctx.tallies.decision.in_flight[passer * PARTS + k])
-		ctx.tallies.decision.calib_log.append(row)
-	var side := action * CALIB_KIND_STRIDE + (1 if ok else 0) * CALIB_PART_STRIDE
-	ctx.tallies.decision.calib_parts[side] += 1.0
-	for k in PARTS:
-		ctx.tallies.decision.calib_parts[side + 1 + k] += ctx.tallies.decision.in_flight[passer * PARTS + k]
 
 
 ## The kinds whose `success` is a product of the five factors above.
@@ -517,39 +301,7 @@ const REGAIN_WINDOW := 2.0
 ## What a shot struck at a flat-out run is worth against the same shot standing
 ## still, and what is left of a man's finish when his legs have gone. The two
 ## things `expected_goals` could not see; see the note where they are applied.
-## Generated against chosen, for the acts that exist and almost never happen.
-##
-## `The small acts` counts what got played: `chips 0`, `cuts tried 5, beat his man
-## 0`. A zero there has two causes that want opposite fixes -- the act was never a
-## candidate, or it was a candidate every time and lost the softmax -- and this
-## project has been caught by the first four times. One tally, so the next zero is
-## answered by reading a line rather than by adding an instrument.
-##
-## Indexed by `RARE_ACTS`. One-way, like every tally here.
-const RARE_ACTS := ["chip", "round him", "dummy", "cut back", "open it", "bend it", "trivela", "feint"]
 
-
-static func note_shortlist_unseen(ctx: SimContext) -> void:
-	ctx.tallies.decision.unseen += 1
-
-
-static func note_rare(ctx: SimContext, which: int, played: bool) -> void:
-	if ctx.tallies.decision.rare_offered.size() != RARE_ACTS.size():
-		ctx.tallies.decision.rare_offered.resize(RARE_ACTS.size())
-		ctx.tallies.decision.rare_played.resize(RARE_ACTS.size())
-	ctx.tallies.decision.rare_offered[which] += 1
-	if played:
-		ctx.tallies.decision.rare_played[which] += 1
-
-
-const RARE_CHIP := 0
-const RARE_ROUND := 1
-const RARE_DUMMY := 2
-const RARE_PULLBACK := 3
-const RARE_OPENING := 4
-const RARE_BEND := 5
-const RARE_TRIVELA := 6
-const RARE_FEINT := 7
 
 ## Measured on the day it landed, twenty seeds: **it costs 1.58 goals a match**
 ## (4.04 to 2.46) and 0.07 of the conversion rate. That is the largest single
@@ -1351,7 +1103,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 				best_push = i
 		if best_push >= 0:
 			idx = best_push
-	_note_rejections(ctx, player.id, idx)
+	ctx.tallies.decision.record_choice(player.id, idx)
 	if SimChoices.enabled:
 		_note_choice(ctx, player, idx)
 	_last_pick = idx

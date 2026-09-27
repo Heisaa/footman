@@ -296,7 +296,7 @@ static func add_dummy(ctx: SimContext, player: SimPlayer) -> void:
 	var lane := SimPassModel.lane_survival(ctx, player, from, spot, when, SimPassModel.FEET_TAIL)
 	var success: float = lane * lerpf(0.7, 0.92, mate.attrs.first_touch)
 	var xt := ctx.value.xt_at(player.team, spot, ctx.pitch)
-	SimDecision.note_rare(ctx, SimDecision.RARE_DUMMY, false)
+	ctx.tallies.decision.note_rare(SimDecisionTally.RARE_DUMMY, false)
 	SimDecision.candidates.append({
 		"action": SimDecision.Action.DUMMY,
 		"target": mate_id,

@@ -272,7 +272,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					if lane_bent >= lane_straight + SimDecision.CURL_MIN:
 						curl = meant
 						bow = b
-						SimDecision.note_rare(ctx, SimDecision.RARE_BEND, false)
+						ctx.tallies.decision.note_rare(SimDecisionTally.RARE_BEND, false)
 						# What the bend is worth to `success`: the exact
 						# multiplier the lane term gains from it, after the
 						# `DRIVEN_LANE` buy-back both lanes get, so `--ablate`
@@ -289,7 +289,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 							curl = -meant
 							bow = -b
 							trivela = true
-							SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA, false)
+							ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA, false)
 							SimDecision.note_factor(SimAblation.F_CURL,
 								lerpf(lane_flip, 1.0, SimDecision.DRIVEN_LANE) / straight_buy
 								* SimDecision.TRIVELA_CONTROL)
@@ -739,7 +739,7 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 	# was on the list at all, and counting the same moment twice would move it
 	# without anything about the football changing.
 	if offered:
-		SimDecision.note_rare(ctx, SimDecision.RARE_PULLBACK, false)
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_PULLBACK, false)
 
 
 ## Whether a pull-back to this man is already on the list, by the mark
@@ -1006,7 +1006,7 @@ static func shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pack
 		# perception should never be generated at all -- scoring it and then
 		# discarding it would leave it in every tally as a ball he turned down.
 		if not SimPerception.can_see(ctx, player, mate, 1.0 - SimTempo.tempo_of(ctx, player.team)):
-			SimDecision.note_shortlist_unseen(ctx)
+			ctx.tallies.decision.note_shortlist_unseen()
 			continue
 		var dx := mate.pos.x - from.x
 		var dz := mate.pos.z - from.z
