@@ -36,10 +36,9 @@ third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote
   `test_value_field` (peak threat 0.126 against a floor of 0.15) and
   `test_distances` (lofted passes finish 27.3 m and 46.0 m out against ceilings
   of 26 and 46). Unchecked since.
-- **Passes are few**: 98 a team against the owner's 132-154 (2026-08-25). It was
-  104 before today's work, so the August 169-192 were already stale.
-- **Corners** about 1.0-1.6 a team a match, above the 0.5 floor and under
-  football's 3-8.
+- **Passes are few**: 98 a team a match against the owner's 132-154 a team a
+  match (2026-08-25).
+- **Corners** about 1.0-1.6 a team a match.
 - **The goals ceiling is suspended** at 16 until the defensive pass closes
   (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`). Goals are 3.0 a match
   now, inside the 2.9-4.1 target.

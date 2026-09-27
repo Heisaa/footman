@@ -52,7 +52,9 @@ never the other way round.
 
 Realism still decides the floor. The sanity ranges of §11 exist so that "more entertaining" never
 becomes "not recognisably football". Above that floor, the tuning targets are set by what is fun to
-watch.
+watch. A match is nine minutes of football, and a nine-minute match that is fun to watch holds
+numbers that make no sense against a real ninety, so no target or check compares a count to real
+football's.
 
 **"Looks like football" is a working criterion, not a slogan**: the ball behaves like a ball, a
 carry can be ended, a defender gets round rather than tailgating, a pass is weighted for the man
@@ -296,8 +298,8 @@ so the ball is usually out in front of him and he is only within control range o
 he touches it. A defender tracking him from a metre behind is three to five metres from the ball and
 can never contest: no shoulder-to-shoulder, no tackle from behind, no nicking it away as the carrier
 takes a touch. His only route to the ball is to get goal-side and intercept a pass. The symptoms are
-a carrier who runs unopposed until he chooses to pass, carries of ten touches and more, tackle counts
-a third of the real figure, and turnovers that are almost entirely clean interceptions.
+a carrier who runs unopposed until he chooses to pass, carries of ten touches and more, almost no
+tackles, and turnovers that are almost entirely clean interceptions.
 
 So a defender within a **challenge radius of the carrier** — about twice control range — is a
 contender too, provided the carrier is himself in control of the ball. This is deliberately a change
@@ -807,18 +809,13 @@ is good**, and they are not a target: a behaviour that reads right by eye goes i
 moves one of these, and a range broken immediately after a behaviour landed is usually that
 behaviour rather than a defect. Say which, and let the owner look.
 
-| Metric, per 90 minutes | Sanity range | Judgeable from |
+| Metric, per match | Sanity range | Judgeable from |
 |---|---|---|
 | Goals, both teams | 0.5 – 16 | 3 |
 | Shots per team | 3 – 35 | 3 |
-| Share of shots on target | 15 – 65 % | 3 |
+| Share of shots on target | 15 – 90 % | 3 |
 | Possession, higher side | 50 – 80 % | 3 |
 | Pass completion | 45 – 95 % | 2 |
-| Passes per team | 120 – 900 | 2 |
-| Fouls per team | 1 – 40 | 5 |
-| Offsides per team | 0 – 12 | 5 |
-| Corners per team | 0.5 – 20 | 5 |
-| Distance covered per player | 6 – 15 km | 2 |
 
 **The ceiling on goals is suspended until the defensive pass closes** (§11.4). The attack was built out against a defence missing most of its behaviours, so a high
 count is the intended shape of a half-built engine rather than breakage, and 8 would fire on every
@@ -831,19 +828,19 @@ range holds in both directions.
 a number outside its band is information about drift, not a failing build. Only the acceptance run
 promotes them to pass/fail (`--strict`).
 
-| Metric, per 90 minutes | Target band | Converges by |
+| Metric, per match | Target band | Converges by |
 |---|---|---|
 | Goals, both teams | 2.9 – 4.1 | 40 |*
-| Shots per team | 8 – 18 | 40 |
-| Share of shots on target | 30 – 40 % | 40 |
 | Possession, stronger team | 52 – 65 % | 40 |
 | Pass completion | 70 – 87 % | 20 |
-| Passes per team | 300 – 600 | 20 |
-| Fouls per team | 8 – 16 | 40 |
-| Offsides per team | 1 – 4 | 40 |
-| Corners per team | 3 – 8 | 40 |
-| Distance covered per player | 9 – 12 km | 20 |
+| Passes per team | 132 – 154 | 20 |
 | Score draws | 12 – 22 % of matches | 200 |
+
+Passes is the owner's call by eye, at the default `clock_rate` 10. Shots, fouls, offsides, corners
+and distance have no band: the runner prints them per team per match, and each gets a target when
+the owner sets one by eye. The share of shots on target never gets one: goals are roughly shots ×
+on-target share × the share the keeper does not save, so with goals fixed it follows from the shot
+count and the keeper. It is printed beside them.
 
 \* Goals is where the *finished* game should land, with both halves of football built. The engine is
 not aiming at it now and is not meant to be near it — see §11.4.
@@ -866,10 +863,10 @@ Three sizes, and the runner prints which one is being quoted beside the verdict:
 
 Four consequences of sizing it this way, and each is load-bearing:
 
-**Every count is normalised to ninety minutes**, from the minutes the match actually played
+**Every count is normalised to ninety minutes of match clock**, from the minutes the match actually played
 (`SimMatchStats.per_90`), so a short match is a legitimate measurement of a *rate* and the same
-bands judge every run length. What short matches genuinely distort is fatigue — distance per player
-extrapolates high and late-match collapse goes unseen — which is why the gate exists at full length.
+bands judge every run length. What short matches genuinely distort is fatigue — late-match collapse
+goes unseen — which is why the gate exists at full length.
 
 **A metric is only judged at a sample that can support it.** Each band carries the size it needs
 (`min_n`); below it the figure is printed, tagged `noisy at n=6`, and excluded from the verdict. A
@@ -940,10 +937,9 @@ is what is being tested, not to go faster.
 
 ### 11.3 The tuning table is an entertainment target
 
-Per §1, the bands are set by what makes a watchable match, and the sport is the reference they are
-stated *against* rather than the thing they try to hit. Real football scores 2.2–3.4 goals a match
-and draws about a quarter of them; this game deliberately scores more, draws less, and plays at a
-higher tempo, and the intent is to keep moving that way rather than converge back.
+Per §1, the bands are set by what makes a watchable nine-minute match, never by real football's
+per-match figures. This game scores more, draws less, and plays at a higher tempo than the sport,
+and the intent is to keep moving that way rather than converge back.
 
 The **sanity ranges** are the floor and stay honest: a metric leaving one is a question to answer,
 not a note. The answer is usually the behaviour that just landed, and then the range comes back when

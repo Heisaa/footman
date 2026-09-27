@@ -911,7 +911,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	if (p.role == SimRole.CB or p.role == SimRole.FB) and trap_lift(ctx, p.team) > 0.0:
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * TRAP_PACE)
 	# A footballer holding a station does not sprint to be exactly on it. This
-	# tolerance is what keeps a match inside 9-12 km per player. A timed run in
+	# tolerance is what keeps him from running all match. A timed run in
 	# behind is the exception: it has to be made to the metre.
 	if SimOffBall.intent_of(ctx, p) != SimOffBall.NONE:
 		# He is not holding a station, he is making himself available, and the

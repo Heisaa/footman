@@ -1604,7 +1604,7 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 	# 7824 men considered in a match and that **every man whose job it was, was
 	# refused here**: 43% of all of them, against 57% taken by the role test above
 	# and nothing left over. Six box runs got made in ninety-three minutes, and the
-	# opposition area saw 4.6 touches a team against football's rough 25.
+	# opposition area saw 4.6 touches a team.
 	#
 	# And the argument it was making is already made, better, one layer down: the
 	# run is scored against `none`, which is holding station and is a candidate

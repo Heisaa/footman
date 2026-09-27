@@ -2460,8 +2460,8 @@ const KEEPER_BEAT := 0.25
 ## **The level was tried below 1.0 and it bought nothing.** At 0.75, over three
 ## ten-minute seeds, through balls fell from 207 to 161 and the through ball's
 ## share of all passes went from 14.3% to 14.1% -- because the whole passing game
-## shrank with it, from 479 passes a match to 383. It cost a fifth of the football
-## to buy two tenths of a percentage point. So the level stays at 1.0 and the
+## shrank with it, from 479 passes a run (both teams) to 383. It cost a fifth of
+## the football to buy two tenths of a percentage point. So the level stays at 1.0 and the
 ## frequency, which is still high, is not a length problem.
 ##
 ## All three are tuning constants -- `PLAN.md` §11.1.1.
@@ -5175,7 +5175,7 @@ static func _add_clear(ctx: SimContext, player: SimPlayer) -> void:
 ## beside his goal and wide of the posts; the touchline otherwise. Worth what the
 ## restart is worth to them, against what losing it where he stands would be.
 ## Nothing in the engine did this, which with the parry and the block is why a
-## corner was 0.3 a team a match against football's five (50).
+## corner was 0.3 a team a match (50).
 const PUT_OUT_DEPTH := 18.0
 const PUT_OUT_CHALLENGE := 0.6
 ## How far from his goal line a man puts it behind rather than for a throw.
@@ -5821,8 +5821,7 @@ static func _discount(ctx: SimContext, team: int, ablate: int) -> float:
 ##
 ## Measured, it is not a small one. Charged in full, the hold stops being chosen
 ## at all and the engine plays one-touch football: on seeds 7 and 3 at ten
-## minutes, ground passes 218 and 314 against a real match's hundred-odd, carries
-## down to 31 and 55, and 27 first touches in a whole match because every ball is
+## minutes, ground passes 218 and 314 (both teams), carries down to 31 and 55, and 27 first touches in a whole match because every ball is
 ## played away before it is controlled. Charged per second of actual delay, one
 ## hold costs about four per cent and eleven in a row cost a third, which is the
 ## shape that was wanted.

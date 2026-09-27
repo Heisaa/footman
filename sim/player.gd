@@ -398,7 +398,7 @@ func speed() -> float:
 ##
 ## `deadband` is the radius inside which the player is close enough and simply
 ## stops. Without it, players chase a target that moves every time the ball does
-## and end a match having run twice as far as a real footballer.
+## and never stop running.
 func steer_to(target: Vector3, speed_cap: float = INF, deadband: float = 0.4) -> void:
 	var dx := target.x - pos.x
 	var dz := target.z - pos.z

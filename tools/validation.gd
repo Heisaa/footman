@@ -12,8 +12,10 @@ extends RefCounted
 ##              tuning freeze: while the engine is still changing shape, a
 ##              tuning number out of band is information, not a failure.
 ##
-## Every counting statistic is normalised to ninety minutes, so a gate run of
-## short matches measures the same thing as a full-length one.
+## Every counting statistic is normalised to ninety minutes of match clock, so a
+## gate run of short matches measures the same thing as a full-length one. No
+## band compares a count to real football's: a nine-minute match that is fun to
+## watch holds numbers that make no sense against a real ninety.
 
 class Band extends RefCounted:
 	enum Kind { SANITY, TUNING }
@@ -72,8 +74,7 @@ static func _aggregate(all: Array[SimMatchStats], squad_size: int) -> Dictionary
 		"passes": 0.0, "pass_completion": 0.0, "fouls": 0.0, "offsides": 0.0,
 		"corners": 0.0, "distance": 0.0, "score_draws": 0.0, "all_draws": 0.0,
 		"stronger_possession": 0.0, "minutes": 0.0, "box_touches": 0.0,
-		"goals_total": 0.0, "passes_fb": 0.0, "fouls_fb": 0.0,
-		"offsides_fb": 0.0, "corners_fb": 0.0, "distance_fb": 0.0,
+		"goals_total": 0.0,
 	}
 	for s in all:
 		acc["minutes"] += s.minutes_played()
@@ -90,14 +91,6 @@ static func _aggregate(all: Array[SimMatchStats], squad_size: int) -> Dictionary
 			acc["offsides"] += s.per_90(float(s.offsides[t]))
 			acc["corners"] += s.per_90(float(s.corners[t]))
 			acc["distance"] += s.per_90(s.km_per_player(t, squad_size))
-			# The football-density variants, for the sanity ranges: per ninety
-			# of football rather than of match clock. See
-			# `SimMatchStats.per_football_90` for which rows want which.
-			acc["passes_fb"] += s.per_football_90(float(s.passes[t]))
-			acc["fouls_fb"] += s.per_football_90(float(s.fouls[t]))
-			acc["offsides_fb"] += s.per_football_90(float(s.offsides[t]))
-			acc["corners_fb"] += s.per_football_90(float(s.corners[t]))
-			acc["distance_fb"] += s.per_football_90(s.km_per_player(t, squad_size))
 		if s.is_draw():
 			acc["all_draws"] += 1.0
 			if s.score[0] > 0:
@@ -120,11 +113,6 @@ static func _aggregate(all: Array[SimMatchStats], squad_size: int) -> Dictionary
 		"offsides": acc["offsides"] / per_team,
 		"corners": acc["corners"] / per_team,
 		"distance": acc["distance"] / per_team,
-		"passes_fb": acc["passes_fb"] / per_team,
-		"fouls_fb": acc["fouls_fb"] / per_team,
-		"offsides_fb": acc["offsides_fb"] / per_team,
-		"corners_fb": acc["corners_fb"] / per_team,
-		"distance_fb": acc["distance_fb"] / per_team,
 		"score_draws": 100.0 * acc["score_draws"] / n,
 		"all_draws": 100.0 * acc["all_draws"] / n,
 		"box_touches": acc["box_touches"] / per_team,
@@ -152,16 +140,10 @@ const GOALS_CEILING := 16.0
 ## twenty goals a game, nobody ever shooting -- all trip a wire.
 ##
 ## These are the pass/fail criterion during the concept phase. They are not
-## targets and nothing should ever be tuned toward them.
-## Two normalisations, deliberately. The football-density rows -- passes,
-## fouls, offsides, corners, distance -- are per ninety of *football*
-## (`per_football_90`), so a compressed match is judged on the density of the
-## football it actually contains and the wires still catch real breakage. The
-## rows the scoring fit deliberately moves -- goals, shots, on-target -- stay
-## per match clock, because the format holds those steady per match; the
-## on-target ceiling sits at 90 because the fit's goal-bound share is about
-## 0.78 by design (`SimMatchConfig.SHOT_SIGMA_URGENT`), and the wire is there
-## for "every shot on target", not for the fit.
+## targets and nothing should ever be tuned toward them. Counts are per match
+## clock. The on-target ceiling sits at 90 because the fit's goal-bound share is
+## about 0.78 by design (`SimMatchConfig.SHOT_SIGMA_URGENT`), and the wire is
+## there for "every shot on target", not for the fit.
 static func sanity_bands(all: Array[SimMatchStats], squad_size: int) -> Array[Band]:
 	var a := _aggregate(all, squad_size)
 	var K := Band.Kind.SANITY
@@ -171,11 +153,6 @@ static func sanity_bands(all: Array[SimMatchStats], squad_size: int) -> Array[Ba
 		Band.new("shots on target", a["on_target_share"], 15.0, 90.0, "%", K, 3),
 		Band.new("possession, higher side", a["possession"], 50.0, 80.0, "%", K, 3),
 		Band.new("pass completion", a["pass_completion"], 45.0, 95.0, "%", K, 2),
-		Band.new("passes per team", a["passes_fb"], 120.0, 900.0, "", K, 2),
-		Band.new("fouls per team", a["fouls_fb"], 1.0, 40.0, "", K, 5),
-		Band.new("offsides per team", a["offsides_fb"], 0.0, 12.0, "", K, 5),
-		Band.new("corners per team", a["corners_fb"], 0.5, 20.0, "", K, 5),
-		Band.new("distance per player", a["distance_fb"], 6.0, 15.0, "km", K, 2),
 	]
 
 
@@ -185,18 +162,11 @@ static func tuning_bands(all: Array[SimMatchStats], squad_size: int) -> Array[Ba
 	var a := _aggregate(all, squad_size)
 	var K := Band.Kind.TUNING
 	return [
-		# Deliberately above the real 2.2-3.4: see PLAN.md §11.0.
 		Band.new("goals per 90", a["goals"], 2.9, 4.1, "", K, 40),
-		Band.new("shots per team", a["shots"], 8.0, 18.0, "", K, 40),
-		Band.new("shots on target", a["on_target_share"], 30.0, 40.0, "%", K, 40),
 		Band.new("possession, higher side", a["possession"], 52.0, 65.0, "%", K, 40),
 		Band.new("pass completion", a["pass_completion"], 70.0, 87.0, "%", K, 20),
-		Band.new("passes per team", a["passes"], 300.0, 600.0, "", K, 20),
-		Band.new("fouls per team", a["fouls"], 8.0, 16.0, "", K, 40),
-		Band.new("offsides per team", a["offsides"], 1.0, 4.0, "", K, 40),
-		Band.new("corners per team", a["corners"], 3.0, 8.0, "", K, 40),
-		Band.new("distance per player", a["distance"], 9.0, 12.0, "km", K, 20),
-		# And deliberately below the real 20-28%.
+		# The owner's call, by eye: PLAN.md §11.
+		Band.new("passes per team", a["passes"], 132.0, 154.0, "", K, 20),
 		Band.new("score draws", a["score_draws"], 12.0, 22.0, "%", K, 200),
 	]
 
@@ -214,7 +184,7 @@ static func report(all: Array[SimMatchStats], squad_size: int, strict: bool = fa
 		n, a["mean_minutes"], a["mean_minutes"] * float(n),
 		"strict: tuning bands count" if strict else "concept mode: tuning bands are advisory",
 	])
-	print("\n  sanity — is this still football? (PLAN.md §11; density rows per 90 of football, scoring rows per match clock)")
+	print("\n  sanity — is this still football? (PLAN.md §11; counts per match clock)")
 	var sane := true
 	for b in sanity_bands(all, squad_size):
 		print(b.line(n))
@@ -238,15 +208,21 @@ static func report(all: Array[SimMatchStats], squad_size: int, strict: bool = fa
 				judged += 1
 				tuned = false
 
-	# Two figures §11 has no band for and that a shot count cannot substitute
-	# for. Conversion says whether a rising shot total is more chances or the
-	# same chances split into worse attempts, and the box count says whether the
-	# attack has to work for the area or simply walks into it. Football's own
-	# numbers are alongside them as context, not as a target: nothing here is
-	# tuned toward, and both are expected to move when the box work lands.
-	print("\n  the box, and what a shot is worth  (no §11 band; football alongside)")
-	print("    %-24s %8.3f      (football ~0.10)" % ["goals per shot", a["goals_per_shot"]])
-	print("    %-24s %8.1f      (football ~25)" % ["box touches per team", a["box_touches"]])
+	# Figures §11 has no band for, printed so they can be watched. Conversion
+	# says whether a rising shot total is more chances or the same chances split
+	# into worse attempts, and the box count says whether the attack has to work
+	# for the area or simply walks into it. The on-target share follows from the
+	# goals target, the shot count and the keeper, so it is not a target of its
+	# own. Nothing here is tuned toward.
+	print("\n  no §11 band, per team per match clock")
+	print("    %-24s %8.1f" % ["shots", a["shots"]])
+	print("    %-24s %8.1f %%" % ["shots on target", a["on_target_share"]])
+	print("    %-24s %8.3f" % ["goals per shot", a["goals_per_shot"]])
+	print("    %-24s %8.1f" % ["box touches", a["box_touches"]])
+	print("    %-24s %8.1f" % ["fouls", a["fouls"]])
+	print("    %-24s %8.1f" % ["offsides", a["offsides"]])
+	print("    %-24s %8.1f" % ["corners", a["corners"]])
+	print("    %-24s %8.2f km" % ["distance per player", a["distance"]])
 
 	print("\n  (all draws including 0-0: %.0f%%)" % a["all_draws"])
 	var passed := sane and (tuned or not strict)

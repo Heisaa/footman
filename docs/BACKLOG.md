@@ -22,8 +22,7 @@ Left:
    closes a man taking a dropping ball down (`volley` row: he takes it down and
    carries three touches at twelve metres unchallenged).
 2. **50, corners.** About 1.6 a team a match since the put-out and the cross
-   block (sixteen halves), against football's 3-8. The clearing header behind
-   is what is left.
+   block (sixteen halves). The clearing header behind is what is left.
 3. **Close the pass.** The owner calls it by eye. Then restore the goals ceiling
    (`GOALS_CEILING_SETTLED` in `tools/validation.gd`) and re-watch the attack:
    every attacking row was judged against no defence, so expect rework and treat
@@ -85,7 +84,7 @@ past a nearby marker still reads far below what arrives (proposal 6).
    locomotion already charges the turn as time?
 3. **29 — a corner the attacking side attacks.** The delivery lands 5-13 m off
    the post aimed at and the nearest of ours is 5-9 m from it. Headed attempts
-   run at a fifth of football's rate. The run and the cross are rarely live in the
+   are rare. The run and the cross are rarely live in the
    same tick in open play: the off-ball layer re-assigns intent only when a man on
    the ball is deciding, and the wide moment falls between.
 4. **30 — the rest of positional play.** The link station is built; touches
@@ -93,7 +92,8 @@ past a nearby marker still reads far below what arrives (proposal 6).
    though the count sits inside its band.
 5. **28 — touch rate** — no longer the problem stated. A man holds the ball
    1.2 s on average (2.5 s in an attack), a pass comes every five seconds of
-   play, and passes are now too *few*: 98 a team against the owner's 132-154.
+   play, and passes are now too *few*: 98 a team a match against the owner's
+   132-154 a team.
    Carries and passes are both calibrated (said 0.85, kept 90% in an open lane;
    passes above), so the balance is a value question, and a tuning one.
 6. **24 — the pass model's calibration** — done for the ball in the air and
@@ -107,8 +107,8 @@ past a nearby marker still reads far below what arrives (proposal 6).
    0.81/0.77 -> 0.76/0.77, its top bucket 0.93/0.84 -> 0.92/0.88; into space
    0.84/0.735 -> 0.72/0.76, and now ordered by lateness (late 0.63/0.64, a
    second early 0.76/0.88). The through ball is left out, struck at the
-   runner's pace to be run onto: 0.59/0.63 -> 0.62/0.64. Per match, goals
-   5.35 -> 5.55, shots 11.3 -> 12.1, passes 200 -> 192.
+   runner's pace to be run onto: 0.59/0.63 -> 0.62/0.64. Per match, both
+   teams: goals 5.35 -> 5.55, shots 11.3 -> 12.1, passes 200 -> 192.
    Left: the ground pass rated risky, under 0.55 said about 0.42 and about 57%
    arrive. It is the lane (a defender near the line) and no factor separates
    arrived from lost there. `CORRELATED` failed on it, and so did letting a
@@ -183,20 +183,11 @@ Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and
 retry after those. `CORRELATED`, `LENGTH_COST_DIRECT` and `line_broken` on the
 lofted ball failed on mechanism and are closed.
 
-## The density question
+## Pass density
 
-The match is sparse: about a tenth of football's per-match totals (passes,
-shots, fouls, distance), because 93 minutes of match clock hold 9.3 minutes of
-ticks. Two readings:
-
-- **The match holds too little football.** Then the §11 per-match density rows
-  cannot be hit at `clock_rate` 10 and §11 needs re-basing at the tuning freeze.
-- **The football inside it is wrong** (ball moves every second, most passes go
-  backward or square, little reaches the box). Then the proposals above are the work.
-
-Not exclusive. The owner's call (2026-08-25): pass density at 1.5-1.75x football
-by eye. Tempo priors saturate and cannot deliver it; the release rate is 28 and
-37's subject. Do not tune toward either reading meanwhile.
+The owner's call, by eye: 132-154 passes a team a match. A match is nine
+minutes of football, so no count is judged against real football's. Tempo priors
+saturate and cannot deliver it; the release rate is 28 and 37's subject.
 
 ## Watching
 

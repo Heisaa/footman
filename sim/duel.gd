@@ -705,8 +705,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 			# real -- inside shooting range of their goal, with a man already
 			# committed -- and it is scaled by `composure`, because taking the
 			# contact and staying up is what the attribute names. It is also the
-			# only lever the engine has on a foul count running at 1.5 a team a
-			# match against a target of 8-16.
+			# only lever the engine has on the foul count, 1.5 a team a match.
 			if winner.shielding and _invites_contact(ctx, winner):
 				p_foul *= lerpf(1.0, lerpf(1.0, INVITE_CONTACT, winner.attrs.composure),
 					shielded(winner, loser))

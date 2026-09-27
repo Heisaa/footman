@@ -105,7 +105,7 @@ header; between, the chest.
 | Let a dropping ball come | built | `SimAerial.lets_it_drop` |
 | Contest it in the air | built | `SimDuel`, `SimAerial.duel_skill` |
 | Volley on purpose | built | `SimTouch.VOLLEY_FULL` |
-| Attack a corner, head it at goal | partial — a fifth of football's headed attempts (29) | `SimSetPiece._corner_choose` |
+| Attack a corner, head it at goal | partial — headed attempts are rare (29) | `SimSetPiece._corner_choose` |
 
 ## The goalkeeper
 
