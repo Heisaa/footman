@@ -55,6 +55,10 @@ var player_touch_tick := PackedInt32Array()
 var player_touch_pos := PackedVector3Array()
 var player_touch_in := PackedVector3Array()
 var player_touch_out := PackedVector3Array()
+## His last look over the shoulder (`SimPlayer.scan_tick`, `scan_dir`): the
+## tick it was taken and where it looked, an angle like `player_facing`.
+var player_scan_tick := PackedInt32Array()
+var player_scan_dir := PackedFloat32Array()
 
 var score := PackedInt32Array([0, 0])
 ## Which way each team is attacking, so the presentation can label the ends.
@@ -106,6 +110,9 @@ func resize(n: int) -> void:
 	player_touch_pos.fill(Vector3.INF)
 	player_touch_in.resize(n)
 	player_touch_out.resize(n)
+	player_scan_tick.resize(n)
+	player_scan_tick.fill(-1000)
+	player_scan_dir.resize(n)
 
 
 func copy_from(other: SimSnapshot) -> void:
@@ -143,6 +150,8 @@ func copy_from(other: SimSnapshot) -> void:
 	player_touch_pos = other.player_touch_pos.duplicate()
 	player_touch_in = other.player_touch_in.duplicate()
 	player_touch_out = other.player_touch_out.duplicate()
+	player_scan_tick = other.player_scan_tick.duplicate()
+	player_scan_dir = other.player_scan_dir.duplicate()
 	score = other.score.duplicate()
 	attack_x = other.attack_x.duplicate()
 	half_length = other.half_length

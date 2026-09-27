@@ -719,6 +719,8 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_touch_pos[i] = p.anim_touch_pos
 		snap.player_touch_in[i] = p.anim_touch_in
 		snap.player_touch_out[i] = p.anim_touch_out
+		snap.player_scan_tick[i] = p.scan_tick
+		snap.player_scan_dir[i] = p.scan_dir
 	_write_receive_forecast(snap)
 	snap.score[0] = ctx.score[0]
 	snap.score[1] = ctx.score[1]

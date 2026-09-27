@@ -21,10 +21,10 @@ matters.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh
-  animation-study` loops the groups in `presentation/animation_study.gd`. Not
-  started: paired collisions, directional falls, keeper readiness and dives,
-  delivery variants, shot blocks, idle movement. Contact prep for headers and
-  chest control needs an intended-contact observation from the sim first.
+  animation-study` loops the groups in `presentation/animation_study.gd`. What
+  needs work and what is not built is `docs/BACKLOG.md`, *The animation pass*.
+  The scan is drawn: the sim's look over the shoulder turns the neck and chest
+  (`pose_scan`, group 11).
 
 ## Known rough
 

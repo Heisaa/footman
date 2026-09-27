@@ -2437,6 +2437,10 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		named = true
 	else:
 		node.set_meta("slide_clock", -100.0)
+	if kick.x <= 0.0 and ((locomotion and not named) or anim == SimConsts.Anim.HOLD):
+		var scan_age := _quantise((lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+			- float(_curr.player_scan_tick[index])) * SimConsts.DT)
+		pose_scan(node, scan_age, angle_difference(_facing(index), _curr.player_scan_dir[index]))
 	node.position.y += ground
 	if anim == SimConsts.Anim.SLIDE or (named and clock - last_slide < 0.4 and (locomotion or anim == SimConsts.Anim.GET_UP)):
 		_ground_slide(node)
@@ -2458,6 +2462,59 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
 	)
+
+
+## The scan (`SimPerception._consider_scan`): his look over the shoulder, drawn
+## when and where the sim took it, over whatever gait or hold he is in.
+##
+## The sim looks `SCAN_TURN` off the hips, 137 degrees, and no neck turns that
+## far. A player checking behind him turns his head about seventy degrees and
+## his chest some of the rest, and his eyes do the remainder, so the chest
+## takes a share up to `SCAN_CHEST_MAX` and the neck the rest up to
+## `SCAN_NECK_MAX`. The chest carries the arms with it, which is most of what
+## reads from the touchline: a head is a few pixels, a turned pair of shoulders
+## is not.
+##
+## The look is one tick in the sim. The head gets there over
+## `SCAN_TURN_SECONDS`, stays `SCAN_HOLD_SECONDS` and comes back over
+## `SCAN_BACK_SECONDS`, pointing at the world direction he looked in, so a man
+## turning while he looks keeps his eyes where they were.
+##
+## It turns the neck's yaw. The holds that used to fake a scan swung its roll,
+## which tips the head from ear to shoulder and reads as a wobble.
+##
+## `age` is seconds since the look, negative before it; `turn` is the look's
+## direction less his facing, as a world angle.
+const SCAN_TURN_SECONDS := 0.12
+const SCAN_HOLD_SECONDS := 0.2
+const SCAN_BACK_SECONDS := 0.25
+const SCAN_NECK_MAX := 1.3
+const SCAN_CHEST_MAX := 0.5
+const SCAN_CHEST_SHARE := 0.3
+
+
+static func pose_scan(node: Node3D, age: float, turn: float) -> void:
+	var w := scan_weight(age)
+	if w <= 0.0:
+		return
+	# World angles run the other way round from the figure's yaw.
+	var local := -turn
+	var chest := signf(local) * minf(absf(local) * SCAN_CHEST_SHARE, SCAN_CHEST_MAX)
+	var neck_yaw := signf(local) * minf(absf(local) - absf(chest), SCAN_NECK_MAX)
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation.y += chest * w
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation.y += neck_yaw * w
+
+
+## How far into the look he is: 0 facing his front, 1 turned.
+static func scan_weight(age: float) -> float:
+	if age < 0.0:
+		return 0.0
+	var back := SCAN_TURN_SECONDS + SCAN_HOLD_SECONDS
+	return smoothstep(0.0, SCAN_TURN_SECONDS, age) * (1.0 - smoothstep(back, back + SCAN_BACK_SECONDS, age))
 
 
 ## Cache the rig's own ankle height and boot tip before the first pose. Both
@@ -4294,9 +4351,13 @@ static func _pose_keeper_hold(node: Node3D, t: float) -> void:
 	_rotate(node, "ShoulderR", -0.63, -0.34)
 	_rotate(node, "ElbowL", -1.3)
 	_rotate(node, "ElbowR", -1.3)
-	# Scanning: the head turns one way and back while he looks for an option. The
-	# only moving part, and it is what says he is thinking rather than frozen.
-	_rotate(node, "Neck", -0.12, sin(t * 1.6) * 0.35)
+	# Looking for an option: the head turns one way and back. The only moving
+	# part, and it is what says he is thinking rather than frozen. The sim does
+	# not scan for a keeper, so this one is the view's. A turn is the neck's
+	# yaw; its roll tips the head over.
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation = Vector3(-0.12, sin(t * 1.6) * 0.6, 0.0)
 	_lean(node, 0.1)
 
 
@@ -4323,8 +4384,8 @@ const HOLD_ANKLE := 0.0
 ##
 ## The standing leg does the work — knee bent, weight on it, hips back over it,
 ## chest up. Both arms come out to balance against a foot that is off the ground.
-## The one thing that keeps moving is the head: he is scanning, and a figure
-## standing on a ball with nothing moving reads as the match having paused.
+## The one thing that keeps moving is the head, turned by his scans
+## (`pose_scan`) over this pose.
 ## `foot` is the one on the ball, the foot the settling touch was played with.
 static func _pose_hold(node: Node3D, t: float, foot: int) -> void:
 	var plant: float = smoothstep(0.0, HOLD_PLANT_SECONDS, t)
@@ -4346,9 +4407,10 @@ static func _pose_hold(node: Node3D, t: float, foot: int) -> void:
 	_rotate(node, "Shoulder" + b, 0.3 * plant, 0.45 * plant * m)
 	_rotate(node, "ElbowL", -0.35 * plant)
 	_rotate(node, "ElbowR", -0.35 * plant)
-	# Sat back over the standing foot, head up over the top of it.
+	# Sat back over the standing foot, head up over the top of it. Where he
+	# looks is the sim's scan (`pose_scan`), not a sway made up here.
 	_lean(node, -0.1 * plant)
-	_rotate(node, "Neck", -0.12 * plant, sin(t * 1.4) * 0.3 * plant)
+	_rotate(node, "Neck", -0.12 * plant)
 
 
 static func _pose_catch(node: Node3D, u: float) -> void:

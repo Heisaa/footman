@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans"]
 const SECONDS := 8.0
 
 
@@ -43,6 +43,8 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_touch_pos.fill(Vector3.INF)
 	s.player_touch_in.fill(Vector3.ZERO)
 	s.player_touch_out.fill(Vector3.ZERO)
+	s.player_scan_tick.fill(-1000)
+	s.player_scan_dir.fill(0.0)
 	s.player_team[0] = 0
 	s.player_team[1] = 1
 	s.player_pos[0] = Vector3.ZERO
@@ -55,6 +57,26 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		10:
+			# Two looks a sample, one over each shoulder, as `_consider_scan`
+			# alternates them.
+			var looks := [0.4, 1.2]
+			for i in looks.size():
+				if u >= looks[i]:
+					s.player_scan_tick[0] = int(round((float(clip) * 2.0 + looks[i]) / SimConsts.DT))
+					s.player_scan_dir[0] = s.player_facing[0] + (1.0 if i == 0 else -1.0) * SimPerception.SCAN_TURN
+			s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, -3.0)
+			if clip == 0:
+				return "Scan standing"
+			if clip == 3:
+				s.ball_pos = contact
+				s.player_anim[0] = SimConsts.Anim.HOLD
+				return "Scan with his foot on the ball" + _foot_name(s)
+			var speed := 2.0 if clip == 1 else 4.5
+			s.player_pos[0].x = speed * (u - 1.0)
+			s.player_vel[0].x = speed
+			s.player_anim[0] = SimConsts.Anim.JOG if clip == 1 else SimConsts.Anim.SPRINT
+			return "Scan jogging" if clip == 1 else "Scan sprinting"
 		9:
 			var directions := [Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, -1.0), Vector3(1.0, 0.0, 0.0), Vector3(-1.0, 0.0, 0.0)]
 			var travel: Vector3 = directions[clip]

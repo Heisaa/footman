@@ -109,7 +109,7 @@ usage: ./run.sh <command> [args]
                             each frame: feet through the grass, skating,
                             floating, upside down, kicks that miss the ball.
                             Writes a bookmark for the worst of each failure.
-  animation-study          close-up loops for the ten animation groups.
+  animation-study          close-up loops for the eleven animation groups.
       [--group 1-10]       1-9, 0 select, N next, R replay, space pause,
                             [ ] speed, comma/period step back/forward.
       [--world N]           two generated clubs of the league at world seed N
@@ -169,6 +169,15 @@ usage: ./run.sh <command> [args]
   demo                      the six-a-side comparison, compressed the same way
   shot                      render one match frame to a PNG, from a virtual
                             display (SHOT_AT, SHOT_SPEED, SHOT_PATH, SHOT_RES)
+  clip [--seconds S]        record the 3D view to an .mp4 from a virtual
+      [--fps F] [--size WxH]  display, for watching where there is no screen
+      [--out FILE]            (a phone over ssh). Defaults 10 s, 30 fps,
+      [view3d args]           1152x648, runs/clips/<time>.mp4. The rest goes to
+                            the view: --from-bookmark seed7-t34210, --seed N,
+                            --animation-study --group 11, --scenario NAME.
+                            Software GL renders about 16 frames a second, so
+                            a clip takes about twice its own length. Needs
+                            ffmpeg.
   poses                     render every animation state side by side, labelled
                             (POSE_U picks where in each arc to freeze)
   ramp [--flat]             the FIFA ramp test on the match ball: four surfaces
@@ -428,6 +437,53 @@ case "$cmd" in
 		xvfb-run -a -s "-screen 0 ${res}x24" "$GODOT" res://presentation/match_3d.tscn \
 			--resolution "$res" \
 			-- --shot "${SHOT_AT:-40}" --speed "${SHOT_SPEED:-8}" --shot-path "$out" "$@"
+		echo "wrote $out"
+		;;
+	clip)
+		# A video rather than a frame: Godot's movie writer at a fixed frame
+		# rate, so the view runs on video time however slowly the frames
+		# render, and ffmpeg to an .mp4 a phone plays (the writer's MJPEG .avi
+		# is not one).
+		#
+		# The writer records at the project's window size, 1152x648, whatever
+		# `--resolution` says. The view is put in a window of exactly that size
+		# (its own `--windowed`): left full screen on a virtual display, the
+		# frame it recorded was a magnified corner. `--size` is ffmpeg's scale.
+		seconds=10; fps=30; size=""
+		out="runs/clips/$(date +%Y%m%d-%H%M%S).mp4"
+		rest=()
+		while [ $# -gt 0 ]; do
+			case "$1" in
+				--seconds) seconds="$2"; shift 2 ;;
+				--fps) fps="$2"; shift 2 ;;
+				--size) size="$2"; shift 2 ;;
+				--out) out="$2"; shift 2 ;;
+				*) rest+=("$1"); shift ;;
+			esac
+		done
+		mkdir -p "$(dirname "$out")"
+		avi="$(mktemp -d)/clip.avi"
+		frames=$(awk -v s="$seconds" -v f="$fps" 'BEGIN { printf "%d", s * f }')
+		# A machine with no GPU draws through Mesa's software renderer. Its
+		# libraries may live outside the system's (GODOT_GL_LIBS); opengl3 is
+		# the driver that runs on it.
+		gl_libs="${GODOT_GL_LIBS:-$HOME/.local/libroot/usr/lib/x86_64-linux-gnu}"
+		if [ -d "$gl_libs" ]; then
+			export LD_LIBRARY_PATH="$gl_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+			export LIBGL_DRIVERS_PATH="$gl_libs/dri"
+		fi
+		display=()
+		[ -n "${DISPLAY:-}" ] || display=(xvfb-run -a -s "-screen 0 1920x1080x24")
+		"${display[@]}" "$GODOT" --rendering-driver opengl3 \
+			--write-movie "$avi" --fixed-fps "$fps" --quit-after "$frames" \
+			res://presentation/match_3d.tscn -- --windowed 1152x648 ${rest+"${rest[@]}"} 2>&1 \
+			| grep -E 'render time|scenario|kick-off' || true
+		[ -s "$avi" ] || { echo "no frames were written" >&2; exit 1; }
+		scale=()
+		[ -z "$size" ] || scale=(-vf "scale=${size/x/:}")
+		ffmpeg -loglevel error -y -i "$avi" -an ${scale+"${scale[@]}"} -c:v libx264 \
+			-pix_fmt yuv420p -crf 23 -movflags +faststart "$out"
+		rm -rf "$(dirname "$avi")"
 		echo "wrote $out"
 		;;
 	poses)
