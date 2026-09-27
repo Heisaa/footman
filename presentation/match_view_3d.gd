@@ -2446,6 +2446,11 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 				node.set_meta("tackle_tick", tick)
 		# A dive is along the pitch's z, so its roll in the body frame depends on
 		# which way the keeper faces.
+		if anim == SimConsts.Anim.HEADER:
+			# Which way he sent it, off his facing: the nod turns to it.
+			var sent := SimConsts.horizontal(_curr.player_touch_out[index])
+			node.set_meta("nod_turn", 0.0 if sent.length() < 0.5
+				else clampf(angle_difference(_facing(index), atan2(sent.z, sent.x)), -1.2, 1.2))
 		if anim == SimConsts.Anim.PUNCH:
 			# The fist on the ball's side of him. L joints sit at -x.
 			var at: Vector3 = _curr.player_touch_pos[index]
@@ -2471,11 +2476,13 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		node.set_meta("slide_clock", -100.0)
 	if locomotion and not named and kick.x <= 0.0:
 		_pose_stand(node, index, clock)
+	var airborne := _pose_aerial(node, index, clock, locomotion and not named and kick.x <= 0.0,
+		anim == SimConsts.Anim.HEADER or anim == SimConsts.Anim.JUMP)
 	_pose_look(node, index, clock, kick.x <= 0.0 and ((locomotion and not named) or anim == SimConsts.Anim.HOLD))
 	node.position.y += ground
 	if anim == SimConsts.Anim.SLIDE or (named and clock - last_slide < 0.4 and (locomotion or anim == SimConsts.Anim.GET_UP)):
 		_ground_slide(node)
-	if not named or dribbling:
+	if (not named or dribbling) and not airborne:
 		_pose_gait_contacts(node, clock, _side(_curr.player_foot[index]) if dribbling else "")
 	else:
 		# A jump, fall or kick owns its feet. The next ordinary step starts
@@ -2493,6 +2500,86 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
 	)
+
+
+## Before a ball in the air reaches him (`SimSnapshot.player_aerial_*`): at
+## head height he loads, takes off `TAKEOFF_SECONDS` before it arrives and is
+## at the top of his leap as it gets there, which is where `_pose_header` and
+## `_pose_jump` pick him up; at chest height he gets the chest out and the arms
+## wide, where `_pose_chest` starts. If the ball goes to someone else and no
+## act follows, he comes back down under gravity rather than out of the air
+## in a frame (`air_y`).
+const TAKEOFF_SECONDS := 0.2
+const LOAD_SECONDS := 0.2
+## Within this of the top of his head, a ball is a header.
+const HEAD_BAND := 0.3
+
+
+func _pose_aerial(node: Node3D, index: int, clock: float, allowed: bool, airborne_act: bool) -> bool:
+	var tick: int = _curr.player_aerial_tick[index]
+	var point: Vector3 = _curr.player_aerial_pos[index]
+	var now := lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+	var r := (float(tick) - now) * SimConsts.DT if tick >= 0 else -1.0
+	var air: float = node.get_meta("air_y", 0.0)
+	var last: float = node.get_meta("air_clock", clock)
+	node.set_meta("air_clock", clock)
+	if clock < last or clock - last > 0.25 or airborne_act:
+		air = 0.0
+	if allowed and r > 0.0 and r <= SimMatch.AERIAL_LEAD and point.is_finite():
+		var head := _head_height(node)
+		if point.y > head - HEAD_BAND:
+			var lift := clampf(point.y - head, 0.0, HEADER_LIFT_MAX)
+			var load := smoothstep(TAKEOFF_SECONDS + LOAD_SECONDS, TAKEOFF_SECONDS, r)
+			var t := clampf(r / TAKEOFF_SECONDS, 0.0, 1.0)
+			# Fast off the grass, slowing into the top: a thrown body.
+			var rise := 1.0 - t * t if r < TAKEOFF_SECONDS else 0.0
+			air = lift * rise
+			pose_takeoff(node, load * (1.0 - rise), rise)
+			node.position.y += air
+		else:
+			var prep := smoothstep(0.35, 0.05, r)
+			_blend_lean(node, -0.12, 0.0, 0.0, prep)
+			_blend(node, "ShoulderL", -0.35, -0.95, prep)
+			_blend(node, "ShoulderR", -0.35, 0.95, prep)
+			_blend(node, "ElbowL", -0.45, 0.0, prep)
+			_blend(node, "ElbowR", -0.45, 0.0, prep)
+			_blend(node, "Neck", -0.3, 0.0, prep)
+			air = 0.0
+	elif air > 0.0:
+		# Nobody's header after all: down again at about gravity.
+		air = maxf(air - maxf(clock - last, 0.0) * 2.5, 0.0)
+		node.position.y += air
+	node.set_meta("air_y", air)
+	# Loading or off the ground, his feet are the leap's, not the gait's.
+	return air > 0.0 or (allowed and r > 0.0 and r < TAKEOFF_SECONDS + LOAD_SECONDS
+		and point.is_finite() and point.y > _head_height(node) - HEAD_BAND)
+
+
+## The load and the leap before a header, as weights: `load` crouched with the
+## arms back, `rise` in the air with the header's shape (`_pose_header` at its
+## top), legs tucking, arms wide.
+static func pose_takeoff(node: Node3D, load: float, rise: float) -> void:
+	for tag in ["L", "R"]:
+		var hip := _joint(node, "Hip" + tag)
+		var knee := _joint(node, "Knee" + tag)
+		if hip != null:
+			hip.rotation.x -= 0.45 * load
+		if knee != null:
+			knee.rotation.x += 0.8 * load
+	node.position.y -= 0.1 * load
+	_blend(node, "ShoulderL", 0.7, -0.3, load)
+	_blend(node, "ShoulderR", 0.7, 0.3, load)
+	_blend_lean(node, 0.2, 0.0, 0.0, load)
+	_blend(node, "ShoulderL", 0.9, -1.35, rise)
+	_blend(node, "ShoulderR", 0.9, 1.35, rise)
+	_blend(node, "ElbowL", -0.4, 0.0, rise)
+	_blend(node, "ElbowR", -0.4, 0.0, rise)
+	_blend(node, "HipL", 0.75, 0.0, rise)
+	_blend(node, "HipR", -0.3, 0.0, rise)
+	_blend(node, "KneeL", 1.3, 0.0, rise)
+	_blend(node, "KneeR", 0.35, 0.0, rise)
+	_blend_lean(node, -0.3, 0.0, 0.0, rise)
+	_blend(node, "Neck", -0.2, 0.0, rise)
 
 
 ## A man standing is not a statue. His weight drifts from foot to foot on a
@@ -4315,6 +4402,15 @@ static func _pose_header(node: Node3D, u: float) -> void:
 	_rotate(node, "HipR", -0.3 * arc)
 	_rotate(node, "KneeL", 1.3 * arc)
 	_rotate(node, "KneeR", 0.35 * arc)
+	# Turned to where he sent it (`nod_turn`, a world angle off his facing,
+	# so the other way round in the figure's yaw), the head more than the chest.
+	var turn: float = node.get_meta("nod_turn", 0.0)
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation.y = -turn * 0.6 * arc
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation.y = -turn * 0.35 * arc
 	_pose_landing(node, u)
 
 

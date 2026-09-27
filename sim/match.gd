@@ -723,6 +723,7 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_scan_tick[i] = p.scan_tick
 		snap.player_scan_dir[i] = p.scan_dir
 	_write_receive_forecast(snap)
+	_write_aerial_forecast(snap)
 	snap.score[0] = ctx.score[0]
 	snap.score[1] = ctx.score[1]
 	snap.attack_x[0] = ctx.pitch.attack_dir(0)
@@ -730,6 +731,44 @@ func write_snapshot(snap: SimSnapshot) -> void:
 	snap.half_length = ctx.pitch.half_length
 	snap.half_width = ctx.pitch.half_width
 	snap.in_play = ctx.in_play
+
+
+## A ball in the air his run will meet at chest or head height, soon: the
+## first forecast point within `AERIAL_REACH` of where his current run puts
+## him inside `AERIAL_LEAD`, for any man chasing it for his side. For the view
+## to take off before the header and get the chest out before the ball, where
+## otherwise both start at contact. Nothing in the sim reads it, and no draw
+## or movement is made here; he may still lose the ball to someone else.
+const AERIAL_LEAD := 0.5
+const AERIAL_REACH := 0.9
+const AERIAL_LOW := 0.95
+const AERIAL_HIGH := 2.7
+
+
+func _write_aerial_forecast(snap: SimSnapshot) -> void:
+	snap.player_aerial_tick.fill(-1)
+	snap.player_aerial_pos.fill(Vector3.INF)
+	if not ctx.in_play or (ctx.ball.pos.y < AERIAL_LOW and ctx.ball.vel.y <= 0.0):
+		return
+	var trajectory: SimTrajectory = null
+	for p in ctx.players:
+		if not p.on_pitch or p.is_keeper or p.down or p.strike_at >= 0 \
+				or SimMovement.chase_role_of(ctx, p.id) != SimMovement.CHASE_PRIMARY:
+			continue
+		if trajectory == null:
+			trajectory = ctx.trajectory_now()
+		for i in trajectory.count:
+			var seconds := trajectory.time_of_index(i)
+			if seconds > AERIAL_LEAD or (trajectory.out_index >= 0 and i >= trajectory.out_index):
+				break
+			var point := trajectory.points[i]
+			if point.y < AERIAL_LOW or point.y > AERIAL_HIGH:
+				continue
+			if SimConsts.horizontal(point - p.pos - p.vel * seconds).length() > AERIAL_REACH:
+				continue
+			snap.player_aerial_tick[p.id] = ctx.tick_index + int(round(seconds / SimConsts.DT))
+			snap.player_aerial_pos[p.id] = point
+			break
 
 
 ## Observe the named pass receiver on the shared trajectory. No decision,

@@ -45,6 +45,8 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_touch_in.fill(Vector3.ZERO)
 	s.player_touch_out.fill(Vector3.ZERO)
 	s.player_scan_tick.fill(-1000)
+	s.player_aerial_tick.fill(-1)
+	s.player_aerial_pos.fill(Vector3.INF)
 	s.player_scan_dir.fill(0.0)
 	s.player_stamina.fill(1.0)
 	s.player_team[0] = 0
@@ -192,6 +194,7 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 					s.player_anim[0] = SimConsts.Anim.HOLD if age < 1.3 else SimConsts.Anim.IDLE
 				return "Sole contact, roll and release" + _foot_name(s)
 			contact = Vector3(0.2, 1.2 if clip == 2 else 1.45, 0.0)
+			_aerial(s, at, contact, age)
 			var incoming := Vector3(-3.0, -0.6, 0.0)
 			var outgoing := Vector3(0.45, -2.2, 0.0)
 			s.ball_pos = contact + (incoming if age < 0.0 else outgoing) * age
@@ -296,6 +299,7 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 			if clip < 2:
 				contact = Vector3(0.0, 2.0, 0.0)
 				s.ball_pos = contact + Vector3(age * 2.0, -age * 0.3, 0.0)
+				_aerial(s, at, contact, age)
 				if age >= 0.0:
 					_touch(s, at, SimTelemetry.Touch.HEADER, contact, Vector3(2.0, -0.3, 0.0), Vector3(2.0, 0.0, 0.0))
 					if age < 0.45:
@@ -322,6 +326,13 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 					s.player_anim[0] = SimConsts.Anim.VOLLEY
 			return ("Low catch" if clip == 0 else "High catch") if catching else "Volley" + _foot_name(s)
 	return ""
+
+
+## The sim's forecast of a ball in the air reaching him (`SimMatch.AERIAL_LEAD`).
+static func _aerial(s: SimSnapshot, tick: int, at: Vector3, age: float) -> void:
+	if age < 0.0 and age >= -SimMatch.AERIAL_LEAD:
+		s.player_aerial_tick[0] = tick
+		s.player_aerial_pos[0] = at
 
 
 static func _foot_name(s: SimSnapshot) -> String:
