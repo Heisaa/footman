@@ -102,6 +102,32 @@ var body_slaved := true
 # --- Condition --------------------------------------------------------------
 
 var stamina := 1.0
+## The legs' short-term store, beside the match's `stamina`: what a sprint
+## spends and a jog gives back in seconds, not minutes. With one pool a man
+## repeated full-pace sprints until the match had worn him down --
+## `fatigue_factor` is 1.0 above 0.4, and a five-second sprint drained about
+## 2.5% -- so a press, a recovery run and a counter never met legs that had
+## just sprinted, and a high press had no cost to weigh. Drains above
+## `BURST_FROM` of his top speed, emptying in `BURST_EMPTY_SECONDS` of flat
+## out; refills below `BURST_REST_BELOW`, from empty in
+## `BURST_REFILL_SECONDS`. Simulated seconds, not the match clock: a sprint is
+## seconds of play at any `clock_rate`. `burst_factor` is what it costs.
+var burst := 1.0
+## Set to the store behind a sprint (phosphocreatine), not to a match number:
+## half spent in about six seconds flat out, half back in about thirty and
+## nearly all in two minutes -- linear here, so empty in twelve seconds and
+## full again in ninety.
+const BURST_FROM := 0.7
+const BURST_EMPTY_SECONDS := 12.0
+const BURST_REST_BELOW := 0.5
+const BURST_REFILL_SECONDS := 90.0
+## Above the knee the store costs nothing; below it top speed falls to
+## `BURST_FLOOR_SPEED` and acceleration to `BURST_FLOOR_ACCEL` at empty --
+## the five to ten per cent a repeated-sprint test loses. The first five
+## seconds of a sprint from full are free.
+const BURST_KNEE := 0.6
+const BURST_FLOOR_SPEED := 0.88
+const BURST_FLOOR_ACCEL := 0.8
 ## The match's clock rate, copied here by `SimMatch.setup`.
 ##
 ## Fatigue is the one physical quantity that is denominated in match time rather
@@ -304,6 +330,12 @@ func configure(p_id: int, p_team: int, p_role: int, p_attrs: SimAttributes, p_na
 	refresh_caps()
 
 
+## What the short-term store has left, as a share between its floor and 1.0:
+## 1.0 above `BURST_KNEE`, 0.0 at empty.
+func burst_left() -> float:
+	return clampf(burst / BURST_KNEE, 0.0, 1.0)
+
+
 ## Output multiplier from fatigue: 1.0 above the knee, falling linearly to
 ## STAMINA_FLOOR_OUTPUT at zero stamina.
 func fatigue_factor() -> float:
@@ -348,8 +380,10 @@ var _caps_countdown := 1
 func refresh_caps() -> void:
 	_nominal_speed = lerpf(SimConsts.SPEED_MIN, SimConsts.SPEED_MAX, attrs.pace)
 	var f := fatigue_factor()
-	_cap_speed = _nominal_speed * f * sharpness
-	_cap_accel = lerpf(SimConsts.ACCEL_MIN, SimConsts.ACCEL_MAX, attrs.acceleration) * f
+	var legs := burst_left()
+	_cap_speed = _nominal_speed * f * sharpness * lerpf(BURST_FLOOR_SPEED, 1.0, legs)
+	_cap_accel = lerpf(SimConsts.ACCEL_MIN, SimConsts.ACCEL_MAX, attrs.acceleration) * f \
+		* lerpf(BURST_FLOOR_ACCEL, 1.0, legs)
 	_cap_decel = lerpf(SimConsts.DECEL_MIN, SimConsts.DECEL_MAX, attrs.acceleration) * f
 	reaction = lerpf(0.36, 0.16, attrs.awareness)
 
@@ -653,6 +687,10 @@ func _step_plant(dt: float) -> void:
 
 func _update_stamina(dt: float, cur_speed: float) -> void:
 	var ratio: float = cur_speed / maxf(nominal_max_speed(), 1e-3)
+	if ratio > BURST_FROM:
+		burst = maxf(0.0, burst - dt / BURST_EMPTY_SECONDS * (ratio - BURST_FROM) / (1.0 - BURST_FROM))
+	elif ratio < BURST_REST_BELOW:
+		burst = minf(1.0, burst + dt / BURST_REFILL_SECONDS)
 	# Endurance scales the drain; a high work rate means a player chooses to run
 	# more, which the movement layer expresses, not this function.
 	var endurance: float = lerpf(1.4, 0.7, attrs.stamina)

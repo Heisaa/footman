@@ -254,7 +254,14 @@ much of the match they touch; each is a mechanism, not a tuning.
    the ball off a shin for a corner, the handball: much of the second ball and
    of the corner count (50), and a random input every shot and pass model is
    now tuned without.
-2. **A sprint costs nothing the next sprint can feel.** One stamina pool, and
+2. ~~A sprint costs nothing the next sprint can feel~~: `SimPlayer.burst`, a
+   short-term store beside the match's, set to the physiology (half spent in
+   six seconds flat out, empty in twelve; full again in ninety at a walk;
+   top speed to 0.88 and acceleration to 0.8 below 0.6 of it). It binds
+   rarely at the engine's intensity: below the knee 1% of ticks and 2-3% of
+   sprinting ticks on the balanced plan; 7-14% of sprinting ticks with both
+   sides pressing (`tools/_burst_probe.gd`). Was:
+   **A sprint costs nothing the next sprint can feel.** One stamina pool, and
    `fatigue_factor` is 1.0 above 0.4; a five-second sprint drains about 2.5%.
    A man repeats full-pace sprints until the match has worn him down, so a
    press, a recovery run and a counter never meet legs that have just

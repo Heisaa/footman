@@ -139,7 +139,7 @@ header; between, the chest.
 
 | Behaviour | | Where |
 |---|---|---|
-| Stamina, fatigue, sharpness | built | `SimPlayer` |
+| Stamina, fatigue, sharpness | built — the match's pool, and a short-term store a sprint spends in seconds and a walk refills in a minute and a half | `SimPlayer.stamina`, `burst` |
 | Every attribute does something | built | `SimOffBall`, `SimKeeper`, `SimRole._WEIGHTS` |
 | A player different, not only better | absent (38, 44) | |
 | Wet pitch, uneven surface | built | `SimEnv` |
