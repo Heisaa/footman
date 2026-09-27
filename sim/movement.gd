@@ -136,6 +136,7 @@ static func update(ctx: SimContext) -> void:
 			recompute_target(ctx, p)
 		p.steer_to(p.move_target, p.move_speed_cap, p.move_deadband)
 		orient_receiver(ctx, p)
+		orient_under_ball(ctx, p)
 
 
 ## Receive on the half-turn: the hips are chosen before
@@ -170,6 +171,29 @@ static func orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
 	if to_ball.length() < 0.5 or to_goal.length() < 0.5:
 		return
 	var open := to_ball.normalized() + to_goal.normalized()
+	if open.length() < 0.2:
+		return
+	p.look_target = p.pos + open.normalized() * 4.0
+
+
+## The same half-turn for the man going to meet *their* ball in the air: the
+## cross, the corner, the long ball he is first to. He watches it in, opened
+## between the line it comes on and upfield, which is where a clearing header
+## goes. Without it his body stayed slaved to his run, and 41% of clearing
+## headers in the crossing and corner scenarios were met with his back to the
+## ball (`tools/_cross_defence_probe.gd`). As with the receiver, the run
+## decides whether the hips can follow: sprinting to the drop he faces the
+## run, arrived under it he turns.
+static func orient_under_ball(ctx: SimContext, p: SimPlayer) -> void:
+	if ctx.chase_role[p.id] != CHASE_PRIMARY or ctx.ball.last_touch_team == p.team:
+		return
+	if ctx.ball.pos.y < SimAerial.CHEST_FROM:
+		return
+	var to_ball := SimConsts.horizontal(ctx.ball.pos - p.pos)
+	var up := SimConsts.horizontal(ctx.pitch.target_goal(p.team) - p.pos)
+	if to_ball.length() < 0.5 or up.length() < 0.5:
+		return
+	var open := to_ball.normalized() + up.normalized()
 	if open.length() < 0.2:
 		return
 	p.look_target = p.pos + open.normalized() * 4.0

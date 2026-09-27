@@ -352,17 +352,68 @@ static func _head_at_goal(ctx: SimContext, player: SimPlayer, aim: Vector3, qual
 	SimTouch.header(ctx, player, line, up, AT_GOAL, aim, quality)
 
 
-## Heading it away: high, long, and toward the nearest touchline. The same shape
-## as `SimTouch.clearance`, which this is the airborne half of.
+## How far off the way his body faces a man can send a header: the neck and
+## the shoulders turned into it. Past this he cannot meet it square, so a
+## clearing header goes where his body allows rather than where the pitch
+## wants it. Without it, a man running back toward his own goal headed a
+## cross 140 degrees behind him, upfield, at full power: 29% of clearing
+## headers in the crossing and corner scenarios went more than 100 degrees off
+## his facing (`tools/_cross_defence_probe.gd`).
+const NECK_ARC := deg_to_rad(80.0)
+## Heading it behind: aimed this far outside the post on the line, and lifted
+## so it goes over the line rather than along it.
+const BEHIND_WIDE := 8.0
+const BEHIND_LIFT_LOW := 0.6
+const BEHIND_LIFT_HIGH := 0.8
+
+
+## Heading it away, in the order a defender wants it: high, long, upfield and
+## toward the nearest touchline; failing that, out toward the touchline; and
+## failing that, behind his own line wide of the post, for the corner. He
+## takes the first his body can reach (`NECK_ARC`). The same shape as
+## `SimTouch.clearance`, which this is the airborne half of.
 static func head_clear(ctx: SimContext, player: SimPlayer) -> void:
 	var away := SimConsts.horizontal(ctx.pitch.target_goal(player.team) - player.pos)
 	if away.length_squared() < 1e-6:
 		away = Vector3(ctx.pitch.attack_dir(player.team), 0.0, 0.0)
 	away = away.normalized()
 	var side: float = signf(player.pos.z) if absf(player.pos.z) > 2.0 else (1.0 if ctx.rng.chance(0.5) else -1.0)
-	var dir := (away + Vector3(0.0, 0.0, side * 0.45)).normalized()
-	SimTouch.header(ctx, player, dir, ctx.rng.range_float(0.45, 0.7), CLEAR,
+	var lift := ctx.rng.range_float(0.45, 0.7)
+	var face := player.heading_dir()
+	var wanted: Array[Vector3] = [
+		(away + Vector3(0.0, 0.0, side * 0.45)).normalized(),
+		(away * 0.25 + Vector3(0.0, 0.0, side)).normalized(),
+	]
+	var own_line := ctx.pitch.own_goal(player.team).x
+	for s in [side, -side]:
+		var post := Vector3(own_line, 0.0, s * (ctx.pitch.goal_half_width + BEHIND_WIDE))
+		var behind := SimConsts.horizontal(post - player.pos)
+		if behind.length_squared() > 1e-6:
+			wanted.append(behind.normalized())
+	var dir := Vector3.ZERO
+	var nearest := INF
+	for i in wanted.size():
+		var off := face.angle_to(wanted[i])
+		if off <= NECK_ARC:
+			dir = wanted[i]
+			if i >= 2:
+				lift = ctx.rng.range_float(BEHIND_LIFT_LOW, BEHIND_LIFT_HIGH)
+			break
+		if off < nearest:
+			nearest = off
+			# Turned in to the edge of what he can reach.
+			var turn := signf(face.cross(wanted[i]).y) * NECK_ARC
+			dir = _rotate_flat(face, turn)
+	SimTouch.header(ctx, player, dir, lift, CLEAR,
 		Vector3.INF, 0.0, NOT_AT_GOAL_POWER)
+
+
+## A flat direction turned by `angle` about the vertical, in the same sense
+## `Vector3.cross(...).y` measures it.
+static func _rotate_flat(v: Vector3, angle: float) -> Vector3:
+	var c := cos(angle)
+	var s := sin(angle)
+	return Vector3(v.x * c + v.z * s, 0.0, -v.x * s + v.z * c)
 
 
 ## Nodding it down for himself, which is what a man with nobody to find does.

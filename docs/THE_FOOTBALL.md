@@ -90,7 +90,7 @@ defensive pass ends with a re-watch of the attack.
 | Block a cross | built — the man closing the crosser reads the backlift and throws himself at it, as at a shot | `SimDuel.commit_blocks` |
 | Spring an offside trap | built — deters the through ball, catches nobody | `SimDefending.consider_trap` |
 | The deliberate foul | built — rare, because breaks are rare | `SimDuel._cynical` |
-| Defend the penalty area | partial — presser from goal-side, second man on the shot line; the clearing header and the closing of a dropping ball are left (5) | `SimDefending.LANE_STANDOFF` |
+| Defend the penalty area | partial — presser from goal-side, second man on the shot line, the clearing header; the closing of a dropping ball is left (5) | `SimDefending.LANE_STANDOFF` |
 
 ## In the air
 
@@ -101,6 +101,7 @@ header; between, the chest.
 |---|---|---|
 | Height decides who can play it | built | `SimTouch.playable_height` |
 | Head it — clear, shoot, flick on, nod down for himself | built | `SimAerial.play`, `_head_down` |
+| The clearing header goes where his body can send it | built — the man going to their ball in the air watches it in, opened upfield; the header goes within a neck's turn of his facing: upfield and wide, else toward the touchline, else behind wide of the post | `SimMovement.orient_under_ball`, `SimAerial.NECK_ARC` |
 | Chest it down | built | `SimReceive.chest` |
 | Let a dropping ball come | built | `SimAerial.lets_it_drop` |
 | Contest it in the air | built | `SimDuel`, `SimAerial.duel_skill` |

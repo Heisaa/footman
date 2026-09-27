@@ -18,11 +18,16 @@ attack at n=160 was done the same day.
 
 Left:
 
-1. **The rest of 5.** The clearing header under a cross, and a defender who
-   closes a man taking a dropping ball down (`volley` row: he takes it down and
-   carries three touches at twelve metres unchallenged).
+1. **The rest of 5.** A defender who closes a man taking a dropping ball
+   down (`volley` row: he takes it down and carries three touches at twelve
+   metres unchallenged).
 2. **50, corners.** About 1.6 a team a match since the put-out and the cross
-   block (sixteen halves). The clearing header behind is what is left.
+   block (sixteen halves). The clearing header now goes behind when his body
+   faces his own goal, 3 of 67 in the crossing and corner scenarios
+   (`tools/_cross_defence_probe.gd`); open-play crosses are about one a
+   ten-minute match, so the count waits on the attack (29, 51).
+   Clearances are shorter since (mean 12.8 -> 8.8 m upfield): the second
+   ball is the next question.
 3. **Close the pass.** The owner calls it by eye. Then restore the goals ceiling
    (`GOALS_CEILING_SETTLED` in `tools/validation.gd`) and re-watch the attack:
    every attacking row was judged against no defence, so expect rework and treat
