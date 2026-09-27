@@ -292,7 +292,13 @@ much of the match they touch; each is a mechanism, not a tuning.
    (`SimPerception.can_see`); nobody checks a shoulder before the ball
    arrives, and nobody is caught not having. The first-time ball forward and
    the receiver turned under pressure hang on it (28).
-5. **The back-pass law.** The keeper's gather has no rule for a ball his own
+5. ~~The back-pass law~~: `SimKeeper.is_back_pass`. A ball his own side
+   kicked or threw to him is played with his feet; a back-pass that is his
+   (meant for him, or rolling at his goal in his area) he goes to and never
+   dives at -- the first cut left him diving at one while it rolled into the
+   net. Five matches: no handled back-pass, 1-2 a match played with the
+   foot, no goal off his own side's touch. Was:
+   **The back-pass law.** The keeper's gather has no rule for a ball his own
    side kicked to him: one handled back-pass in three matches
    (`tools/_backpass_probe.gd`). Rare now; a high press makes it common.
 

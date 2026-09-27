@@ -131,6 +131,7 @@ header; between, the chest.
 | A wall | built | `SimSetPiece._wall_spots` |
 | A restart the side reorganises around | partial — one corner routine; delivery lands off the post (29); the goal kick goes nowhere (43) | `SimSetPiece._corner_choose` |
 | Offside at the moment of the pass | built | `SimReferee` |
+| The back-pass law | built — a ball his side kicked or threw to him the keeper plays with his feet, and goes to rather than dives at | `SimKeeper.is_back_pass` |
 | Fouls, cards, a red that removes a man | built | `SimReferee` |
 | Added time | built | `SimReferee.add_stoppage` |
 | Advantage | absent — `SimReferee`'s header claims it | |

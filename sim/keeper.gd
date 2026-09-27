@@ -44,6 +44,14 @@ static func update(ctx: SimContext) -> void:
 		if _holding(ctx, k):
 			_hold_and_distribute(ctx, k)
 			continue
+		# A back-pass that is his -- meant for him, or rolling at his goal
+		# inside his area -- he goes to and plays with his feet. Not a dive:
+		# his hands may not have it, and diving at one left him on the floor
+		# while it rolled past him into the net.
+		if _back_pass_to(ctx, k):
+			k.steer_to(ctx.pitch.clamp_to_pitch(SimMovement._intercept_point(ctx, k), 0.3), INF)
+			_try_gather(ctx, k)
+			continue
 		_position(ctx, k)
 		_shot_response(ctx, k)
 		_try_gather(ctx, k)
@@ -868,6 +876,15 @@ static func _try_gather(ctx: SimContext, k: SimPlayer) -> void:
 	# the record on any touch, and this is a gather again on the next tick.
 	if _shot_in_flight(ctx, k):
 		return
+	# The back-pass law: a ball his own side deliberately kicked to him, or
+	# threw in, is not his to handle. He plays it with his feet, like a keeper
+	# outside his area. Before this the gather had no rule for it
+	# (`tools/_backpass_probe.gd`: one handled back-pass in three matches, and
+	# a high press makes it common).
+	if is_back_pass(ctx, k):
+		if k.dist_to(ctx.ball.pos) <= SimConsts.CONTROL_RANGE and ctx.ball.pos.y < SimConsts.FOOT_REACH_HEIGHT:
+			decide_with_ball(ctx, k)
+		return
 	if not ctx.pitch.in_own_penalty_area(k.team, k.pos):
 		# Outside the area a keeper is just a player with bad feet.
 		if k.dist_to(ctx.ball.pos) <= SimConsts.CONTROL_RANGE and ctx.ball.pos.y < SimConsts.FOOT_REACH_HEIGHT:
@@ -900,6 +917,37 @@ static func _try_gather(ctx: SimContext, k: SimPlayer) -> void:
 		k.play_anim(SimConsts.Anim.PUNCH, 0.45)
 	else:
 		SimTouch.poke(ctx, k, SimTelemetry.Touch.BLOCK)
+
+
+## The touches that are a teammate deliberately kicking (or throwing) it: a
+## header, a chest-down, a block and a deflection are not, and a keeper may
+## handle a ball that came off one of them.
+const BACK_PASS_KINDS := [
+	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS, SimTelemetry.Touch.THROUGH_BALL,
+	SimTelemetry.Touch.CROSS, SimTelemetry.Touch.CLEARANCE, SimTelemetry.Touch.DRIBBLE,
+	SimTelemetry.Touch.FIRST_TOUCH, SimTelemetry.Touch.SHOT, SimTelemetry.Touch.THROW_IN,
+]
+
+
+## A back-pass he has to deal with: meant for him, or inside his area going
+## toward his goal.
+static func _back_pass_to(ctx: SimContext, k: SimPlayer) -> bool:
+	if not is_back_pass(ctx, k):
+		return false
+	var ball := ctx.ball
+	if ball.intended_target == k.id:
+		return true
+	var goal := ctx.pitch.own_goal(k.team)
+	return ctx.pitch.in_own_penalty_area(k.team, ball.ground_pos()) \
+		and SimConsts.horizontal(ball.vel).dot(SimConsts.horizontal(goal - ball.pos)) > 0.0
+
+
+## Whether the ball is a back-pass to this keeper: last touched, deliberately,
+## by his own side.
+static func is_back_pass(ctx: SimContext, k: SimPlayer) -> bool:
+	var ball := ctx.ball
+	return ball.last_touch_team == k.team and ball.last_touch_player != k.id \
+		and BACK_PASS_KINDS.has(ball.last_touch_kind)
 
 
 ## The keeper has the ball at his *feet* -- a back-pass, or a ball he came out

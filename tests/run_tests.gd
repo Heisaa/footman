@@ -40,6 +40,7 @@ const CASES := [
 	"res://tests/test_burst.gd",
 	"res://tests/test_height.gd",
 	"res://tests/test_scan.gd",
+	"res://tests/test_back_pass.gd",
 	"res://tests/test_run_on.gd",
 	"res://tests/test_windup.gd",
 	"res://tests/test_world.gd",
