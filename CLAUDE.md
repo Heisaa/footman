@@ -15,7 +15,8 @@ what is next. Read `docs/INVARIANTS.md` before changing `sim/`.
 - Ask before anything that takes minutes (suite, `match`, batches). `gate` and
   `accept` are the owner's. `.claude/hooks/guard-slow-runs.sh` enforces this.
 - After a behaviour change, run `./run.sh record-golden` and say so.
-- Behaviour regressions: `./run.sh scenario --checks` (~50 s). Pose changes:
+- Behaviour regressions: `./run.sh scenario --checks` (~50 s); `--save FILE`
+  before a change and `--against FILE` after it. Pose changes:
   `./run.sh pose-audit` (~25 s). Both need no eye.
 - Debugging: a value knob cannot create an option that was never generated.
   Check where the chain broke first (`docs/DIAGNOSTICS.md`).

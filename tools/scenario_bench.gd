@@ -104,6 +104,17 @@ static func run(flags: Dictionary) -> int:
 			print("  %-16s %.0f s  %s" % [s.name, s.seconds, s.title])
 			print("  %-16s       expect: %s" % ["", s.expect])
 	var failed := _checks(list, results, trials)
+	var shares := _shares(list, results, trials)
+	if flags.has("against"):
+		failed += _against(shares, String(flags["against"]))
+	if flags.has("save"):
+		var file := FileAccess.open(String(flags["save"]), FileAccess.WRITE)
+		if file == null:
+			printerr("could not write %s" % flags["save"])
+		else:
+			file.store_string(JSON.stringify(shares, "\t", true))
+			file.close()
+			print("  saved to %s" % flags["save"])
 	if flags.has("acts"):
 		_acts(list, results, trials)
 	if flags.has("trace"):
@@ -223,6 +234,96 @@ static func _where_it_broke(c: SimScenario.Check, k: int, results: Array) -> voi
 			if furthest.has(g):
 				parts.append("%s %d" % [g, int(furthest[g])])
 		print("              furthest gate reached, trials: %s" % ", ".join(parts))
+
+
+## Every check's held count and every row's resolutions, as `[count, trials]`
+## under one key each, for `--save` and `--against`.
+static func _shares(list: Array[SimScenario], results: Dictionary, trials: int) -> Dictionary:
+	var out := {}
+	for s in list:
+		for k in s.checks.size():
+			var c: SimScenario.Check = s.checks[k]
+			var held := 0
+			for r in results[s.name]:
+				if c.passes((r as SimScenario.Result).fired[k] == 1):
+					held += 1
+			var tag := "wanted" if c.wanted else "held"
+			out["%s | %s | %s" % [s.name, tag, c.label]] = [held, trials]
+		var ends := {}
+		for r in results[s.name]:
+			var name: String = SimScenario.RESOLUTIONS[(r as SimScenario.Result).resolution]
+			ends[name] = int(ends.get(name, 0)) + 1
+		for name in SimScenario.RESOLUTIONS:
+			out["%s | ends | %s" % [s.name, name]] = [int(ends.get(name, 0)), trials]
+	return out
+
+
+## How far two shares are apart, in standard errors of their difference.
+## Two binomials, pooled: at 8 trials a side, 100% against 50% is 2.3.
+static func moved_by(a: int, n: int, b: int, m: int) -> float:
+	if n == 0 or m == 0:
+		return 0.0
+	var p := float(a + b) / float(n + m)
+	var se := sqrt(p * (1.0 - p) * (1.0 / float(n) + 1.0 / float(m)))
+	var d := float(b) / float(m) - float(a) / float(n)
+	if se <= 0.0:
+		return 0.0 if is_zero_approx(d) else signf(d) * INF
+	return d / se
+
+
+## A move of this many standard errors is reported; below it, it has not moved.
+const MOVED_SE := 2.0
+
+
+## The shares set against a saved run: only what moved by `MOVED_SE` or more,
+## largest first. A held check that dropped that far fails the run, which is a
+## floor with teeth: `--checks` alone fails a held check only at zero, so a
+## mechanism going from every trial to one in eight passed. Returns how many
+## held checks dropped.
+static func _against(now: Dictionary, path: String) -> int:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		printerr("could not read %s" % path)
+		return 1
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		printerr("%s is not a saved scenario run" % path)
+		return 1
+	var before: Dictionary = parsed
+	var moved := []
+	for key in now:
+		if not before.has(key):
+			continue
+		var a: Array = before[key]
+		var b: Array = now[key]
+		var z := moved_by(int(a[0]), int(a[1]), int(b[0]), int(b[1]))
+		if absf(z) >= MOVED_SE:
+			moved.append([key, a, b, z])
+	moved.sort_custom(func(x: Array, y: Array) -> bool: return absf(x[3]) > absf(y[3]))
+	print("")
+	print("Against %s  (moved by %.0f standard errors or more; the rest have not moved)" % [path, MOVED_SE])
+	var dropped := 0
+	for m in moved:
+		var key: String = m[0]
+		var a: Array = m[1]
+		var b: Array = m[2]
+		var mark := ""
+		if key.contains(" | held | ") and float(m[3]) < 0.0:
+			mark = "DROPPED  "
+			dropped += 1
+		print("  %s%4.0f%% -> %4.0f%%  (%+.1f se)  %s" % [mark, 100.0 * float(a[0]) / float(a[1]),
+			100.0 * float(b[0]) / float(b[1]), float(m[3]), key])
+	if moved.is_empty():
+		print("  nothing moved")
+	var gone := before.keys().filter(func(k: String) -> bool: return not now.has(k))
+	var new := now.keys().filter(func(k: String) -> bool: return not before.has(k))
+	# A `--only` run leaves most of the saved keys out; the count says so.
+	if not gone.is_empty():
+		print("  %d saved keys not in this run" % gone.size())
+	for k in new:
+		print("  new in this run: %s" % k)
+	return dropped
 
 
 static func _trace(list: Array[SimScenario], index: int, quality: float) -> void:

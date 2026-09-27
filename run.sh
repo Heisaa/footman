@@ -61,6 +61,10 @@ usage: ./run.sh <command> [args]
       [--trace N]           NAME`. ~7 s each at the default 40 trials.
       [--checks]            --checks prints only the mechanism checks, at 8
                             trials (~50 s), and exits 1 if a held one failed.
+                            --save FILE writes every check's share and every
+                            row's outcomes; --against FILE prints only what moved
+                            by two standard errors or more, and exits 1 if a
+                            held check dropped that far.
                             --acts adds what the attacking side actually played,
                             per trial, by touch kind: the only way to tell an act
                             that is never generated from one that is chosen and

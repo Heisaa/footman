@@ -28,6 +28,13 @@ tier strides the layer being measured.
   per trial. Read the furthest gate: the tick shares are mostly the approach.
   A new mechanism check should name its gates from the function that applies
   them (`SimDefending.step_in_refusal`), so the readout cannot drift from it.
+
+  **Before and after a change**: `--save runs/before.json` on the old code,
+  `--against runs/before.json` on the new. Prints only the checks and row
+  outcomes that moved by two standard errors of the difference or more, and
+  exits 1 if a held check dropped that far -- the floor `--checks` alone does
+  not have (a held check fails there only at zero). At 8 trials, 100% to 50% is
+  2.3; raise `--trials` to see smaller moves.
 - **`./run.sh pose-audit [--seed N] [--scenario NAME]`** (~25 s for 60 s of
   play; `POSE_SECONDS`): the 3D view headless, every figure every frame. Boots
   through the grass, a planted foot that moves, floating, upside down, non-finite
