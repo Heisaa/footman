@@ -2048,7 +2048,7 @@ static func _the_ball_in_behind(ctx: SimContext, events: Array) -> void:
 ##
 ## Every other block here answers over a match, and a match is the wrong
 ## population for the counter-attack: `secure`, `break_bias` and
-## `SimOffBall.BREAK_RUN` all fire inside `SimDecision.REGAIN_WINDOW` and nothing
+## `SimOffBall.BREAK_RUN` all fire inside `SimPossessionValue.REGAIN_WINDOW` and nothing
 ## measured them there. "The counter is not on" has three causes — nobody is
 ## *eligible* to run, they are eligible and the run scores badly, or they run and
 ## the man on the ball never picks them — they live in three different files, and
@@ -2384,7 +2384,7 @@ static func _safe_options(ctx: SimContext) -> void:
 	if win_samples > 0:
 		var w := float(win_samples)
 		print("  and in the %.1f s after a regain: %.1f safe, none at all %3.0f%%, a forward one %3.0f%%" % [
-			SimDecision.REGAIN_WINDOW, float(win_safe) / w,
+			SimPossessionValue.REGAIN_WINDOW, float(win_safe) / w,
 			100.0 * float(win_none) / w, 100.0 * float(win_forward) / w,
 		])
 
@@ -2400,7 +2400,7 @@ static func _safe_options(ctx: SimContext) -> void:
 static func _regain_mask(ctx: SimContext, samples: int) -> PackedInt32Array:
 	var mask := PackedInt32Array()
 	mask.resize(samples)
-	var window := int(SimDecision.REGAIN_WINDOW * float(SimConsts.TICK_HZ))
+	var window := int(SimPossessionValue.REGAIN_WINDOW * float(SimConsts.TICK_HZ))
 	for e in ctx.telemetry.events:
 		if e["ev"] != SimTelemetry.Ev.RECOVERY:
 			continue
@@ -5120,7 +5120,7 @@ static func _new_mechanics(events: Array, t: SimTallies) -> void:
 	# rather than by what he could see.
 	if t.decision.lists > 0:
 		print("  lists cut to the %d best:  %d of %d (%.0f%%), dropping %.1f men each" % [
-			SimDecision.MAX_PASS_TARGETS, t.decision.lists_capped, t.decision.lists,
+			SimPassOptions.MAX_PASS_TARGETS, t.decision.lists_capped, t.decision.lists,
 			100.0 * float(t.decision.lists_capped) / float(t.decision.lists),
 			float(t.decision.dropped) / maxf(float(t.decision.lists_capped), 1.0)])
 

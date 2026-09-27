@@ -75,7 +75,7 @@ func _init() -> void:
 						str(t.get("curl", "-")), str(t.get("trivela", false))])
 			print("seed %d: to recv dist %.1f  d_speed %.1f  succ %.3f  curl? %s  bow %.2f m  lane shape %.3f lifted %.3f  (need +%.2f)" % [
 				opts.seed_value, dist, d_speed, float(best["success"]),
-				str(best.has("curl")), bow, ls, lb, SimDecision.CURL_MIN])
+				str(best.has("curl")), bow, ls, lb, SimPassOptions.CURL_MIN])
 	print("")
 	print("curled candidate offered in %d/%d seeds (fast ball to receiver found in %d)" % [with_curl, SEEDS, found])
 	if found > 0:

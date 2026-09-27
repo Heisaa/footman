@@ -94,7 +94,7 @@ var switched := PackedInt32Array()
 ##
 ## Everything above answers over a match, and a match is the wrong population for
 ## this. `break_bias`, `BREAK_RUN` and `secure` all live inside
-## `SimDecision.REGAIN_WINDOW`, and "the counter is not on" has three causes that
+## `SimPossessionValue.REGAIN_WINDOW`, and "the counter is not on" has three causes that
 ## produce one number between them: nobody on the winning side is *eligible* to
 ## run, or they are eligible and the run scores badly, or they run and the man on
 ## the ball never picks them. They are fixed in three different files.

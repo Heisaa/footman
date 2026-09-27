@@ -930,7 +930,7 @@ static func offside_trap() -> SimScenario:
 ## `docs/THE_FOOTBALL.md` 30's picture from the other side.
 ##
 ## **The first version put the two men 54 m apart and measured its own placement**
-## (owner, 2026-08-23). `SimDecision.MAX_LOFTED_PASS` is 45, so the ball the row
+## (owner, 2026-08-23). `SimPassOptions.MAX_LOFTED_PASS` is 45, so the ball the row
 ## is named for was never generated: the candidate list at the first decision was
 ## twelve carries and a hold, with no pass to anybody on it at all. The fourth
 ## scenario to do this, and the fourth time the answer was that a value knob
@@ -1226,7 +1226,7 @@ static func take_on() -> SimScenario:
 			var w := _widest(ctx, team, 24.0, at)
 			sc.settle(ctx, at + Vector3(dir * 0.6, 0.0, 0.0), w)
 			w.pos = at
-			# Running, and the figure is not free: `SimDecision.BURST_PACE` is
+			# Running, and the figure is not free: `SimCarryOptions.BURST_PACE` is
 			# 3.5, below which the engine holds that knocking it past a man is
 			# not a foot race but a giveaway. Set at 3.0 the row sat under that
 			# gate, so the take-on was never a candidate and `take-on` was

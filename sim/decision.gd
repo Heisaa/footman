@@ -169,59 +169,10 @@ const SUCCESS_FLOOR_GOOD := 0.15
 ## not a floor's to hide.
 const SHARE_FLOOR_POOR := 0.005
 const SHARE_FLOOR_GOOD := 0.05
-## Dribble probe directions, in the canonical attacking frame.
-const DRIBBLE_DIRS := 8
-const DRIBBLE_DISTANCE := 4.5
 ## How far a dribbler knocks it when he is running away from a challenge rather
 ## than carrying it. Long enough that the man on his back has to win a foot race
 ## for it instead of reaching round him for it.
 const BURST_DISTANCE := 9.0
-## How far in front of himself a carrier puts the ball, in seconds of his own
-## running. `SimTouch.dribble` has claimed since it was written that the touch is
-## "matched to stride", and nothing in it ever was: the size came off the room and
-## the score and never once off the speed of the man playing it.
-##
-## Measured on seed 7, that is the whole of the complaint that the ball gets away
-## from them. A carry pushed it 2.3 m in front while the carrier was travelling at
-## about 2.9 m/s -- the ball leaves his foot at 5.3 -- so a jogging player struck
-## every touch as though he were sprinting onto it, and then had to sprint onto
-## it. A footballer's touch is about half a second of his own running ahead, and
-## that is a *rate*: it is what makes a man at full pace push it four metres and
-## the same man shifting it inside his own body length keep it under his sole,
-## from one rule rather than two.
-##
-## It bootstraps rather than locking, which is the thing to watch. A standing
-## player gets the floor, the floor is enough of a gap for `SimMovement` to pace
-## him at it, and the touch after that is bigger because he is quicker. That is
-## also how a footballer starts a run.
-const TOUCH_SECONDS := 0.55
-## The same measure for the knock past a man, which is deliberately further than
-## his stride -- that is what makes it a foot race rather than a carry -- and the
-## pace below which the knock into empty space is not a foot race at all. A
-## jogger who launches it nine metres into nothing has not gone anywhere, he
-## has given it away. The knock past a *man* has no pace gate: the stride he
-## can make from his pace sizes it (`stride_run`), and a knock that does not
-## finish past the man is not offered.
-const BURST_SECONDS := 1.2
-const BURST_PACE := 3.5
-## How far off the line to the man the knock past him is aimed, in radians:
-## past his shoulder, either side. See `SimCarryOptions.add_dribbles`.
-const BURST_SHOULDER := 0.7
-## How far past the man the ball has to finish for the knock to be a foot race
-## rather than a touch he can stick a boot on -- his reach and a stride.
-##
-## In metres over the *grass*, which is the frame the man is standing in. The
-## gate this replaces was `push < BURST_DISTANCE * 0.55`, five metres of *gap*,
-## and the two are not the same test at any pace a footballer runs: measured on
-## `take-on` at 5 m/s, five metres of gap is a **21.6 m** ball arriving 4.3
-## seconds later, which `control_at_time` correctly prices at nothing because by
-## then the whole defence is level with it. The engine's only take-on was a hoof
-## into the corner wearing a take-on's name, and it scored `succ 0.00`
-## (`docs/THE_FOOTBALL.md` 45).
-const BURST_CLEAR := 2.5
-## And how far past him is still a take-on rather than a ball into the corner.
-## The upper end of the same window, in the same frame.
-const BURST_PAST_MAX := 8.0
 ## How far in front of himself a man puts the ball when he is not trying to go
 ## anywhere with it. The smallest touch the engine has: `SimTouch.dribble`'s own
 ## floor, a ball kept inside the width of his own stride.
@@ -237,43 +188,12 @@ const BURST_PAST_MAX := 8.0
 ## `SimTouch.settle` is the same distance measured against the grass, which is
 ## the frame `SimHoldOptions.add_hold` scores in.
 const HOLD_AHEAD := SimTouch.DRIBBLE_AHEAD_FLOOR
-## Where a touch stops being a way of covering ground and starts being a way of
-## setting yourself: the distance from the goal at which touches begin to shorten,
-## and the size they shorten to on top of it.
-## How far down a line a carrier is judged to be going, in seconds of his own
-## running. The distance every term in a carry's score is read at.
-##
-## It is not the size of the touch, and the two had been one expression for a
-## long time without it showing. `carry_room` answers "how big a touch fits
-## here", which is a *gap* between him and the ball; this answers "how far down
-## this line is he going", which is where the defender, the touchline and the
-## goalkeeper actually are. The mixture was survivable only because the number
-## that dominated it was `carry_travel` -- the ball's journey if he never touched
-## it again, which is eight to twenty times the journey he plays. Correcting that
-## to `touch_travel` collapsed the horizon with it: at twenty-one metres from
-## goal the forward probe came back priced **two metres in front of his own
-## feet**, which is exactly the short-sightedness `SimCarryOptions.add_dribbles`' own comment was
-## written to prevent, and it is why a striker through on goal could never price
-## running the ball into the box and shot from wherever he stood instead (owner,
-## watching the one-on-one).
-##
-## A second or so of his own running is what "still going this way a few touches
-## from now" means for a man at pace, and it is bounded below by the ordinary
-## probe distance so a walking carrier still looks further than his own boot.
-const CARRY_HORIZON_SECONDS := 1.2
 ## The share of the dribbling tax a carry pays with nobody near. See
 ## `SimCarryOptions.add_dribbles`.
 const CARRY_SKILL_FLOOR := 0.25
 const CLOSE_CONTROL_FAR := 22.0
 const CLOSE_CONTROL_NEAR := 6.0
 const CLOSE_CONTROL_TOUCH := 1.6
-## Logistic width, in seconds, on the race between carrier and challenger for a
-## dribble's landing point. Tighter than the pitch-control equivalent because
-## this is one race between two known men, not a field-wide average.
-const ESCAPE_TAU := 0.30
-## How long after winning the ball back the priority is still to secure it
-## rather than to advance it, in seconds.
-const REGAIN_WINDOW := 2.0
 ## Where a pass stops being a thing you can play along the grass.
 ##
 ## These two numbers, and the lofted pass's own threshold, are the whole of the
@@ -303,16 +223,6 @@ const REGAIN_WINDOW := 2.0
 ## things `expected_goals` could not see; see the note where they are applied.
 
 
-## Measured on the day it landed, twenty seeds: **it costs 1.58 goals a match**
-## (4.04 to 2.46) and 0.07 of the conversion rate. That is the largest single
-## scoring move in the engine's history and it is a *correction*, not a tuning
-## choice -- the model was pricing a shot struck at a flat-out sprint by a spent
-## man as if he were set and fresh. `PLAN.md` §11.1.1 and `CLAUDE.md` both say a
-## mechanic is not softened to protect a statistic, so it stays and the number is
-## recorded here rather than absorbed. One line each to lift if the owner wants
-## the goal count back before the tuning freeze.
-const SHOT_AT_PACE := 0.72
-const SHOT_SPENT := 0.80
 ## How much of the pass model's failure is one cause wearing three hats.
 ##
 ## `docs/THE_FOOTBALL.md` 24, and the entry is explicit that a scale factor is the
@@ -356,19 +266,6 @@ static func _joint(a: float, b: float, c: float) -> float:
 	return exp(lerpf(log(product), log(worst), CORRELATED))
 
 
-## **27, tried and not the answer.** Making a direct plan charge less per metre of
-## pass length -- 0.165 against a patient plan's 0.255, either side of the single
-## 0.21 that is still used -- was the mechanic the proposal named for "the direct
-## plan does not play the longer pass". Measured, it did not separate the two
-## plans on length either: `pass_length` t=1.32, and `test_tactics` went red
-## because it took the second separating measure with it. So directness is not
-## expressed through length, and the open football question in 27 is still open --
-## with one candidate answer now struck off it.
-## The feint from a standstill: how close the man has to be for there to be
-## anything to feint at, and what starting from nothing costs against cutting at
-## pace. See `SimCarryOptions.try_beat`.
-const FEINT_RANGE := 3.2
-const FEINT_COST := 0.55
 ## The feint as a candidate (`SimCarryOptions.add_feint`): how long the body is sold before
 ## the ball moves. A quarter of a second is a dropped shoulder, and it is what
 ## the act costs against knocking it past him at once.
@@ -376,10 +273,6 @@ const FEINT_HOLD := 0.25
 const DRIVEN_LANE := 0.55
 const DRIVEN_PACE := 1.9
 const DRIVEN_TOUCH := 0.82
-## How much more of the lane the bent ball must survive before the driven
-## candidate becomes the curled one. `OPENING_MIN`'s shape and reason: below
-## this it is the same option and the bend is theatre.
-const CURL_MIN := 0.05
 ## What a trivela keeps of the success it was priced at. The outside of the
 ## boot is the harder surface, and `SimTouch.TRIVELA_SIGMA` charges the strike
 ## the same fact; this is the half the decision sees, so the flipped bend is a
@@ -387,45 +280,9 @@ const CURL_MIN := 0.05
 const TRIVELA_CONTROL := 0.85
 const LOFTED_FROM := 24.0
 const MAX_GROUND_PASS := 32.0
-## **45 to 55, 2026-08-23** (owner). The old ceiling was shorter than football's
-## own long ball: a switch from one touchline to the other on a 68 m pitch is
-## fifty-odd metres and a goalkeeper's kick is more, and `switch` measured what
-## that costs -- the free man on the far side was 54 m away, so the ball the
-## scenario is named for was never a candidate and the first decision of every
-## trial was twelve carries and a hold. `SimTouch.strike_range` still caps every
-## ball by the man striking it, so this is a ceiling on the act and not a promise
-## about anybody's leg.
-const MAX_LOFTED_PASS := 55.0
 ## How much grass a touch has to leave between the ball and the line. A ball
 ## that stops exactly on the paint is a ball nobody can do anything with.
 const LINE_MARGIN := 1.2
-## Standing penalties on the two passes that flatter themselves: they look
-## valuable because they end up further forward, and they are much harder than
-## the value function alone admits.
-const THROUGH_BALL_BIAS := 0.55
-const LOFTED_BIAS := 0.30
-## How many teammates get fully scored as pass targets.
-##
-## Scoring a pass properly costs a pitch-control evaluation, an interception
-## sweep and an execution-accuracy estimate, so doing it for all ten teammates
-## times three pass kinds is most of the cost of the whole engine. A cheap
-## pre-filter over values already computed this tick throws away the options
-## nobody was ever going to take, and the softmax cannot tell the difference.
-##
-## **Six was the cost of a saving that does not exist, and it is nine.** Measured
-## once the tally beside it was built: at six the cap bound on **78% of decisions
-## and threw away 2.6 men each**, so the passer's options were chosen by the proxy
-## score above and its three guarantee patches rather than by the model. The
-## paragraph above assumed a decision happens constantly; a full match holds about
-## 650 of them, so the whole cap was saving about 1,700 pass scorings. A
-## full-length `diagnose` on seed 7 runs 16.2 s at six and 16.6 s at nine, which is
-## one run of a diverging match against another and therefore no measurable cost
-## at all. At nine the cap binds on 20% and drops 0.9 men, which is a bound rather
-## than a chooser.
-const MAX_PASS_TARGETS := 9
-## The nearest teammates are always considered whatever the filter thinks, so a
-## player under pressure never loses their safe ball.
-const ALWAYS_KEEP_NEAREST := 2
 ## The switch of play. How far across the pitch a man has to be to count as one,
 ## how much grass around him counts as free, and what the anti-hoof prior gives
 ## back for it. `LOFTED_BIAS` exists to stop the engine
@@ -683,41 +540,8 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## areas is not this term's job: a pre-agreed ball is a decision already made,
 ## and the give-and-go and pattern biases still argue for it.
 const PREPARE_SECONDS := 0.8
-## How much of the beat the flight of an incoming ball can pay for. It used to
-## pay all of it -- any ordinary flight banked the whole `PREPARE_SECONDS`, so
-## the moment a receiver's controlled touch landed he was fully set to strike,
-## and the reception was touch-pass with nothing between. The flight buys the
-## scan; it cannot buy the body over the next ball, and that half starts at his
-## first touch. Below `PREPARE_SECONDS` on purpose: every reception now carries
-## a short visible beat -- touch, set, play -- which is the composed look the
-## owner asked for (2026-08-25) in place of the machine-gun release. Above
-## `SET_STRIKE_FLOOR`, also on purpose: a first-time strike at the end of a
-## flight is a different act and keeps its full readiness through the other
-## branch of `readiness`.
-const FLIGHT_PREP_CAP := 0.1
 ## What a wholly unprepared strike keeps of its accuracy.
 const SET_SUCCESS_FLOOR := 0.5
-## And below this much orientation there is no strike at goal on the list at all.
-##
-## The damp above prices a rushed strike and cannot forbid one, and half of
-## `success` is not enough to lose the pick against the compressed match's
-## `shot_appetite`, which is 5.7 at the nine-minute clock. Measured on
-## `shot-edge` (`./run.sh replay --scenario shot-edge --seed 4001 --tick 1`):
-## with `set 0.50` already applied the shot scores 0.1356 against the settling
-## touch's 0.0820, takes **98%** of the softmax, and is struck at **0.01 s** --
-## 1.0 shots and 0.0 carries a trial, every trial, from a man who has this
-## instant come by the ball with two centre-backs four metres in front of him
-## (`docs/THE_FOOTBALL.md` 41).
-##
-## Two multipliers on opposite sides of one product cannot be compared by
-## tuning either: the appetite is the compressed clock's scoring fit and is one
-## object (`docs/INVARIANTS.md`), and the beat is a fact about a body. So the
-## beat is a gate as well as a price, and the gate is narrow -- only a man whose
-## ball is already under his control and who has had *no* look at all. A ball
-## arriving with pace is a first-time strike and a different act: `readiness`
-## counts its flight as preparation, and this is skipped for it besides.
-## Everything above the floor is priced by the damp exactly as before.
-const SET_STRIKE_FLOOR := 0.25
 
 
 ## Seconds of orientation this player has had: time on the ball this spell,
@@ -1040,6 +864,10 @@ static func _marker_gap(ctx: SimContext, mate: SimPlayer) -> float:
 	return near.dist_to(mate.pos) if near != null else 99.0
 
 
+## Probe-only: the softmax plays the knock past a man whenever it is listed.
+static var debug_force_push := false
+
+
 static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	var n := candidates.size()
 	if _weights.size() != n:
@@ -1093,7 +921,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	var idx: int = ctx.rng.weighted_index(_weights)
 	if idx < 0:
 		idx = 0
-	if SimPassOptions.debug_force_push:
+	if debug_force_push:
 		# An instrument, never the match: play the best knock past a man
 		# whenever one is on the list, so its price can be read against what
 		# it does. `tools/_pressure_probe.gd`.

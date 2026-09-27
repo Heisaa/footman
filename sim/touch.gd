@@ -268,6 +268,20 @@ static func playable_height(player: SimPlayer, ball_y: float) -> bool:
 # --- The primitive ----------------------------------------------------------
 
 
+## How much of the beat the flight of an incoming ball can pay for. It used to
+## pay all of it -- any ordinary flight banked the whole `PREPARE_SECONDS`, so
+## the moment a receiver's controlled touch landed he was fully set to strike,
+## and the reception was touch-pass with nothing between. The flight buys the
+## scan; it cannot buy the body over the next ball, and that half starts at his
+## first touch. Below `PREPARE_SECONDS` on purpose: every reception now carries
+## a short visible beat -- touch, set, play -- which is the composed look the
+## owner asked for (2026-08-25) in place of the machine-gun release. Above
+## `SET_STRIKE_FLOOR`, also on purpose: a first-time strike at the end of a
+## flight is a different act and keeps its full readiness through the other
+## branch of `readiness`.
+const FLIGHT_PREP_CAP := 0.1
+
+
 ## Applies an impulse and a spin, stamps provenance, and logs the touch. Every
 ## action funnels through here.
 static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, spin: Vector3, target_id: int = -1, extra: Dictionary = {}) -> void:
@@ -293,10 +307,10 @@ static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, s
 		player.spell_prep_seconds = 0.0
 		if ctx.ball.last_touch_tick >= 0:
 			# Capped: the flight pays for the scan, not for the body over the
-			# next strike. See `SimDecision.FLIGHT_PREP_CAP`.
+			# next strike. See `FLIGHT_PREP_CAP`.
 			player.spell_prep_seconds = minf(
 				float(ctx.tick_index - ctx.ball.last_touch_tick) * SimConsts.DT,
-				SimDecision.FLIGHT_PREP_CAP)
+				FLIGHT_PREP_CAP)
 	# Counted before the launch, because it is a fact about the man striking it.
 	if is_footed(kind):
 		var line := SimConsts.horizontal(vel)

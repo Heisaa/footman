@@ -242,79 +242,15 @@ static func _measure_exposure(ctx: SimContext, team: int) -> float:
 	return out
 
 
-## How much a teammate's committed offer bids up the pass that serves it.
-##
-## The receiver's half of the decision. An off-ball run is currently a thing a
-## player does *at* the ball rather than a thing he asks for: he commits, he
-## runs, and the man on the ball weighs him exactly as he would weigh anybody
-## standing in the same place. So a run that is ignored costs nothing and
-## teaches nobody anything, which is the same complaint PLAN.md §5.3 makes about
-## a pattern that fires and never resolves.
-##
-## Sized by how much of a claim each offer is. Coming to meet the ball is an
-## invitation; going past the last defender is a demand, and it is the one that
-## expires -- he is either found or he is offside, back onside, or blown.
-##
-## Moving into space used to be third of the three at 1.08, on the reasoning that
-## it is barely more than standing well. It was, when it was a six-metre shuffle.
-## It is now a nine-metre run gaining seven up the pitch, and 1.08 against the
-## length bias -- which is `1 / (1 + distance x 0.21)`, so 0.19 at twenty metres
-## against 0.32 at ten -- charged him for the running. Measured, a committed offer
-## of any kind held about 7% of the softmax weight, against the 6% an option
-## nobody favours gets on a list of seventeen: the whole receiver's half of the
-## decision was worth one percentage point.
-##
-## These are priors on a value the decision layer was going to use anyway
-## (PLAN.md §5.1), not a rule that the ball goes to whoever shouted.
-const CALL_SHOW := 1.15
-const CALL_SPACE := 1.3
-const CALL_BEHIND := 1.5
-## The man attacking the cross, and the largest of them, because his run is the
-## most specific claim on the pitch: he is not offering to receive it somewhere,
-## he is going to one of the three places the ball is already being aimed at.
-const CALL_BOX := 1.6
-
 ## How long the man who laid it off stays a preferred option, in seconds, and
 ## what his return ball is worth over its map value while he does.
 const GIVE_AND_GO_WINDOW := 1.4
 const GIVE_AND_GO_BIAS := 1.45
 
-## Seconds of the receiver's onward carry that a pass is credited with.
-##
-## Expected threat is a single-step model: it answers what the grass under the
-## ball is worth and cannot answer what the man arriving on it is about to do
-## with it. Those differ most for exactly the pass worth playing -- a ball in
-## behind is priced as a patch of turf near the corner of the box when what it
-## actually is is a striker running at an unset defence with the goal in front
-## of him. `SimPassModel.arrival_gain` gives him this long to carry it before anyone gets
-## near, and credits the pass with the threat he builds, discounted by whether
-## his side will still own the ball when he gets there.
-##
-## It is a second step and not a solution: a real answer needs the defence's
-## orientation, which the engine does not model. Kept short for that reason.
-const RECEIVER_CARRY_SECONDS := 0.9
-## And how long he gets when there is nobody in front of him at all.
-##
-## The short window was charged to every arrival alike, which made it the wrong
-## number twice over: generous for a man taking it in a crowded pocket, and absurd
-## for a man through on goal, who is going to run at it until somebody makes him
-## stop. Measured before this went in, a through ball's `gain` was 0.038 against
-## 0.097 for the option that beat it — **the most dangerous ball in football
-## scored below the average of what it lost to**, because the grass it lands on
-## looks like any other grass that far out.
-##
-## Two and a half seconds is the honest length of an unopposed run at the ball's
-## pace, and it is bounded by the distance to goal, so nothing here can price a
-## carry through the net. `CLEAR_BODY` is what one man in the way is worth: two
-## defenders between him and the goal and the window is back to about where it
-## started.
-const CLEAR_CARRY_SECONDS := 2.6
-const CLEAR_BODY := 0.55
-## Width of the corridor a man running at goal is judged to be running in. The
-## same figure the shape uses for a channel, and wider than the shot-blocking
-## lane on purpose: a defender two metres off the line of his run is in front of
-## him, whatever the geometry says about the ball.
-const CLEAR_LANE := 6.0
+
+## How long after winning the ball back the priority is still to secure it
+## rather than to advance it, in seconds.
+const REGAIN_WINDOW := 2.0
 
 
 ## How recently this player won the ball back, as 1 at the instant of the
@@ -332,9 +268,9 @@ const CLEAR_LANE := 6.0
 ## them trade it until somebody hoofs it.
 static func regain_urgency(ctx: SimContext, player: SimPlayer) -> float:
 	var elapsed := float(ctx.tick_index - player.regain_tick) / float(SimConsts.TICK_HZ)
-	if elapsed < 0.0 or elapsed >= SimDecision.REGAIN_WINDOW:
+	if elapsed < 0.0 or elapsed >= REGAIN_WINDOW:
 		return 0.0
-	return 1.0 - elapsed / SimDecision.REGAIN_WINDOW
+	return 1.0 - elapsed / REGAIN_WINDOW
 
 
 ## How much the ball forward is worth in the seconds after winning it back.

@@ -132,6 +132,21 @@ static func add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_OPENING, false)
 
 
+## **27, tried and not the answer.** Making a direct plan charge less per metre of
+## pass length -- 0.165 against a patient plan's 0.255, either side of the single
+## 0.21 that is still used -- was the mechanic the proposal named for "the direct
+## plan does not play the longer pass". Measured, it did not separate the two
+## plans on length either: `pass_length` t=1.32, and `test_tactics` went red
+## because it took the second separating measure with it. So directness is not
+## expressed through length, and the open football question in 27 is still open --
+## with one candidate answer now struck off it.
+## The feint from a standstill: how close the man has to be for there to be
+## anything to feint at, and what starting from nothing costs against cutting at
+## pace. See `SimCarryOptions.try_beat`.
+const FEINT_RANGE := 3.2
+const FEINT_COST := 0.55
+
+
 ## The feint: a body turned without the ball, and the knock the other way.
 ##
 ## `try_beat` already rolls a feint from a standstill *inside* a scored touch,
@@ -155,7 +170,7 @@ static func add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, ch
 		ctx.tallies.decision.feint_gate[1] += 1
 		return
 	var gap := challenger.dist_to(player.pos)
-	if gap > SimDecision.FEINT_RANGE or gap < 1e-3:
+	if gap > FEINT_RANGE or gap < 1e-3:
 		ctx.tallies.decision.feint_gate[2] += 1
 		return
 	var to_me := SimConsts.horizontal(player.pos - challenger.pos) / gap
@@ -213,6 +228,12 @@ static func add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, ch
 const FEINT_GATES := ["no man closing", "moving", "too far", "not committed", "no probe", "offered"]
 
 
+## Logistic width, in seconds, on the race between carrier and challenger for a
+## dribble's landing point. Tighter than the pitch-control equivalent because
+## this is one race between two known men, not a field-wide average.
+const ESCAPE_TAU := 0.30
+
+
 ## The race for a dribble's landing point, between the carrier and the man
 ## closing on him.
 ##
@@ -237,7 +258,7 @@ static func _escape_value(challenger: SimPlayer, player: SimPlayer, target: Vect
 	# The carrier is not reacting to anything: he has just chosen this himself.
 	var mine := SimValueField.time_to_arrive(player, target, 0.0)
 	var theirs := SimValueField.time_to_arrive(challenger, target, challenger.reaction)
-	return clampf(1.0 / (1.0 + exp(-(theirs - mine) / SimDecision.ESCAPE_TAU)), 0.02, 1.0)
+	return clampf(1.0 / (1.0 + exp(-(theirs - mine) / ESCAPE_TAU)), 0.02, 1.0)
 
 
 ## Beating a man with the cut. The knock past a man is a foot race; this is the other
@@ -385,7 +406,7 @@ static func try_beat(ctx: SimContext, player: SimPlayer, dir: Vector3) -> bool:
 	# built to have both ends of (`PLAN.md` §14).
 	var travel := SimConsts.horizontal(player.vel)
 	var standing := travel.length() < 1.5
-	if standing and challenger.dist_to(player.pos) > SimDecision.FEINT_RANGE:
+	if standing and challenger.dist_to(player.pos) > FEINT_RANGE:
 		return false
 	var d := SimConsts.horizontal(dir)
 	if d.length() < 1e-4:
@@ -420,7 +441,7 @@ static func beat_odds(player: SimPlayer, challenger: SimPlayer, closing: float, 
 		- (challenger.attrs.tackling * 0.5 + challenger.attrs.agility * 0.5)
 	var p: float = BEAT_BASE * clampf(0.5 + edge, 0.15, 0.95) * clampf(closing / 6.0, 0.4, 1.2)
 	if standing:
-		p *= lerpf(SimDecision.FEINT_COST, 1.0, player.attrs.agility)
+		p *= lerpf(FEINT_COST, 1.0, player.attrs.agility)
 	return clampf(p, 0.02, 0.7)
 
 
@@ -439,6 +460,59 @@ static func beat_roll(ctx: SimContext, player: SimPlayer, challenger: SimPlayer,
 			SimReferee.award_foul(ctx, challenger, player, closing)
 			return true
 	return false
+
+
+## Where a touch stops being a way of covering ground and starts being a way of
+## setting yourself: the distance from the goal at which touches begin to shorten,
+## and the size they shorten to on top of it.
+## How far down a line a carrier is judged to be going, in seconds of his own
+## running. The distance every term in a carry's score is read at.
+##
+## It is not the size of the touch, and the two had been one expression for a
+## long time without it showing. `carry_room` answers "how big a touch fits
+## here", which is a *gap* between him and the ball; this answers "how far down
+## this line is he going", which is where the defender, the touchline and the
+## goalkeeper actually are. The mixture was survivable only because the number
+## that dominated it was `carry_travel` -- the ball's journey if he never touched
+## it again, which is eight to twenty times the journey he plays. Correcting that
+## to `touch_travel` collapsed the horizon with it: at twenty-one metres from
+## goal the forward probe came back priced **two metres in front of his own
+## feet**, which is exactly the short-sightedness `SimCarryOptions.add_dribbles`' own comment was
+## written to prevent, and it is why a striker through on goal could never price
+## running the ball into the box and shot from wherever he stood instead (owner,
+## watching the one-on-one).
+##
+## A second or so of his own running is what "still going this way a few touches
+## from now" means for a man at pace, and it is bounded below by the ordinary
+## probe distance so a walking carrier still looks further than his own boot.
+const CARRY_HORIZON_SECONDS := 1.2
+
+
+## How far off the line to the man the knock past him is aimed, in radians:
+## past his shoulder, either side. See `SimCarryOptions.add_dribbles`.
+const BURST_SHOULDER := 0.7
+
+
+## The same measure for the knock past a man, which is deliberately further than
+## his stride -- that is what makes it a foot race rather than a carry -- and the
+## pace below which the knock into empty space is not a foot race at all. A
+## jogger who launches it nine metres into nothing has not gone anywhere, he
+## has given it away. The knock past a *man* has no pace gate: the stride he
+## can make from his pace sizes it (`stride_run`), and a knock that does not
+## finish past the man is not offered.
+const BURST_SECONDS := 1.2
+const BURST_PACE := 3.5
+
+
+## Dribble probe directions, in the canonical attacking frame.
+const DRIBBLE_DIRS := 8
+const DRIBBLE_DISTANCE := 4.5
+
+
+## Probe switch: when true, a dribble candidate carries a "parts" dictionary of
+## its success factors. Off in play -- the dictionary is allocation per probe --
+## and turned on only by the factor probes in tools/.
+static var debug_parts := false
 
 
 static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
@@ -461,15 +535,15 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 	# you took it from is turning back onto you and his nearest support is still
 	# in the pocket. Play it, do not carry it.
 	var settle: float = lerpf(1.0, 0.45, regain)
-	for i in SimDecision.DRIBBLE_DIRS:
-		var angle := TAU * float(i) / float(SimDecision.DRIBBLE_DIRS)
+	for i in DRIBBLE_DIRS:
+		var angle := TAU * float(i) / float(DRIBBLE_DIRS)
 		var dir := Vector3(cos(angle), 0.0, sin(angle))
 		# How big a touch there is room for this way. A direction with no room
 		# for even the smallest touch is not a direction he can carry the ball
 		# in, and leaving it on the list was how an unpressured carrier walked
 		# the ball over the line: clamped back inside the pitch, the probe
 		# looked exactly like one played along it.
-		var wanted := SimCarryModel.close_control(ctx, player, SimDecision.DRIBBLE_DISTANCE)
+		var wanted := SimCarryModel.close_control(ctx, player, DRIBBLE_DISTANCE)
 		var along_dir: float = maxf(player.vel.dot(dir), 0.0)
 		var horizon := SimCarryModel.carry_room(ctx, player, dir, wanted)
 		if horizon < SimTouch.DRIBBLE_AHEAD_FLOOR:
@@ -502,7 +576,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# pace bought. Read off the direction, at the pace it gives him, never
 		# the pace he happens to have.
 		var run_pace: float = SimMovement.carry_pace_for(ctx, player, dir) * player.max_speed()
-		var pursuit: float = maxf(maxf(along_dir, run_pace) * SimDecision.CARRY_HORIZON_SECONDS, SimDecision.DRIBBLE_DISTANCE)
+		var pursuit: float = maxf(maxf(along_dir, run_pace) * CARRY_HORIZON_SECONDS, DRIBBLE_DISTANCE)
 		pursuit = minf(pursuit, maxf(ctx.pitch.run_room(ctx.ball.ground_pos(), dir, SimDecision.LINE_MARGIN), 0.0))
 		pursuit = minf(pursuit, maxf(SimCarryModel.keeper_room(ctx, ctx.ball.ground_pos(), dir, player.team, along_dir), 0.0))
 		var reach: float = minf(horizon, SimCarryModel.stride_room(player, dir))
@@ -517,7 +591,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# the chosen touch was the long one whatever the traffic in front of him.
 		# This is the room, in metres, and nothing else.
 		var space: float = clampf((reach - SimTouch.DRIBBLE_AHEAD_FLOOR)
-			/ maxf(SimDecision.DRIBBLE_DISTANCE - SimTouch.DRIBBLE_AHEAD_FLOOR, 0.1), 0.0, 1.0)
+			/ maxf(DRIBBLE_DISTANCE - SimTouch.DRIBBLE_AHEAD_FLOOR, 0.1), 0.0, 1.0)
 		# And where that touch puts the ball, asked of the primitive that will play
 		# it rather than guessed at here.
 		#
@@ -655,7 +729,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 			"max_ahead": reach,
 			"bias": tactics.retention_bias() * lerpf(0.85, 1.1, 0.5 + forwardness * 0.5) * settle,
 		})
-		if SimPassOptions.debug_parts:
+		if debug_parts:
 			SimDecision.candidates[SimDecision.candidates.size() - 1]["parts"] = {
 				"ctrl": ctx.value.control_at_pass(ctx, landing, player.team, when, player.id, chal_id),
 				"escape": escape,
@@ -692,7 +766,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 	# challenger in sight.
 	var running := SimConsts.horizontal(player.vel)
 	var dirs: Array[Vector3] = []
-	if running.length() >= SimDecision.BURST_PACE:
+	if running.length() >= BURST_PACE:
 		dirs.append(running.normalized())
 	if challenger != null:
 		var to_man := SimConsts.horizontal(challenger.pos - ctx.ball.ground_pos())
@@ -700,11 +774,30 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		if gap > 0.3 and gap <= SimContext.CHALLENGE_SIGHT and to_man.dot(player.heading_dir()) > 0.0:
 			var line := to_man / gap
 			for side in [-1.0, 1.0]:
-				var d := line.rotated(Vector3.UP, SimDecision.BURST_SHOULDER * side)
-				if dirs.is_empty() or dirs[0].dot(d) < cos(SimDecision.BURST_SHOULDER * 0.5):
+				var d := line.rotated(Vector3.UP, BURST_SHOULDER * side)
+				if dirs.is_empty() or dirs[0].dot(d) < cos(BURST_SHOULDER * 0.5):
 					dirs.append(d)
 	for burst_dir in dirs:
 		_add_burst(ctx, player, challenger, burst_dir, skill, settle, tactics)
+
+
+## And how far past him is still a take-on rather than a ball into the corner.
+## The upper end of the same window, in the same frame.
+const BURST_PAST_MAX := 8.0
+
+
+## How far past the man the ball has to finish for the knock to be a foot race
+## rather than a touch he can stick a boot on -- his reach and a stride.
+##
+## In metres over the *grass*, which is the frame the man is standing in. The
+## gate this replaces was `push < BURST_DISTANCE * 0.55`, five metres of *gap*,
+## and the two are not the same test at any pace a footballer runs: measured on
+## `take-on` at 5 m/s, five metres of gap is a **21.6 m** ball arriving 4.3
+## seconds later, which `control_at_time` correctly prices at nothing because by
+## then the whole defence is level with it. The engine's only take-on was a hoof
+## into the corner wearing a take-on's name, and it scored `succ 0.00`
+## (`docs/THE_FOOTBALL.md` 45).
+const BURST_CLEAR := 2.5
 
 
 ## The knock past a man (or into space) down one line, priced and listed.
@@ -730,7 +823,7 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	# has just got going is accelerating, which `stride_run` knows and
 	# `stride_room` does not. Read off his standing pace, a jogging carrier
 	# was refused every knock past a man two metres in front of him.
-	push = minf(push, SimCarryModel.stride_run(player, burst_dir, SimDecision.BURST_SECONDS))
+	push = minf(push, SimCarryModel.stride_run(player, burst_dir, BURST_SECONDS))
 	# In a one-on-one the man to beat is the keeper, who is never a challenger.
 	var beat_man := challenger
 	if round_keeper and beat_man == null:
@@ -748,8 +841,8 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	if beat_man != null:
 		beat_along = SimConsts.horizontal(beat_man.pos - ctx.ball.ground_pos()).dot(burst_dir)
 	if beat_along > 0.0:
-		push = minf(push, SimCarryModel.carry_push_for(ctx, player, burst_dir, beat_along + SimDecision.BURST_PAST_MAX))
-		if SimCarryModel.carry_travel(ctx, player, burst_dir, push) < beat_along + SimDecision.BURST_CLEAR:
+		push = minf(push, SimCarryModel.carry_push_for(ctx, player, burst_dir, beat_along + BURST_PAST_MAX))
+		if SimCarryModel.carry_travel(ctx, player, burst_dir, push) < beat_along + BURST_CLEAR:
 			return  # It does not finish past him, so it is not a foot race.
 	elif push < SimDecision.BURST_DISTANCE * (0.35 if round_keeper else 0.55):
 		return  # Not enough grass for this to be the knock it was scored as.
@@ -867,7 +960,7 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		"push": push,
 		"bias": tactics.retention_bias() * lerpf(0.9, 1.25, player.attrs.pace) * settle,
 	})
-	if SimPassOptions.debug_parts:
+	if debug_parts:
 		var beat_id: int = beat_man.id if beat_man != null else -1
 		SimDecision.candidates[SimDecision.candidates.size() - 1]["parts"] = {
 			"ctrl": ctx.value.control_at_pass(ctx, arrival, player.team, burst_seconds, player.id, beat_id, true),

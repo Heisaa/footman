@@ -234,6 +234,27 @@ static func settle_room(ctx: SimContext, player: SimPlayer, dir: Vector3, wanted
 	return wanted if is_inf(room) else minf(wanted, maxf(room, 0.0))
 
 
+## How far in front of himself a carrier puts the ball, in seconds of his own
+## running. `SimTouch.dribble` has claimed since it was written that the touch is
+## "matched to stride", and nothing in it ever was: the size came off the room and
+## the score and never once off the speed of the man playing it.
+##
+## Measured on seed 7, that is the whole of the complaint that the ball gets away
+## from them. A carry pushed it 2.3 m in front while the carrier was travelling at
+## about 2.9 m/s -- the ball leaves his foot at 5.3 -- so a jogging player struck
+## every touch as though he were sprinting onto it, and then had to sprint onto
+## it. A footballer's touch is about half a second of his own running ahead, and
+## that is a *rate*: it is what makes a man at full pace push it four metres and
+## the same man shifting it inside his own body length keep it under his sole,
+## from one rule rather than two.
+##
+## It bootstraps rather than locking, which is the thing to watch. A standing
+## player gets the floor, the floor is enough of a gap for `SimMovement` to pace
+## him at it, and the touch after that is bigger because he is quicker. That is
+## also how a footballer starts a run.
+const TOUCH_SECONDS := 0.55
+
+
 ## How big a touch this direction is worth at the pace he is going.
 ##
 ## His speed *along the touch*, not his speed: a man running at eight metres a
@@ -241,7 +262,7 @@ static func settle_room(ctx: SimContext, player: SimPlayer, dir: Vector3, wanted
 ## the ball is going, and the touch that comes back is the short one it should
 ## be. Turning and carrying on are told apart by the geometry, with nothing
 ## authored about either.
-static func stride_room(player: SimPlayer, dir: Vector3, seconds: float = SimDecision.TOUCH_SECONDS) -> float:
+static func stride_room(player: SimPlayer, dir: Vector3, seconds: float = TOUCH_SECONDS) -> float:
 	var along: float = maxf(player.vel.x * dir.x + player.vel.z * dir.z, 0.0)
 	return maxf(along * seconds, SimTouch.DRIBBLE_AHEAD_FLOOR)
 

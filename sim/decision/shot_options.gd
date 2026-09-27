@@ -3,6 +3,29 @@ extends RefCounted
 ## The shot and the chip as candidates, and what a shot is worth.
 
 
+## And below this much orientation there is no strike at goal on the list at all.
+##
+## The damp above prices a rushed strike and cannot forbid one, and half of
+## `success` is not enough to lose the pick against the compressed match's
+## `shot_appetite`, which is 5.7 at the nine-minute clock. Measured on
+## `shot-edge` (`./run.sh replay --scenario shot-edge --seed 4001 --tick 1`):
+## with `set 0.50` already applied the shot scores 0.1356 against the settling
+## touch's 0.0820, takes **98%** of the softmax, and is struck at **0.01 s** --
+## 1.0 shots and 0.0 carries a trial, every trial, from a man who has this
+## instant come by the ball with two centre-backs four metres in front of him
+## (`docs/THE_FOOTBALL.md` 41).
+##
+## Two multipliers on opposite sides of one product cannot be compared by
+## tuning either: the appetite is the compressed clock's scoring fit and is one
+## object (`docs/INVARIANTS.md`), and the beat is a fact about a body. So the
+## beat is a gate as well as a price, and the gate is narrow -- only a man whose
+## ball is already under his control and who has had *no* look at all. A ball
+## arriving with pace is a first-time strike and a different act: `readiness`
+## counts its flight as preparation, and this is skipped for it besides.
+## Everything above the floor is priced by the damp exactly as before.
+const SET_STRIKE_FLOOR := 0.25
+
+
 static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	var from := ctx.ball.pos
@@ -12,7 +35,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	# The beat, as a gate. See `SET_STRIKE_FLOOR`; `_apply_set_damp` is the price
 	# either side of it, and this is before `add_chip` because a chip at goal is
 	# a strike and earns the same beat.
-	if not first_time and SimDecision.readiness(ctx, player) < SimDecision.SET_STRIKE_FLOOR:
+	if not first_time and SimDecision.readiness(ctx, player) < SET_STRIKE_FLOOR:
 		return
 	var aim := pick_shot_aim(ctx, player, goal)
 	var quality := expected_goals(ctx, player, from, aim, first_time)
@@ -168,6 +191,18 @@ static func shot_power(distance: float) -> float:
 	return clampf(0.5 + distance / 40.0, 0.45, 1.0)
 
 
+## Measured on the day it landed, twenty seeds: **it costs 1.58 goals a match**
+## (4.04 to 2.46) and 0.07 of the conversion rate. That is the largest single
+## scoring move in the engine's history and it is a *correction*, not a tuning
+## choice -- the model was pricing a shot struck at a flat-out sprint by a spent
+## man as if he were set and fresh. `PLAN.md` §11.1.1 and `CLAUDE.md` both say a
+## mechanic is not softened to protect a statistic, so it stays and the number is
+## recorded here rather than absorbed. One line each to lift if the owner wants
+## the goal count back before the tuning freeze.
+const SHOT_AT_PACE := 0.72
+const SHOT_SPENT := 0.80
+
+
 ## `first_time` is a strike at an arriving ball, which has no wind-up for
 ## the bodies in front of it to read.
 static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
@@ -218,8 +253,8 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	# body over it, and a man at the end of ninety minutes, whose strike has gone.
 	# Neither appears anywhere else in this function.
 	var running: float = SimConsts.horizontal_length(player.vel) / maxf(player.max_speed(), 0.1)
-	base *= lerpf(1.0, SimDecision.SHOT_AT_PACE, clampf(running, 0.0, 1.0))
-	base *= lerpf(SimDecision.SHOT_SPENT, 1.0, clampf(player.stamina, 0.0, 1.0))
+	base *= lerpf(1.0, SHOT_AT_PACE, clampf(running, 0.0, 1.0))
+	base *= lerpf(SHOT_SPENT, 1.0, clampf(player.stamina, 0.0, 1.0))
 	# Bodies in the way. A man mid-recovery is not one of them: a keeper who
 	# has committed and a defender the cut has just left are on the ground or
 	# facing the wrong way, and the moment they are is *the* moment to strike
@@ -258,9 +293,6 @@ static func _pressure_after(ctx: SimContext, player: SimPlayer, from: Vector3, s
 
 ## The pace the block model prices a shot at before the power is chosen.
 const SHOT_PRICED_SPEED := 22.0
-## A cross as the block reads it: its pace off the boot and how fast it climbs.
-const CROSS_BLOCK_SPEED := 20.0
-const CROSS_BLOCK_CLIMB := 6.0
 ## The share of his top speed a defender closes the shooting corridor at, over a
 ## delay: sideways, off a standing start, reading it.
 const CORRIDOR_CLOSE := 0.4
@@ -286,9 +318,6 @@ static func shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim
 ## How far off his line the keeper has to be before there is anything to chip
 ## him over, or to knock the ball round.
 const CHIP_KEEPER_OUT := 3.5
-## What a pass into the box keeps of the receiver's own shot: he still has to
-## take it and hit it. See the square-ball note in `SimPassOptions.add_passes`.
-const SQUARE_CONVERT := 0.6
 ## What a chip is worth at most. It is a finish that trades power for placement
 ## over a stranded man, not a better way to shoot.
 const CHIP_CEILING := 0.6

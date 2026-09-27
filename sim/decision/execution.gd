@@ -165,6 +165,11 @@ static func strike_target(c: Dictionary) -> Vector3:
 	return c["aim"] if int(c["action"]) == SimDecision.Action.SHOOT else c["point"]
 
 
+## A cross as the block reads it: its pace off the boot and how fast it climbs.
+const CROSS_BLOCK_SPEED := 20.0
+const CROSS_BLOCK_CLIMB := 6.0
+
+
 ## Plants him: the strike is queued for `seconds` from now and the body is
 ## committed for the wind-up (`SimPlayer.commit_move`, planted). The ball is
 ## forecast to the strike tick and he is carried to stand `PLANT_BEHIND`
@@ -235,8 +240,8 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		# And the man closing a crosser reads his backlift the same way. The
 		# ball leaves at a cross's pace and climbing, so only a body close in
 		# front of it gets there under it.
-		SimDuel.commit_blocks(ctx, player, at, line.normalized(), SimShotOptions.CROSS_BLOCK_SPEED,
-			at.y, SimShotOptions.CROSS_BLOCK_CLIMB, seconds)
+		SimDuel.commit_blocks(ctx, player, at, line.normalized(), CROSS_BLOCK_SPEED,
+			at.y, CROSS_BLOCK_CLIMB, seconds)
 	var power := float(c.get("power", 1.0 if bool(c.get("driven", false)) else 0.0))
 	player.strike_act["anim"] = SimTouch.windup_anim(kind, distance, power)
 	if run_ticks == 0:
@@ -552,10 +557,6 @@ static func one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, ta
 		player.pos.z + signf(player.pos.z - marker.pos.z) * 3.0), 1.5)
 	var back := ctx.value.control_at_time(ctx, target, player.team, ONE_TWO_TIME, -1)
 	return ctx.value.xt_at(player.team, target, ctx.pitch) * back * ONE_TWO_RETURN
-
-
-## The floor on the length prior for a pass whose value is the receiver's shot.
-const SHOT_PASS_LENGTH := 0.8
 
 
 ## The body's charge on a carry along `dir`: the hips' (`SimTouch.facing_control`),
