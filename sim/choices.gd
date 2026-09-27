@@ -133,3 +133,52 @@ static func at(row: int, slot: int) -> int:
 
 static func p_of(row: int) -> float:
 	return _p[row] if row >= 0 and row < _p.size() else NAN
+
+
+## Files one decision: the best-scoring kind against the best of any other, and
+## the share of the softmax the first held between the two. `scores` and
+## `weights` are the decision's own, index for index with `SimDecision.candidates`.
+static func note_decision(ctx: SimContext, player: SimPlayer, picked: int,
+		scores: PackedFloat32Array, weights: PackedFloat32Array) -> void:
+	var n := SimDecision.candidates.size()
+	var best := -1
+	for i in n:
+		if best < 0 or scores[i] > scores[best]:
+			best = i
+	if best < 0:
+		return
+	var kind_a := int(SimDecision.candidates[best]["action"])
+	var other := -1
+	for i in n:
+		if int(SimDecision.candidates[i]["action"]) == kind_a:
+			continue
+		if other < 0 or scores[i] > scores[other]:
+			other = i
+	if other < 0:
+		return
+	var kind_b := int(SimDecision.candidates[other]["action"])
+	var wa := 0.0
+	var wb := 0.0
+	var kinds := 0
+	for i in n:
+		var k := int(SimDecision.candidates[i]["action"])
+		kinds |= 1 << k
+		if k == kind_a:
+			wa += weights[i]
+		elif k == kind_b:
+			wb += weights[i]
+	var total := wa + wb
+	if total <= 0.0:
+		return
+	# Whether anybody was running in behind, which is the situation the through
+	# ball exists to serve and the only stage of that chain no event can reach: a
+	# run nobody played to leaves nothing in the log at all.
+	var flags := 0
+	for mate_id in ctx.teammate_ids(player.team):
+		if mate_id != player.id and SimOffBall.intent_of(ctx, ctx.players[mate_id]) == SimOffBall.BEHIND:
+			flags |= F_RUNNER_BEHIND
+			break
+	note(ctx.tick_index, ctx.possession_id, player.team,
+		kind_a, kind_b, int(SimDecision.candidates[picked]["action"]), wa / total,
+		ctx.ball.pos.x * ctx.pitch.attack_dir(player.team), absf(ctx.ball.pos.z),
+		kinds, flags)

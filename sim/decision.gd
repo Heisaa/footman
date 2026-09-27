@@ -1105,7 +1105,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 			idx = best_push
 	ctx.tallies.decision.record_choice(player.id, idx)
 	if SimChoices.enabled:
-		_note_choice(ctx, player, idx)
+		SimChoices.note_decision(ctx, player, idx, _scores, _weights)
 	_last_pick = idx
 	_last_temp = temp
 	_last_spread = spread
@@ -1134,51 +1134,6 @@ static func _floored_kind(c: Dictionary) -> bool:
 		Action.DRIBBLE, Action.HOLD, Action.SET, Action.DUMMY, Action.CLEAR:
 			return true
 	return false
-
-
-static func _note_choice(ctx: SimContext, player: SimPlayer, picked: int) -> void:
-	var n := candidates.size()
-	var best := -1
-	for i in n:
-		if best < 0 or _scores[i] > _scores[best]:
-			best = i
-	if best < 0:
-		return
-	var kind_a := int(candidates[best]["action"])
-	var other := -1
-	for i in n:
-		if int(candidates[i]["action"]) == kind_a:
-			continue
-		if other < 0 or _scores[i] > _scores[other]:
-			other = i
-	if other < 0:
-		return
-	var kind_b := int(candidates[other]["action"])
-	var wa := 0.0
-	var wb := 0.0
-	var kinds := 0
-	for i in n:
-		var k := int(candidates[i]["action"])
-		kinds |= 1 << k
-		if k == kind_a:
-			wa += _weights[i]
-		elif k == kind_b:
-			wb += _weights[i]
-	var total := wa + wb
-	if total <= 0.0:
-		return
-	# Whether anybody was running in behind, which is the situation the through
-	# ball exists to serve and the only stage of that chain no event can reach: a
-	# run nobody played to leaves nothing in the log at all.
-	var flags := 0
-	for mate_id in ctx.teammate_ids(player.team):
-		if mate_id != player.id and SimOffBall.intent_of(ctx, ctx.players[mate_id]) == SimOffBall.BEHIND:
-			flags |= SimChoices.F_RUNNER_BEHIND
-			break
-	SimChoices.note(ctx.tick_index, ctx.possession_id, player.team,
-		kind_a, kind_b, int(candidates[picked]["action"]), wa / total,
-		ctx.ball.pos.x * ctx.pitch.attack_dir(player.team), absf(ctx.ball.pos.z),
-		kinds, flags)
 
 
 ## Every candidate scored, with one term optionally neutralised.
