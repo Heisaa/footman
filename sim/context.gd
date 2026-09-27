@@ -17,6 +17,9 @@ var ball: SimBall
 var trajectory: SimTrajectory
 var _trajectory_dirty := true
 var telemetry: SimTelemetry
+## What the engine counts about itself, for `diagnose`. Nothing in the football
+## reads it.
+var tallies := SimTallies.new()
 var ballistics: SimBallistics
 var value: SimValueField
 

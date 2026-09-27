@@ -259,65 +259,6 @@ const CROSS_COMING_HOLD := 1.0
 const MEET_EASE := 2.2
 const MEET_PACE := 0.9
 
-## Per-match tallies by kind: how many of each were made, how many ended with
-## the ball at that player's feet, and how far he ran to offer.
-##
-## Counted rather than logged. An intent is taken several times a second across
-## a team, so putting each one in the event log would bury everything else in
-## it -- but a run nobody ever judges is a run nobody can learn anything from
-## (PLAN.md §5.3 makes the same argument about patterns), and "space: 88 taken,
-## 11% found" is the whole answer to whether this layer is doing its job.
-static var made := PackedInt32Array()
-static var received := PackedInt32Array()
-static var cut_short := PackedInt32Array()
-static var travel := PackedFloat32Array()
-## Net ground gained up the pitch by every offer of each kind. A layer meant to
-## make a team available that quietly walks it backwards would show up here and
-## nowhere else.
-static var forward := PackedFloat32Array()
-
-## The receiver's half of the decision, which `received` cannot see.
-##
-## "Space: 374 taken, 2% received" is two completely different faults wearing the
-## same number, and they want opposite fixes. Either the man on the ball never had
-## this run on his list at all -- `_shortlist` keeps six of ten teammates and ranks
-## them by the expected threat of the grass each is standing on, which for a man
-## mid-run is the grass he is leaving -- or it was on the list every time and lost,
-## in which case the run is fine and what is wrong is what the pass is worth.
-##
-## `offered` counts the runs that were a scored pass candidate at least once
-## before they expired. `weight` sums the largest share of the softmax the run's
-## own ball ever held, so `weight / made` is what an average offer was actually
-## worth to the man who could have played it.
-static var offered := PackedInt32Array()
-static var weight := PackedFloat32Array()
-
-## Runs that ended because the possession ended in a shot. Split out of
-## `cut_short`, which was counting them as failures. See `_expire`.
-static var shot := PackedInt32Array()
-
-## Which of the six ideas a man off the ball actually gets to have.
-##
-## Everything above counts runs that were *taken*: 35 in behind and 6 into the box
-## in a match against 487 into space. That number cannot say which of three
-## different things went wrong, and they want three different fixes — the option
-## was never a candidate on the grass he was standing on, or it was a candidate
-## and lost the softmax, or it won the softmax and was then refused by `QUOTA`
-## because two men were already running. The last of those is silent: `_consider`
-## files a pick and `_assign` drops it without anything being recorded.
-##
-## So, per kind, over every man considered on every assignment tick: how often the
-## option existed at all, the share of the softmax it held while it did, how often
-## it won, and how often winning was not enough.
-##
-## The same one-way contract as every other tally here — written as the engine
-## picks, never read back, and it never touches `ctx.rng`.
-static var chose_seen := PackedInt32Array()
-static var chose_share := PackedFloat32Array()
-static var chose_won := PackedInt32Array()
-static var chose_blocked := PackedInt32Array()
-static var chose_men := 0
-
 
 ## And, for the two kinds that are almost never on the list, which test refused
 ## them. Measured because `on the list 6%` names no line of code, and a gate
@@ -333,102 +274,35 @@ const BOX_WHY := [
 	"not his job", "too far from goal", "not in their half", "already offside",
 	"no point free for him", "on the list",
 ]
-static var behind_why := PackedInt32Array()
-static var box_why := PackedInt32Array()
 const WIDE_WHY := [
 	"not his job", "ball already on his flank", "too far to run", "on the list",
 ]
-static var wide_why := PackedInt32Array()
 ## And which of the three he went to, when he went. Three points authored as the
 ## near post, the penalty spot and the far post are only three positions if the
 ## men actually spread across them; scored on his own race, every man can pick the
 ## same one and the box is one body deep.
 const BOX_TARGETS := ["near post", "penalty spot", "far post"]
-static var box_target := PackedInt32Array()
 ## And whether he is holding short of it or attacking it, which is `BOX_EASE`
 ## against `BOX_EASE_CROSS`. Counted because both halves of this timing have now
 ## been dead once each -- the ease unreachable behind the onside return, the
 ## trigger a float read as a truth value -- and a run to a point looks the same
 ## from outside either way.
 const BOX_EASE_NAMES := ["holding", "attacking the cross"]
-static var box_ease := PackedInt32Array()
 
 ## The same two halves for the show and the drift, counted for the same reason.
 const MEET_EASE_NAMES := ["holding", "meeting the ball"]
-static var meet_ease := PackedInt32Array()
-
-## Drifts abandoned for a run, by the kind that was given up. A man mid-drift can
-## change his mind and nothing else can, so this is the whole population of it --
-## and zero here means the mechanic is dead rather than quiet.
-static var switched := PackedInt32Array()
 
 
-static func _note_choice(kind: int, total: float) -> void:
-	chose_men += 1
+static func _note_choice(ctx: SimContext, kind: int, total: float) -> void:
+	ctx.tallies.off_ball.chose_men += 1
 	for i in KIND_NAMES.size():
 		if _weights[i] <= 0.0:
 			continue
-		chose_seen[i] += 1
-		chose_share[i] += _weights[i] / total
+		ctx.tallies.off_ball.chose_seen[i] += 1
+		ctx.tallies.off_ball.chose_share[i] += _weights[i] / total
 	if kind >= 0:
-		chose_won[kind] += 1
+		ctx.tallies.off_ball.chose_won[kind] += 1
 
-## The same question asked of the two seconds after a regain, which is the only
-## window three separate mechanics fire in.
-##
-## Everything above answers over a match, and a match is the wrong population for
-## this. `break_bias`, `BREAK_RUN` and `secure` all live inside
-## `SimDecision.REGAIN_WINDOW`, and "the counter is not on" has three causes that
-## produce one number between them: nobody on the winning side is *eligible* to
-## run, or they are eligible and the run scores badly, or they run and the man on
-## the ball never picks them. They are fixed in three different files.
-##
-## So this is the eligibility gate in `_assign`, counted rather than reasoned
-## about: for every man on the side in possession, the first of the gate's own
-## tests he fails. `resting` is the one to read first, and it is indexed by the
-## kind he is resting *from*, because `REST_SECONDS` charges 10 s for a run in
-## behind and possession here changes every few seconds.
-##
-## Every count is a pair: `[0]` is the rest of the match and `[1]` is the window.
-## A row on its own says nothing — two men of nine resting is only a tax on the
-## counter if the same row reads lower when the counter is not on.
-static var regain_passes := PackedInt32Array()
-static var regain_men := PackedInt32Array()
-static var regain_live := PackedInt32Array()
-static var regain_resting := PackedInt32Array()
-static var regain_rest_left := PackedFloat32Array()
-static var regain_far := PackedInt32Array()
-static var regain_held := PackedInt32Array()
-static var regain_considered := PackedInt32Array()
-
-## How much of its window a run had served when a turnover ended it, by kind, and
-## how many of them there were.
-##
-## The quantity the fix in `_expire` would scale the rest by, measured before it
-## is applied: a man charged 10 s for a run he made a fifth of is a man the engine
-## has taken off the pitch for the next ten seconds on the strength of half a
-## stride.
-static var cut_served := PackedFloat32Array()
-static var cut_n := PackedInt32Array()
-
-## And what became of the runs that did begin inside the window: the same
-## offered / best w / received split, over the offers that were made when the
-## counter was on rather than over all of them.
-static var born := PackedInt32Array()
-static var born_offered := PackedInt32Array()
-static var born_weight := PackedFloat32Array()
-static var born_received := PackedInt32Array()
-
-## The live half of those two, per player, reset at `_commit` and folded in at
-## `_expire`.
-static var _offered := PackedInt32Array()
-static var _best_weight := PackedFloat32Array()
-
-## Which kind each man is serving his rest for, and whether the run he is on now
-## was begun inside a regain window. Both are for the tallies above and nothing
-## in the football reads them.
-static var _rest_kind := PackedInt32Array()
-static var _born := PackedInt32Array()
 
 ## Scratch for one assignment pass, reused so the path allocates nothing.
 static var _pick_ids := PackedInt32Array()
@@ -441,17 +315,6 @@ static var _weights := PackedFloat32Array()
 
 
 # --- The layer --------------------------------------------------------------
-
-
-## Clears the tallies, which are static and outlive the context. `SimMatch.setup`
-## calls it. The offers themselves live on the context and start blank with it
-## (`docs/INVARIANTS.md`).
-static func reset() -> void:
-	_offered.resize(0)
-	_best_weight.resize(0)
-	_rest_kind.resize(0)
-	_born.resize(0)
-	_clear_tallies()
 
 
 ## Called once per tick from the movement layer, before anyone's target is
@@ -518,9 +381,9 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	# it. Released by the strike itself -- `intended_target` is him.
 	if kind == SHOW:
 		if ctx.ball.intended_target != p.id:
-			meet_ease[0] += 1
+			ctx.tallies.off_ball.meet_ease[0] += 1
 			return ctx.offer_hold_point[p.id]
-		meet_ease[1] += 1
+		ctx.tallies.off_ball.meet_ease[1] += 1
 	# Timing the run in behind: the run itself goes at full depth -- a pass is
 	# priced off a man already moving, and holding him at the line until the
 	# ball was struck deadlocked the pair completely (measured: through balls
@@ -552,7 +415,7 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 		# the run is already late: measured, the man a cross was aimed at was 8 to
 		# 16 m off it when it came down, and six of those metres were this line.
 		var coming := _cross_coming(ctx, p.team)
-		box_ease[1 if coming else 0] += 1
+		ctx.tallies.off_ball.box_ease[1 if coming else 0] += 1
 		var ease: float = BOX_EASE_CROSS if coming else BOX_EASE
 		point -= Vector3(d2 * ease, 0.0, 0.0)
 	if (kind == BEHIND or kind == BOX or kind == WIDE) and ctx.ball.intended_target != p.id:
@@ -575,7 +438,7 @@ static func drift_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	# The passer aims at the finished drift (`destination_for` is unchanged).
 	var span := d.length()
 	if ctx.ball.intended_target != p.id and span > MEET_EASE:
-		meet_ease[0] += 1
+		ctx.tallies.off_ball.meet_ease[0] += 1
 		return d * ((span - MEET_EASE) / span)
 	return d
 
@@ -770,7 +633,7 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 	for i in _pick_ids.size():
 		var kind: int = _pick_kinds[i]
 		if used[kind] >= int(quota[kind]) + SimGameState.extra_runners(ctx, team, kind):
-			chose_blocked[kind] += 1
+			ctx.tallies.off_ball.chose_blocked[kind] += 1
 			continue
 		var pid: int = _pick_ids[i]
 		# He was drifting and is now running. The drift is retired properly so
@@ -778,7 +641,7 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# rest a finished run earns: he is not stopping, he is going somewhere
 		# better.
 		if ctx.offer_intent[pid] != NONE:
-			switched[ctx.offer_intent[pid]] += 1
+			ctx.tallies.off_ball.switched[ctx.offer_intent[pid]] += 1
 			_retire(ctx, pid, false)
 			used[SPACE] = maxi(used[SPACE] - 1, 0)
 		used[kind] += 1
@@ -794,23 +657,23 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 ## tick, so the raw array is what the gate itself sees.
 static func _sample_regain(ctx: SimContext, team: int, carrier: int, ball: Vector3, w: int) -> void:
 	var kinds := KIND_NAMES.size()
-	regain_passes[w] += 1
+	ctx.tallies.off_ball.regain_passes[w] += 1
 	for pid in ctx.team_players[team]:
 		var p := ctx.players[pid]
 		if pid == carrier or p.is_keeper or not p.on_pitch:
 			continue
-		regain_men[w] += 1
+		ctx.tallies.off_ball.regain_men[w] += 1
 		if ctx.offer_intent[pid] != NONE:
-			regain_live[w * kinds + ctx.offer_intent[pid]] += 1
+			ctx.tallies.off_ball.regain_live[w * kinds + ctx.offer_intent[pid]] += 1
 		elif ctx.tick_index < ctx.offer_ready[pid]:
-			regain_resting[w * kinds + _rest_kind[pid]] += 1
-			regain_rest_left[w] += float(ctx.offer_ready[pid] - ctx.tick_index) / float(SimConsts.TICK_HZ)
+			ctx.tallies.off_ball.regain_resting[w * kinds + ctx.tallies.off_ball.rest_kind[pid]] += 1
+			ctx.tallies.off_ball.regain_rest_left[w] += float(ctx.offer_ready[pid] - ctx.tick_index) / float(SimConsts.TICK_HZ)
 		elif p.dist_to(ball) > RANGE:
-			regain_far[w] += 1
+			ctx.tallies.off_ball.regain_far[w] += 1
 		elif SimPatterns.movement_override(ctx, p) != Vector3.INF:
-			regain_held[w] += 1
+			ctx.tallies.off_ball.regain_held[w] += 1
 		else:
-			regain_considered[w] += 1
+			ctx.tallies.off_ball.regain_considered[w] += 1
 
 
 ## Scores this player's options, picks one by softmax, and files it against the
@@ -1008,7 +871,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	for i in KIND_NAMES.size():
 		total += _weights[i]
 	if total > 0.0:
-		_note_choice(kind, total)
+		_note_choice(ctx, kind, total)
 	if kind == NONE:
 		return
 	# What a man already drifting is allowed to change his mind to. Anything else
@@ -1042,33 +905,32 @@ static func note_offer(ctx: SimContext, mate_id: int, share: float, succ := 0.0,
 		lane := 0.0, struck := 0.0, run := 0.0, marker := 0.0) -> void:
 	if mate_id < 0 or mate_id >= ctx.offer_intent.size() or ctx.offer_intent[mate_id] == NONE:
 		return
-	_offered[mate_id] = 1
-	_best_weight[mate_id] = maxf(_best_weight[mate_id], share)
+	ctx.tallies.off_ball.live_offered[mate_id] = 1
+	ctx.tallies.off_ball.live_best_weight[mate_id] = maxf(ctx.tallies.off_ball.live_best_weight[mate_id], share)
 	# And what the ball to him was priced at, so a run that is offered and never
 	# played can be read for the term that beat it rather than argued about.
 	var kind: int = ctx.offer_intent[mate_id]
-	if priced.size() < KIND_NAMES.size() * PRICED_COLS:
-		priced.resize(KIND_NAMES.size() * PRICED_COLS)
+	if ctx.tallies.off_ball.priced.size() < KIND_NAMES.size() * PRICED_COLS:
+		ctx.tallies.off_ball.priced.resize(KIND_NAMES.size() * PRICED_COLS)
 	var base := kind * PRICED_COLS
-	priced[base] += 1.0
-	priced[base + 1] += succ
-	priced[base + 2] += gain
-	priced[base + 3] += loss
-	priced[base + 4] += bias
-	priced[base + 5] += gap
-	priced[base + 6] += space
-	priced[base + 7] += in_time
-	priced[base + 8] += lane
-	priced[base + 9] += struck
-	priced[base + 10] += run
-	priced[base + 11] += marker
+	ctx.tallies.off_ball.priced[base] += 1.0
+	ctx.tallies.off_ball.priced[base + 1] += succ
+	ctx.tallies.off_ball.priced[base + 2] += gain
+	ctx.tallies.off_ball.priced[base + 3] += loss
+	ctx.tallies.off_ball.priced[base + 4] += bias
+	ctx.tallies.off_ball.priced[base + 5] += gap
+	ctx.tallies.off_ball.priced[base + 6] += space
+	ctx.tallies.off_ball.priced[base + 7] += in_time
+	ctx.tallies.off_ball.priced[base + 8] += lane
+	ctx.tallies.off_ball.priced[base + 9] += struck
+	ctx.tallies.off_ball.priced[base + 10] += run
+	ctx.tallies.off_ball.priced[base + 11] += marker
 
 
 ## Per kind: n, success, gain, loss, bias, the gap to the winning score, the four
 ## parts of success, how far the receiver was from the point, and how near his
 ## closest opponent stood.
 const PRICED_COLS := 12
-static var priced := PackedFloat32Array()
 
 
 ## A run authored from outside the assignment loop: `SimScenarios` planting a
@@ -1084,20 +946,20 @@ static func plant(ctx: SimContext, p: SimPlayer, kind: int, point: Vector3, seco
 		_resize(ctx, ctx.players.size())
 	ctx.offer_intent[p.id] = kind
 	ctx.offer_point[p.id] = point
-	_offered[p.id] = 0
-	_best_weight[p.id] = 0.0
-	_born[p.id] = 0
+	ctx.tallies.off_ball.live_offered[p.id] = 0
+	ctx.tallies.off_ball.live_best_weight[p.id] = 0.0
+	ctx.tallies.off_ball.live_born[p.id] = 0
 	ctx.offer_check_until[p.id] = 0
 	ctx.offer_until[p.id] = ctx.tick_index + int(seconds * float(SimConsts.TICK_HZ))
 	ctx.offer_since[p.id] = ctx.tick_index
-	made[kind] += 1
+	ctx.tallies.off_ball.made[kind] += 1
 
 
 static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_window: bool = false) -> void:
 	ctx.offer_intent[pid] = kind
 	ctx.offer_point[pid] = point
-	_offered[pid] = 0
-	_best_weight[pid] = 0.0
+	ctx.tallies.off_ball.live_offered[pid] = 0
+	ctx.tallies.off_ball.live_best_weight[pid] = 0.0
 	# Check away and come back. Only a marked man has anybody to lose: the
 	# check drags the marker the wrong way for a beat, and the burst back to
 	# the show point is what arrives free. Unmarked, he just comes.
@@ -1116,21 +978,21 @@ static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_win
 		var short := SimConsts.horizontal(point - ctx.ball.ground_pos())
 		ctx.offer_hold_point[pid] = point if short.length() < 1.0 \
 			else ctx.pitch.clamp_to_pitch(point + short.normalized() * MEET_EASE, 1.5)
-	_born[pid] = 1 if in_window else 0
+	ctx.tallies.off_ball.live_born[pid] = 1 if in_window else 0
 	if in_window:
-		born[kind] += 1
+		ctx.tallies.off_ball.born[kind] += 1
 	ctx.offer_until[pid] = ctx.tick_index + int(float(HOLD_SECONDS[kind]) * float(SimConsts.TICK_HZ))
 	ctx.offer_since[pid] = ctx.tick_index
-	made[kind] += 1
+	ctx.tallies.off_ball.made[kind] += 1
 	# A drift is stored as a displacement, so how far he is going to run is the
 	# length of it rather than the distance to a point on the pitch.
 	var dir := ctx.pitch.attack_dir(ctx.players[pid].team)
 	if kind == SPACE:
-		travel[kind] += point.length()
-		forward[kind] += point.x * dir
+		ctx.tallies.off_ball.travel[kind] += point.length()
+		ctx.tallies.off_ball.forward[kind] += point.x * dir
 	else:
-		travel[kind] += ctx.players[pid].dist_to(point)
-		forward[kind] += (point.x - ctx.players[pid].pos.x) * dir
+		ctx.tallies.off_ball.travel[kind] += ctx.players[pid].dist_to(point)
+		ctx.tallies.off_ball.forward[kind] += (point.x - ctx.players[pid].pos.x) * dir
 
 
 ## Retires every intent whose window has closed, and charges the player the rest
@@ -1181,7 +1043,7 @@ static func _retire(ctx: SimContext, i: int, rest_after := true) -> void:
 			/ maxf(float(HOLD_SECONDS[kind]) * float(SimConsts.TICK_HZ), 1.0), 0.0, 1.0)
 		var got_it := ctx.ball.last_touch_player == i and ctx.ball.last_touch_tick >= ctx.offer_since[i]
 		if got_it:
-			received[kind] += 1
+			ctx.tallies.off_ball.received[kind] += 1
 		elif ctx.active_shot_tick >= ctx.offer_since[i]:
 			# The possession ended in a shot while he was running. Whoever has the
 			# ball now is a keeper who caught it or a defender who blocked it, and
@@ -1191,28 +1053,28 @@ static func _retire(ctx: SimContext, i: int, rest_after := true) -> void:
 			# It is most of the number. `cut short` for a run past the last defender
 			# read 81% and rose every time the engine got better at getting into the
 			# box, which is the signature of an instrument measuring its own success.
-			shot[kind] += 1
+			ctx.tallies.off_ball.shot[kind] += 1
 		elif ctx.possession_team != p.team:
-			cut_short[kind] += 1
-			cut_served[kind] += served
-			cut_n[kind] += 1
+			ctx.tallies.off_ball.cut_short[kind] += 1
+			ctx.tallies.off_ball.cut_served[kind] += served
+			ctx.tallies.off_ball.cut_n[kind] += 1
 		# And what the man on the ball made of it while it lasted, which is the
 		# half of the judgement `received` cannot make: a run that was never on
 		# anybody's list and a run that was on every list and never chosen both
 		# come back as "not found".
-		offered[kind] += _offered[i]
-		weight[kind] += _best_weight[i]
-		if _born[i] == 1:
-			born_offered[kind] += _offered[i]
-			born_weight[kind] += _best_weight[i]
-			born_received[kind] += 1 if got_it else 0
+		ctx.tallies.off_ball.offered[kind] += ctx.tallies.off_ball.live_offered[i]
+		ctx.tallies.off_ball.weight[kind] += ctx.tallies.off_ball.live_best_weight[i]
+		if ctx.tallies.off_ball.live_born[i] == 1:
+			ctx.tallies.off_ball.born_offered[kind] += ctx.tallies.off_ball.live_offered[i]
+			ctx.tallies.off_ball.born_weight[kind] += ctx.tallies.off_ball.live_best_weight[i]
+			ctx.tallies.off_ball.born_received[kind] += 1 if got_it else 0
 		ctx.offer_intent[i] = NONE
-		_born[i] = 0
+		ctx.tallies.off_ball.live_born[i] = 0
 		if not rest_after:
 			return
 		var rest: float = float(REST_SECONDS[kind]) * served * lerpf(1.3, 0.7, p.attrs.work_rate)
 		ctx.offer_ready[i] = ctx.tick_index + int(rest * float(SimConsts.TICK_HZ))
-		_rest_kind[i] = kind
+		ctx.tallies.off_ball.rest_kind[i] = kind
 
 
 # --- The three ways of offering ---------------------------------------------
@@ -1325,29 +1187,29 @@ static func _break_lift(ctx: SimContext, team: int, carrier: int) -> float:
 ## is a question about the release, and the referee answers it.
 static func _behind_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, urgency: float, breaking: float = 0.0) -> Vector3:
 	if not SimRole.is_attacking(p.role) and p.role != SimRole.CM:
-		behind_why[0] += 1
+		ctx.tallies.off_ball.behind_why[0] += 1
 		return Vector3.INF
 	if urgency > lerpf(BEHIND_MAX_PRESSURE, BEHIND_MAX_PRESSURE_BREAK, breaking):
-		behind_why[1] += 1
+		ctx.tallies.off_ball.behind_why[1] += 1
 		return Vector3.INF
 	if p.dist_to(ball) > BEHIND_RANGE:
-		behind_why[2] += 1
+		ctx.tallies.off_ball.behind_why[2] += 1
 		return Vector3.INF
 	var dir := ctx.pitch.attack_dir(team)
 	# Not worth it from deep in one's own half: the ball cannot be played that
 	# far, and a striker who makes the run anyway has left the team a man short
 	# for ninety minutes.
 	if ball.x * dir < -ctx.pitch.half_length * 0.25:
-		behind_why[3] += 1
+		ctx.tallies.off_ball.behind_why[3] += 1
 		return Vector3.INF
 	# Level with the ball or ahead of it. A run in behind from behind the ball is
 	# a different move and one the overlap patterns already make.
 	if (p.pos.x - ball.x) * dir < -8.0:
-		behind_why[4] += 1
+		ctx.tallies.off_ball.behind_why[4] += 1
 		return Vector3.INF
 	var line := SimReferee.believed_offside_line(ctx, p) * dir
 	if p.pos.x * dir > line + BEHIND_ONSIDE_SLACK:
-		behind_why[5] += 1
+		ctx.tallies.off_ball.behind_why[5] += 1
 		return Vector3.INF
 	var depth: float = minf(line + BEHIND_DEPTH, ctx.pitch.half_length - 3.0)
 	var run: float = depth - p.pos.x * dir
@@ -1357,12 +1219,12 @@ static func _behind_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector
 	# the refusals name different men: too short is the striker already on the
 	# shoulder, too long is a midfielder forty metres back.
 	if run < 2.0:
-		behind_why[6] += 1
+		ctx.tallies.off_ball.behind_why[6] += 1
 		return Vector3.INF
 	if run > BEHIND_MAX_RUN:
-		behind_why[7] += 1
+		ctx.tallies.off_ball.behind_why[7] += 1
 		return Vector3.INF
-	behind_why[8] += 1
+	ctx.tallies.off_ball.behind_why[8] += 1
 	var point := Vector3(depth * dir, 0.0, _channel_z(ctx, p, team, line, dir))
 	point = ctx.pitch.clamp_to_pitch(point, 2.0)
 	_note_channel(ctx, team, point, line, dir)
@@ -1418,13 +1280,6 @@ static func _channel_z(ctx: SimContext, p: SimPlayer, team: int, line: float, di
 	return best_z
 
 
-## Where the generated run points land against the line's defenders: lateral
-## distance to the nearest of them, generated points only. The channel aim
-## exists to move this mean; read it before arguing about the serve gates.
-static var behind_gap_sum := 0.0
-static var behind_gap_n := 0
-
-
 static func _note_channel(ctx: SimContext, team: int, point: Vector3, line: float, dir: float) -> void:
 	var nearest := INF
 	for oid in ctx.opponent_ids(team):
@@ -1435,8 +1290,8 @@ static func _note_channel(ctx: SimContext, team: int, point: Vector3, line: floa
 			continue
 		nearest = minf(nearest, absf(o.pos.z - point.z))
 	if not is_inf(nearest):
-		behind_gap_sum += nearest
-		behind_gap_n += 1
+		ctx.tallies.off_ball.behind_gap_sum += nearest
+		ctx.tallies.off_ball.behind_gap_n += 1
 
 
 ## How far a man will run to attack a cross -- a late run from midfield
@@ -1487,7 +1342,7 @@ const WIDE_WANTED_CROWDED := 1.6
 
 static func _wide_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) -> Vector3:
 	if p.role != SimRole.FB and p.role != SimRole.WIDE:
-		wide_why[0] += 1
+		ctx.tallies.off_ball.wide_why[0] += 1
 		return Vector3.INF
 	var dir := ctx.pitch.attack_dir(team)
 	# His flank is the station's, not the patch of grass he is on: a winger who
@@ -1499,7 +1354,7 @@ static func _wide_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3)
 		side = 1.0
 	var z: float = side * (ctx.pitch.half_width - WIDE_MARGIN)
 	if signf(ball.z) == side and absf(ball.z) > absf(z) - WIDE_INBOARD:
-		wide_why[1] += 1
+		ctx.tallies.off_ball.wide_why[1] += 1
 		return Vector3.INF
 	var line := SimReferee.believed_offside_line(ctx, p) * dir
 	var x: float = minf(ball.x * dir + WIDE_AHEAD, line - ONSIDE_MARGIN)
@@ -1512,9 +1367,9 @@ static func _wide_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3)
 		if _lane_open(ctx, ball, back, team) > _lane_open(ctx, ball, point, team):
 			point = back
 	if p.dist_to(point) > WIDE_MAX_RUN or SimConsts.horizontal_length(point - ball) < WIDE_MIN:
-		wide_why[2] += 1
+		ctx.tallies.off_ball.wide_why[2] += 1
 		return Vector3.INF
-	wide_why[3] += 1
+	ctx.tallies.off_ball.wide_why[3] += 1
 	return ctx.pitch.clamp_to_pitch(point, 1.5)
 
 
@@ -1570,13 +1425,13 @@ const BOX_LATE := 1.2
 ## same one and nobody needs to be told.
 static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) -> Vector3:
 	if not SimRole.is_attacking(p.role) and p.role != SimRole.CM:
-		box_why[0] += 1
+		ctx.tallies.off_ball.box_why[0] += 1
 		return Vector3.INF
 	# Near enough to the box, not to the ball: the far winger forty-odd metres
 	# from a ball on the other flank is twenty from the far post, which is the
 	# run he makes. `BOX_MAX_RUN` in the claims and `_box_reach` decide.
 	if SimConsts.horizontal_length(p.pos - ctx.pitch.target_goal(team)) > BOX_RANGE:
-		box_why[1] += 1
+		ctx.tallies.off_ball.box_why[1] += 1
 		return Vector3.INF
 	var dir := ctx.pitch.attack_dir(team)
 	# The ball in the final third, and that is the whole trigger.
@@ -1618,21 +1473,21 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 	# started too late, which is `docs/THE_FOOTBALL.md` 29 and the 13 m median a
 	# headed attempt is struck from.
 	if ball.x * dir <= 0.0:
-		box_why[2] += 1
+		ctx.tallies.off_ball.box_why[2] += 1
 		return Vector3.INF
 	# Not from a standing start beyond the last man: that is not attacking a
 	# cross, it is waiting offside for one.
 	var line := SimReferee.believed_offside_line(ctx, p) * dir
 	if p.pos.x * dir > line + BEHIND_ONSIDE_SLACK:
-		box_why[3] += 1
+		ctx.tallies.off_ball.box_why[3] += 1
 		return Vector3.INF
 	var claims := _box_claims(ctx, team, ball)
 	if not claims.has(p.id):
-		box_why[4] += 1
+		ctx.tallies.off_ball.box_why[4] += 1
 		return Vector3.INF
 	var claim: Array = claims[p.id]
-	box_why[5] += 1
-	box_target[int(claim[1])] += 1
+	ctx.tallies.off_ball.box_why[5] += 1
+	ctx.tallies.off_ball.box_target[int(claim[1])] += 1
 	return ctx.pitch.clamp_to_pitch(claim[0], 2.0)
 
 
@@ -2073,14 +1928,11 @@ static func _resize(ctx: SimContext, n: int) -> void:
 	ctx.offer_check_point.resize(n)
 	ctx.offer_check_until.resize(n)
 	ctx.offer_hold_point.resize(n)
-	_offered.resize(n)
-	_best_weight.resize(n)
-	_rest_kind.resize(n)
-	_born.resize(n)
+	ctx.tallies.off_ball.start(n)
 	_clear(ctx)
 
 
-## Clears the match's offers, and the tallies with them.
+## Clears the match's offers.
 static func _clear(ctx: SimContext) -> void:
 	for i in ctx.offer_intent.size():
 		ctx.offer_intent[i] = NONE
@@ -2095,95 +1947,5 @@ static func _clear(ctx: SimContext) -> void:
 	ctx.box_claims = [{}, {}]
 	ctx.cross_tick = [-1, -1]
 	ctx.cross_until = [-1, -1]
-	_clear_tallies()
 
 
-static func _clear_tallies() -> void:
-	for i in _offered.size():
-		_offered[i] = 0
-		_best_weight[i] = 0.0
-		_rest_kind[i] = NONE
-		_born[i] = 0
-	regain_passes.resize(2)
-	regain_men.resize(2)
-	regain_rest_left.resize(2)
-	regain_far.resize(2)
-	regain_held.resize(2)
-	regain_considered.resize(2)
-	for w in 2:
-		regain_passes[w] = 0
-		regain_men[w] = 0
-		regain_rest_left[w] = 0.0
-		regain_far[w] = 0
-		regain_held[w] = 0
-		regain_considered[w] = 0
-	regain_live.resize(KIND_NAMES.size() * 2)
-	regain_resting.resize(KIND_NAMES.size() * 2)
-	for i in regain_live.size():
-		regain_live[i] = 0
-		regain_resting[i] = 0
-	born.resize(KIND_NAMES.size())
-	born_offered.resize(KIND_NAMES.size())
-	born_weight.resize(KIND_NAMES.size())
-	born_received.resize(KIND_NAMES.size())
-	cut_served.resize(KIND_NAMES.size())
-	cut_n.resize(KIND_NAMES.size())
-	for i in KIND_NAMES.size():
-		born[i] = 0
-		born_offered[i] = 0
-		born_weight[i] = 0.0
-		born_received[i] = 0
-		cut_served[i] = 0.0
-		cut_n[i] = 0
-	made.resize(KIND_NAMES.size())
-	received.resize(KIND_NAMES.size())
-	cut_short.resize(KIND_NAMES.size())
-	travel.resize(KIND_NAMES.size())
-	forward.resize(KIND_NAMES.size())
-	offered.resize(KIND_NAMES.size())
-	weight.resize(KIND_NAMES.size())
-	shot.resize(KIND_NAMES.size())
-	behind_why.resize(BEHIND_WHY.size())
-	box_why.resize(BOX_WHY.size())
-	wide_why.resize(WIDE_WHY.size())
-	for i in behind_why.size():
-		behind_why[i] = 0
-	for i in box_why.size():
-		box_why[i] = 0
-	for i in wide_why.size():
-		wide_why[i] = 0
-	behind_gap_sum = 0.0
-	behind_gap_n = 0
-	box_target.resize(BOX_TARGETS.size())
-	for i in box_target.size():
-		box_target[i] = 0
-	box_ease.resize(BOX_EASE_NAMES.size())
-	for i in box_ease.size():
-		box_ease[i] = 0
-	meet_ease.resize(MEET_EASE_NAMES.size())
-	for i in meet_ease.size():
-		meet_ease[i] = 0
-	switched.resize(KIND_NAMES.size())
-	for i in switched.size():
-		switched[i] = 0
-	chose_seen.resize(KIND_NAMES.size())
-	chose_share.resize(KIND_NAMES.size())
-	chose_won.resize(KIND_NAMES.size())
-	chose_blocked.resize(KIND_NAMES.size())
-	chose_men = 0
-	priced.resize(KIND_NAMES.size() * PRICED_COLS)
-	for i in priced.size():
-		priced[i] = 0.0
-	for i in KIND_NAMES.size():
-		made[i] = 0
-		received[i] = 0
-		cut_short[i] = 0
-		travel[i] = 0.0
-		forward[i] = 0.0
-		offered[i] = 0
-		weight[i] = 0.0
-		shot[i] = 0
-		chose_seen[i] = 0
-		chose_share[i] = 0.0
-		chose_won[i] = 0
-		chose_blocked[i] = 0

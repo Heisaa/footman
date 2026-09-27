@@ -1666,37 +1666,37 @@ static func _how_wrong_the_model_is() -> void:
 const PART_NAMES := ["space", "in time", "lane", "control", "struck"]
 
 
-static func _cut_short_parts() -> PackedStringArray:
+static func _cut_short_parts(t: SimTallies) -> PackedStringArray:
 	var parts := PackedStringArray()
-	for kind in range(1, SimOffBall.made.size()):
-		var n: int = SimOffBall.made[kind]
+	for kind in range(1, t.off_ball.made.size()):
+		var n: int = t.off_ball.made[kind]
 		if n == 0:
 			continue
 		parts.append("%s %.0f%%" % [
-			SimOffBall.KIND_NAMES[kind], 100.0 * float(SimOffBall.cut_short[kind]) / float(n)])
+			SimOffBall.KIND_NAMES[kind], 100.0 * float(t.off_ball.cut_short[kind]) / float(n)])
 	return parts
 
 
 static func _offering(ctx: SimContext) -> void:
 	var total: int = 0
-	for i in SimOffBall.made.size():
-		total += SimOffBall.made[i]
+	for i in ctx.tallies.off_ball.made.size():
+		total += ctx.tallies.off_ball.made[i]
 	if total > 0:
 		print("\nOffering for the ball  (how players made themselves available)")
 		print("  %-10s %8s %9s %8s %10s %7s %9s %9s" % [
 			"", "taken", "offered", "best w", "received", "shot", "mean run", "up-pitch"])
-		for kind in range(1, SimOffBall.made.size()):
-			var n: int = SimOffBall.made[kind]
+		for kind in range(1, ctx.tallies.off_ball.made.size()):
+			var n: int = ctx.tallies.off_ball.made[kind]
 			if n == 0:
 				continue
 			print("  %-10s %8d %8.0f%% %7.0f%% %9.0f%% %6.0f%% %8.1f m %+8.1f m" % [
 				SimOffBall.KIND_NAMES[kind], n,
-				100.0 * float(SimOffBall.offered[kind]) / float(n),
-				100.0 * SimOffBall.weight[kind] / float(n),
-				100.0 * float(SimOffBall.received[kind]) / float(n),
-				100.0 * float(SimOffBall.shot[kind]) / float(n),
-				SimOffBall.travel[kind] / float(n),
-				SimOffBall.forward[kind] / float(n),
+				100.0 * float(ctx.tallies.off_ball.offered[kind]) / float(n),
+				100.0 * ctx.tallies.off_ball.weight[kind] / float(n),
+				100.0 * float(ctx.tallies.off_ball.received[kind]) / float(n),
+				100.0 * float(ctx.tallies.off_ball.shot[kind]) / float(n),
+				ctx.tallies.off_ball.travel[kind] / float(n),
+				ctx.tallies.off_ball.forward[kind] / float(n),
 			])
 		# `offered` is how many of these runs the man on the ball ever had on his
 		# list; `best w` is the largest share of the softmax the run's own ball
@@ -1708,29 +1708,29 @@ static func _offering(ctx: SimContext) -> void:
 		# mid-stride. The two used to be one number and it read 81% for a run past
 		# the last defender -- rising every time the engine got better at reaching
 		# the box, which is an instrument measuring its own success.
-		print("    cut short by a turnover: %s" % ", ".join(_cut_short_parts()))
+		print("    cut short by a turnover: %s" % ", ".join(_cut_short_parts(ctx.tallies)))
 		# What the ball to a man on each kind of run was priced at, averaged over
 		# every candidate aimed at one. `gap` is how far below the winning score
 		# it sat; the four columns before it say which half of the score did it.
 		var cols := SimOffBall.PRICED_COLS
-		if SimOffBall.priced.size() >= SimOffBall.KIND_NAMES.size() * cols:
+		if ctx.tallies.off_ball.priced.size() >= SimOffBall.KIND_NAMES.size() * cols:
 			print("    and what the ball to him was priced at  (mean over the candidates aimed at him)")
 			print("    %-10s %8s %7s %7s %7s %6s %9s   %6s %7s %5s %6s   %5s %6s" % [
 				"", "balls", "succ", "gain", "loss", "bias", "gap", "space", "in time", "lane", "struck", "run", "marker"])
 			for kind in range(1, SimOffBall.KIND_NAMES.size()):
 				var b := kind * cols
-				var n2 := SimOffBall.priced[b]
+				var n2 := ctx.tallies.off_ball.priced[b]
 				if n2 <= 0.0:
 					continue
 				print("    %-10s %8d %7.2f %7.3f %7.3f %6.2f %9.4f   %6.2f %7.2f %5.2f %6.2f   %4.1fm %5.1fm" % [
 					SimOffBall.KIND_NAMES[kind], int(n2),
-					SimOffBall.priced[b + 1] / n2, SimOffBall.priced[b + 2] / n2,
-					SimOffBall.priced[b + 3] / n2, SimOffBall.priced[b + 4] / n2,
-					SimOffBall.priced[b + 5] / n2,
-					SimOffBall.priced[b + 6] / n2, SimOffBall.priced[b + 7] / n2,
-					SimOffBall.priced[b + 8] / n2, SimOffBall.priced[b + 9] / n2,
-					SimOffBall.priced[b + 10] / n2, SimOffBall.priced[b + 11] / n2])
-		_which_idea_he_had()
+					ctx.tallies.off_ball.priced[b + 1] / n2, ctx.tallies.off_ball.priced[b + 2] / n2,
+					ctx.tallies.off_ball.priced[b + 3] / n2, ctx.tallies.off_ball.priced[b + 4] / n2,
+					ctx.tallies.off_ball.priced[b + 5] / n2,
+					ctx.tallies.off_ball.priced[b + 6] / n2, ctx.tallies.off_ball.priced[b + 7] / n2,
+					ctx.tallies.off_ball.priced[b + 8] / n2, ctx.tallies.off_ball.priced[b + 9] / n2,
+					ctx.tallies.off_ball.priced[b + 10] / n2, ctx.tallies.off_ball.priced[b + 11] / n2])
+		_which_idea_he_had(ctx.tallies)
 
 	var trace := ctx.telemetry.trace
 	if trace.size() < 2:
@@ -2072,63 +2072,63 @@ static func _the_ball_in_behind(ctx: SimContext, events: Array) -> void:
 ##
 ## Read `won` against `taken` in the table above: they are the same event, so a
 ## gap between them is the quota and nothing else.
-static func _which_idea_he_had() -> void:
-	if SimOffBall.chose_men == 0:
+static func _which_idea_he_had(t: SimTallies) -> void:
+	if t.off_ball.chose_men == 0:
 		return
-	print("\n  and which idea he was allowed to have  (%d men considered)" % SimOffBall.chose_men)
+	print("\n  and which idea he was allowed to have  (%d men considered)" % t.off_ball.chose_men)
 	print("    %-10s %10s %8s %8s %9s" % ["", "on the list", "share", "won", "blocked"])
-	for kind in SimOffBall.chose_seen.size():
-		var seen: int = SimOffBall.chose_seen[kind]
+	for kind in t.off_ball.chose_seen.size():
+		var seen: int = t.off_ball.chose_seen[kind]
 		if seen == 0:
 			continue
 		print("    %-10s %9.1f%% %7.1f%% %8d %9d" % [
 			SimOffBall.KIND_NAMES[kind],
-			100.0 * float(seen) / float(SimOffBall.chose_men),
-			100.0 * SimOffBall.chose_share[kind] / float(seen),
-			SimOffBall.chose_won[kind],
-			SimOffBall.chose_blocked[kind],
+			100.0 * float(seen) / float(t.off_ball.chose_men),
+			100.0 * t.off_ball.chose_share[kind] / float(seen),
+			t.off_ball.chose_won[kind],
+			t.off_ball.chose_blocked[kind],
 		])
 	print("    `share` is the mean over the passes the option was on the list for, so")
 	print("    a kind that is rarely listed can still read a healthy one")
-	_why_not(SimOffBall.BEHIND_WHY, SimOffBall.behind_why, "the run in behind")
-	if SimOffBall.behind_gap_n > 0:
+	_why_not(SimOffBall.BEHIND_WHY, t.off_ball.behind_why, "the run in behind")
+	if t.off_ball.behind_gap_n > 0:
 		print("    and the run aimed %.1f m wide of the nearest man on the line  (%d points)" % [
-			SimOffBall.behind_gap_sum / float(SimOffBall.behind_gap_n), SimOffBall.behind_gap_n])
-	_why_not(SimOffBall.BOX_WHY, SimOffBall.box_why, "the run into the box")
-	_why_not(SimOffBall.WIDE_WHY, SimOffBall.wide_why, "the outlet wide")
+			t.off_ball.behind_gap_sum / float(t.off_ball.behind_gap_n), t.off_ball.behind_gap_n])
+	_why_not(SimOffBall.BOX_WHY, t.off_ball.box_why, "the run into the box")
+	_why_not(SimOffBall.WIDE_WHY, t.off_ball.wide_why, "the outlet wide")
 	# Three authored points are three positions only if the men spread over them.
 	var box_runs := 0
-	for c in SimOffBall.box_target:
+	for c in t.off_ball.box_target:
 		box_runs += c
 	if box_runs > 0:
 		var where := PackedStringArray()
-		for i in SimOffBall.box_target.size():
+		for i in t.off_ball.box_target.size():
 			where.append("%s %.0f%%" % [SimOffBall.BOX_TARGETS[i],
-				100.0 * float(SimOffBall.box_target[i]) / float(box_runs)])
+				100.0 * float(t.off_ball.box_target[i]) / float(box_runs)])
 		print("    and which point he went to:  %s  (%d runs)" % [
 			",  ".join(where), box_runs])
 	# And whether the timing on that run is running at all. Zero on both is the
 	# mechanic dead rather than the mechanic quiet.
 	var ease_ticks := 0
-	for c in SimOffBall.box_ease:
+	for c in t.off_ball.box_ease:
 		ease_ticks += c
 	var eased := PackedStringArray()
-	for i in SimOffBall.box_ease.size():
-		eased.append("%s %d" % [SimOffBall.BOX_EASE_NAMES[i], SimOffBall.box_ease[i]])
+	for i in t.off_ball.box_ease.size():
+		eased.append("%s %d" % [SimOffBall.BOX_EASE_NAMES[i], t.off_ball.box_ease[i]])
 	print("    and while the ball was on the grass he was:  %s  (ticks)" % ",  ".join(eased))
 	# The same timing for the show and the drift. Zero on both is the mechanic
 	# dead rather than quiet.
 	var met := PackedStringArray()
-	for i in SimOffBall.meet_ease.size():
-		met.append("%s %d" % [SimOffBall.MEET_EASE_NAMES[i], SimOffBall.meet_ease[i]])
+	for i in t.off_ball.meet_ease.size():
+		met.append("%s %d" % [SimOffBall.MEET_EASE_NAMES[i], t.off_ball.meet_ease[i]])
 	print("    and a show or drift was:  %s  (ticks)" % ",  ".join(met))
 	# And how many of the runs above were a man changing his mind. A drift is the
 	# one offer that can be abandoned (`SimOffBall._assign`), so this is the whole
 	# population of it, and a zero is the mechanic dead rather than quiet.
 	var switched := PackedStringArray()
-	for i in SimOffBall.switched.size():
-		if SimOffBall.switched[i] > 0:
-			switched.append("%s %d" % [SimOffBall.KIND_NAMES[i], SimOffBall.switched[i]])
+	for i in t.off_ball.switched.size():
+		if t.off_ball.switched[i] > 0:
+			switched.append("%s %d" % [SimOffBall.KIND_NAMES[i], t.off_ball.switched[i]])
 	print("    offers given up for a run instead:  %s" % (
 		",  ".join(switched) if switched.size() > 0 else "none"))
 	if ease_ticks == 0 and box_runs > 0:
@@ -2159,8 +2159,8 @@ static func _why_not(names: Array, counts: PackedInt32Array, what: String) -> vo
 ##   the second is scoring: of the men who were considered, how many took a run.
 ##   the third is the carrier: what he made of the runs that were taken.
 ##   the fourth is `break_on` itself, which both multipliers are lerped through.
-static func _after_the_regain() -> void:
-	if SimOffBall.regain_passes.size() != 2 or SimOffBall.regain_passes[1] == 0:
+static func _after_the_regain(t: SimTallies) -> void:
+	if t.off_ball.regain_passes.size() != 2 or t.off_ball.regain_passes[1] == 0:
 		return
 	var kinds := SimOffBall.KIND_NAMES.size()
 	print("\nThe two seconds after a regain  (`secure`, `break_bias` and BREAK_RUN all fire here)")
@@ -2168,39 +2168,39 @@ static func _after_the_regain() -> void:
 	print("  %-14s %8s %9s %9s %9s %9s %11s" % [
 		"", "passes", "running", "resting", "too far", "a pattern", "considered"])
 	for w in 2:
-		var passes := float(SimOffBall.regain_passes[w])
+		var passes := float(t.off_ball.regain_passes[w])
 		if passes == 0.0:
 			continue
 		var live := 0
 		var resting := 0
 		for kind in kinds:
-			live += SimOffBall.regain_live[w * kinds + kind]
-			resting += SimOffBall.regain_resting[w * kinds + kind]
+			live += t.off_ball.regain_live[w * kinds + kind]
+			resting += t.off_ball.regain_resting[w * kinds + kind]
 		print("  %-14s %8d %9.2f %9.2f %9.2f %9.2f %11.2f" % [
 			"in the window" if w == 1 else "the rest of it", int(passes),
 			float(live) / passes, float(resting) / passes,
-			float(SimOffBall.regain_far[w]) / passes,
-			float(SimOffBall.regain_held[w]) / passes,
-			float(SimOffBall.regain_considered[w]) / passes,
+			float(t.off_ball.regain_far[w]) / passes,
+			float(t.off_ball.regain_held[w]) / passes,
+			float(t.off_ball.regain_considered[w]) / passes,
 		])
 		if resting > 0:
 			var parts := PackedStringArray()
 			for kind in range(1, kinds):
-				var n: int = SimOffBall.regain_resting[w * kinds + kind]
+				var n: int = t.off_ball.regain_resting[w * kinds + kind]
 				if n > 0:
 					parts.append("%s %.0f%%" % [SimOffBall.KIND_NAMES[kind],
 						100.0 * float(n) / float(resting)])
 			print("      resting from %s, %.1f s still to serve" % [
-				", ".join(parts), SimOffBall.regain_rest_left[w] / float(resting)])
+				", ".join(parts), t.off_ball.regain_rest_left[w] / float(resting)])
 	var cuts := 0
 	var served := 0.0
 	var cut_parts := PackedStringArray()
 	for kind in range(1, kinds):
-		cuts += SimOffBall.cut_n[kind]
-		served += SimOffBall.cut_served[kind]
-		if SimOffBall.cut_n[kind] > 0:
+		cuts += t.off_ball.cut_n[kind]
+		served += t.off_ball.cut_served[kind]
+		if t.off_ball.cut_n[kind] > 0:
 			cut_parts.append("%s %.0f%%" % [SimOffBall.KIND_NAMES[kind],
-				100.0 * SimOffBall.cut_served[kind] / float(SimOffBall.cut_n[kind])])
+				100.0 * t.off_ball.cut_served[kind] / float(t.off_ball.cut_n[kind])])
 	if cuts > 0:
 		print("  a run a turnover ended had served %.0f%% of its window  (%s)" % [
 			100.0 * served / float(cuts), ", ".join(cut_parts)])
@@ -2208,19 +2208,19 @@ static func _after_the_regain() -> void:
 
 	var born := 0
 	for kind in SimOffBall.KIND_NAMES.size():
-		born += SimOffBall.born[kind]
+		born += t.off_ball.born[kind]
 	if born > 0:
 		print("  and the runs that were begun in the window")
 		print("    %-10s %8s %9s %8s %10s" % ["", "taken", "offered", "best w", "received"])
 		for kind in range(1, SimOffBall.KIND_NAMES.size()):
-			var n: int = SimOffBall.born[kind]
+			var n: int = t.off_ball.born[kind]
 			if n == 0:
 				continue
 			print("    %-10s %8d %8.0f%% %7.0f%% %9.0f%%" % [
 				SimOffBall.KIND_NAMES[kind], n,
-				100.0 * float(SimOffBall.born_offered[kind]) / float(n),
-				100.0 * SimOffBall.born_weight[kind] / float(n),
-				100.0 * float(SimOffBall.born_received[kind]) / float(n),
+				100.0 * float(t.off_ball.born_offered[kind]) / float(n),
+				100.0 * t.off_ball.born_weight[kind] / float(n),
+				100.0 * float(t.off_ball.born_received[kind]) / float(n),
 			])
 	else:
 		print("  no run of any kind was begun inside the window")
@@ -4398,7 +4398,7 @@ static func _windups(events: Array) -> void:
 ## Offside traps sprung, and the offsides given inside three seconds of one:
 ## the act and what it caught, side by side, because an offside count alone
 ## cannot tell a runner who mistimed from a line that stepped up.
-static func _traps(events: Array) -> void:
+static func _traps(events: Array, t: SimTallies) -> void:
 	var sprung := 0
 	var offsides := 0
 	var caught := 0
@@ -4414,7 +4414,7 @@ static func _traps(events: Array) -> void:
 			if int(e.get("t", 0)) - last_trap[against] <= window:
 				caught += 1
 	print("  offside traps sprung    %4d   offsides given %d, of which %d inside 3 s of a trap; the trigger held on %d refreshes" % [
-		sprung, offsides, caught, SimMovement.trap_triggers])
+		sprung, offsides, caught, t.movement.trap_triggers])
 
 
 ## Bodies thrown at shots (`SimDuel.commit_blocks`): how many, at what chance,
@@ -4669,7 +4669,7 @@ static func report(m: SimMatch) -> void:
 	_offering(ctx)
 	_why_no_ball_in_behind()
 	_the_ball_in_behind(ctx, events)
-	_after_the_regain()
+	_after_the_regain(ctx.tallies)
 	var possessions := _possession_table(ctx, events)
 	_what_became_of_it(possessions)
 	_chains(ctx, possessions)
@@ -4685,7 +4685,7 @@ static func report(m: SimMatch) -> void:
 	_the_body(ctx)
 	_giving_up_ground(ctx)
 	_the_tempo(ctx, events)
-	_new_mechanics(events)
+	_new_mechanics(events, ctx.tallies)
 
 	# --- Pass attempts by kind, with completion -----------------------------
 	var attempts := {}
@@ -4913,18 +4913,18 @@ static func report(m: SimMatch) -> void:
 	# fires and never succeeds is either a move that does not come off or a move
 	# nobody was ever offered, and only this separates them.
 	var any := false
-	for k in SimPatterns.asked_weighed.size():
-		if SimPatterns.asked_weighed[k] > 0:
+	for k in ctx.tallies.patterns.asked_weighed.size():
+		if ctx.tallies.patterns.asked_weighed[k] > 0:
 			any = true
 	if any:
 		print("  and was the ball it asks for ever on the list")
-		for k in SimPatterns.asked_weighed.size():
-			var w: int = SimPatterns.asked_weighed[k]
+		for k in ctx.tallies.patterns.asked_weighed.size():
+			var w: int = ctx.tallies.patterns.asked_weighed[k]
 			if w == 0:
 				continue
 			print("    %-24s %6d candidates weighed while live, %5d were the one it wanted (%.1f%%)" % [
-				SimPattern.KIND_NAMES[k], w, SimPatterns.asked_offered[k],
-				100.0 * float(SimPatterns.asked_offered[k]) / float(w)])
+				SimPattern.KIND_NAMES[k], w, ctx.tallies.patterns.asked_offered[k],
+				100.0 * float(ctx.tallies.patterns.asked_offered[k]) / float(w)])
 
 	# --- Running ------------------------------------------------------------
 	print("\nDistance covered (km)")
@@ -5059,43 +5059,43 @@ static func _the_tempo(ctx: SimContext, events: Array) -> void:
 		("%.2f" % (float(total_ticks) / float(total_passes) / hz)) if total_passes > 0 else "-"])
 
 
-static func _new_mechanics(events: Array) -> void:
+static func _new_mechanics(events: Array, t: SimTallies) -> void:
 	print("\nThe small acts  (tallies, whole match)")
 	print("  first-time balls struck %4d   of them layoffs %4d" % [
-		SimTouch.ft_played, SimTouch.ft_layoff])
+		t.touch.ft_played, t.touch.ft_layoff])
 	print("  setting touches         %4d" % SimDecision.tally_set)
 	_windups(events)
 	print("  dummies                 %4d" % SimDecision.tally_dummy)
 	print("  shielded holds          %4d" % SimDecision.tally_shield)
 	print("  cuts tried %4d   beat his man %4d   and was fouled %4d" % [
 		SimDecision.tally_feint, SimDecision.tally_beat, SimDecision.tally_beat_foul])
-	print("  chips                   %4d" % SimTouch.chips_played)
-	print("  covers for a beaten man %4d" % SimMovement.covers_taken)
-	print("  escorts of a dying ball %4d  (cadences)" % SimMovement.escorts)
-	print("  step-ins on a carrier   %4d  (cadences)" % SimMovement.step_ins)
-	_traps(events)
+	print("  chips                   %4d" % t.touch.chips_played)
+	print("  covers for a beaten man %4d" % t.movement.covers_taken)
+	print("  escorts of a dying ball %4d  (cadences)" % t.movement.escorts)
+	print("  step-ins on a carrier   %4d  (cadences)" % t.movement.step_ins)
+	_traps(events, t)
 	print("  the link station: asked %d, no gap between their lines %d, pocket not ahead %d, applied %d moving the station %.1f m; the man stood %.1f m ahead of the shape's ball" % [
-		SimMovement.link_asked, SimMovement.link_no_gap, SimMovement.link_no_ahead, SimMovement.link_applied,
-		SimMovement.link_moved / maxf(float(SimMovement.link_applied), 1.0),
-		SimMovement.link_stood / maxf(float(SimMovement.link_applied), 1.0)])
+		t.movement.link_asked, t.movement.link_no_gap, t.movement.link_no_ahead, t.movement.link_applied,
+		t.movement.link_moved / maxf(float(t.movement.link_applied), 1.0),
+		t.movement.link_stood / maxf(float(t.movement.link_applied), 1.0)])
 	var fouls := 0
 	for e in events:
 		if e["ev"] == SimTelemetry.Ev.FOUL:
 			fouls += 1
 	print("  fouls %d;  the cynical moment on %d ticks, challenges from it %d, fouls from those %d" % [
-		fouls, SimDuel.cynical_moments, SimDuel.cynical_challenges, SimDuel.cynical_fouls])
-	print("  driven ground passes    %4d" % SimTouch.driven_played)
-	print("  volleys                 %4d" % SimTouch.volleys_struck)
+		fouls, t.duel.cynical_moments, t.duel.cynical_challenges, t.duel.cynical_fouls])
+	print("  driven ground passes    %4d" % t.touch.driven_played)
+	print("  volleys                 %4d" % t.touch.volleys_struck)
 	# Does the foot reach the strike. `mean across` at zero would mean every ball
 	# in the match is played straight down the line the striker is facing, and the
 	# whole of `SimTouch.foot_cost` would be a term that cannot vary.
-	if SimTouch.foot_strikes > 0:
-		var n := float(SimTouch.foot_strikes)
+	if t.touch.foot_strikes > 0:
+		var n := float(t.touch.foot_strikes)
 		print("  struck with a foot %4d   off his weaker one %4d (%.0f%%)" % [
-			SimTouch.foot_strikes, SimTouch.foot_off_foot,
-			100.0 * float(SimTouch.foot_off_foot) / n])
+			t.touch.foot_strikes, t.touch.foot_off_foot,
+			100.0 * float(t.touch.foot_off_foot) / n])
 		print("    mean across the body %.2f   mean foot cost %.2f" % [
-			SimTouch.foot_across_sum / n, SimTouch.foot_cost_sum / n])
+			t.touch.foot_across_sum / n, t.touch.foot_cost_sum / n])
 	# Generated against played, for the acts that read zero. A zero on the left is
 	# a gate and a zero on the right with a number on the left is the softmax
 	# declining it, and those are fixed in different files.

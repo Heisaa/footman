@@ -14,7 +14,7 @@ func _init() -> void:
 	var s := SimScenarios.by_name("volley")
 	var trials := 25
 	var shots := 0
-	SimTouch.volleys_struck = 0
+	var volleys := 0
 	for i in trials:
 		var opts := SimRunner.Options.new()
 		opts.seed_value = 4000 + i
@@ -22,8 +22,10 @@ func _init() -> void:
 		opts.away_quality = 0.6
 		opts.minutes = 90.0
 		opts.scenario = s
-		var r := s.run(SimRunner.build(opts))
+		var m := SimRunner.build(opts)
+		var r := s.run(m)
+		volleys += m.ctx.tallies.touch.volleys_struck
 		if r.acts.size() > SimTelemetry.Touch.SHOT:
 			shots += r.acts[SimTelemetry.Touch.SHOT]
-	print("trials %d  shots %d  volleys_struck %d" % [trials, shots, SimTouch.volleys_struck])
+	print("trials %d  shots %d  volleys_struck %d" % [trials, shots, volleys])
 	quit()

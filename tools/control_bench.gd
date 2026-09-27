@@ -214,8 +214,6 @@ static func _fresh(seed_value: int) -> void:
 	opts.events = false
 	_match = SimRunner.build(opts)
 	_ctx = _match.ctx
-	SimMovement.reset()
-	SimOffBall.reset()
 	# Into open play without playing the kick-off. Ticked out of the restart
 	# instead, the number of ticks it takes depends on what the taker decides, so
 	# every trial started from a slightly different tick index and a slightly

@@ -230,22 +230,6 @@ const ERRAND_NAMES := [
 ]
 
 
-## Clears the whole-match tallies, which are static and outlive the context.
-## The assignment itself lives on the context and starts empty with it.
-static func reset() -> void:
-	covers_taken = 0
-	escorts = 0
-	step_ins = 0
-	traps_sprung = 0
-	trap_triggers = 0
-	link_asked = 0
-	link_no_gap = 0
-	link_no_ahead = 0
-	link_applied = 0
-	link_moved = 0.0
-	link_stood = 0.0
-
-
 static func update(ctx: SimContext) -> void:
 	var stride := ctx.config.decision_stride()
 	# The first tick after `reset`, before anybody has decided anything. The
@@ -737,7 +721,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 					jockey *= 1.0 - step
 					if step > 0.5:
 						p.errand = Errand.STEP_IN
-						step_ins += 1
+						ctx.tallies.movement.step_ins += 1
 					else:
 						p.errand = Errand.JOCKEY
 						point = point.lerp(_jockey_point(ctx, p, holder.pos), jockey)
@@ -749,7 +733,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 			p.escorting = true
 			point = _escort_point(ctx, p)
 			p.look_target = ctx.ball.ground_pos()
-			escorts += 1
+			ctx.tallies.movement.escorts += 1
 		# A chaser coming from behind a man in possession runs round him rather
 		# than into the back of him.
 		var recovery := _recovery_weight(ctx, p)
@@ -843,7 +827,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		if ctx.ball.intended_target == p.id:
 			var meet_kind := SimOffBall.intent_of(ctx, p)
 			if meet_kind == SimOffBall.SHOW or meet_kind == SimOffBall.SPACE:
-				SimOffBall.meet_ease[1] += 1
+				ctx.tallies.off_ball.meet_ease[1] += 1
 		p.move_deadband = 0.25
 		return
 	if ctx.cover.size() == 2 and ctx.cover[p.team] == p.id:
@@ -952,33 +936,21 @@ static func _link_station(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vect
 	if n == 0:
 		return shape
 	var mid_line := mid_sum / float(n)
-	link_asked += 1
+	ctx.tallies.movement.link_asked += 1
 	if line - mid_line < SimOffBall.POCKET_GAP:
-		link_no_gap += 1
+		ctx.tallies.movement.link_no_gap += 1
 		return shape
 	var pocket: float = minf((line + mid_line) * 0.5, line - LINK_ONSIDE)
 	var ball_x: float = ctx.shape_ball.x * dir
 	var ahead := pocket - ball_x
 	if ahead < LINK_AHEAD_MIN or ahead > LINK_AHEAD_MAX:
-		link_no_ahead += 1
+		ctx.tallies.movement.link_no_ahead += 1
 		return shape
 	var x: float = lerpf(shape.x * dir, pocket, weight)
-	link_moved += absf(x - shape.x * dir)
-	link_stood += p.pos.x * dir - ball_x
-	link_applied += 1
+	ctx.tallies.movement.link_moved += absf(x - shape.x * dir)
+	ctx.tallies.movement.link_stood += p.pos.x * dir - ball_x
+	ctx.tallies.movement.link_applied += 1
 	return Vector3(x * dir, shape.y, shape.z)
-
-
-## Tallies for `diagnose`: how often the link station was asked for by a
-## link role in possession, refused for no gap between their lines, refused
-## for the pocket being behind the ball or too far ahead, applied, and the
-## metres it moved the station when it was.
-static var link_asked := 0
-static var link_no_gap := 0
-static var link_no_ahead := 0
-static var link_applied := 0
-static var link_moved := 0.0
-static var link_stood := 0.0
 
 
 ## Sentinel for `shape_position`: build the shape around wherever the ball
@@ -1425,11 +1397,6 @@ const TRAP_MIN_DEPTH := 18.0
 const TRAP_BALL_AHEAD := 8.0
 const TRAP_BAIT := 5.0
 
-## Traps sprung, whole match, and the refreshes on which the trigger held.
-## Read by `diagnose`.
-static var traps_sprung := 0
-static var trap_triggers := 0
-
 
 ## Metres the line is lifted by a live trap, 0 when none is.
 static func trap_lift(ctx: SimContext, team: int) -> float:
@@ -1485,11 +1452,11 @@ static func _consider_trap(ctx: SimContext, team: int) -> void:
 			break
 	if not bait:
 		return
-	trap_triggers += 1
+	ctx.tallies.movement.trap_triggers += 1
 	if not ctx.rng.chance(TRAP_PER_SECOND * tactics.offside_trap * float(CHASE_TICKS) * SimConsts.DT):
 		return
 	ctx.trap_tick[team] = ctx.tick_index
-	traps_sprung += 1
+	ctx.tallies.movement.traps_sprung += 1
 	ctx.log_event(SimTelemetry.Ev.TRAP, {"team": team, "line": line_x})
 
 
@@ -1502,8 +1469,6 @@ static func _consider_trap(ctx: SimContext, team: int) -> void:
 ## is a loose ball again and he plays it like anyone.
 const ESCORT_HORIZON := 2.5
 const ESCORT_GAP := 0.7
-## How many times an escort was taken up, whole match. Read by `diagnose`.
-static var escorts := 0
 
 
 static func _escort_wanted(ctx: SimContext, p: SimPlayer) -> bool:
@@ -1616,8 +1581,6 @@ const STEP_IN_COVER_SLACK := 2.0
 ## this far from him, ramped up to a control range. Under the sole, he edges.
 const STEP_IN_AHEAD_LOW := 0.45
 const STEP_IN_AHEAD_HIGH := SimConsts.CONTROL_RANGE
-## Cadences a man spent stepping in. `diagnose` prints it beside the escorts.
-static var step_ins := 0
 
 
 static func step_in_weight(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vector3) -> float:
@@ -1723,9 +1686,6 @@ const COVER_BEATEN_BEHIND := 0.35
 ## How far a man will come to cover.
 const COVER_REACH := 14.0
 
-## How many times a cover was taken up, whole match. Read by `diagnose`.
-static var covers_taken := 0
-
 
 ## The opponent carrying the ball with one of ours beaten on him, or null.
 static func _beaten_on(ctx: SimContext, team: int) -> SimPlayer:
@@ -1792,7 +1752,7 @@ static func _pick_cover(ctx: SimContext, team: int) -> void:
 			best_d2 = d2
 			best = pid
 	if best >= 0 and best != current:
-		covers_taken += 1
+		ctx.tallies.movement.covers_taken += 1
 	ctx.cover[team] = best
 
 

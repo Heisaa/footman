@@ -57,14 +57,7 @@ func setup(config: SimMatchConfig) -> void:
 	# batch, the view's `R`, its rewind, the second pass of `determinism` — has
 	# to start its counts from the same blank the first one did. Match state
 	# lives on the context and starts blank with it (`docs/INVARIANTS.md`).
-	SimOffBall.reset()
-	SimMovement.reset()
-	SimDuel.cynical_moments = 0
-	SimDuel.cynical_challenges = 0
-	SimDuel.cynical_fouls = 0
 	SimDecision.reset()
-	SimTouch.reset_tallies()
-	SimPatterns.reset_tallies()
 	SimAblation.reset()
 	SimChoices.reset()
 	ctx.config = config

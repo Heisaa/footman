@@ -96,11 +96,6 @@ const PRO_FOUL_FRONTNESS := 0.65
 ## carrier before the foul is worth it, and where it is fully worth it.
 const PRO_FOUL_COVER_NEAR := 6.0
 const PRO_FOUL_COVER_FAR := 14.0
-## Tallies, whole match. Read by `diagnose`: the ticks a challenger had the
-## moment, the challenges it produced, the fouls from those.
-static var cynical_moments := 0
-static var cynical_challenges := 0
-static var cynical_fouls := 0
 
 
 ## How much this is the moment for the deliberate foul, 0 to 1.
@@ -140,10 +135,8 @@ static func _cynical(ctx: SimContext, p: SimPlayer, carrier: SimPlayer, frontnes
 	else:
 		moment = clampf((cover_gap - PRO_FOUL_COVER_NEAR) / (PRO_FOUL_COVER_FAR - PRO_FOUL_COVER_NEAR), 0.0, 1.0)
 	if moment > 0.0:
-		cynical_moments += 1
+		ctx.tallies.duel.cynical_moments += 1
 	return moment * lerpf(0.5, 1.2, p.attrs.aggression)
-
-
 
 
 ## How far round a man's leg reaches: a ball in front of his hips or beside
@@ -588,7 +581,7 @@ static func _add_challengers(ctx: SimContext) -> void:
 		if not ctx.rng.chance(commit):
 			continue
 		if cynical > 0.0:
-			cynical_challenges += 1
+			ctx.tallies.duel.cynical_challenges += 1
 		_contenders.append(p)
 		_challenge_win.append(lerpf(CHALLENGE_WEIGHT_BEHIND, CHALLENGE_WEIGHT_FRONT, frontness))
 		_challenge_foul.append(lerpf(CHALLENGE_FOUL_BEHIND, CHALLENGE_FOUL_FRONT, frontness)
@@ -711,7 +704,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 					shielded(winner, loser))
 		if ctx.rng.chance(clampf(p_foul, 0.0, 0.6)):
 			if _challenge_cynical[loser_index] > 0.0:
-				cynical_fouls += 1
+				ctx.tallies.duel.cynical_fouls += 1
 			SimReferee.award_foul(ctx, loser, winner, closing)
 			return
 

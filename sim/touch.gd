@@ -237,28 +237,6 @@ const FIRST_TIME_HARD := 1.65
 ## the cone the incoming pace is doing the work, beyond it the foot is.
 const REDIRECT_ARC := 1.75
 
-## First-time balls actually struck, and how many of them were layoffs -- helped
-## back inside the easy half of the cone. Counted rather than logged per the
-## usual contract; `reset_tallies` is called from `SimMatch.setup`.
-static var ft_played := 0
-static var ft_layoff := 0
-
-## Whether the foot reaches the strike at all.
-##
-## The first thing to know about a body term added after the fact, and the one
-## this project keeps being caught not asking: a factor that never varies cannot
-## be the cause of anything, whatever it is worth. `lateral_of` is zero for a man
-## playing the ball straight down the line he is facing, and if a carrier always
-## faces where he is about to play it then the whole of `foot_cost` is dead code
-## with a comment on it. These say otherwise or they do not.
-##
-## Boots only -- headers, chests and the keeper's hands are struck with things
-## that have no handedness here.
-static var foot_strikes := 0
-static var foot_off_foot := 0
-static var foot_cost_sum := 0.0
-static var foot_across_sum := 0.0
-
 
 ## Kinds struck with a foot, which are the only ones a foot model applies to.
 static func is_footed(kind: int) -> bool:
@@ -267,18 +245,6 @@ static func is_footed(kind: int) -> bool:
 		and kind != SimTelemetry.Touch.CHEST \
 		and kind != SimTelemetry.Touch.KEEPER_CATCH \
 		and kind != SimTelemetry.Touch.KEEPER_PARRY
-
-
-static func reset_tallies() -> void:
-	ft_played = 0
-	driven_played = 0
-	ft_layoff = 0
-	chips_played = 0
-	volleys_struck = 0
-	foot_strikes = 0
-	foot_off_foot = 0
-	foot_cost_sum = 0.0
-	foot_across_sum = 0.0
 
 
 ## How much of the first-time penalty a ball played along `dir` keeps, given the
@@ -347,12 +313,12 @@ static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, s
 		player.struck_windup = 0.0
 		if player.strike_at >= 0:
 			player.struck_windup = float(player.strike_act.get("seconds", 0.0)) * (1.0 - player.rushed)
-		foot_strikes += 1
-		foot_cost_sum += foot_cost(player, line)
-		foot_across_sum += absf(lateral_of(player, line))
+		ctx.tallies.touch.foot_strikes += 1
+		ctx.tallies.touch.foot_cost_sum += foot_cost(player, line)
+		ctx.tallies.touch.foot_across_sum += absf(lateral_of(player, line))
 		player.anim_foot = striking_foot(player, line)
 		if player.anim_foot != player.attrs.foot:
-			foot_off_foot += 1
+			ctx.tallies.touch.foot_off_foot += 1
 	ctx.ball.launch(vel, spin)
 	ctx.ball.last_touch_player = player.id
 	ctx.ball.last_touch_team = player.team
@@ -1106,7 +1072,6 @@ const CROSS_RANGE_SPREAD := 4.7
 const CROSS_HANG_SPREAD := 3.4
 
 
-
 ## Probability that a struck ball actually lands within `tolerance` of where it
 ## was aimed, given the same error model the execution uses.
 ##
@@ -1416,9 +1381,9 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	# redirected. Read off the ball as it arrives, before `apply` replaces it.
 	if first_time:
 		sigma *= lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ctx.ball.vel, dir))
-		ft_played += 1
+		ctx.tallies.touch.ft_played += 1
 		if redirect_share(ctx.ball.vel, dir) < 0.45:
-			ft_layoff += 1
+			ctx.tallies.touch.ft_layoff += 1
 	# The launch leaves the boot along the solved yaw -- off the line of the
 	# aim, so the bend brings it back on -- while the aim error above was read
 	# off the line he *means*, which is the ball he is charged for.
@@ -1431,7 +1396,7 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	if not is_thrown(kind):
 		drive = SimBallistics.drive_loft(vel.length())
 		if drive > 0.0:
-			driven_played += 1
+			ctx.tallies.touch.driven_played += 1
 	vel.y = drive + lift
 	var roll_rate := SimConsts.horizontal_length(vel) / SimConsts.BALL_RADIUS
 	var spin := -Vector3.UP.cross(SimConsts.horizontal(vel).normalized()) \
@@ -1467,7 +1432,7 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 	var sigma := aim_sigma(ctx, player, skill, distance, AIR_AIM_BASE, line)
 	if first_time:
 		sigma *= lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ctx.ball.vel, line))
-		ft_played += 1
+		ctx.tallies.touch.ft_played += 1
 	var elevation := CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
 	vel = _perturb(ctx, vel, sigma, weight_sigma(player, skill) * LOFT_WEIGHT_SCALE, elevation)
 	vel.y = maxf(vel.y, 1.0)
@@ -1490,13 +1455,6 @@ static func chip_flight(distance: float) -> float:
 	return clampf(0.55 + distance * 0.05, 0.9, 1.6)
 
 
-## Chips actually struck. Counted, not logged; reset with the other tallies.
-static var chips_played := 0
-## Driven ground passes struck -- the ball the bent lane rides inside, so a bend
-## count reads against this and not against every pass.
-static var driven_played := 0
-
-
 ## Shot at a point in the goal mouth. `power` is 0..1 over the shot speed range.
 ## `chip` lifts the ball over an advanced keeper instead of driving it: the
 ## strike is solved as a dropping arc onto the aim point, and everything else --
@@ -1507,7 +1465,6 @@ static var driven_played := 0
 const VOLLEY_FULL := 0.75
 const VOLLEY_SIGMA := 1.9
 const VOLLEY_POWER := 1.12
-static var volleys_struck := 0
 
 
 ## The pace a shot leaves the boot at, before the error: the power over the
@@ -1538,7 +1495,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	var spin := Vector3.UP * curl
 	var vel: Vector3
 	if chip:
-		chips_played += 1
+		ctx.tallies.touch.chips_played += 1
 		vel = ctx.ballistics.solve_lofted(ctx.ball.pos, aim_point, chip_flight(distance), ctx.env, spin)
 	else:
 		vel = ctx.ballistics.solve_direct(ctx.ball.pos, aim_point, speed, ctx.env, spin)
@@ -1572,7 +1529,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 		speed *= lerpf(1.0, VOLLEY_POWER, lift)
 		vel = ctx.ballistics.solve_direct(ctx.ball.pos, aim_point, speed, ctx.env, spin) \
 			if not chip else vel
-		volleys_struck += 1 if lift > 0.35 else 0
+		ctx.tallies.touch.volleys_struck += 1 if lift > 0.35 else 0
 	# Elevation is the harder axis: the goal is 7.32 m wide and 2.44 m high, and
 	# most missed shots miss over the bar rather than round the post.
 	vel = _perturb(ctx, vel, sigma, weight_sigma(player, player.attrs.finishing), 1.6)

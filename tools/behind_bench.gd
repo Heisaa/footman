@@ -79,7 +79,6 @@ static func _one(ctx: SimContext, back: float, pace: float) -> String:
 	# into pitch coordinates once, here.
 	var line_depth := ctx.pitch.half_length - LINE_FROM_GOAL
 	var passer := _place(ctx, team, back, pace, line_depth, dir)
-	SimOffBall.reset()
 	ctx.tick_index = 0
 	SimOffBall.update(ctx)
 

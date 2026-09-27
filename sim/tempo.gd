@@ -76,17 +76,10 @@ const MARGIN := 6.0
 ## How far inside both of their lines a man has to stand to be between them.
 const BETWEEN_MARGIN := 3.0
 
-## Tallies for `diagnose`. Reset from `SimMatch.setup`.
-static var entered := PackedInt32Array([0, 0, 0])
-static var refreshes := 0
-
-
 static func reset(ctx: SimContext) -> void:
 	ctx.tempo_phase = PackedInt32Array([PROBE, PROBE])
 	ctx.tempo_since = PackedInt32Array([0, 0])
 	ctx.tempo_spell = PackedInt32Array([-1, -1])
-	entered = PackedInt32Array([0, 0, 0])
-	refreshes = 0
 
 
 static func phase_of(ctx: SimContext, team: int) -> int:
@@ -119,7 +112,6 @@ static func length_scale(ctx: SimContext, team: int, distance: float) -> float:
 ## Advances both sides. Called from `SimMatch` at the pressure cadence, after
 ## possession has been derived; a scenario calls it once at its start.
 static func advance(ctx: SimContext) -> void:
-	refreshes += 1
 	var holder_team := ctx.possession_team
 	for team in ctx.tempo_phase.size():
 		if team != holder_team:
@@ -208,8 +200,6 @@ static func _enter(ctx: SimContext, team: int, phase: int, cause: int) -> void:
 	var from: int = ctx.tempo_phase[team]
 	ctx.tempo_phase[team] = phase
 	ctx.tempo_since[team] = ctx.tick_index
-	if cause != Cause.LOST:
-		entered[phase] += 1
 	ctx.log_event(SimTelemetry.Ev.TEMPO, {
 		"team": team, "phase": phase, "from": from, "cause": cause,
 		"x": _ball_x(ctx, team),

@@ -62,7 +62,6 @@ static func _one(ctx: SimContext, from_goal: float, keeper_out: float, trail: fl
 	var team := SimConsts.TEAM_HOME
 	var dir := ctx.pitch.attack_dir(team)
 	_place(ctx, team, from_goal, keeper_out, trail, dir)
-	SimOffBall.reset()
 	ctx.tick_index = 0
 
 	var striker := ctx.players[_STRIKER]

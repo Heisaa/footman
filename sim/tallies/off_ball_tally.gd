@@ -1,0 +1,245 @@
+class_name SimOffBallTally
+extends RefCounted
+## Whole-match tallies of the off-ball module. See `SimTallies`.
+
+## Per-match tallies by kind: how many of each were made, how many ended with
+## the ball at that player's feet, and how far he ran to offer.
+##
+## Counted rather than logged. An intent is taken several times a second across
+## a team, so putting each one in the event log would bury everything else in
+## it -- but a run nobody ever judges is a run nobody can learn anything from
+## (PLAN.md §5.3 makes the same argument about patterns), and "space: 88 taken,
+## 11% found" is the whole answer to whether this layer is doing its job.
+var made := PackedInt32Array()
+var received := PackedInt32Array()
+var cut_short := PackedInt32Array()
+var travel := PackedFloat32Array()
+
+## Net ground gained up the pitch by every offer of each kind. A layer meant to
+## make a team available that quietly walks it backwards would show up here and
+## nowhere else.
+var forward := PackedFloat32Array()
+
+## The receiver's half of the decision, which `received` cannot see.
+##
+## "Space: 374 taken, 2% received" is two completely different faults wearing the
+## same number, and they want opposite fixes. Either the man on the ball never had
+## this run on his list at all -- `_shortlist` keeps six of ten teammates and ranks
+## them by the expected threat of the grass each is standing on, which for a man
+## mid-run is the grass he is leaving -- or it was on the list every time and lost,
+## in which case the run is fine and what is wrong is what the pass is worth.
+##
+## `offered` counts the runs that were a scored pass candidate at least once
+## before they expired. `weight` sums the largest share of the softmax the run's
+## own ball ever held, so `weight / made` is what an average offer was actually
+## worth to the man who could have played it.
+var offered := PackedInt32Array()
+var weight := PackedFloat32Array()
+
+## Runs that ended because the possession ended in a shot. Split out of
+## `cut_short`, which was counting them as failures. See `_expire`.
+var shot := PackedInt32Array()
+
+## Which of the six ideas a man off the ball actually gets to have.
+##
+## Everything above counts runs that were *taken*: 35 in behind and 6 into the box
+## in a match against 487 into space. That number cannot say which of three
+## different things went wrong, and they want three different fixes — the option
+## was never a candidate on the grass he was standing on, or it was a candidate
+## and lost the softmax, or it won the softmax and was then refused by `QUOTA`
+## because two men were already running. The last of those is silent: `_consider`
+## files a pick and `_assign` drops it without anything being recorded.
+##
+## So, per kind, over every man considered on every assignment tick: how often the
+## option existed at all, the share of the softmax it held while it did, how often
+## it won, and how often winning was not enough.
+##
+## The same one-way contract as every other tally here — written as the engine
+## picks, never read back, and it never touches `ctx.rng`.
+var chose_seen := PackedInt32Array()
+var chose_share := PackedFloat32Array()
+var chose_won := PackedInt32Array()
+var chose_blocked := PackedInt32Array()
+var chose_men := 0
+
+var behind_why := PackedInt32Array()
+var box_why := PackedInt32Array()
+
+var wide_why := PackedInt32Array()
+
+var box_target := PackedInt32Array()
+
+var box_ease := PackedInt32Array()
+
+var meet_ease := PackedInt32Array()
+
+## Drifts abandoned for a run, by the kind that was given up. A man mid-drift can
+## change his mind and nothing else can, so this is the whole population of it --
+## and zero here means the mechanic is dead rather than quiet.
+var switched := PackedInt32Array()
+
+## The same question asked of the two seconds after a regain, which is the only
+## window three separate mechanics fire in.
+##
+## Everything above answers over a match, and a match is the wrong population for
+## this. `break_bias`, `BREAK_RUN` and `secure` all live inside
+## `SimDecision.REGAIN_WINDOW`, and "the counter is not on" has three causes that
+## produce one number between them: nobody on the winning side is *eligible* to
+## run, or they are eligible and the run scores badly, or they run and the man on
+## the ball never picks them. They are fixed in three different files.
+##
+## So this is the eligibility gate in `_assign`, counted rather than reasoned
+## about: for every man on the side in possession, the first of the gate's own
+## tests he fails. `resting` is the one to read first, and it is indexed by the
+## kind he is resting *from*, because `REST_SECONDS` charges 10 s for a run in
+## behind and possession here changes every few seconds.
+##
+## Every count is a pair: `[0]` is the rest of the match and `[1]` is the window.
+## A row on its own says nothing — two men of nine resting is only a tax on the
+## counter if the same row reads lower when the counter is not on.
+var regain_passes := PackedInt32Array()
+var regain_men := PackedInt32Array()
+var regain_live := PackedInt32Array()
+var regain_resting := PackedInt32Array()
+var regain_rest_left := PackedFloat32Array()
+var regain_far := PackedInt32Array()
+var regain_held := PackedInt32Array()
+var regain_considered := PackedInt32Array()
+
+## How much of its window a run had served when a turnover ended it, by kind, and
+## how many of them there were.
+##
+## The quantity the fix in `_expire` would scale the rest by, measured before it
+## is applied: a man charged 10 s for a run he made a fifth of is a man the engine
+## has taken off the pitch for the next ten seconds on the strength of half a
+## stride.
+var cut_served := PackedFloat32Array()
+var cut_n := PackedInt32Array()
+
+## And what became of the runs that did begin inside the window: the same
+## offered / best w / received split, over the offers that were made when the
+## counter was on rather than over all of them.
+var born := PackedInt32Array()
+var born_offered := PackedInt32Array()
+var born_weight := PackedFloat32Array()
+var born_received := PackedInt32Array()
+
+## The live half of those two, per player, reset at `_commit` and folded in at
+## `_expire`.
+var live_offered := PackedInt32Array()
+var live_best_weight := PackedFloat32Array()
+
+## Which kind each man is serving his rest for, and whether the run he is on now
+## was begun inside a regain window. Both are for the tallies above and nothing
+## in the football reads them.
+var rest_kind := PackedInt32Array()
+var live_born := PackedInt32Array()
+
+var priced := PackedFloat32Array()
+
+## Where the generated run points land against the line's defenders: lateral
+## distance to the nearest of them, generated points only. The channel aim
+## exists to move this mean; read it before arguing about the serve gates.
+var behind_gap_sum := 0.0
+var behind_gap_n := 0
+
+
+func _init() -> void:
+	start(0)
+
+
+## Sizes the per-player arrays for `n` players and zeroes every count. The
+## off-ball layer calls it when it first sizes its offers for the match.
+func start(n: int) -> void:
+	live_offered.resize(n)
+	live_best_weight.resize(n)
+	rest_kind.resize(n)
+	live_born.resize(n)
+	for i in live_offered.size():
+		live_offered[i] = 0
+		live_best_weight[i] = 0.0
+		rest_kind[i] = SimOffBall.NONE
+		live_born[i] = 0
+	regain_passes.resize(2)
+	regain_men.resize(2)
+	regain_rest_left.resize(2)
+	regain_far.resize(2)
+	regain_held.resize(2)
+	regain_considered.resize(2)
+	for w in 2:
+		regain_passes[w] = 0
+		regain_men[w] = 0
+		regain_rest_left[w] = 0.0
+		regain_far[w] = 0
+		regain_held[w] = 0
+		regain_considered[w] = 0
+	regain_live.resize(SimOffBall.KIND_NAMES.size() * 2)
+	regain_resting.resize(SimOffBall.KIND_NAMES.size() * 2)
+	for i in regain_live.size():
+		regain_live[i] = 0
+		regain_resting[i] = 0
+	born.resize(SimOffBall.KIND_NAMES.size())
+	born_offered.resize(SimOffBall.KIND_NAMES.size())
+	born_weight.resize(SimOffBall.KIND_NAMES.size())
+	born_received.resize(SimOffBall.KIND_NAMES.size())
+	cut_served.resize(SimOffBall.KIND_NAMES.size())
+	cut_n.resize(SimOffBall.KIND_NAMES.size())
+	for i in SimOffBall.KIND_NAMES.size():
+		born[i] = 0
+		born_offered[i] = 0
+		born_weight[i] = 0.0
+		born_received[i] = 0
+		cut_served[i] = 0.0
+		cut_n[i] = 0
+	made.resize(SimOffBall.KIND_NAMES.size())
+	received.resize(SimOffBall.KIND_NAMES.size())
+	cut_short.resize(SimOffBall.KIND_NAMES.size())
+	travel.resize(SimOffBall.KIND_NAMES.size())
+	forward.resize(SimOffBall.KIND_NAMES.size())
+	offered.resize(SimOffBall.KIND_NAMES.size())
+	weight.resize(SimOffBall.KIND_NAMES.size())
+	shot.resize(SimOffBall.KIND_NAMES.size())
+	behind_why.resize(SimOffBall.BEHIND_WHY.size())
+	box_why.resize(SimOffBall.BOX_WHY.size())
+	wide_why.resize(SimOffBall.WIDE_WHY.size())
+	for i in behind_why.size():
+		behind_why[i] = 0
+	for i in box_why.size():
+		box_why[i] = 0
+	for i in wide_why.size():
+		wide_why[i] = 0
+	behind_gap_sum = 0.0
+	behind_gap_n = 0
+	box_target.resize(SimOffBall.BOX_TARGETS.size())
+	for i in box_target.size():
+		box_target[i] = 0
+	box_ease.resize(SimOffBall.BOX_EASE_NAMES.size())
+	for i in box_ease.size():
+		box_ease[i] = 0
+	meet_ease.resize(SimOffBall.MEET_EASE_NAMES.size())
+	for i in meet_ease.size():
+		meet_ease[i] = 0
+	switched.resize(SimOffBall.KIND_NAMES.size())
+	for i in switched.size():
+		switched[i] = 0
+	chose_seen.resize(SimOffBall.KIND_NAMES.size())
+	chose_share.resize(SimOffBall.KIND_NAMES.size())
+	chose_won.resize(SimOffBall.KIND_NAMES.size())
+	chose_blocked.resize(SimOffBall.KIND_NAMES.size())
+	chose_men = 0
+	priced.resize(SimOffBall.KIND_NAMES.size() * SimOffBall.PRICED_COLS)
+	for i in priced.size():
+		priced[i] = 0.0
+	for i in SimOffBall.KIND_NAMES.size():
+		made[i] = 0
+		received[i] = 0
+		cut_short[i] = 0
+		travel[i] = 0.0
+		forward[i] = 0.0
+		offered[i] = 0
+		weight[i] = 0.0
+		shot[i] = 0
+		chose_seen[i] = 0
+		chose_share[i] = 0.0
+		chose_won[i] = 0
+		chose_blocked[i] = 0
