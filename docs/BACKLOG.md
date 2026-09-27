@@ -238,7 +238,13 @@ lofted ball failed on mechanism and are closed.
 Found by probing the engine for football it has no model of. Ordered by how
 much of the match they touch; each is a mechanism, not a tuning.
 
-1. **A ball goes through a body it was not played by.** Contact exists only
+1. ~~A ball goes through a body it was not played by~~: `SimTouch.body_contact`
+   bounces it off, a `deflection` touch; 17-28 a match through an outfielder
+   -> 6-12 (the man on the floor, just-played, winding up or letting it drop
+   are left out). Smoke (n=6): pass completion 69.9 -> 66.6%, goals per 90
+   5.1 -> 4.3, corners 1.9 -> 1.8. The keeper's body is still his save
+   model's: 6-11 a match through him. Handball waits on it. Was:
+   **A ball goes through a body it was not played by.** Contact exists only
    for a man who chooses to play the ball (`SimDuel.resolve_contacts`: ready,
    facing it, not letting it drop). A moving ball below head height passed
    through an outfield body 17-28 times a match (seeds 3/7/11, 4-6% of

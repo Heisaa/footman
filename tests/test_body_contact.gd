@@ -1,0 +1,70 @@
+class_name TestBodyContact
+extends SimTestCase
+## A ball runs into a body that did not choose to play it
+## (`SimTouch.body_contact`): it comes off him, it is his touch for the laws,
+## it is not his own ball leaving his foot, and it does not put a man back
+## onside.
+
+
+func run() -> void:
+	var opts := SimRunner.Options.new()
+	opts.seed_value = 5
+	opts.minutes = 2.0
+	var m := SimRunner.build(opts)
+	for i in 600:
+		m.tick()
+		if m.ctx.in_play:
+			break
+	var ctx := m.ctx
+	var man: SimPlayer = null
+	var other: SimPlayer = null
+	for p in ctx.players:
+		if p.on_pitch and not p.is_keeper:
+			if man == null:
+				man = p
+			elif p.team != man.team and other == null:
+				other = p
+	for p in ctx.players:
+		if p != man and p != other:
+			p.pos = Vector3(0.0, 0.0, -30.0) + Vector3(float(p.id), 0.0, 0.0)
+	man.pos = Vector3(10.0, 0.0, 0.0)
+	man.vel = Vector3.ZERO
+	man.recovery_ticks = 0
+	man.block_since = -1
+	man.strike_at = -1
+	# His back to it: the contact rules will not have him play it.
+	man.facing = 0.0
+	other.pos = Vector3(-10.0, 0.0, 10.0)
+
+	ctx.ball.reset(Vector3(9.7, 0.3, 0.05))
+	ctx.ball.vel = Vector3(12.0, 0.0, 0.0)
+	ctx.ball.last_touch_player = other.id
+	ctx.ball.last_touch_team = other.team
+	ctx.ball.last_touch_tick = ctx.tick_index - 60
+	ctx.ball.last_touch_kind = SimTelemetry.Touch.GROUND_PASS
+	ctx.ball.intended_target = -1
+	ctx.tick_index += 1
+	SimTouch.body_contact(ctx)
+	check_equal(ctx.ball.last_touch_player, man.id, "a ball driven into a man's back is his touch")
+	check_equal(ctx.ball.last_touch_kind, SimTelemetry.Touch.DEFLECTION, "logged as a deflection")
+	check_less(ctx.ball.vel.x, 12.0 * SimTouch.BODY_RESTITUTION + 1.0,
+		"and it comes off him, not through him at the pace it arrived")
+
+	# His own ball, just played: it leaves his foot past his own body.
+	ctx.ball.reset(Vector3(9.7, 0.3, 0.05))
+	ctx.ball.vel = Vector3(12.0, 0.0, 0.0)
+	ctx.ball.last_touch_player = man.id
+	ctx.ball.last_touch_team = man.team
+	ctx.ball.last_touch_tick = ctx.tick_index - 2
+	ctx.tick_index += 1
+	SimTouch.body_contact(ctx)
+	check_equal(ctx.ball.last_touch_tick, ctx.tick_index - 3, "not his own ball leaving his foot")
+
+	# A deflection does not reset a pending offside.
+	ctx.offside_pending = other.id
+	ctx.offside_tick = ctx.tick_index - 5
+	ctx.ball.last_touch_player = man.id
+	ctx.ball.last_touch_tick = ctx.tick_index
+	ctx.ball.last_touch_kind = SimTelemetry.Touch.DEFLECTION
+	SimReferee.update(ctx)
+	check_equal(ctx.offside_pending, other.id, "a deflection off a defender does not put him back onside")

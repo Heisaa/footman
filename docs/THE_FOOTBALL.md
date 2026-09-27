@@ -105,6 +105,7 @@ header; between, the chest.
 | Chest it down | built | `SimReceive.chest` |
 | Let a dropping ball come | built | `SimAerial.lets_it_drop` |
 | Contest it in the air | built | `SimDuel`, `SimAerial.duel_skill` |
+| A ball off a body nobody meant it to hit | built — off a shin, a back, a thigh, bouncing soft; his touch for the restart, not a play for offside; not the keeper's, whose body is his save model's | `SimTouch.body_contact` |
 | Volley on purpose | built | `SimTouch.VOLLEY_FULL` |
 | Attack a corner, head it at goal | partial — headed attempts are rare (29) | `SimSetPiece._corner_choose` |
 

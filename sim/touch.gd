@@ -170,7 +170,8 @@ static func is_footed(kind: int) -> bool:
 		and kind != SimTelemetry.Touch.HEADER \
 		and kind != SimTelemetry.Touch.CHEST \
 		and kind != SimTelemetry.Touch.KEEPER_CATCH \
-		and kind != SimTelemetry.Touch.KEEPER_PARRY
+		and kind != SimTelemetry.Touch.KEEPER_PARRY \
+		and kind != SimTelemetry.Touch.DEFLECTION
 
 
 ## How much of the first-time penalty a ball played along `dir` keeps, given the
@@ -345,6 +346,10 @@ static func _anim_for(player: SimPlayer, kind: int, speed: float, height: float)
 			return SimConsts.Anim.SLIDE if player.speed() > SLIDE_SPEED else SimConsts.Anim.TACKLE
 		SimTelemetry.Touch.KEEPER_CATCH:
 			return SimConsts.Anim.KEEPER_CATCH
+		SimTelemetry.Touch.DEFLECTION:
+			# Nobody played it: the ball met a body, and the body does what it
+			# was doing.
+			return -1
 		SimTelemetry.Touch.KEEPER_PARRY:
 			# He is mid-dive: `SimKeeper` played it before the ball reached him,
 			# and a pose named here would cut it off in the air.
@@ -931,6 +936,100 @@ static func _rotate_flat(v: Vector3, angle: float) -> Vector3:
 	var c := cos(angle)
 	var s := sin(angle)
 	return Vector3(v.x * c + v.z * s, 0.0, -v.x * s + v.z * c)
+
+
+## The ball running into a body. Contact was only ever resolved for a man who
+## chose to play the ball -- ready, facing it, not letting it drop -- so a
+## ball into anybody else went through him: 17-28 times a match through an
+## outfielder (`tools/_ghost_probe.gd`). Not the keeper, whose body is his
+## save model's. In
+## football that is the deflection: the pass off a shin, the shot off a back,
+## the clearance off a thigh for a corner.
+##
+## Asked after `SimDuel.resolve_contacts`, on a tick nobody touched the ball,
+## of the ball's path this tick rather than its position, so a fast ball
+## cannot step over a body between ticks. The body is an upright cylinder
+## `BODY_RADIUS` wide and his height tall (`SimPlayer.body_height`). The
+## ball bounces off it: the part of its pace into him is returned at
+## `BODY_RESTITUTION`, a body being soft, the part across him is kept at
+## `BODY_TANGENT_KEEP`, and the line is scattered by `BODY_SCATTER`, a body
+## not being a flat wall. The man who just played it is left out for
+## `BODY_GRACE`: the ball leaving his own foot passes his own body.
+const BODY_RADIUS := 0.3
+const BODY_RESTITUTION := 0.3
+const BODY_TANGENT_KEEP := 0.8
+const BODY_SCATTER := 0.25
+const BODY_GRACE := 0.25
+## Slower than this into him, relative, and it is a ball at his feet, which
+## the contact rules own.
+const BODY_MIN_SPEED := 1.0
+
+
+static func body_contact(ctx: SimContext) -> void:
+	var ball := ctx.ball
+	if ball.last_touch_tick == ctx.tick_index or SimKeeper.ball_in_hands(ctx):
+		return
+	var step := ball.vel * SimConsts.DT
+	var flat := SimConsts.horizontal(step)
+	var grace := int(BODY_GRACE * float(SimConsts.TICK_HZ))
+	var hit: SimPlayer = null
+	var nearest := INF
+	for p in ctx.players:
+		if not p.on_pitch or p.recovery_ticks > 0 or p.block_since >= 0 or p.escorting:
+			continue
+		# The keeper owns his own contacts (`SimKeeper`): a ball at his body
+		# is a save or it is not, and a glance off him here kept four fifths
+		# of its pace across him toward his own goal.
+		if p.is_keeper:
+			continue
+		if p.id == ball.last_touch_player and ctx.tick_index - ball.last_touch_tick < grace:
+			continue
+		# The man waiting under it to take it on his chest, and the man winding
+		# up to strike it, are the touch model's: his strike owns the ball
+		# (`SimExecution.tick_windups`), and in `volley` the ball reaching the
+		# striker a tick before his strike came off his own body to a defender
+		# in half the trials. The man it was meant for is not excused: a pass
+		# into a receiver who is not ready for it comes off him.
+		if p.strike_at >= 0 or SimAerial.settling_a_chest(ctx, p) \
+				or (ball.pos.y > SimAerial.HEADER_FROM and SimAerial.lets_it_drop(ctx, p)):
+			continue
+		if ball.pos.y > p.body_height() or ball.pos.y + step.y > p.body_height():
+			continue
+		# The closest the ball's path this tick comes to him.
+		var rel := SimConsts.horizontal(p.pos - ball.pos)
+		var along := 0.0
+		var len_sq := flat.length_squared()
+		if len_sq > 1e-9:
+			along = clampf(rel.dot(flat) / len_sq, 0.0, 1.0)
+		var gap := SimConsts.horizontal_length(ball.pos + flat * along - p.pos)
+		if gap > BODY_RADIUS + SimConsts.BALL_RADIUS or along > nearest:
+			continue
+		# The ball coming into him, on its own pace. A man running onto a
+		# ball is chasing it, which the touch model owns: counted on the
+		# relative pace, a defender catching a ball knocked past him pushed it
+		# on with his body, and `race` went from his 50% to none.
+		var rel_len := rel.length()
+		if rel_len < 1e-4 or SimConsts.horizontal(ball.vel).dot(rel / rel_len) < BODY_MIN_SPEED:
+			continue
+		nearest = along
+		hit = p
+	if hit == null:
+		return
+	var at := ball.pos + flat * nearest
+	var n := SimConsts.horizontal(at - hit.pos)
+	if n.length_squared() < 1e-6:
+		n = -SimConsts.horizontal(ball.vel)
+	n = n.normalized()
+	var v := SimConsts.horizontal(ball.vel - hit.vel)
+	var vn := v.dot(n)
+	var tangent := v - n * vn
+	var out := tangent * BODY_TANGENT_KEEP - n * vn * BODY_RESTITUTION
+	out = _rotate_flat(out, ctx.rng.gauss_clamped(0.0, BODY_SCATTER, 2.5))
+	out += SimConsts.horizontal(hit.vel)
+	ball.pos = Vector3(hit.pos.x, ball.pos.y, hit.pos.z) + n * (BODY_RADIUS + SimConsts.BALL_RADIUS)
+	var vel := Vector3(out.x, ball.vel.y * BODY_RESTITUTION, out.z)
+	ctx.tallies.touch.deflections += 1
+	apply(ctx, hit, SimTelemetry.Touch.DEFLECTION, vel, Vector3.ZERO)
 
 
 ## High and away from goal, along the line his body allows (`clear_line`). A

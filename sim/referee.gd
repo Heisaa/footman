@@ -32,7 +32,9 @@ static func update(ctx: SimContext) -> void:
 		if ball.last_touch_tick == ctx.tick_index:
 			if ball.last_touch_player == ctx.offside_pending:
 				_whistle_offside(ctx)
-			else:
+			elif ball.last_touch_kind != SimTelemetry.Touch.DEFLECTION:
+				# A deflection is not a play: the ball off a defender's shin
+				# does not put the man it was meant for back onside.
 				ctx.offside_pending = -1
 		elif ctx.tick_index - ball.last_touch_tick > SimConsts.TICK_HZ * 4:
 			ctx.offside_pending = -1

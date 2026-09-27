@@ -751,6 +751,15 @@ func dist_sq_to(p: Vector3) -> float:
 	return dx * dx + dz * dz
 
 
+## How tall he stands: the body a ball can run into (`SimTouch.body_contact`).
+func body_height() -> float:
+	return BODY_HEIGHT
+
+
+## A man's standing height, in metres.
+const BODY_HEIGHT := 1.8
+
+
 ## Highest ball this player can reach, standing. Jumping is resolved separately
 ## in the header contest.
 func reach_height() -> float:

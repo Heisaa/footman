@@ -81,12 +81,17 @@ enum Touch {
 	## jogging onto a ball nobody hit was a blocked shot in every instrument that
 	## counts them (`docs/THE_FOOTBALL.md` 45).
 	POKE,
+	## The ball ran into a body that did not choose to play it: a shin, a
+	## back, a thigh (`SimTouch.body_contact`). A touch in the laws -- it
+	## decides whose restart it is -- but not a play: it does not reset
+	## offside, and nobody meant it. Appended, as the rest.
+	DEFLECTION,
 }
 
 const TOUCH_NAMES := [
 	"dribble", "ground_pass", "lofted_pass", "through_ball", "cross", "shot",
 	"first_touch", "clearance", "header", "tackle", "block", "keeper_catch",
-	"keeper_parry", "keeper_throw", "throw_in", "chest", "poke",
+	"keeper_parry", "keeper_throw", "throw_in", "chest", "poke", "deflection",
 ]
 
 var events: Array[Dictionary] = []

@@ -167,6 +167,7 @@ func tick() -> void:
 
 	if ctx.in_play:
 		SimDuel.resolve_contacts(ctx)
+		SimTouch.body_contact(ctx)
 
 	ctx.ball.integrate(dt, ctx.env)
 
@@ -211,6 +212,7 @@ func _tick_profiled(dt: float) -> void:
 
 	if ctx.in_play:
 		SimDuel.resolve_contacts(ctx)
+		SimTouch.body_contact(ctx)
 		t = _stage("duel+decision", t)
 
 	ctx.ball.integrate(dt, ctx.env)

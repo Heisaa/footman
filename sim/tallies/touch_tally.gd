@@ -18,6 +18,9 @@ var ft_layoff := 0
 ##
 ## Boots only -- headers, chests and the keeper's hands are struck with things
 ## that have no handedness here.
+## Balls that ran into a body that did not choose to play them
+## (`SimTouch.body_contact`).
+var deflections := 0
 var foot_strikes := 0
 var foot_off_foot := 0
 var foot_cost_sum := 0.0
