@@ -109,7 +109,7 @@ usage: ./run.sh <command> [args]
                             each frame: feet through the grass, skating,
                             floating, upside down, kicks that miss the ball.
                             Writes a bookmark for the worst of each failure.
-  animation-study          close-up loops for the fifteen animation groups.
+  animation-study          close-up loops for the sixteen animation groups.
       [--group 1-10]       1-9, 0 select, N next, R replay, space pause,
                             [ ] speed, comma/period step back/forward.
       [--world N]           two generated clubs of the league at world seed N

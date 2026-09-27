@@ -248,6 +248,7 @@ static func award_foul(ctx: SimContext, offender: SimPlayer, victim: SimPlayer, 
 		"severity": severity,
 		"minute": ctx.minute(),
 	})
+	SimDuel._bump(ctx, victim, offender)
 	victim.play_anim(SimConsts.Anim.FALL, SimPlayer.FALL_SECONDS + SimPlayer.FLOOR_SECONDS,
 		SimConsts.Anim.GET_UP, SimPlayer.GET_UP_SECONDS)
 	offender.queue_anim(SimConsts.Anim.PROTEST, 1.2)

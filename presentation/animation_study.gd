@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks", "Falls, challenge, block"]
 const SECONDS := 8.0
 
 
@@ -45,6 +45,8 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_touch_in.fill(Vector3.ZERO)
 	s.player_touch_out.fill(Vector3.ZERO)
 	s.player_scan_tick.fill(-1000)
+	s.player_bump_tick.fill(-1000)
+	s.player_bump_from.fill(Vector3.ZERO)
 	s.player_aerial_tick.fill(-1)
 	s.player_aerial_pos.fill(Vector3.INF)
 	s.player_scan_dir.fill(0.0)
@@ -61,6 +63,43 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		15:
+			var clip_tick := int(round(float(clip) * 2.0 / SimConsts.DT))
+			s.player_facing[0] = PI * 0.5
+			s.ball_pos = Vector3(3.0, SimConsts.BALL_RADIUS, 3.0)
+			if clip < 3:
+				# Fouled from behind, from in front, from his left.
+				var froms := [Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, 1.0), Vector3(1.0, 0.0, 0.0)]
+				s.player_bump_tick[0] = clip_tick
+				s.player_bump_from[0] = froms[clip]
+				if u < 1.2:
+					s.player_anim[0] = SimConsts.Anim.FALL
+				elif u < 1.8:
+					s.player_anim[0] = SimConsts.Anim.GET_UP
+				return ["Fouled from behind: down on his front", "From in front: onto his back", "From the side: onto his side"][clip] + ", and up"
+			# A contest on the ground: he wins it and braces into the man he beat,
+			# who is knocked off it; then a shot blocked.
+			if u < 1.0:
+				s.player_on_pitch[1] = 1
+				s.player_pos[1] = Vector3(0.75, 0.0, 0.0)
+				s.player_facing[1] = PI
+				if u >= 0.5:
+					var bump := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
+					s.player_bump_tick[0] = bump
+					s.player_bump_from[0] = Vector3(1.0, 0.0, 0.0)
+					s.player_bump_tick[1] = bump
+					s.player_bump_from[1] = Vector3(-1.0, 0.0, 0.0)
+					if u < 0.95:
+						s.player_anim[1] = SimConsts.Anim.STUMBLE
+				return "Shoulder to shoulder: he braces, the other is knocked off"
+			contact = Vector3(0.3, 0.8, 0.0)
+			var t2 := u - 1.4
+			s.ball_pos = contact + (Vector3(-18.0, 0.0, 0.0) if t2 < 0.0 else Vector3(3.0, 2.0, 2.0)) * t2
+			if t2 >= 0.0:
+				_touch(s, int(round((float(clip) * 2.0 + 1.4) / SimConsts.DT)), SimTelemetry.Touch.BLOCK, contact, Vector3(-18.0, 0.0, 0.0), Vector3(3.0, 2.0, 2.0))
+				if t2 < 0.45:
+					s.player_anim[0] = SimConsts.Anim.BLOCK
+			return "A shot blocked: turned away from it"
 		14:
 			var styles := [SimTouch.StrikeStyle.DRIVE, SimTouch.StrikeStyle.LOFT, SimTouch.StrikeStyle.CROSS, SimTouch.StrikeStyle.CHIP]
 			var outs := [Vector3(22.0, 1.5, 0.0), Vector3(15.0, 9.0, 0.0), Vector3(14.0, 6.0, 5.0), Vector3(7.0, 9.0, 0.0)]

@@ -52,6 +52,9 @@ var player_plant := PackedInt32Array()
 var player_contact := PackedVector3Array()
 var player_strike_line := PackedVector3Array()
 var player_sidefoot := PackedByteArray()
+## The last body contact (`SimPlayer.anim_bump_*`).
+var player_bump_tick := PackedInt32Array()
+var player_bump_from := PackedVector3Array()
 ## `SimTouch.StrikeStyle` of the queued or last strike.
 var player_strike_style := PackedInt32Array()
 ## Actual touch observations, separate from a queued kick's forecast contact.
@@ -112,6 +115,9 @@ func resize(n: int) -> void:
 	player_strike_line.resize(n)
 	player_sidefoot.resize(n)
 	player_strike_style.resize(n)
+	player_bump_tick.resize(n)
+	player_bump_tick.fill(-1000)
+	player_bump_from.resize(n)
 	player_touch_kind.resize(n)
 	player_touch_kind.fill(-1)
 	player_touch_tick.resize(n)
@@ -158,6 +164,8 @@ func copy_from(other: SimSnapshot) -> void:
 	player_strike_line = other.player_strike_line.duplicate()
 	player_sidefoot = other.player_sidefoot.duplicate()
 	player_strike_style = other.player_strike_style.duplicate()
+	player_bump_tick = other.player_bump_tick.duplicate()
+	player_bump_from = other.player_bump_from.duplicate()
 	player_touch_kind = other.player_touch_kind.duplicate()
 	player_touch_tick = other.player_touch_tick.duplicate()
 	player_touch_pos = other.player_touch_pos.duplicate()

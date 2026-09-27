@@ -460,7 +460,7 @@ static func face_for_anim(anim: int, stamina: float) -> int:
 			return Face.DESPAIR
 		SimConsts.Anim.SLIDE, SimConsts.Anim.TACKLE, SimConsts.Anim.KICK_HARD, \
 				SimConsts.Anim.HEADER, SimConsts.Anim.PUNCH, SimConsts.Anim.STUMBLE, \
-				SimConsts.Anim.JUMP, SimConsts.Anim.VOLLEY:
+				SimConsts.Anim.JUMP, SimConsts.Anim.VOLLEY, SimConsts.Anim.BLOCK:
 			return Face.EFFORT
 		SimConsts.Anim.CHEST, SimConsts.Anim.TRAP:
 			# Not effort: taking a ball down is a man concentrating, not straining.

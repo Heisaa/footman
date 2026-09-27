@@ -2369,6 +2369,7 @@ const ANIM_SECONDS := {
 	# second later (`SimSetPiece.THROW_WINDUP`), so the arc has to be long enough
 	# to hold both and still have a follow-through left over.
 	SimConsts.Anim.THROW: 0.9,
+	SimConsts.Anim.BLOCK: 0.45,
 }
 ## Where in that arc the ball actually leaves his hands, matching the sim's
 ## wind-up. Everything before it is holding the ball up; everything after is the
@@ -2446,6 +2447,8 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 				node.set_meta("tackle_tick", tick)
 		# A dive is along the pitch's z, so its roll in the body frame depends on
 		# which way the keeper faces.
+		if anim == SimConsts.Anim.FALL or anim == SimConsts.Anim.GET_UP:
+			node.set_meta("fall_dir", _fall_dir(node, index))
 		if anim == SimConsts.Anim.HEADER:
 			# Which way he sent it, off his facing: the nod turns to it.
 			var sent := SimConsts.horizontal(_curr.player_touch_out[index])
@@ -2476,6 +2479,10 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		node.set_meta("slide_clock", -100.0)
 	if locomotion and not named and kick.x <= 0.0:
 		_pose_stand(node, index, clock)
+	if anim != SimConsts.Anim.STUMBLE and anim != SimConsts.Anim.FALL and _bumped(index, BRACE_SECONDS):
+		var age := (lerpf(float(_prev.tick), float(_curr.tick), _alpha) - float(_curr.player_bump_tick[index])) * SimConsts.DT
+		var into := node.global_basis.orthonormalized().inverse() * _curr.player_bump_from[index]
+		pose_brace(node, sin(clampf(age / BRACE_SECONDS, 0.0, 1.0) * PI), into.x)
 	var airborne := _pose_aerial(node, index, clock, locomotion and not named and kick.x <= 0.0,
 		anim == SimConsts.Anim.HEADER or anim == SimConsts.Anim.JUMP)
 	_pose_look(node, index, clock, kick.x <= 0.0 and ((locomotion and not named) or anim == SimConsts.Anim.HOLD))
@@ -2500,6 +2507,47 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
 	)
+
+
+## The man who won a contest or made a foul leans into the one he met: the
+## shoulder on that side dropped and driven at him, the other arm out. Over
+## whatever he was doing, for `BRACE_SECONDS`. `side` is where the other man
+## is across his body (+x is the L side, `art/figure/rig.py`).
+const BRACE_SECONDS := 0.35
+
+
+static func pose_brace(node: Node3D, w: float, side: float) -> void:
+	if w <= 0.0:
+		return
+	var s := signf(side) if absf(side) > 0.2 else 1.0
+	var near := "L" if s < 0.0 else "R"
+	var far := "R" if near == "L" else "L"
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation.z += -s * 0.22 * w
+		spine.rotation.x += 0.12 * w
+	_blend(node, "Shoulder" + near, 0.15, s * 0.25, w)
+	_blend(node, "Elbow" + near, -0.9, 0.0, w)
+	_blend(node, "Shoulder" + far, -0.3, -s * 0.7, w)
+	node.position.y -= 0.03 * w
+
+
+## Which way he goes down, in his own frame (x across, y forward): away from
+## the man who fouled him when the sim says who (`_bumped`), else on with his
+## own momentum, else forward. Latched for the fall and the getting up.
+func _fall_dir(node: Node3D, index: int) -> Vector2:
+	var anim_start: float = node.get_meta("anim_started", 0.0)
+	if int(node.get_meta("fall_latched", -1)) == int(anim_start * 1000.0) or _curr.player_anim[index] == SimConsts.Anim.GET_UP:
+		return node.get_meta("fall_dir", Vector2(0.0, 1.0))
+	node.set_meta("fall_latched", int(anim_start * 1000.0))
+	var push := Vector3.ZERO
+	if _bumped(index, 1.0):
+		push = -_curr.player_bump_from[index]
+	push += SimConsts.horizontal(_prev.player_vel[index]) * 0.15
+	if push.length_squared() < 0.01:
+		return Vector2(0.0, 1.0)
+	var local := Basis(Vector3.UP, PI * 0.5 - _facing(index)).inverse() * push.normalized()
+	return Vector2(local.x, local.z).normalized()
 
 
 ## Before a ball in the air reaches him (`SimSnapshot.player_aerial_*`): at
@@ -3441,6 +3489,8 @@ static func pose_anim(node: Node3D, anim: int, u: float, t: float, foot := SimAt
 			_pose_jump(node, u)
 		SimConsts.Anim.PROTEST:
 			_pose_protest(node, t)
+		SimConsts.Anim.BLOCK:
+			_pose_block(node, u)
 		_:
 			return false
 	return true
@@ -4151,6 +4201,9 @@ func _observe_stumble(node: Node3D, index: int, clock: float, active: bool) -> v
 		var travel := SimConsts.horizontal(_curr.player_vel[index])
 		if travel.length() < 0.1:
 			travel = SimConsts.horizontal(_prev.player_vel[index])
+		# Knocked off it: away from the man who beat him, whatever his run was.
+		if _bumped(index, 0.3):
+			travel = -_curr.player_bump_from[index] * maxf(travel.length(), 1.0)
 		var local := Basis(Vector3.UP, PI * 0.5 - _facing(index)).inverse() * travel
 		var direction := Vector2(local.x, local.z).normalized() if travel.length() >= 0.1 else Vector2(0.0, 1.0)
 		node.set_meta("stumble_direction", direction)
@@ -4158,6 +4211,13 @@ func _observe_stumble(node: Node3D, index: int, clock: float, active: bool) -> v
 		node.set_meta("stumble_started", started)
 		node.set_meta("stumble_contacts", {})
 	node.set_meta("stumble_clock", clock)
+
+
+## Whether his last body contact (`SimSnapshot.player_bump_*`) is under
+## `within` seconds old.
+func _bumped(index: int, within: float) -> bool:
+	var age := (float(_curr.tick) - float(_curr.player_bump_tick[index])) * SimConsts.DT
+	return age >= 0.0 and age < within and _curr.player_bump_from[index].length_squared() > 0.5
 
 
 ## Reach a boot in the direction of travel, load its bent knee, then recover.
@@ -4537,8 +4597,41 @@ func _ground_slide(node: Node3D) -> void:
 ## the ground. The knees fold the shins up off it, and the head lifts. Short of
 ## dead flat, so the head and shoulders sit on the turf rather than in it.
 static func _pose_fall(node: Node3D, yaw: float, u: float) -> void:
-	_orient(node, yaw, FALL_PITCH * u * u, 0.0)
+	# Which way (`fall_dir`, his own frame): the biggest of forward, back and
+	# sideways decides the shape; the tilt goes the way he was sent.
+	var dir: Vector2 = node.get_meta("fall_dir", Vector2(0.0, 1.0))
+	var tilt := FALL_PITCH * u * u
 	var flat := smoothstep(0.55, 1.0, u)
+	if absf(dir.x) > absf(dir.y):
+		# Onto his side: the arm underneath out to take it, knees drawn up.
+		var s := signf(dir.x)
+		_orient(node, yaw, 0.0, -s * tilt)
+		var under := "L" if s < 0.0 else "R"
+		var over := "R" if under == "L" else "L"
+		_rotate(node, "Shoulder" + under, -0.4 * u, s * lerpf(0.6, 1.6, flat))
+		_rotate(node, "Shoulder" + over, -0.6 * u, -s * 0.3)
+		_rotate(node, "ElbowL", -0.3)
+		_rotate(node, "ElbowR", -0.3)
+		_rotate(node, "HipL", -0.6 * u)
+		_rotate(node, "HipR", -0.8 * u)
+		_rotate(node, "KneeL", 1.0 * u)
+		_rotate(node, "KneeR", 1.3 * u)
+		_rotate(node, "Neck", 0.0, -s * 0.3 * flat)
+		return
+	if dir.y < 0.0:
+		# Onto his back: hands behind to break it, then flat, knees up.
+		_orient(node, yaw, -tilt, 0.0)
+		_rotate(node, "ShoulderL", lerpf(0.9 * u, 0.3, flat), -lerpf(0.4, 1.3, flat))
+		_rotate(node, "ShoulderR", lerpf(0.9 * u, 0.3, flat), lerpf(0.4, 1.3, flat))
+		_rotate(node, "ElbowL", -0.2)
+		_rotate(node, "ElbowR", -0.2)
+		_rotate(node, "HipL", -1.0 * flat)
+		_rotate(node, "HipR", -0.7 * flat)
+		_rotate(node, "KneeL", 1.5 * flat)
+		_rotate(node, "KneeR", 1.1 * flat)
+		_rotate(node, "Neck", 0.4 * flat)
+		return
+	_orient(node, yaw, tilt, 0.0)
 	var arms: float = lerpf(-1.3 * u, 2.5, flat)
 	var wide: float = lerpf(0.7 * u, 0.75, flat)
 	_rotate(node, "ShoulderL", arms, -wide)
@@ -4563,7 +4656,28 @@ static func _pose_get_up(node: Node3D, yaw: float, u: float) -> void:
 	var gather := smoothstep(0.0, 0.45, u)
 	var stand := smoothstep(0.45, 1.0, u)
 	var down := 1.0 - stand
-	_orient(node, yaw, lerpf(FALL_PITCH, 0.3, gather) * down, 0.0)
+	var dir: Vector2 = node.get_meta("fall_dir", Vector2(0.0, 1.0))
+	if dir.y < 0.0 and absf(dir.y) >= absf(dir.x):
+		# Off his back: sits up with his hands behind him, feet drawn in under
+		# him, then up.
+		_orient(node, yaw, lerpf(-FALL_PITCH, -0.35, gather) * down, 0.0)
+		node.position.y -= 0.3 * gather * down
+		_rotate(node, "ShoulderL", lerpf(0.3, 1.1, gather) * down, -0.5 * down)
+		_rotate(node, "ShoulderR", lerpf(0.3, 1.1, gather) * down, 0.5 * down)
+		_rotate(node, "ElbowL", -0.1 * down)
+		_rotate(node, "ElbowR", -0.1 * down)
+		_rotate(node, "HipL", lerpf(-1.0, -1.6, gather) * down)
+		_rotate(node, "HipR", lerpf(-0.7, -1.4, gather) * down)
+		_rotate(node, "KneeL", lerpf(1.5, 2.1, gather) * down)
+		_rotate(node, "KneeR", lerpf(1.1, 2.0, gather) * down)
+		_rotate(node, "Neck", 0.3 * down)
+		_lean(node, 0.5 * gather * down)
+		return
+	var roll := 0.0
+	if absf(dir.x) > absf(dir.y):
+		# Off his side: rolls onto his front first, then the prone rise.
+		roll = -signf(dir.x) * FALL_PITCH * (1.0 - smoothstep(0.0, 0.25, u))
+	_orient(node, yaw, lerpf(FALL_PITCH if roll == 0.0 else 0.0, 0.3, gather) * down, roll)
 	node.position.y -= 0.24 * gather * down
 	_rotate(node, "ShoulderL", lerpf(2.5, -0.9, gather) * down, -0.75 * down)
 	_rotate(node, "ShoulderR", lerpf(2.5, -0.6, gather) * down, 0.75 * down)
@@ -4577,6 +4691,26 @@ static func _pose_get_up(node: Node3D, yaw: float, u: float) -> void:
 	_rotate(node, "AnkleR", 0.45 * gather * down)
 	_rotate(node, "Neck", -0.45 * down)
 	_lean(node, 0.2 * gather * down)
+
+
+## A ball struck at him that he got in the way of (`Anim.BLOCK`): turned half
+## away from it, arms tucked in behind, a leg thrown across, head down and
+## away. The ball has already met him; this is the flinch and the recovery.
+static func _pose_block(node: Node3D, u: float) -> void:
+	var w := 1.0 - smoothstep(0.35, 1.0, u)
+	_lean(node, 0.2 * w, 0.0, 0.8 * w)
+	_rotate(node, "ShoulderL", 0.7 * w, -0.2 * w)
+	_rotate(node, "ShoulderR", 0.7 * w, 0.2 * w)
+	_rotate(node, "ElbowL", -1.4 * w)
+	_rotate(node, "ElbowR", -1.4 * w)
+	_rotate(node, "HipR", -0.7 * w, 0.35 * w)
+	_rotate(node, "KneeR", 0.3 * w)
+	_rotate(node, "KneeL", 0.35 * w)
+	node.position.y -= 0.05 * w
+	# Down and turned away: the neck's yaw, not its roll.
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation = Vector3(0.35 * w, 0.5 * w, 0.0)
 
 
 ## Both hands over the head, arched back, then whipped forward over the top.

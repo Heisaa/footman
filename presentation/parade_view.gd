@@ -65,7 +65,7 @@ const REEL := [
 	SimConsts.Anim.CELEBRATE, SimConsts.Anim.DEJECTED, SimConsts.Anim.EXHAUSTED,
 	SimConsts.Anim.DIVE_LEFT, SimConsts.Anim.DIVE_RIGHT,
 	SimConsts.Anim.KEEPER_CATCH, SimConsts.Anim.PUNCH, SimConsts.Anim.KEEPER_HOLD,
-	SimConsts.Anim.HOLD,
+	SimConsts.Anim.HOLD, SimConsts.Anim.BLOCK,
 ]
 ## Seconds a one-shot state is held before the reel moves on. Long enough to
 ## watch the arc twice, which is what makes a follow-through readable.

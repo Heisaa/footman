@@ -302,7 +302,8 @@ static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, s
 	# A tackle too: a lunge or a slide is a shape held, not a follow-through.
 	var thrown: bool = kind == SimTelemetry.Touch.THROW_IN or kind == SimTelemetry.Touch.KEEPER_THROW
 	var slow: bool = thrown or kind == SimTelemetry.Touch.CHEST \
-		or kind == SimTelemetry.Touch.HEADER or kind == SimTelemetry.Touch.TACKLE
+		or kind == SimTelemetry.Touch.HEADER or kind == SimTelemetry.Touch.TACKLE \
+		or kind == SimTelemetry.Touch.BLOCK
 	var anim := _anim_for(player, kind, vel.length(), before.y)
 	if anim >= 0:
 		var hold := 0.2
@@ -367,6 +368,10 @@ static func _anim_for(player: SimPlayer, kind: int, speed: float, height: float)
 			return SimConsts.Anim.SLIDE if player.speed() > SLIDE_SPEED else SimConsts.Anim.TACKLE
 		SimTelemetry.Touch.KEEPER_CATCH:
 			return SimConsts.Anim.KEEPER_CATCH
+		SimTelemetry.Touch.BLOCK:
+			# A ball struck at him that he got in the way of: a body turned
+			# from it, not a kick.
+			return SimConsts.Anim.BLOCK
 		SimTelemetry.Touch.DEFLECTION:
 			# Nobody played it: the ball met a body, and the body does what it
 			# was doing.

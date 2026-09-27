@@ -590,6 +590,21 @@ static func _add_challengers(ctx: SimContext) -> void:
 
 
 ## A weighted random over the contenders, then a foul roll.
+## Stamps a body contact on both men for the view (`SimPlayer.anim_bump_*`).
+## An observation; nothing in the sim reads it.
+static func _bump(ctx: SimContext, a: SimPlayer, b: SimPlayer) -> void:
+	if a == b:
+		return
+	var along := SimConsts.horizontal(b.pos - a.pos)
+	if along.length_squared() < 1e-6:
+		return
+	along = along.normalized()
+	a.anim_bump_tick = ctx.tick_index
+	a.anim_bump_from = along
+	b.anim_bump_tick = ctx.tick_index
+	b.anim_bump_from = -along
+
+
 static func _resolve_contest(ctx: SimContext) -> void:
 	var n := _contenders.size()
 	if _weights.size() != n:
@@ -656,6 +671,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		loser.recovery_ticks = maxi(loser.recovery_ticks, int(ctx.rng.range_float(0.1, 0.35) * SimConsts.TICK_HZ))
 		# And it shows: he went up and missed it, or he was knocked off it.
 		loser.play_anim(SimConsts.Anim.JUMP if aerial else SimConsts.Anim.STUMBLE, 0.45)
+		_bump(ctx, loser, winner)
 	# Logged so challenges can be counted and judged, not merely believed in.
 	var had_challenger := false
 	for i in n:
