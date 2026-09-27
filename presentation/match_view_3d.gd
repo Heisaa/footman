@@ -1434,6 +1434,10 @@ func _build_players() -> void:
 		var team := p.id if _animation_study and p.id < 2 else p.team
 		var node := SimCharacterModel.build(p.appearance_seed, appearance, kits[team], p.shirt)
 		node.set_meta("appearance", appearance)
+		# Who he is, for the poses that differ by it: the keeper throws
+		# overarm rather than a throw-in, and no two men celebrate alike.
+		node.set_meta("keeper", p.is_keeper)
+		node.set_meta("variant", p.id)
 		add_child(node)
 		_players.append(node)
 
@@ -1732,6 +1736,9 @@ func _process_animation_study(delta: float) -> void:
 	for i in mini(_players.size(), _curr.player_count):
 		var anim: int = _curr.player_anim[i]
 		var start := float(clip) * 2.0 + 0.5
+		# A sample with two touches in a clip starts each from its own.
+		if _curr.player_touch_tick[i] >= 0 and anim != SimConsts.Anim.IDLE:
+			start = float(_curr.player_touch_tick[i]) * SimConsts.DT
 		if anim == SimConsts.Anim.FALL:
 			start = float(clip) * 2.0
 		elif anim == SimConsts.Anim.GET_UP:
@@ -2275,10 +2282,30 @@ func _ball_in_hands(ball_pos: Vector3) -> Vector3:
 		var whip := smoothstep(THROW_RELEASE, minf(THROW_RELEASE + 0.2, 1.0), u)
 		var facing := _facing(i)
 		var forward := Vector3(cos(facing), 0.0, sin(facing))
+		if _players[i].get_meta("keeper", false):
+			# In the throwing hand, read off the arm as last posed (a frame old,
+			# since the ball is placed before the figures): from his chest into
+			# the hand, and with it over the top.
+			var hand := _hand(_players[i], "R")
+			var chest := at + Vector3(0.0, _turf(at.x, at.z) + SimKeeper.HOLD_HEIGHT, 0.0) \
+				+ forward * SimKeeper.HOLD_REACH
+			return chest if not hand.is_finite() else chest.lerp(hand, smoothstep(0.0, 0.25, back))
 		return at \
 			+ Vector3(0.0, _turf(at.x, at.z) + lerpf(1.5, 2.1, back), 0.0) \
 			+ forward * (lerpf(0.0, -0.35, back) + lerpf(0.0, 0.75, whip))
 	return ball_pos
+
+
+## Where a hand holds a ball: past the end of the forearm by the ball's
+## radius. The forearm is taken as long as the upper arm. INF without an arm.
+static func _hand(node: Node3D, tag: String) -> Vector3:
+	var shoulder := _joint(node, "Shoulder" + tag)
+	var elbow := _joint(node, "Elbow" + tag)
+	if shoulder == null or elbow == null:
+		return Vector3.INF
+	var upper := shoulder.global_position.distance_to(elbow.global_position)
+	var along := elbow.global_basis.orthonormalized() * Vector3.DOWN
+	return elbow.global_position + along * (upper + BALL_DRAW_RADIUS * 0.8)
 
 
 ## Turns the ball by the simulation's own angular velocity.
@@ -2403,7 +2430,7 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 			var push := (_curr.player_touch_out[index] - _velocity(index)).length()
 			_pose_dribble(node, kick.z, foot, push)
 		elif anim == SimConsts.Anim.VOLLEY and kick.y <= 0.0:
-			_pose_volley(node, kick.z, foot)
+			_pose_volley(node, kick.z, foot, kick.x)
 		elif _curr.player_sidefoot[index] == 1:
 			_pose_pass(node, kick.y, kick.z, foot, kick.x)
 		else:
@@ -2419,6 +2446,11 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 				node.set_meta("tackle_tick", tick)
 		# A dive is along the pitch's z, so its roll in the body frame depends on
 		# which way the keeper faces.
+		if anim == SimConsts.Anim.PUNCH:
+			# The fist on the ball's side of him. L joints sit at -x.
+			var at: Vector3 = _curr.player_touch_pos[index]
+			if at.is_finite() and _curr.player_touch_kind[index] == SimTelemetry.Touch.KEEPER_PARRY:
+				node.set_meta("punch_side", signf((node.global_basis.inverse() * (at - node.global_position)).x))
 		named = pose_state(node, anim, u, t, yaw, cos(_facing(index)), _curr.player_foot[index])
 	if not named and shield > 0.0:
 		_pose_shield(node, _shield_side(node, index), shield)
@@ -3131,6 +3163,11 @@ func _pose_touch_contacts(node: Node3D, index: int, clock: float, anim: int, age
 		basis = Basis(Vector3.UP, yaw).scaled_local(node.global_basis.get_scale())
 		point = feet[kicking]["inside"]
 		knee_direction = basis.z
+	if anim == SimConsts.Anim.TRAP and contact.y > THIGH_FROM:
+		# On the thigh: the boot stays off the ball; only the support plants.
+		_solve_leg(node, support, node.get_meta("touch_support_anchor"),
+			node.get_meta("touch_support_basis"), 1.0 - smoothstep(0.06, 0.22, age))
+		return
 	if anim == SimConsts.Anim.TRAP:
 		# Present the inside to the arriving ball, then give in its direction.
 		var incoming := SimConsts.horizontal(_curr.player_touch_in[index]).normalized()
@@ -3291,7 +3328,10 @@ static func pose_anim(node: Node3D, anim: int, u: float, t: float, foot := SimAt
 		SimConsts.Anim.KEEPER_CATCH:
 			_pose_catch(node, u)
 		SimConsts.Anim.THROW:
-			_pose_throw(node, u)
+			if node.get_meta("keeper", false):
+				_pose_keeper_throw(node, u)
+			else:
+				_pose_throw(node, u)
 		SimConsts.Anim.KEEPER_HOLD:
 			_pose_keeper_hold(node, t)
 		SimConsts.Anim.HOLD:
@@ -3892,25 +3932,31 @@ static func _out(foot: int) -> float:
 ## The volley: a ball struck off the grass, so the leg comes up to it and the
 ## body leans away to let it. Contact is the first frame, like the kick, and
 ## the leg comes down out of it. The opposite arm is out high for balance.
-static func _pose_volley(node: Node3D, u: float, foot: int) -> void:
+static func _pose_volley(node: Node3D, u: float, foot: int, w := 1.0) -> void:
 	var swing: float = lerpf(1.0, 0.15, smoothstep(0.0, 1.0, u))
 	var k := _side(foot)
 	var s := _side(SimAttributes.other_foot(foot))
 	var m := _out(foot)
-	_rotate(node, "Hip" + k, -1.9 * swing, 0.35 * swing * m)
-	_rotate(node, "Knee" + k, 0.15)
-	_rotate(node, "Ankle" + k, 0.5 * swing)
+	# The leg rises to the ball's height (`contact_y`): straight, it reaches
+	# height h at acos(1 - h / leg) off the vertical. Above the hip it is a
+	# side volley, the leg swung round and the body laid over away from it.
+	var height: float = float(node.get_meta("contact_y", 0.6))
+	var lift: float = acos(clampf(1.0 - height / _leg_length(node), -0.6, 0.95))
+	var side := smoothstep(0.75, 1.1, height)
+	_blend(node, "Hip" + k, -lift * swing, (0.35 + 0.6 * side) * swing * m, w)
+	_blend(node, "Knee" + k, 0.15, 0.0, w)
+	_blend(node, "Ankle" + k, 0.5 * swing, 0.0, w)
 	# Standing leg on its toe.
-	_rotate(node, "Hip" + s, 0.2 * swing)
-	_rotate(node, "Knee" + s, 0.3 * swing)
-	_rotate(node, "Ankle" + s, 0.4 * swing)
-	node.position.y += 0.06 * swing
-	_rotate(node, "Shoulder" + s, -1.4 * swing, -0.8 * swing * m)
-	_rotate(node, "Shoulder" + k, 0.9 * swing, 0.6 * swing * m)
-	_rotate(node, "ElbowL", -0.2)
-	_rotate(node, "ElbowR", -0.2)
-	_lean(node, -0.5 * swing, -0.2 * swing * m)
-	_rotate(node, "Neck", 0.15 * swing)
+	_blend(node, "Hip" + s, 0.2 * swing, 0.0, w)
+	_blend(node, "Knee" + s, 0.3 * swing, 0.0, w)
+	_blend(node, "Ankle" + s, 0.4 * swing, 0.0, w)
+	node.position.y += 0.06 * swing * w
+	_blend(node, "Shoulder" + s, -1.4 * swing, -0.8 * swing * m, w)
+	_blend(node, "Shoulder" + k, 0.9 * swing, 0.6 * swing * m, w)
+	_blend(node, "ElbowL", -0.2, 0.0, w)
+	_blend(node, "ElbowR", -0.2, 0.0, w)
+	_blend_lean(node, -(0.25 + 0.3 * lift / PI) * swing, -(0.2 + 0.45 * side) * swing * m, 0.0, w)
+	_blend(node, "Neck", 0.15 * swing, 0.0, w)
 
 
 ## Taking a ball down with the foot: raised to meet it, sole to the ball, then
@@ -3919,23 +3965,33 @@ static func _pose_volley(node: Node3D, u: float, foot: int) -> void:
 ## knee is met at the knee and a rolling one at the ankle.
 static func _pose_trap(node: Node3D, u: float, foot: int) -> void:
 	var settle: float = 1.0 - smoothstep(0.35, 1.0, u)
-	var raise: float = clampf(float(node.get_meta("contact_y", 0.3)) / 0.6, 0.15, 1.0)
+	var height: float = float(node.get_meta("contact_y", 0.3))
+	var raise: float = clampf(height / 0.6, 0.15, 1.0)
+	# A ball dropping between the knee and the waist is taken on the thigh:
+	# thigh up level under it, shin hanging, and it gives downward.
+	var thigh := smoothstep(THIGH_FROM, THIGH_FROM + 0.2, height)
+	var give := sin(clampf(u / 0.5, 0.0, 1.0) * PI) * thigh
 	var b := _side(foot)
 	var s := _side(SimAttributes.other_foot(foot))
 	var m := _out(foot)
-	_rotate(node, "Hip" + b, -(0.35 + 0.95 * raise) * settle, 0.3 * settle * m)
-	_rotate(node, "Knee" + b, (0.35 + 0.55 * raise) * settle)
-	_rotate(node, "Ankle" + b, -0.3 * settle)
+	_rotate(node, "Hip" + b, lerpf(-(0.35 + 0.95 * raise), -1.45 + 0.35 * give, thigh) * settle,
+		0.3 * settle * m * (1.0 - thigh))
+	_rotate(node, "Knee" + b, lerpf(0.35 + 0.55 * raise, 1.45, thigh) * settle)
+	_rotate(node, "Ankle" + b, lerpf(-0.3, 0.2, thigh) * settle)
 	_rotate(node, "Hip" + s, 0.1 * settle)
-	_rotate(node, "Knee" + s, 0.25 * settle)
+	_rotate(node, "Knee" + s, (0.25 + 0.15 * give) * settle)
 	_rotate(node, "Ankle" + s, 0.0)
-	node.position.y -= 0.03 * settle
+	node.position.y -= (0.03 + 0.04 * give) * settle
 	_rotate(node, "Shoulder" + s, -0.3 * settle, -0.5 * settle * m)
 	_rotate(node, "Shoulder" + b, 0.2 * settle, 0.45 * settle * m)
 	_rotate(node, "ElbowL", -0.3)
 	_rotate(node, "ElbowR", -0.3)
 	_lean(node, 0.2 * settle)
 	_rotate(node, "Neck", 0.4 * settle)
+
+
+## Above this contact height a first touch is the thigh, not the foot.
+const THIGH_FROM := 0.5
 
 
 ## Up for a ball and not getting it, or up in a wall: the header's leap without
@@ -4058,7 +4114,10 @@ static func _pose_protest(node: Node3D, t: float) -> void:
 	_rotate(node, "ElbowL", -1.45)
 	_rotate(node, "ElbowR", -1.45)
 	_lean(node, -0.15)
-	_rotate(node, "Neck", -0.2, 0.15 * sin(t * 2.0))
+	# A shake of the head: no. The neck's yaw; its roll tips the head over.
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation = Vector3(-0.2, 0.35 * sin(t * 7.0) * (1.0 - smoothstep(0.3, 1.0, t)), 0.0)
 
 
 ## Enter and leave the wide stance over a short weight transfer. Named actions
@@ -4145,14 +4204,18 @@ static func _pose_punch(node: Node3D, u: float) -> void:
 	var fall: float = clampf(u / HEADER_LAND, 0.0, 1.0)
 	var arc := 1.0 - fall * fall
 	node.position.y += arc * _punch_lift(node)
+	# The fist on the ball's side (`punch_side`, set from the touch).
+	var fist := "L" if float(node.get_meta("punch_side", 1.0)) < 0.0 else "R"
+	var other := "R" if fist == "L" else "L"
+	var out := -1.0 if fist == "L" else 1.0
 	# Forward and up, about fifty degrees above the shoulder, elbow a little
 	# bent: the fist sits ahead of the face at head height.
-	_rotate(node, "ShoulderR", lerpf(-1.1, -2.35, arc), 0.05)
-	_rotate(node, "ElbowR", -0.35 * arc)
-	_rotate(node, "ShoulderL", -0.45 * arc, -0.9 * arc)
-	_rotate(node, "ElbowL", -0.25)
+	_rotate(node, "Shoulder" + fist, lerpf(-1.1, -2.35, arc), 0.05 * out)
+	_rotate(node, "Elbow" + fist, -0.35 * arc)
+	_rotate(node, "Shoulder" + other, -0.45 * arc, 0.9 * arc * out)
+	_rotate(node, "Elbow" + other, -0.25)
 	# Torso in behind the fist, banked off the punching side.
-	_lean(node, 0.12 * arc, -0.12 * arc)
+	_lean(node, 0.12 * arc, -0.12 * arc * out)
 	_rotate(node, "Neck", -0.3 * arc)
 	# Knees drawn up under him in the air, one more than the other.
 	_rotate(node, "HipL", 0.55 * arc)
@@ -4428,7 +4491,60 @@ static func _pose_throw(node: Node3D, u: float) -> void:
 	_rotate(node, "KneeR", 0.4 * back + 0.3 * whip)
 
 
+## Three celebrations and three kinds of dejection, chosen by the man
+## (`variant`, his id) and started a fraction apart, so a side does not hop in
+## unison. The parade, which has no man, gets the first.
+## The keeper's throw: one arm, overarm, like a bowler. The ball goes back
+## over the shoulder with the arm straight, the other arm points where it is
+## going, the body turns side-on and steps into it, and the arm comes over the
+## top and through. A throw-in's two hands behind the head is the wrong act.
+## Timed on the same `THROW_RELEASE` as the throw-in, which is when the sim
+## lets it go.
+static func _pose_keeper_throw(node: Node3D, u: float) -> void:
+	var back := smoothstep(0.0, THROW_RELEASE, u)
+	var whip := smoothstep(THROW_RELEASE, minf(THROW_RELEASE + 0.15, 1.0), u)
+	var after := smoothstep(THROW_RELEASE + 0.15, 1.0, u)
+	# Past vertical behind him at the top, over and down in front after.
+	_rotate(node, "ShoulderR", lerpf(0.0, 2.5, back) + lerpf(0.0, 2.3, whip) - 0.6 * after, 0.15)
+	_rotate(node, "ElbowR", -0.15)
+	_rotate(node, "ShoulderL", -1.4 * back * (1.0 - whip) - 0.3 * whip, -0.2)
+	_rotate(node, "ElbowL", -0.2)
+	# Side-on for the wind-up, square again through the release.
+	_lean(node, -0.2 * back + 0.45 * whip * (1.0 - 0.5 * after), 0.1 * back * (1.0 - whip),
+		-0.6 * back * (1.0 - whip) + 0.3 * whip * (1.0 - after))
+	_rotate(node, "Neck", -0.15 * back)
+	_rotate(node, "HipL", -0.35 * back)
+	_rotate(node, "KneeL", 0.2 * back)
+	_rotate(node, "HipR", 0.25 * back + 0.2 * whip)
+	_rotate(node, "KneeR", 0.3 * back)
+
+
 static func _pose_celebrate(node: Node3D, t: float) -> void:
+	var variant: int = node.get_meta("variant", 0)
+	t += float(variant % 5) * 0.37
+	match variant % 3:
+		1:
+			# The fist pump: one arm driven up, the other clenched at the side,
+			# on a bouncing stride.
+			var pump := 0.5 + 0.5 * sin(t * 9.0)
+			_rotate(node, "ShoulderR", lerpf(2.6, 3.4, pump), 0.25)
+			_rotate(node, "ElbowR", lerpf(-1.3, -0.2, pump))
+			_rotate(node, "ShoulderL", -0.4, -0.35)
+			_rotate(node, "ElbowL", -1.6)
+			node.position.y = absf(sin(t * 6.0)) * 0.12
+			_lean(node, -0.12, 0.08)
+			_rotate(node, "Neck", -0.3)
+			return
+		2:
+			# The aeroplane: arms out wide, banking one way and the other.
+			var bank := sin(t * 2.5) * 0.3
+			_rotate(node, "ShoulderL", 0.2, -1.5)
+			_rotate(node, "ShoulderR", 0.2, 1.5)
+			_rotate(node, "ElbowL", 0.0)
+			_rotate(node, "ElbowR", 0.0)
+			_lean(node, 0.15, bank)
+			_rotate(node, "Neck", -0.15)
+			return
 	# Up and *forward*, in a slight V. Two things rule out the obvious pose. The
 	# arms reach about 1.7 m and the head tops out at 1.95 m, so straight
 	# overhead puts them inside the head's silhouette; and a sideways spread
@@ -4449,13 +4565,8 @@ static func _pose_celebrate(node: Node3D, t: float) -> void:
 
 
 static func _pose_dejected(node: Node3D, t: float) -> void:
-	_lean(node, 0.42)
-	_rotate(node, "Neck", 0.4)
-	# Arms hang. Nothing swings, which is the whole point of the pose.
-	_rotate(node, "ShoulderL", -0.05 + sin(t * 1.4) * 0.05)
-	_rotate(node, "ShoulderR", -0.05 - sin(t * 1.4) * 0.05)
-	_rotate(node, "ElbowL", -0.12)
-	_rotate(node, "ElbowR", -0.12)
+	var variant: int = node.get_meta("variant", 0)
+	t += float(variant % 5) * 0.37
 	_rotate(node, "HipL", 0.0)
 	_rotate(node, "HipR", 0.0)
 	_rotate(node, "KneeL", 0.08)
@@ -4465,6 +4576,44 @@ static func _pose_dejected(node: Node3D, t: float) -> void:
 	_rotate(node, "AnkleL", 0.0)
 	_rotate(node, "AnkleR", 0.0)
 	node.position.y = 0.0
+	match variant % 3:
+		1:
+			# Crouched on his heels, forearms on his knees, head down. Hands on
+			# the head would be the other one, and this figure's arms are about
+			# as long as its head is wide: they cannot reach it.
+			var sink := smoothstep(0.0, 0.5, t)
+			_rotate(node, "HipL", -1.45 * sink, 0.25 * sink)
+			_rotate(node, "HipR", -1.45 * sink, -0.25 * sink)
+			_rotate(node, "KneeL", 2.3 * sink)
+			_rotate(node, "KneeR", 2.3 * sink)
+			_rotate(node, "AnkleL", -0.85 * sink)
+			_rotate(node, "AnkleR", -0.85 * sink)
+			node.position.y = -_leg_length(node) * 0.5 * sink
+			_lean(node, 0.55 * sink)
+			_rotate(node, "ShoulderL", -0.75 * sink, -0.15)
+			_rotate(node, "ShoulderR", -0.75 * sink, 0.15)
+			_rotate(node, "ElbowL", -0.5 * sink)
+			_rotate(node, "ElbowR", -0.5 * sink)
+			_rotate(node, "Neck", 0.5 + sin(t * 1.2) * 0.04)
+			return
+		2:
+			# Hands on hips, staring at the grass.
+			for tag in ["L", "R"]:
+				var shoulder := _joint(node, "Shoulder" + tag)
+				if shoulder != null:
+					shoulder.quaternion = hands_on_hips(tag)
+			_rotate(node, "ElbowL", -1.7)
+			_rotate(node, "ElbowR", -1.7)
+			_lean(node, 0.25)
+			_rotate(node, "Neck", 0.45)
+			return
+	_lean(node, 0.42)
+	_rotate(node, "Neck", 0.4)
+	# Arms hang. Nothing swings, which is the whole point of the pose.
+	_rotate(node, "ShoulderL", -0.05 + sin(t * 1.4) * 0.05)
+	_rotate(node, "ShoulderR", -0.05 - sin(t * 1.4) * 0.05)
+	_rotate(node, "ElbowL", -0.12)
+	_rotate(node, "ElbowR", -0.12)
 
 
 ## Hands on knees, heaving. §9.5 wants exhaustion visible in the body before it

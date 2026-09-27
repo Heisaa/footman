@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys"]
 const SECONDS := 8.0
 
 
@@ -58,6 +58,59 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		12:
+			match clip:
+				0:
+					if u >= 0.5 and u < 1.4:
+						s.player_anim[0] = SimConsts.Anim.THROW
+					s.ball_pos = Vector3(SimKeeper.HOLD_REACH, SimKeeper.HOLD_HEIGHT, 0.0)
+					return "Keeper's overarm throw"
+				1:
+					var side := -0.5 if u < 1.0 else 0.5
+					var at2 := int(round((float(clip) * 2.0 + (0.5 if u < 1.0 else 1.5)) / SimConsts.DT))
+					var age2 := u - (0.5 if u < 1.0 else 1.5)
+					var contact2 := Vector3(0.3, 2.3, side)
+					s.ball_pos = contact2 + Vector3(-4.0, 0.0, 0.0) * minf(age2, 0.0) + Vector3(5.0, 1.0, side) * maxf(age2, 0.0)
+					if age2 >= 0.0:
+						_touch(s, at2, SimTelemetry.Touch.KEEPER_PARRY, contact2, Vector3(-4.0, 0.0, 0.0), Vector3(5.0, 1.0, side))
+						if age2 < 0.45:
+							s.player_anim[0] = SimConsts.Anim.PUNCH
+					return "Punch with the fist on the ball's side"
+			s.player_anim[0] = SimConsts.Anim.CELEBRATE if clip == 2 else SimConsts.Anim.DEJECTED
+			s.player_on_pitch[1] = 1
+			s.player_pos[0] = Vector3(-0.9, 0.0, 0.0)
+			s.player_pos[1] = Vector3(0.9, 0.0, 0.0)
+			s.player_facing[0] = PI * 0.5
+			s.player_facing[1] = PI * 0.5
+			s.player_anim[1] = s.player_anim[0]
+			s.ball_pos = Vector3(0.0, SimConsts.BALL_RADIUS, -6.0)
+			return "Two men celebrating" if clip == 2 else "Two men dejected"
+		13:
+			match clip:
+				0:
+					if u >= 0.5:
+						s.player_anim[0] = SimConsts.Anim.PROTEST
+					return "Protest: shaking his head"
+				1:
+					contact = Vector3(0.35, 0.7, 0.0)
+					var incoming := Vector3(-1.0, -4.0, 0.0)
+					var outgoing := Vector3(0.3, -1.5, 0.0)
+					s.ball_pos = contact + (incoming if age < 0.0 else outgoing) * age
+					s.ball_pos.y = maxf(SimConsts.BALL_RADIUS, s.ball_pos.y)
+					if age >= 0.0:
+						_touch(s, at, SimTelemetry.Touch.FIRST_TOUCH, contact, incoming, outgoing)
+						if age < 0.35:
+							s.player_anim[0] = SimConsts.Anim.TRAP
+					return "Thigh control"
+			contact = Vector3(0.45, 0.35 if clip == 2 else 1.0, 0.0)
+			var incoming := Vector3(-3.0, 0.0, 0.0)
+			var outgoing := Vector3(6.0, 1.0, 0.0)
+			s.ball_pos = contact + (incoming if age < 0.0 else outgoing) * age
+			if age >= 0.0:
+				_touch(s, at, SimTelemetry.Touch.SHOT, contact, incoming, outgoing)
+				if age < 0.4:
+					s.player_anim[0] = SimConsts.Anim.VOLLEY
+			return ("Low volley" if clip == 2 else "Side volley at the hip") + _foot_name(s)
 		11:
 			match clip:
 				0:
