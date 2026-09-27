@@ -2984,7 +2984,11 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 			continue
 		# Sprint support is shorter, leaving flight between footfalls. A
 		# half-cycle plant at full speed would outlast the leg's reach.
-		var half_stance := lerpf(PI * 0.5, 0.85, smoothstep(2.0, 6.5, speed))
+		# Half a cycle on each foot is a walk: one foot always down. A jog has
+		# flight between footfalls, so the stance shortens from walking pace,
+		# and shortens again toward a sprint.
+		var half_stance := lerpf(lerpf(PI * 0.5, GAIT_JOG_HALF_STANCE, smoothstep(1.3, 2.6, speed)),
+			0.85, smoothstep(2.6, 6.5, speed))
 		var angle := wrapf(phase + (PI if tag == "R" else 0.0), -PI, PI)
 		var stance := (angle + half_stance) / (2.0 * half_stance)
 		var standing := speed < 0.08
@@ -3381,7 +3385,7 @@ const GAIT_SATURATION_SPEED := 7.0
 const GAIT_SWING_MAX := 0.95
 ## Below 1 the swing fills out quickly and then saturates, so the low end of the
 ## speed range is spent lengthening the stride and the top end quickening it.
-const GAIT_SWING_CURVE := 0.55
+const GAIT_SWING_CURVE := 0.4
 ## Ceiling on the cycle, in Hz. It exists because a drawn frame rate cannot show
 ## a cycle faster than a few times it without the legs aliasing into a blur or a
 ## reversal; at 3.1 a sprinter's feet are quick and still legible, and the
@@ -3472,7 +3476,13 @@ const GAIT_ANKLE_FOLD := 0.3
 ## How far the whole figure rides up between footfalls. Higher at mid-swing on
 ## each side and lowest at mid-stance, so it is twice a cycle — the second thing
 ## after the knees that separates running from gliding.
-const GAIT_BOB := 0.075
+const GAIT_BOB := 0.12
+## The bob is a jogger's: a sprinter drives along the ground rather than up off
+## it, so it eases to this share of `GAIT_BOB` flat out.
+const GAIT_SPRINT_BOB := 0.55
+## Each foot's share of the cycle at a jog, as half its angle: about 40% on
+## the grass and the rest of it in the air.
+const GAIT_JOG_HALF_STANCE := 1.25
 ## And how far it sinks over the planted foot. This is not decoration: bending
 ## the stance knee lifts that foot off the grass by about the same three
 ## centimetres, so without the dip the figure runs on tiptoe at exactly the
@@ -3786,7 +3796,8 @@ static func pose_gait(node: Node3D, speed: float, phase: float, turn: float, acr
 	# The whole figure rides up and down as it runs: up between footfalls, down
 	# over the planted foot, twice a cycle.
 	var planted := cos(phase)
-	node.position.y = absf(swing) * GAIT_BOB - amplitude * planted * planted * GAIT_DIP \
+	var bob := GAIT_BOB * lerpf(1.0, GAIT_SPRINT_BOB, smoothstep(3.5, GAIT_SATURATION_SPEED, speed))
+	node.position.y = absf(swing) * bob - amplitude * planted * planted * GAIT_DIP \
 		- shield * _leg_length(node) * 0.1 - launch * 0.045 - braking * 0.045 - absf(drive) * 0.02 - absf(across) * 0.025 \
 		- absf(turn) * minf(speed / 3.0, 1.0) * 0.035
 
