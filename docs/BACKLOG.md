@@ -242,8 +242,8 @@ much of the match they touch; each is a mechanism, not a tuning.
    bounces it off, a `deflection` touch; 17-28 a match through an outfielder
    -> 6-12 (the man on the floor, just-played, winding up or letting it drop
    are left out). Smoke (n=6): pass completion 69.9 -> 66.6%, goals per 90
-   5.1 -> 4.3, corners 1.9 -> 1.8. The keeper's body is still his save
-   model's: 6-11 a match through him. Handball waits on it. Was:
+   5.1 -> 4.3, corners 1.9 -> 1.8. The keeper's body: see the save
+   model below. Handball waits on it. Was:
    **A ball goes through a body it was not played by.** Contact exists only
    for a man who chooses to play the ball (`SimDuel.resolve_contacts`: ready,
    facing it, not letting it drop). A moving ball below head height passed
@@ -292,6 +292,13 @@ much of the match they touch; each is a mechanism, not a tuning.
    (`SimPerception.can_see`); nobody checks a shoulder before the ball
    arrives, and nobody is caught not having. The first-time ball forward and
    the receiver turned under pressure hang on it (28).
+6. ~~The keeper's body~~: a ball at him (in his line, no higher than his
+   hands over his head) is a save behind the ball -- held or spilled in front,
+   no dive (`SimKeeper._body_save`); a dive that does not save it lands short
+   of the ball's line (`MISS_SHORT`); a keeper who has not reacted, or is on
+   the floor, is a body the ball hits (`SimTouch.body_contact`). Balls through
+   a keeper, five matches: 11 -> 0 (`tools/_save_probe.gd`); goals 23 -> 19,
+   saves 9 -> 15, six of them at the body.
 5. ~~The back-pass law~~: `SimKeeper.is_back_pass`. A ball his own side
    kicked or threw to him is played with his feet; a back-pass that is his
    (meant for him, or rolling at his goal in his area) he goes to and never

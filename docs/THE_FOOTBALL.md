@@ -114,7 +114,7 @@ header; between, the chest.
 
 | Behaviour | | Where |
 |---|---|---|
-| Shot stopping, dive, parry, catch | built | `SimKeeper` |
+| Shot stopping, dive, parry, catch | built — a ball at him is saved behind it, held or spilled, with no dive; one he reaches for is a dive that lands short when it does not save it; his body is a body when he has not reacted or is down | `SimKeeper`, `_body_save`, `MISS_SHORT` |
 | Where a parry goes | built — a full hand round the post, a fingertip in front | `SimKeeper._take_the_save` |
 | Starting position, sweeping, smothering | built | `SimKeeper` |
 | Narrow the angle | built | `SimKeeper._narrowed_station` |

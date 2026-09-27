@@ -958,6 +958,9 @@ static func _rotate_flat(v: Vector3, angle: float) -> Vector3:
 const BODY_RADIUS := 0.3
 const BODY_RESTITUTION := 0.3
 const BODY_TANGENT_KEEP := 0.8
+const KEEPER_TANGENT_KEEP := 0.3
+## The height of a man lying on the grass.
+const DOWN_HEIGHT := 0.4
 const BODY_SCATTER := 0.25
 const BODY_GRACE := 0.25
 ## Slower than this into him, relative, and it is a ball at his feet, which
@@ -975,12 +978,18 @@ static func body_contact(ctx: SimContext) -> void:
 	var hit: SimPlayer = null
 	var nearest := INF
 	for p in ctx.players:
-		if not p.on_pitch or p.recovery_ticks > 0 or p.block_since >= 0 or p.escorting:
+		if not p.on_pitch or p.block_since >= 0 or p.escorting:
 			continue
-		# The keeper owns his own contacts (`SimKeeper`): a ball at his body
-		# is a save or it is not, and a glance off him here kept four fifths
-		# of its pace across him toward his own goal.
-		if p.is_keeper:
+		# On the floor he is still a body, a low one (`DOWN_HEIGHT`): a keeper
+		# down from a dive let a ball along the ground run through him.
+		var tall := p.body_height() if p.recovery_ticks <= 0 else DOWN_HEIGHT
+		# The keeper's body is his save model's while a save is pending or he
+		# is in the air (`SimKeeper`). Outside that -- a ball at him before he
+		# has reacted, or one the model never took for a shot -- it hits him,
+		# and he is square to it: the pace across him dies too
+		# (`KEEPER_TANGENT_KEEP`), where an outfielder's glance kept four fifths
+		# of it toward the goal behind him.
+		if p.is_keeper and (p.commit_ticks > 0 or SimKeeper.save_pending(ctx, p)):
 			continue
 		if p.id == ball.last_touch_player and ctx.tick_index - ball.last_touch_tick < grace:
 			continue
@@ -993,7 +1002,7 @@ static func body_contact(ctx: SimContext) -> void:
 		if p.strike_at >= 0 or SimAerial.settling_a_chest(ctx, p) \
 				or (ball.pos.y > SimAerial.HEADER_FROM and SimAerial.lets_it_drop(ctx, p)):
 			continue
-		if ball.pos.y > p.body_height() or ball.pos.y + step.y > p.body_height():
+		if ball.pos.y > tall or ball.pos.y + step.y > tall:
 			continue
 		# The closest the ball's path this tick comes to him.
 		var rel := SimConsts.horizontal(p.pos - ball.pos)
@@ -1023,7 +1032,7 @@ static func body_contact(ctx: SimContext) -> void:
 	var v := SimConsts.horizontal(ball.vel - hit.vel)
 	var vn := v.dot(n)
 	var tangent := v - n * vn
-	var out := tangent * BODY_TANGENT_KEEP - n * vn * BODY_RESTITUTION
+	var out := tangent * (KEEPER_TANGENT_KEEP if hit.is_keeper else BODY_TANGENT_KEEP) - n * vn * BODY_RESTITUTION
 	out = _rotate_flat(out, ctx.rng.gauss_clamped(0.0, BODY_SCATTER, 2.5))
 	out += SimConsts.horizontal(hit.vel)
 	ball.pos = Vector3(hit.pos.x, ball.pos.y, hit.pos.z) + n * (BODY_RADIUS + SimConsts.BALL_RADIUS)

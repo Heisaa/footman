@@ -578,15 +578,26 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		reach *= PARRY_DOWN_REACH
 
 	state["resolved"] = true
-	_dive(ctx, k, at, dive_time, reach)
+	var ball_speed := ctx.ball.vel.length()
+	# At his body: no dive. He gets behind it and it is his -- held, or spilled
+	# off his chest in front of him -- and never through him. The dive and the
+	# roll below are for a ball he has to reach for.
+	# In his line and no higher than his hands over his head: the reach-space
+	# margin weighs height up from the hips, and read alone it sent a keeper
+	# diving at a ball at his own face.
+	if SimConsts.horizontal_length(at - k.pos) <= BODY_SAVE * k.reach_scale() \
+			and at.y <= k.head_reach() + BODY_HANDS_UP and k.recovery_ticks <= 0:
+		_body_save(ctx, k, state, at, margin, dive_time, ball_speed)
+		return
 	if margin > reach:
-		# Beaten. The keeper still dives, which is what the player sees.
+		# Beaten. The keeper still dives, which is what the player sees -- and
+		# lands short of the ball's line, not on it (`MISS_SHORT`).
+		_dive(ctx, k, at, dive_time, _short_of(k, at, reach))
 		_record_facing(ctx, k, margin, reach, false, false)
 		k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 		return
 
 	var closeness: float = 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0)
-	var ball_speed := ctx.ball.vel.length()
 	# Calibrated so that roughly two thirds to three quarters of shots on target
 	# are kept out, which is what the real save percentage looks like.
 	var save_chance: float = clampf(0.78 + closeness * 0.20, 0.0, 0.97)
@@ -596,8 +607,13 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	save_chance *= ctx.config.keeper_save_scale()
 	k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 	if not ctx.rng.chance(save_chance):
+		# Within reach and not saved: he got there a hand short, and the dive
+		# says so. Dived all the way, his body landed in the ball's line and
+		# it went through him.
+		_dive(ctx, k, at, dive_time, _short_of(k, at, reach))
 		_record_facing(ctx, k, margin, reach, true, false)
 		return
+	_dive(ctx, k, at, dive_time, reach)
 	_record_facing(ctx, k, margin, reach, true, true)
 
 	# Saved. Parry versus catch is decided by margin and ball speed.
@@ -621,6 +637,70 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	state["caught"] = can_catch
 	state["closeness"] = closeness
 	state["save_tick"] = ctx.tick_index + int(round(dive_time * float(SimConsts.TICK_HZ)))
+
+
+## Whether a save is decided and not yet taken: his body is the save model's.
+static func save_pending(ctx: SimContext, k: SimPlayer) -> bool:
+	var state: Dictionary = ctx.keeper_state.get(k.id, {})
+	return state.has("save_tick")
+
+
+## A ball at his body: this close to him sideways, at the point it comes
+## closest (`_closest_approach`), he is behind it rather than reaching for it.
+## His hands and chest together are about this wide.
+const BODY_SAVE := 0.45
+## And how far above his head his hands take a ball he is behind.
+const BODY_HANDS_UP := 0.35
+## Holding one that hits him: the handling range, and the pace a ball starts
+## to be too hot to hold. A spill drops in front of him at this share of the
+## pace it came in at.
+const BODY_HOLD_POOR := 0.5
+const BODY_HOLD_GOOD := 0.95
+const BODY_HOLD_PACE := 60.0
+const BODY_SPILL_LOW := 0.08
+const BODY_SPILL_HIGH := 0.22
+
+
+## The save behind the ball. The model used to treat a shot at a keeper's
+## chest like one at the top corner: it dived at it, and the same roll that
+## beats a man at full stretch let one in four through him at the body
+## (`tools/_ghost_probe.gd`: 4-10 balls a match through a keeper). Here he
+## steps into its line and it hits him; what is rolled is only whether he
+## holds it (`handling`, the pace) or it spills off him in front. It goes in
+## the book as a save.
+static func _body_save(ctx: SimContext, k: SimPlayer, state: Dictionary, at: Vector3,
+		margin: float, arrive: float, ball_speed: float) -> void:
+	k.steer_to(ctx.pitch.clamp_to_pitch(Vector3(at.x, 0.0, at.z), 0.3), INF)
+	var hold: float = lerpf(BODY_HOLD_POOR, BODY_HOLD_GOOD, k.attrs.handling) \
+		* clampf(1.2 - ball_speed / BODY_HOLD_PACE, 0.4, 1.0)
+	var can_catch := ctx.rng.chance(clampf(hold, 0.05, 0.97))
+	k.play_anim(SimConsts.Anim.KEEPER_CATCH, 0.6)
+	_record_facing(ctx, k, margin, BODY_SAVE * k.reach_scale(), true, true)
+	if _shot_in_flight(ctx, k):
+		ctx.log_event(SimTelemetry.Ev.SAVE, {
+			"p": k.id,
+			"team": k.team,
+			"caught": can_catch,
+			"margin": margin,
+			"speed": ball_speed,
+			"minute": ctx.minute(),
+			"body": true,
+		})
+	_resolve_pass_of_shot(ctx, k)
+	state["caught"] = can_catch
+	state["closeness"] = 1.0
+	state["spill"] = true
+	state["save_tick"] = ctx.tick_index + int(round(arrive * float(SimConsts.TICK_HZ)))
+
+
+## How short of the ball's line a dive that does not save it lands.
+const MISS_SHORT := 0.7
+
+
+## A dive's length that stops `MISS_SHORT` short of the ball, and no longer
+## than his reach.
+static func _short_of(k: SimPlayer, at: Vector3, reach: float) -> float:
+	return clampf(SimConsts.horizontal_length(at - k.pos) - MISS_SHORT, 0.0, reach)
 
 
 ## The dive: the body thrown at the ball (`SimPlayer.commit_move`), as far as
@@ -717,6 +797,20 @@ static func _take_the_save(ctx: SimContext, k: SimPlayer, state: Dictionary) -> 
 	var speed: float
 	var lift: float
 	var where: String
+	if bool(state.get("spill", false)):
+		# Off his chest, in front of him: he was behind it and did not hold
+		# it. Standing, so not on the floor after.
+		dir = (away + Vector3(0.0, 0.0, out * ctx.rng.range_float(0.0, 0.6))).normalized()
+		dir = dir.rotated(Vector3.UP, ctx.rng.gauss_clamped(0.0, 0.5, 2.0))
+		pos.y = maxf(pos.y, SimConsts.BALL_RADIUS)
+		if (pos.x - goal_x) * side > -0.4:
+			pos.x = goal_x - side * 0.4
+		ctx.ball.pos = pos
+		SimTouch.apply(ctx, k, SimTelemetry.Touch.KEEPER_PARRY,
+			dir * speed_in * ctx.rng.range_float(BODY_SPILL_LOW, BODY_SPILL_HIGH) + Vector3(0.0, ctx.rng.range_float(0.2, 1.2), 0.0),
+			Vector3.ZERO)
+		ctx.log_event(SimTelemetry.Ev.PARRY, {"p": k.id, "team": k.team, "where": "spilled"})
+		return
 	if ctx.rng.chance(full_hand):
 		if ctx.ball.vel.y > PARRY_RISING and pos.y > PARRY_HIGH:
 			# Over the bar.
