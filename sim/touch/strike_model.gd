@@ -318,6 +318,18 @@ const SHOT_CURL_SIGMA := 1.3
 ## -- a ball around a body. Technique scales it before it gets here. Starting
 ## value, unturned (`PLAN.md` 11.1.1).
 const SHOT_CURL_BENT := 45.0
+## What is left of a shot's pace when it is bent with the inside of the boot:
+## the ball is wrapped, not struck through, and it arrives later. The trivela
+## pays none of it -- the outside of the boot is struck through the ball, the
+## owner's reading (`docs/THE_FOOTBALL.md`) -- and pays in control instead.
+## Starting value, unturned.
+const SHOT_BENT_PACE := 0.85
+## The topspin a free kick over a wall is struck with, in rad/s before
+## technique scales it: the ball has to be up at the wall's heads nine metres
+## out and under the bar twenty metres out, and only a dip does both at pace.
+## Measured on the ball (`test_ball`): a dipped strike clears a wall a straight
+## one of the same pace to the same point hits. Starting value, unturned.
+const FK_DIP := 40.0
 const LOFT_CURL := 1.2
 const LOFT_CURL_SIGMA := 1.2
 

@@ -323,45 +323,11 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# is whether, never which way. Offered only when the lifted,
 				# whipped ball's lane is a real improvement on the shape's,
 				# priced against the path the ball actually takes.
-				var curl := 0.0
-				var bow := 0.0
-				var trivela := false
 				var lane_tail: float = SimPassModel.LANE_TAIL if into_space else SimPassModel.FEET_TAIL
-				if SimBallistics.drive_loft(d_speed) > 0.0:
-					var meant := SimTouch.pass_shape_curl(player, lead - from)
-					bow = SimBallistics.curl_bow(meant, d_speed, lead_distance,
-						SimBallistics.DRIVEN_BOW_SHARE)
-					var b := SimBallistics.curl_bow(meant, d_speed, lead_distance,
-						SimBallistics.BEND_BOW_SHARE)
-					var lane_straight := SimPassModel.lane_survival(ctx, player, from, lead, d_travel,
-						lane_tail, -1, bow, d_windup)
-					var lane_bent := SimPassModel.lane_survival(ctx, player, from, lead, d_travel, lane_tail, -1, b,
-						d_windup)
-					var straight_buy := maxf(lerpf(lane_straight, 1.0, SimDecision.DRIVEN_LANE), 0.001)
-					if lane_bent >= lane_straight + CURL_MIN:
-						curl = meant
-						bow = b
-						ctx.tallies.decision.note_rare(SimDecisionTally.RARE_BEND, false)
-						# What the bend is worth to `success`: the exact
-						# multiplier the lane term gains from it, after the
-						# `DRIVEN_LANE` buy-back both lanes get, so `--ablate`
-						# can take the bend back out.
-						SimDecision.note_factor(SimAblation.F_CURL,
-							lerpf(lane_bent, 1.0, SimDecision.DRIVEN_LANE) / straight_buy)
-					else:
-						# The trivela: when the game is closed on the side his
-						# foot bends and open on the other, the outside of the
-						# boot is the fallback -- flipped sign, control taxed.
-						var lane_flip := SimPassModel.lane_survival(ctx, player, from, lead, d_travel,
-							lane_tail, -1, -b, d_windup)
-						if lane_flip >= lane_straight + CURL_MIN:
-							curl = -meant
-							bow = -b
-							trivela = true
-							ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA, false)
-							SimDecision.note_factor(SimAblation.F_CURL,
-								lerpf(lane_flip, 1.0, SimDecision.DRIVEN_LANE) / straight_buy
-								* SimDecision.TRIVELA_CONTROL)
+				var bend := _bend(ctx, player, from, lead, d_speed, d_travel, lane_tail, d_windup)
+				var curl: float = bend["curl"]
+				var bow: float = bend["bow"]
+				var trivela: bool = bend["trivela"]
 				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
 					into_space, true, bow, d_windup)
 				if trivela:
@@ -515,8 +481,14 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# playing in behind, and no through ball was ever chosen in a
 				# match: 274 of them generated on one ten-minute seed, the best
 				# at a 0.39 chance of arriving, and not one selected.
+				# Bent round the man covering the run, when the ball is hit
+				# hard enough to leave the grass: the driven ball's own bend.
+				var t_bend := _bend(ctx, player, from, target, t_speed, t_travel,
+					SimPassModel.LANE_TAIL, t_windup)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
-					false, 0.0, t_windup, false)
+					false, float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0, t_windup, false)
+				if bool(t_bend["trivela"]):
+					t_success *= SimDecision.TRIVELA_CONTROL
 				# Offside is judged where the *receiver* stands when the ball is
 				# struck, not where it is going -- that is the entire point of a
 				# through ball, and testing the target instead flagged every one
@@ -561,6 +533,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					"pace": t_pace,
 					"bias": tactics.direct_bias() * t_length * t_call * brk * t_touch,
 				})
+				if float(t_bend["curl"]) != 0.0:
+					SimDecision.candidates[-1]["curl"] = t_bend["curl"]
+					if bool(t_bend["trivela"]):
+						SimDecision.candidates[-1]["trivela"] = true
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()
 
@@ -640,6 +616,55 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
 	ctx.tallies.decision.close_behind_gates()
+
+
+## The bend on a ball along the grass, as `{curl, bow, trivela}`: what the
+## ball is struck with and the bow it is priced on.
+##
+## Every driven ball carries its foot's bend as shape
+## (`SimTouch.pass_shape_curl`), so the plain driven ball is priced on that
+## bowed path and not on the chord -- the ball the model sees is the ball that
+## is struck. The *meant* bend is a variant *inside* the same candidate, never
+## a third one beside it -- the cross's whipped-and-fitted precedent; a
+## near-duplicate reads to the softmax as evidence for the act. The foot picks
+## the side (`curl_for`'s sign, off the same comparison the strike is charged
+## by), so what is chosen here is whether, never which way. Offered only when
+## the lifted, whipped ball's lane is a real improvement on the shape's, priced
+## against the path the ball actually takes; the outside of the boot when the
+## game is closed on the side his foot bends and open on the other. A ball
+## that never leaves the grass does not bend at all (`SimBall._flight_step`).
+static func _bend(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, speed: float,
+		travel: float, lane_tail: float, windup: float) -> Dictionary:
+	var out := {"curl": 0.0, "bow": 0.0, "trivela": false}
+	if SimBallistics.drive_loft(speed) <= 0.0:
+		return out
+	var distance := SimConsts.horizontal_length(to - from)
+	var meant := SimTouch.pass_shape_curl(player, to - from)
+	out["bow"] = SimBallistics.curl_bow(meant, speed, distance, SimBallistics.DRIVEN_BOW_SHARE)
+	var b := SimBallistics.curl_bow(meant, speed, distance, SimBallistics.BEND_BOW_SHARE)
+	var lane_straight := SimPassModel.lane_survival(ctx, player, from, to, travel,
+		lane_tail, -1, out["bow"], windup)
+	var lane_bent := SimPassModel.lane_survival(ctx, player, from, to, travel, lane_tail, -1, b, windup)
+	var straight_buy := maxf(lerpf(lane_straight, 1.0, SimDecision.DRIVEN_LANE), 0.001)
+	if lane_bent >= lane_straight + CURL_MIN:
+		out["curl"] = meant
+		out["bow"] = b
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_BEND, false)
+		# What the bend is worth to `success`: the exact multiplier the lane
+		# term gains from it, after the `DRIVEN_LANE` buy-back both lanes get,
+		# so `--ablate` can take the bend back out.
+		SimDecision.note_factor(SimAblation.F_CURL,
+			lerpf(lane_bent, 1.0, SimDecision.DRIVEN_LANE) / straight_buy)
+		return out
+	var lane_flip := SimPassModel.lane_survival(ctx, player, from, to, travel, lane_tail, -1, -b, windup)
+	if lane_flip >= lane_straight + CURL_MIN:
+		out["curl"] = -meant
+		out["bow"] = -b
+		out["trivela"] = true
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA, false)
+		SimDecision.note_factor(SimAblation.F_CURL,
+			lerpf(lane_flip, 1.0, SimDecision.DRIVEN_LANE) / straight_buy * SimDecision.TRIVELA_CONTROL)
+	return out
 
 
 ## How wide he has to be before he is looking to cross, as a fraction of the half

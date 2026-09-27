@@ -725,7 +725,7 @@ static func second_ball_point(ctx: SimContext, p: SimPlayer, team: int) -> Vecto
 	var traj := ctx.trajectory_now()
 	if traj.count == 0:
 		return Vector3.INF
-	var land := traj.points[traj.count - 1]
+	var land := traj.at(traj.count - 1, SimTrajectory.bend_read(p))
 	if p.dist_to(land) > SECOND_RANGE:
 		return Vector3.INF
 	# Contested, or the man it is for simply takes it and this run is a body

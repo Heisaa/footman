@@ -734,6 +734,38 @@ const LOFT_RUNON_SHARE := 0.28
 const LOFT_WEIGHT_SCALE := 1.15
 
 
+## The bend a taker can put on a lofted ball from `from` to `aim` without its
+## arc leaving the pitch: `curl`, or as much of it as the line allows. A solved
+## bent ball leaves the boot out to one side and bends back onto its aim
+## (`SimBallistics.curl_bow`), so one struck from beside a line -- a corner, a
+## cross from the byline -- can be over it in the first few metres and out
+## before it swings back. A footballer whips it only as much as the line lets
+## him: halved until the flight stays in, and none at all when even a quarter
+## would not. The flight itself is integrated, not the closed form: the ball is
+## fastest off the boot, so the early swing -- the one that goes out -- is
+## larger than the symmetric bow says. Once a strike, never in the decision loop.
+static func in_play_curl(ctx: SimContext, from: Vector3, aim: Vector3, flight_time: float, curl: float) -> float:
+	if curl == 0.0 or flight_time <= 0.0:
+		return curl
+	var steps := int(ceil(flight_time / SimConsts.DT))
+	for share: float in [1.0, 0.5, 0.25]:
+		var spin := Vector3.UP * (curl * share)
+		_in_play_scratch.reset(from)
+		_in_play_scratch.launch(ctx.ballistics.solve_lofted(from, aim, flight_time, ctx.env, spin), spin)
+		var inside := true
+		for i in steps:
+			_in_play_scratch.integrate(SimConsts.DT, ctx.env)
+			if not ctx.pitch.in_bounds(_in_play_scratch.pos):
+				inside = false
+				break
+		if inside:
+			return curl * share
+	return 0.0
+
+
+static var _in_play_scratch := SimBall.new()
+
+
 ## Lofted pass or cross. `curl` is sidespin in rad/s, signed.
 static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false) -> void:
 	var aim := target
@@ -751,6 +783,7 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		# Arrive on the head, not on the grass. See `CROSS_ARRIVE`.
 		aim.y = maxf(aim.y, SimStrikeModel.CROSS_ARRIVE)
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS else player.attrs.passing
+	curl = in_play_curl(ctx, ctx.ball.pos, aim, flight_time, curl)
 	var spin := Vector3.UP * curl
 	var vel := ctx.ballistics.solve_lofted(ctx.ball.pos, aim, flight_time, ctx.env, spin)
 	var line := SimConsts.horizontal(aim - ctx.ball.pos)
@@ -806,9 +839,13 @@ static func shot_speed(player: SimPlayer, power: float, line: Vector3) -> float:
 	return speed * SimStrikeModel.strike_scale(player, line)
 
 
-static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: float, first_time: bool, chance_quality: float, chip: bool = false, curl_mean: float = NAN, trivela: bool = false) -> void:
+static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: float, first_time: bool, chance_quality: float, chip: bool = false, curl_mean: float = NAN, trivela: bool = false, dip: float = 0.0) -> void:
 	var line := aim_point - ctx.ball.pos
 	var speed := shot_speed(player, power, line)
+	# Bent with the inside of the boot, the ball is wrapped rather than struck
+	# through (`SHOT_BENT_PACE`); the trivela and the unmeant shape are not.
+	if not is_nan(curl_mean) and not trivela and not chip:
+		speed *= SimStrikeModel.SHOT_BENT_PACE
 	var distance := SimConsts.horizontal_length(line)
 	# The unmeant default, or the bend the decision priced. A meant mean comes
 	# in technique-scaled, so only the noise is scaled here -- one charge, the
@@ -820,6 +857,11 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 		curl = curl_mean + ctx.rng.gauss_clamped(0.0, SimStrikeModel.SHOT_CURL_SIGMA, 2.0) \
 			* clampf(player.attrs.technique, 0.0, 1.0)
 	var spin := Vector3.UP * curl
+	# Topspin, the dip: struck over the top of the ball it pulls the flight down
+	# (`spin.cross(vel)` points at the grass), so the solve launches it higher
+	# to reach the same point -- over a wall -- and it comes down under the bar.
+	if dip > 0.0 and not chip:
+		spin += Vector3.UP.cross(SimConsts.horizontal(line).normalized()) * dip
 	var vel: Vector3
 	if chip:
 		ctx.tallies.touch.chips_played += 1
@@ -863,6 +905,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 
 	var from := ctx.ball.pos
 	apply(ctx, player, SimTelemetry.Touch.SHOT, vel, spin, -1, {"first_time": first_time})
+	ctx.ball.dipping = dip > 0.0 and not chip
 	_log_shot(ctx, player, from, aim_point, chance_quality, first_time, distance)
 
 

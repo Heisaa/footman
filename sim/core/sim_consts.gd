@@ -90,6 +90,15 @@ const DRAG_AREA_FACTOR := 0.5 * AIR_DENSITY * BALL_AREA / BALL_MASS
 const MAGNUS_CL_MAX := 0.33
 const MAGNUS_S_HALF := 0.11
 const MAGNUS_K := DRAG_AREA_FACTOR
+## The sideways part of the Magnus force a ball's sidespin gives it, multiplied:
+## the bend, and only the bend -- backspin's lift and topspin's dip are left
+## as they are. Under the saturating lift above no amount of spin bowed a
+## 25 m shot more than about 0.9 m, where a good curler in football bows one
+## to one and a half; 2 puts a good technician there. The owner's call, for a
+## bend a viewer can see (2026-09-27). Every predictor of a bent ball reads
+## it (`SimBallistics.curl_accel`), so the solve, the price and the misread
+## scale with it.
+const MAGNUS_CURL_GAIN := 2.0
 const GRAVITY := 9.81
 ## Multiplicative spin decay per tick while in flight.
 const SPIN_DECAY := 0.995

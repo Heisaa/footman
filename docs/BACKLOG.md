@@ -309,6 +309,64 @@ much of the match they touch; each is a mechanism, not a tuning.
    side kicked to him: one handled back-pass in three matches
    (`tools/_backpass_probe.gd`). Rare now; a high press makes it common.
 
+7. ~~The bend is geometry nobody misreads~~: three parts built.
+   - **The misread.** `SimTrajectory.seen` is the shared forecast with the
+     sidespin (and a struck dip, `SimBall.dipping`) taken off: the ball as the
+     eye reads it. A man reads a blend by `awareness` (`bend_read`, 0.35-0.8),
+     and the read corrects as the ball bends because the forecast is re-read
+     from the ball every tick. Movement, chasing, the keeper's claim, sweep and
+     save, the drop and the wind-up read it; the referee and the snapshot read
+     the truth. The keeper's save pays what the bend took on top of the margin
+     (`SimKeeper._misread_cost`): the whole gap bent away from him, the part
+     off his dive's line bent into it. `tools/_bend_read_probe.gd`: 0.1-0.25
+     m of reach at 16-28 m for an ordinary technician.
+   - **The bend chosen for the shot.** Laces, inside (`SHOT_BENT_PACE` 0.85)
+     or outside (trivela), priced against the bodies and the keeper by the save
+     model's own numbers (`SimKeeper.beaten_chance`, `save_odds`, `reach_at`),
+     as a ratio to the straight ball. `pick_shot_aim` adds the foot's bend to
+     the keeper's distance, so the finisher picks the corner it carries away
+     from him. The probe's price tracks the ball: 28 m, priced 0.58 -> 0.69
+     beaten, measured 0.44 -> 0.68 of on-target shots. The through ball takes
+     the driven ball's bend (`SimPassOptions._bend`).
+   - **The dip.** `SimTouch.shot` takes topspin; a free kick over a wall is
+     struck with the foot's bend and `FK_DIP`. `fk-shot` at n=80: goals 16% ->
+     26%, saved 24% -> 15%.
+   - **The bend doubled, and drawn.** `MAGNUS_CURL_GAIN` 2 multiplies the
+     sideways force sidespin gives (the owner's call, for a bend a viewer can
+     see): a good technician's 25 m curler bows about 1.2 m. The 3D view
+     draws a fading trail behind a ball struck through the air.
+   - **`curl_bow` had the wrong side.** Every strike is solved to land on its
+     aim, so a bent ball leaves the boot out one side and bends back: it bows
+     away from the way it is pushed. `curl_bow` returned the push's side, so
+     the bent lane and the bent shot's corridor were priced on the wrong side
+     of the chord. Flipped; `test_ball` now checks solved flights. `curl-blocked`
+     bends it 0% -> 12%, `curl-wrong` plays the outside of the boot 0% -> 25%.
+   - **A bent lofted ball stays in play** (`SimTouch.in_play_curl`): at double
+     the bend, half the corners swung over the byline in their first metres.
+     The taker's bend is halved until the integrated flight stays in.
+     Corners cleared, 40 trials: right 70% -> 58%, left 62% -> 52%.
+   Scenario checks: nothing moved beyond chance; bend played 6 -> 46, trivela
+   12 -> 74 (passes and shots together).
+   Gate (6 matches, noisy), HEAD against all of it: goals per 90
+   4.32 -> 3.70, shots a team 6.6 -> 9.5, on target 74% -> 61%, goals per
+   shot 0.33 -> 0.20, pass completion 65.2% -> 66.9%, passes a team 92 -> 82.
+   More shots and worse ones: the bend makes the long shot worth taking and
+   most of them miss.
+   Left:
+   - **The trivela is offered more than the inside bend** (707 against 371 in
+     the checks): its only price is `TRIVELA_CONTROL`, while
+     `TRIVELA_SIGMA`'s wider aim is not in `expected_goals`.
+   - **The cross's swing is the foot's**, misread by everyone now, never
+     chosen: an in- or outswinger priced by where it meets the keeper wants the
+     cross's price first (24, 29).
+   - **The dipping shot in open play**: the decision prices blocks on a flat
+     line (`block_survival`), so it cannot see what a dip clears.
+   - **The clipped ball that checks.** Benched: backspin alone trims a lofted
+     ball's run-on by a fifth (18.5 -> 14.4 m at 20 m, 50 rad/s); clipped
+     higher as well (1.4x the flight, 80 rad/s) it halves (16.7 -> 8.0 m at
+     15 m). The solver lands both. Building it means pricing the run-on,
+     which `LOFT_RUNON_SHARE` fixes as a share today (24).
+
 Known absent and already listed elsewhere: advantage (PLAN §3.5 has it,
 `SimReferee` does not), substitutions and injuries, morale.
 

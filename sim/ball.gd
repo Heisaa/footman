@@ -16,6 +16,11 @@ var spin := Vector3.ZERO
 ## True when the ball is resting on the surface. It is cleared the moment
 ## anything gives the ball upward velocity.
 var grounded := true
+## Struck with topspin, and not yet down: the dip is the striker's, so the eye
+## has not allowed for it (`SimTrajectory.seen`). The spin a bounce leaves on a
+## ball is rolling spin, which every ball carries and nobody misreads, so the
+## first contact with the grass ends it, and so does any new strike.
+var dipping := false
 
 # --- Provenance -------------------------------------------------------------
 # There is no possession flag (PLAN.md §3.3). Possession is derived from the
@@ -42,6 +47,7 @@ func reset(at: Vector3 = Vector3(0.0, SimConsts.BALL_RADIUS, 0.0)) -> void:
 	vel = Vector3.ZERO
 	spin = Vector3.ZERO
 	grounded = is_equal_approx(pos.y, SimConsts.BALL_RADIUS)
+	dipping = false
 	last_touch_player = -1
 	last_touch_team = -1
 	last_touch_tick = -1
@@ -55,6 +61,7 @@ func copy_state_from(other: SimBall) -> void:
 	vel = other.vel
 	spin = other.spin
 	grounded = other.grounded
+	dipping = other.dipping
 
 
 ## Applies a kick: replaces velocity outright (a struck ball's impulse dominates
@@ -62,6 +69,7 @@ func copy_state_from(other: SimBall) -> void:
 func launch(new_vel: Vector3, new_spin: Vector3) -> void:
 	vel = new_vel
 	spin = new_spin
+	dipping = false
 	if vel.y > 0.0:
 		grounded = false
 		# Lift the ball clear of the surface so the impact resolver does not
@@ -117,7 +125,16 @@ func _flight_step(dt: float) -> void:
 			# cross_len * r / |v|^2.
 			var s := cross_len * SimConsts.BALL_RADIUS / (speed * speed)
 			var cl := SimConsts.MAGNUS_CL_MAX * s / (s + SimConsts.MAGNUS_S_HALF)
-			acc += cross * (SimConsts.MAGNUS_K * cl * speed * speed / cross_len)
+			var magnus := cross * (SimConsts.MAGNUS_K * cl * speed * speed / cross_len)
+			# The bend: the part of it across the flight, sideways, that the
+			# sidespin is responsible for, scaled by `MAGNUS_CURL_GAIN`.
+			if spin.y != 0.0 and SimConsts.MAGNUS_CURL_GAIN != 1.0:
+				var side := Vector3.UP.cross(vel)
+				var side_len := side.length()
+				if side_len > 1e-6:
+					side /= side_len
+					magnus += side * (magnus.dot(side) * (SimConsts.MAGNUS_CURL_GAIN - 1.0))
+			acc += magnus
 	vel += acc * dt
 	pos += vel * dt
 	spin *= _spin_decay_step
@@ -127,6 +144,7 @@ func _flight_step(dt: float) -> void:
 
 
 func _resolve_impact(dt: float, env: SimEnv) -> void:
+	dipping = false
 	pos.y = SimConsts.BALL_RADIUS + env.surface_height(pos.x, pos.z)
 	# The ball bounces off the grass it actually hit, not off a horizontal plane.
 	# A degree or two of tilt is what stops every bounce coming up the same way.

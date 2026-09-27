@@ -32,10 +32,11 @@ Four full matches at `clock_rate` 10, 2026-09-26 (`tools/_tempo_probe.gd`), per
 team: 98 passes at 70% completed, 7.1 shots, 1.5 goals, 1.0 corners; touches by
 third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote.
 
-- **Two fast tests failed as of 2026-09-02** and predate that day's work:
-  `test_value_field` (peak threat 0.126 against a floor of 0.15) and
-  `test_distances` (lofted passes finish 27.3 m and 46.0 m out against ceilings
-  of 26 and 46). Unchecked since.
+- **Three tests fail on their own**: `test_value_field` (peak threat 0.13
+  against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m
+  and 46.0 m out against ceilings of 26 and 46) since 2026-09-02, and
+  `test_match`'s "never anything like the whole pitch" (19 against 15), seen
+  2026-09-27.
 - **Passes are few**: 98 a team a match against the owner's 132-154 a team a
   match (2026-08-25).
 - **Corners** about 1.0-1.6 a team a match.
@@ -64,6 +65,9 @@ Held scenario checks all pass, and the pose audit passes on seeds 3, 7 and 11.
   white.
 - Crease shading's frame cost is unmeasured: `./run.sh perf --profile`, switch
   `SimCharacterBuilder.add_crease_shading`.
+- The bend: keepers beaten by a ball bent away from them, a free kick dipped
+  over the wall (`view3d --scenario fk-shot`), and whether a man reading a
+  curling ball short looks like a misjudgement or a bug.
 - Scenario rows after the block: `shot-edge` carries into two centre-backs
   instead of shooting; `volley` takes it down and carries; `1v1-angle` ends
   `lost` about 78%. Is the feint readable as a feint?

@@ -258,8 +258,11 @@ static func _claim_target(ctx: SimContext, k: SimPlayer) -> Vector3:
 		return Vector3.INF
 	var boldness: float = lerpf(0.8, 1.2, k.attrs.command)
 	var traj := ctx.trajectory_now()
+	# Where he reads it dropping: an outswinger read straight has him off his
+	# line for a ball that is not coming to him.
+	var read := SimTrajectory.bend_read(k)
 	for i in range(0, traj.count, 2):
-		var sample := traj.points[i]
+		var sample := traj.at(i, read)
 		if sample.y <= SimConsts.FOOT_REACH_HEIGHT or sample.y > CLAIM_HEIGHT * boldness:
 			continue
 		var at := Vector3(sample.x, 0.0, sample.z)
@@ -481,8 +484,9 @@ static func _sweep_target(ctx: SimContext, k: SimPlayer) -> Vector3:
 		return Vector3.INF
 	var traj := ctx.trajectory_now()
 	var goal := ctx.pitch.own_goal(k.team)
+	var read := SimTrajectory.bend_read(k)
 	for i in range(0, traj.count, 2):
-		var sample := traj.points[i]
+		var sample := traj.at(i, read)
 		if sample.y > SimConsts.HEAD_REACH_HEIGHT:
 			continue
 		# Only inside our own third, and only inside the penalty area: a keeper
@@ -561,18 +565,23 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# has come three metres off the line is much closer to a shot passing them
 	# than to where it would eventually cross, and would be given no credit for
 	# narrowing the angle -- which is the entire point of coming off the line.
+	#
+	# And he sets off for the ball he reads, not the ball there is
+	# (`SimTrajectory.seen`), and pays what the bend took from him on top of
+	# the margin (`_misread_cost`): all of it when it bent away from him, only
+	# the sideways part when it bent into his dive. A shot with no bend to
+	# misread is the same save it was.
+	var traj := ctx.trajectory_now()
 	var approach := _closest_approach(ctx, k, crossing["index"])
-	var margin: float = approach.x
+	var at: Vector3 = traj.points[int(approach.z)]
+	var read_at := traj.at(int(approach.z), SimTrajectory.bend_read(k))
+	var misread := _misread_cost(k, at, read_at)
+	var margin: float = approach.x + misread
 	var dive_time: float = approach.y
-	var at: Vector3 = ctx.trajectory_now().points[int(approach.z)]
 
 	# Reach envelope: an ellipsoid that grows over the dive duration, sized by
 	# height and agility.
-	var extension: float = clampf(dive_time / DIVE_TIME, 0.0, 1.0)
-	var reach: float = lerpf(REACH_STANDING, REACH_DIVING, extension) * k.reach_scale()
-	reach *= lerpf(0.85, 1.15, k.attrs.agility)
-	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
-	reach *= ctx.config.keeper_reach_scale()
+	var reach := reach_at(ctx, k, dive_time)
 	# On the floor from the last one: a body in the way, not a dive.
 	if k.recovery_ticks > 0:
 		reach *= PARRY_DOWN_REACH
@@ -586,26 +595,22 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# margin weighs height up from the hips, and read alone it sent a keeper
 	# diving at a ball at his own face.
 	if SimConsts.horizontal_length(at - k.pos) <= BODY_SAVE * k.reach_scale() \
-			and at.y <= k.head_reach() + BODY_HANDS_UP and k.recovery_ticks <= 0:
+			and misread < BODY_SAVE and at.y <= k.head_reach() + BODY_HANDS_UP and k.recovery_ticks <= 0:
 		_body_save(ctx, k, state, at, margin, dive_time, ball_speed)
 		return
 	if margin > reach:
 		# Beaten. The keeper still dives, which is what the player sees -- and
-		# lands short of the ball's line, not on it (`MISS_SHORT`).
-		_dive(ctx, k, at, dive_time, _short_of(k, at, reach))
-		_record_facing(ctx, k, margin, reach, false, false)
-		k.anim_dive_at = at
-		k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
+		# lands short of the ball's line, not on it (`MISS_SHORT`). Beaten by
+		# the bend, he dives at the ball he read.
+		var dive_at := read_at if misread > MISS_SHORT else at
+		_dive(ctx, k, dive_at, dive_time, _short_of(k, dive_at, reach))
+		_record_facing(ctx, k, margin, reach, false, false, misread)
+		k.anim_dive_at = dive_at
+		k.play_anim(SimConsts.Anim.DIVE_LEFT if dive_at.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 		return
 
 	var closeness: float = 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0)
-	# Calibrated so that roughly two thirds to three quarters of shots on target
-	# are kept out, which is what the real save percentage looks like.
-	var save_chance: float = clampf(0.78 + closeness * 0.20, 0.0, 0.97)
-	save_chance *= lerpf(0.75, 1.12, k.attrs.handling)
-	save_chance *= clampf(1.2 - ball_speed / 85.0, 0.75, 1.12)
-	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
-	save_chance *= ctx.config.keeper_save_scale()
+	var save_chance := save_odds(ctx, k, closeness, ball_speed)
 	k.anim_dive_at = at
 	k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 	if not ctx.rng.chance(save_chance):
@@ -613,10 +618,10 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		# says so. Dived all the way, his body landed in the ball's line and
 		# it went through him.
 		_dive(ctx, k, at, dive_time, _short_of(k, at, reach))
-		_record_facing(ctx, k, margin, reach, true, false)
+		_record_facing(ctx, k, margin, reach, true, false, misread)
 		return
 	_dive(ctx, k, at, dive_time, reach)
-	_record_facing(ctx, k, margin, reach, true, true)
+	_record_facing(ctx, k, margin, reach, true, true, misread)
 
 	# Saved. Parry versus catch is decided by margin and ball speed.
 	var can_catch := closeness > 0.55 and ball_speed < 24.0 and ctx.rng.chance(lerpf(0.2, 0.9, k.attrs.handling))
@@ -639,6 +644,114 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	state["caught"] = can_catch
 	state["closeness"] = closeness
 	state["save_tick"] = ctx.tick_index + int(round(dive_time * float(SimConsts.TICK_HZ)))
+
+
+## The chance a ball he has reached is kept out, `closeness` 1 at his hands
+## and 0 at the end of his reach. Calibrated so that roughly two thirds to three
+## quarters of shots on target are kept out, which is what the real save
+## percentage looks like. One function for the save and its price
+## (`beaten_chance`).
+static func save_odds(ctx: SimContext, k: SimPlayer, closeness: float, ball_speed: float) -> float:
+	var save_chance: float = clampf(0.78 + closeness * 0.20, 0.0, 0.97)
+	save_chance *= lerpf(0.75, 1.12, k.attrs.handling)
+	save_chance *= clampf(1.2 - ball_speed / 85.0, 0.75, 1.12)
+	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
+	return save_chance * ctx.config.keeper_save_scale()
+
+
+## His reach `dive_time` seconds into a dive, before the floor's cut.
+static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float) -> float:
+	var extension: float = clampf(dive_time / DIVE_TIME, 0.0, 1.0)
+	var reach: float = lerpf(REACH_STANDING, REACH_DIVING, extension) * k.reach_scale()
+	reach *= lerpf(0.85, 1.15, k.attrs.agility)
+	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
+	return reach * ctx.config.keeper_reach_scale()
+
+
+## The keeper's half of a shot, priced before it is struck: the chance a ball
+## from `from` at `aim`, leaving at `speed` with `curl` rad/s of sidespin, gets
+## past him -- by `_shot_response`'s own numbers, read off where he stands now.
+## The bend is where it came from: the path bows off the chord
+## (`SimBallistics.curl_bow`), and whatever of the swerve is still to come when
+## he reacts, he reads short by his `bend_read` and pays as margin
+## (`SimTrajectory.seen`). `spread` is the aim error in metres at the goal: the
+## margin is averaged over it, so a ball struck at his body is not priced as
+## certain to hit it; at his station it is `spread` scaled by how far along the
+## flight he stands. Only the ratio of two of these is meant to be read -- the
+## decision layer's `expected_goals` is the calibrated half.
+static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vector3,
+		speed: float, curl: float, windup: float, spread: float) -> float:
+	if k == null or not k.on_pitch:
+		return 1.0
+	var chord := SimConsts.horizontal(aim - from)
+	var length := chord.length()
+	if length < 1.0:
+		return 1.0
+	var along := chord / length
+	var u := clampf(SimConsts.horizontal(k.pos - from).dot(along) / length, 0.0, 1.0)
+	var bow := SimBallistics.curl_bow(curl, speed, length)
+	var left := Vector3.UP.cross(along)
+	var at := from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
+	var dive_time := _priced_dive_time(k, u * length / maxf(speed, 1.0), windup)
+	var reach := reach_at(ctx, k, dive_time)
+	if k.recovery_ticks > 0:
+		reach *= PARRY_DOWN_REACH
+	var read_at := _priced_read(k, at, left, speed, curl, dive_time)
+	var hands := Vector3(k.pos.x, 0.85, k.pos.z)
+	var dy: float = maxf(at.y - hands.y, 0.0) * VERTICAL_REACH_RATIO
+	var across := Vector3(-along.z, 0.0, along.x)
+	var beaten := 0.0
+	for w in [[-1.0, 0.25], [0.0, 0.5], [1.0, 0.25]]:
+		# The aim error moves the ball and the read with it.
+		var shift := across * (float(w[0]) * spread * u)
+		var misread := _misread_cost(k, at + shift, read_at + shift)
+		var side := SimConsts.horizontal_length(at + shift - hands)
+		# At his body he is behind it (`_body_save`), unless the bend took him.
+		if side <= BODY_SAVE * k.reach_scale() and misread < BODY_SAVE and dy <= 0.0:
+			continue
+		var margin := sqrt(side * side + dy * dy) + misread
+		var p := 1.0
+		if margin <= reach:
+			p = 1.0 - save_odds(ctx, k, 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0), speed)
+		beaten += float(w[1]) * clampf(p, 0.0, 1.0)
+	return beaten
+
+
+## What the bend alone costs him on this ball, in reach-space metres: the
+## misread `beaten_chance` adds to his margin, with no aim error. For choosing
+## a corner by the foot's bend (`SimShotOptions.pick_shot_aim`).
+static func bend_cost(k: SimPlayer, from: Vector3, aim: Vector3, speed: float,
+		curl: float, windup: float) -> float:
+	if k == null or not k.on_pitch or absf(curl) < SimTrajectory.SEEN_YAW_MIN:
+		return 0.0
+	var chord := SimConsts.horizontal(aim - from)
+	var length := chord.length()
+	if length < 1.0:
+		return 0.0
+	var along := chord / length
+	var u := clampf(SimConsts.horizontal(k.pos - from).dot(along) / length, 0.0, 1.0)
+	var left := Vector3.UP.cross(along)
+	var at := from.lerp(aim, u) + left * (4.0 * SimBallistics.curl_bow(curl, speed, length) * u * (1.0 - u))
+	var dive_time := _priced_dive_time(k, u * length / maxf(speed, 1.0), windup)
+	return _misread_cost(k, at, _priced_read(k, at, left, speed, curl, dive_time))
+
+
+## The priced dive: the flight to his station less the reaction he has after
+## watching the backlift (`_shot_response`'s clock).
+static func _priced_dive_time(k: SimPlayer, arrive: float, windup: float) -> float:
+	var reaction: float = REACTION_MEAN * lerpf(1.35, 0.72, k.attrs.reflexes)
+	reaction = maxf(reaction - windup, minf(reaction, REACTION_SET))
+	return maxf(arrive - reaction, 0.0)
+
+
+## Where he reads a ball that will be at `at`: short of the swerve still to
+## come when he reacts, by his `bend_read`.
+static func _priced_read(k: SimPlayer, at: Vector3, left: Vector3, speed: float,
+		curl: float, dive_time: float) -> Vector3:
+	if absf(curl) < SimTrajectory.SEEN_YAW_MIN:
+		return at
+	return at - left * (SimBallistics.curl_swerve(curl, speed, dive_time)
+		* (1.0 - SimTrajectory.bend_read(k)))
 
 
 ## Whether a save is decided and not yet taken: his body is the save model's.
@@ -738,7 +851,7 @@ static func _dive(ctx: SimContext, k: SimPlayer, at: Vector3, dive_time: float, 
 ## `_shot_response` fires for any ball the forecast has going in, a deflection or
 ## a sliced clearance included, and those are not shots.
 static func _record_facing(ctx: SimContext, k: SimPlayer, margin: float, reach: float,
-		reached: bool, saved: bool) -> void:
+		reached: bool, saved: bool, misread := 0.0) -> void:
 	if ctx.active_shot.is_empty() or ctx.ball.last_touch_tick != ctx.active_shot_tick:
 		return
 	if int(ctx.active_shot.get("team", -1)) == k.team:
@@ -747,6 +860,7 @@ static func _record_facing(ctx: SimContext, k: SimPlayer, margin: float, reach: 
 	ctx.active_shot["k_reach"] = reach
 	ctx.active_shot["k_reached"] = reached
 	ctx.active_shot["k_saved"] = saved
+	ctx.active_shot["k_misread"] = misread
 
 
 ## Takes the ball at the end of a dive whose outcome was settled up to nine
@@ -892,6 +1006,27 @@ static func _closest_approach(ctx: SimContext, k: SimPlayer, crossing_index: int
 	if is_inf(best):
 		return Vector3(99.0, 0.0, 0.0)
 	return Vector3(best, best_time, float(best_i))
+
+
+## What a bend he read short costs him, in reach-space metres (a metre up is
+## further than a metre across, `VERTICAL_REACH_RATIO`): the ball is at `at`,
+## he went for `read_at`. Bent away from him -- further than he went -- he is
+## beaten by the whole gap. Bent into him, the ball comes back across the line
+## he is diving along, and only the part of the gap off that line is lost.
+## That asymmetry is "bend it away from the keeper".
+static func _misread_cost(k: SimPlayer, at: Vector3, read_at: Vector3) -> float:
+	var hands := Vector3(k.pos.x, 0.85, k.pos.z)
+	var t := _reach_space(at - hands)
+	var r := _reach_space(read_at - hands)
+	var gap := t - r
+	if t.length() >= r.length() or r.length() < 1e-4:
+		return gap.length()
+	var line := r.normalized()
+	return (gap - line * gap.dot(line)).length()
+
+
+static func _reach_space(d: Vector3) -> Vector3:
+	return Vector3(d.x, maxf(d.y, 0.0) * VERTICAL_REACH_RATIO, d.z)
 
 
 ## Where and when the ball would cross the plane of this keeper's goal line, if

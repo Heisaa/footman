@@ -4529,6 +4529,10 @@ static func _shot_fates(events: Array) -> void:
 ## would blame it for them. The last line is the other direction: `Goalkeeping`
 ## counts every ball the forecast had going in, deflections and sliced clearances
 ## included, and those are not shots.
+## A bend read wrong by at least this much, in reach-space metres, is counted.
+const MISREAD_SHOWN := 0.1
+
+
 static func _save_funnel(events: Array) -> void:
 	var faced := 0
 	var reached := 0
@@ -4536,6 +4540,9 @@ static func _save_funnel(events: Array) -> void:
 	var beaten_margin := 0.0
 	var beaten_reach := 0.0
 	var saves := 0
+	var misread := 0
+	var misread_m := 0.0
+	var misread_beaten := 0
 	for e in events:
 		if e["ev"] == SimTelemetry.Ev.SAVE:
 			saves += 1
@@ -4543,6 +4550,12 @@ static func _save_funnel(events: Array) -> void:
 		if e["ev"] != SimTelemetry.Ev.SHOT or not e.has("k_reached"):
 			continue
 		faced += 1
+		var gap := float(e.get("k_misread", 0.0))
+		if gap >= MISREAD_SHOWN:
+			misread += 1
+			misread_m += gap
+			if not bool(e["k_saved"]):
+				misread_beaten += 1
 		if bool(e["k_reached"]):
 			reached += 1
 			if bool(e["k_saved"]):
@@ -4565,6 +4578,9 @@ static func _save_funnel(events: Array) -> void:
 			reached - saved, 100.0 * float(reached - saved) / f,
 		])
 	print("    saved              %4d   %3.0f%%" % [saved, 100.0 * float(saved) / f])
+	print("    misread by the bend %3d        mean %.2f m, %d not kept out  (`SimTrajectory.seen`)" % [
+		misread, misread_m / maxf(float(misread), 1.0), misread_beaten,
+	])
 	if saves > saved:
 		print("    %d saves in the match, so %d were on balls that were not logged shots" % [
 			saves, saves - saved,

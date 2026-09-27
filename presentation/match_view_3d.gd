@@ -209,6 +209,12 @@ var _players: Array[Node3D] = []
 ## colours the viewer can see on the grass.
 var _kits: Array = []
 var _ball: Node3D
+## The ball's recent flight, drawn behind it (`_update_trail`).
+var _ball_trail: MeshInstance3D
+var _trail_mesh: ImmediateMesh
+var _trail_pts: Array[Vector3] = []
+var _trail_ts := PackedFloat32Array()
+var _trail_clock := 0.0
 ## The ball's orientation, carried as a quaternion because it is integrated a
 ## frame at a time and a basis multiplied by itself for ninety minutes stops
 ## being a rotation.
@@ -740,6 +746,8 @@ func _build_world() -> void:
 
 	_ball = _build_ball()
 	add_child(_ball)
+	_ball_trail = _build_trail()
+	add_child(_ball_trail)
 
 	_build_scoreboard()
 
@@ -1317,6 +1325,70 @@ func _build_ball() -> Node3D:
 	body.material_override = mat
 	root.add_child(body)
 	return root
+
+
+## The trail: where a struck ball has just been, so its curve reads at the
+## size a ball is on screen. A bend of a metre over twenty is a few pixels from
+## the broadcast camera, and a line behind the ball shows the path bending
+## where the ball alone only moves. Only a ball struck through the air -- off
+## the grass and moving -- leaves one: a pass along the floor and a ball
+## dropping dead are not what it is for. Measured in match seconds, so slow
+## motion draws the same length of path.
+const BALL_TRAIL_SECONDS := 0.5
+const BALL_TRAIL_MIN_HEIGHT := 0.25
+const BALL_TRAIL_MIN_SPEED := 9.0
+const BALL_TRAIL_ALPHA := 0.55
+
+
+func _build_trail() -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	_trail_mesh = ImmediateMesh.new()
+	node.mesh = _trail_mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## Adds where the ball is now, drops what is older than `BALL_TRAIL_SECONDS`, and
+## redraws the ribbon: turned to face the camera, narrowing and fading with
+## age, so it reads as a streak rather than a pipe.
+func _update_trail(at: Vector3, sim_dt: float) -> void:
+	if sim_dt <= 0.0:
+		return
+	_trail_clock += sim_dt
+	var flying := at.y - _turf(at.x, at.z) - BALL_DRAW_RADIUS > BALL_TRAIL_MIN_HEIGHT \
+		and SimConsts.horizontal_length(_curr.ball_vel) >= BALL_TRAIL_MIN_SPEED
+	if flying:
+		_trail_pts.append(at)
+		_trail_ts.append(_trail_clock)
+	while _trail_ts.size() > 0 and _trail_clock - _trail_ts[0] > BALL_TRAIL_SECONDS:
+		_trail_pts.pop_front()
+		_trail_ts.remove_at(0)
+	_trail_mesh.clear_surfaces()
+	var n := _trail_pts.size()
+	if n < 2 or _camera == null:
+		return
+	var eye := _camera.global_position
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in n:
+		var p := _trail_pts[i]
+		var along := (_trail_pts[mini(i + 1, n - 1)] - _trail_pts[maxi(i - 1, 0)])
+		var side := along.cross(eye - p)
+		if side.length_squared() < 1e-8:
+			side = Vector3.UP
+		var fresh := clampf(1.0 - (_trail_clock - _trail_ts[i]) / BALL_TRAIL_SECONDS, 0.0, 1.0)
+		side = side.normalized() * (BALL_DRAW_RADIUS * lerpf(0.2, 0.9, fresh))
+		var colour := Color(1.0, 1.0, 1.0, BALL_TRAIL_ALPHA * fresh)
+		_trail_mesh.surface_set_color(colour)
+		_trail_mesh.surface_add_vertex(p + side)
+		_trail_mesh.surface_set_color(colour)
+		_trail_mesh.surface_add_vertex(p - side)
+	_trail_mesh.surface_end()
 
 
 ## The classic thirty-two-panel ball, drawn once into a texture.
@@ -2207,6 +2279,7 @@ func _draw_frame(alpha: float, sim_dt: float) -> void:
 	ball_pos = _ball_in_hands(ball_pos)
 	_spin_ball(sim_dt)
 	_ball.transform = Transform3D(Basis(_ball_roll), ball_pos)
+	_update_trail(ball_pos, sim_dt)
 
 	var clock := _anim_clock()
 	for i in mini(_players.size(), _curr.player_count):

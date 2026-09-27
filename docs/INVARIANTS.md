@@ -20,7 +20,12 @@ them back.
 
 **One forecast and one value field per tick, shared.** `ctx.trajectory_now()`
 computes the ball's future at most once per tick, however many agents ask. No
-agent may run its own.
+agent may run its own. It holds two futures: `points`, the ball, and `seen`,
+the same flight with its sidespin taken off -- the ball as the eye reads it.
+A man reads `traj.at(i, SimTrajectory.bend_read(p))`, a blend by his
+`awareness`; the referee, the snapshot and anything that is not a man
+deciding where to go read `points`. The keeper commits his save to the read
+and pays the gap as extra margin (`SimKeeper._shot_response`).
 
 **Tactics are priors on the decision function, never behaviour switches**
 (`PLAN.md` §5.1). Every concept in `SimTactics` resolves to a modifier on a value
@@ -274,6 +279,15 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   the price did not charge, is the drift above over again. A first-time
   strike has no wind-up, on purpose: its backlift was the flight, which
   `readiness` already counts.
+
+- **A solved bent ball bows away from its push.** Every strike is solved to
+  land on its aim with the spin in hand, so it leaves the boot out one side
+  and bends back: the path lies on the side opposite the Magnus force.
+  `SimBallistics.curl_bow` returned the force's side until 2026-09-27, validated
+  against an unsolved pair of flights, and the bent lane and the bent shot's
+  corridor were priced on the wrong side of the chord. `curl_accel` and
+  `curl_swerve` are the push's side; `curl_bow` is the path's. Check a
+  predictor against the ball the engine strikes, not a ball it never does.
 
 - **The bent lane is the chord plus an offset, and nothing tighter.**
   `SimPassModel.cut_chance` and `SimExecution.near_segment` price a curled ball by shifting the path

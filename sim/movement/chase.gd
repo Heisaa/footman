@@ -311,16 +311,17 @@ const INTERCEPT_SAMPLES := [2, 8, 17, 29, 44, 62]
 ## classic way to end up with nobody running onto a pass.
 static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 	var traj := ctx.trajectory_now()
+	var read := SimTrajectory.bend_read(p)
 	for i in INTERCEPT_SAMPLES:
 		if i >= traj.count:
 			break
-		var sample := traj.points[i]
+		var sample := traj.at(i, read)
 		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
 		if SimValueField.time_to_arrive(p, sample, p.reaction) <= t:
 			return t
-	var last := traj.points[traj.count - 1]
+	var last := traj.at(traj.count - 1, read)
 	return SimValueField.time_to_arrive(p, last, p.reaction)
 
 

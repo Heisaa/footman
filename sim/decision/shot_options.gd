@@ -63,45 +63,55 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	# The chip is generated whether or not the driven shot clears its floor: the
 	# moment it exists for is exactly the one where the straight shot is poor.
 	add_chip(ctx, player, from, goal, distance, first_time, tactics, restart, loss)
-	# The bend. When bodies sit on the straight corridor, a technician curls it
-	# round them -- the foot picks the side (`curl_for`'s sign), so the choice
-	# is whether, never which way. A variant *inside* the shot candidate, the
-	# curled driven ball's shape, and the improvement is an integer -- a blocker
-	# out of the corridor -- so there is no tuned threshold to argue with.
+	# The strike. Three ways to hit the same ball at the same corner, and the
+	# foot picks the side of the bend (`curl_for`'s sign), so the choice is how,
+	# never which way: through the laces, straight at full pace; with the
+	# inside, bent and slower (`SimStrikeModel.SHOT_BENT_PACE`); with the
+	# outside, bent the other way at full pace for a control tax
+	# (`TRIVELA_CONTROL`, `SimTouch.TRIVELA_SIGMA`). Each is priced where its
+	# ball goes -- the bodies its path clears (`shot_blockers` on its bow) and
+	# the keeper it beats (`SimKeeper.beaten_chance`: the path, his reach, the
+	# pace and the swerve he reads short) -- as a ratio to the straight ball,
+	# which `expected_goals` has already priced. The best of the three is the
+	# candidate: a variant inside it, never a candidate beside it.
 	var power := shot_power(distance)
 	var curl := 0.0
 	var trivela := false
+	var line := aim - from
+	var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) \
+		== SimAttributes.FOOT_RIGHT else -1.0
+	var technique := clampf(player.attrs.technique, 0.0, 1.0)
+	var meant: float = SimStrikeModel.SHOT_CURL_BENT * technique * foot_sign
+	var speed := SimTouch.shot_speed(player, power, line)
+	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, distance, power, first_time)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
+		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line) * (1.45 if first_time else 1.0)
+	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var straight_blockers := shot_blockers(ctx, player, from, aim)
-	if straight_blockers > 0:
-		var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, aim - from) \
-			== SimAttributes.FOOT_RIGHT else -1.0
-		var meant: float = SimStrikeModel.SHOT_CURL_BENT \
-			* clampf(player.attrs.technique, 0.0, 1.0) * foot_sign
-		var speed: float = lerpf(SimConsts.SHOT_SPEED_MIN, SimConsts.SHOT_SPEED_MAX,
-			clampf(power * lerpf(0.65, 1.0, player.attrs.power), 0.0, 1.0))
-		var bow := SimBallistics.curl_bow(meant, speed, SimConsts.horizontal_length(aim - from))
-		var bent_blockers := shot_blockers(ctx, player, from, aim, bow)
-		if bent_blockers < straight_blockers:
-			curl = meant
-			# What the bend buys, as the exact multiplier `expected_goals`
-			# charged for the bodies it removes, so `--ablate` can take the
-			# bend back out.
-			var bought := pow(0.72, float(bent_blockers - straight_blockers))
-			quality = minf(quality * bought, 0.92)
-			ctx.tallies.decision.note_rare(SimDecisionTally.RARE_BEND, false)
-			SimDecision.note_factor(SimAblation.F_CURL, bought)
-		else:
-			# The trivela, same fallback as the driven ball's: the natural bend
-			# curls into a body, the other side is open.
-			var flip_blockers := shot_blockers(ctx, player, from, aim, -bow)
-			if flip_blockers < straight_blockers:
-				curl = -meant
-				trivela = true
-				var bought := pow(0.72, float(flip_blockers - straight_blockers)) \
-					* SimDecision.TRIVELA_CONTROL
-				quality = minf(quality * bought, 0.92)
-				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA, false)
-				SimDecision.note_factor(SimAblation.F_CURL, bought)
+	var straight_beat := maxf(SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
+		SimStrikeModel.SHOT_CURL * technique * foot_sign, windup, sigma * distance), 0.01)
+	var best := 1.0
+	for flip in [1.0, -1.0]:
+		var outside: bool = flip < 0.0
+		var v_speed: float = speed if outside else speed * SimStrikeModel.SHOT_BENT_PACE
+		var v_curl: float = meant * flip
+		var bow := SimBallistics.curl_bow(v_curl, v_speed, distance)
+		var bought := pow(0.72, float(shot_blockers(ctx, player, from, aim, bow) - straight_blockers)) \
+			* SimKeeper.beaten_chance(ctx, keeper, from, aim, v_speed, v_curl, windup,
+				sigma * distance * (SimTouch.TRIVELA_SIGMA if outside else 1.0)) / straight_beat
+		if outside:
+			bought *= SimDecision.TRIVELA_CONTROL
+		if bought > best:
+			best = bought
+			curl = v_curl
+			trivela = outside
+	if curl != 0.0:
+		quality = minf(quality * best, 0.92)
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if trivela \
+			else SimDecisionTally.RARE_BEND, false)
+		# What the bend buys, as the exact multiplier it put on `quality`, so
+		# `--ablate` can take it back out.
+		SimDecision.note_factor(SimAblation.F_CURL, best)
 	if quality < 0.025:
 		return
 	SimDecision.candidates.append({
@@ -165,11 +175,25 @@ static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> 
 	var scores := PackedFloat32Array()
 	scores.resize(options.size())
 	var best := -INF
+	# His foot's own bend, the inside of the boot: a corner it carries away from
+	# the keeper is further from him by what he reads short
+	# (`SimKeeper.bend_cost`), and a finisher picks the corner his foot bends
+	# into. The same metres as the distance beside it.
+	var from := ctx.ball.pos
+	var power := shot_power(SimConsts.horizontal_length(goal - from))
+	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT,
+		SimConsts.horizontal_length(goal - from), power, false)
 	for i in options.size():
 		var o: Vector3 = options[i]
 		var score := 0.0
 		if keeper != null:
-			score += minf(keeper.dist_to(o), 8.0)
+			var line: Vector3 = o - from
+			var sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) \
+				== SimAttributes.FOOT_RIGHT else -1.0
+			var bend := SimKeeper.bend_cost(keeper, from, o,
+				SimTouch.shot_speed(player, power, line) * SimStrikeModel.SHOT_BENT_PACE,
+				SimStrikeModel.SHOT_CURL_BENT * clampf(player.attrs.technique, 0.0, 1.0) * sign, windup)
+			score += minf(keeper.dist_to(o) + bend, 8.0)
 		score += (2.0 - o.y) * 0.6
 		scores[i] = score
 		best = maxf(best, score)

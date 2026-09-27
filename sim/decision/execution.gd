@@ -81,7 +81,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
 			SimTouch.shot(ctx, player, c["aim"], c["power"], c["first_time"], c["success"],
 				bool(c.get("chip", false)), float(c.get("curl", NAN)),
-				bool(c.get("trivela", false)))
+				bool(c.get("trivela", false)), float(c.get("dip", 0.0)))
 		SimDecision.Action.GROUND_PASS:
 			if c.get("pullback", false):
 				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_PULLBACK, true)
@@ -93,7 +93,10 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 				SimTelemetry.Touch.GROUND_PASS, xv, ft, float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
 		SimDecision.Action.THROUGH_BALL:
-			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"], SimTelemetry.Touch.THROUGH_BALL, xv, ft)
+			if c.has("curl"):
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
+			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"], SimTelemetry.Touch.THROUGH_BALL,
+				xv, ft, float(c.get("curl", NAN)), bool(c.get("trivela", false)))
 		SimDecision.Action.LOFTED_PASS:
 			SimTouch.lofted_pass(ctx, player, c["point"], c["flight"], c["target"], SimTelemetry.Touch.LOFTED_PASS,
 				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.LOFT_CURL, SimStrikeModel.LOFT_CURL_SIGMA), xv, ft)
@@ -192,7 +195,8 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	player.strike_act = {"c": c, "restart": restart, "seconds": seconds, "ticks": ticks,
 		"planted": ctx.tick_index}
 	var forecast := ctx.trajectory_now()
-	var at := forecast.position_at(seconds) if forecast.count > 0 else ctx.ball.pos
+	var at := forecast.position_at(seconds, SimTrajectory.bend_read(player)) \
+		if forecast.count > 0 else ctx.ball.pos
 	var line := SimConsts.horizontal(strike_target(c) - at)
 	if line.length_squared() < 1e-6:
 		line = SimConsts.horizontal(player.heading_dir())

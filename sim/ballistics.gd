@@ -334,23 +334,48 @@ const BEND_BOW_SHARE := 0.85
 
 
 ## How far a ball struck at `speed` with `curl` rad/s of sidespin departs from
-## its chord at mid-flight, in metres, signed: positive curl bows the path
-## toward the striker's left (`UP.cross(vel)` -- `curl_for`'s convention).
+## its chord at mid-flight, in metres, signed positive toward the striker's
+## left (`UP.cross(vel)`).
+##
+## **Opposite to the side it bends.** Positive curl pushes the ball left, and
+## every strike in the engine is solved to land on its aim with the spin in
+## hand (`solve_lofted`, `solve_direct`, `ground_launch`): the ball leaves the
+## boot out to the right of its target and bends back onto it, so the path
+## between the two ends lies to the right of the chord. A constant sideways
+## push `a` with both ends held is `-a u (1 - u) T^2 / 2`, bowed `a T^2 / 8`
+## against it. This returned the push's side until 2026-09-27, and everything
+## that places a bent path -- the bent lane, the corridor a bent shot clears --
+## priced the bow on the wrong side of the chord.
 ##
 ## The closed form under the integrator's own constants: lift saturates in the
-## spin factor S, the lateral acceleration is `MAGNUS_K * Cl * v^2`, and a
-## constant sideways acceleration over a chord of time T bows it `a T^2 / 8`.
-## The decision layer prices a bend with this *before* choosing it, which is
-## why it exists -- the integrator answers the same question exactly and costs
-## a flight per candidate. Validated against the integrator by two-flight
-## difference in `test_ball`, the way every lateral figure here has been.
+## spin factor S, the lateral acceleration is `curl_accel`, and it bows the
+## chord by `a T^2 / 8`. The decision layer prices a bend with this *before*
+## choosing it, which is why it exists -- the integrator answers the same
+## question exactly and costs a flight per candidate. Validated against solved
+## flights in `test_ball`.
 static func curl_bow(curl: float, speed: float, distance: float, airborne_share := 1.0) -> float:
+	var v: float = maxf(speed, 1.0)
+	var t: float = distance / v
+	return -curl_accel(curl, v) * t * t * 0.125 * airborne_share * CURL_BOW_DECAY
+
+
+## The sideways acceleration `curl` rad/s of sidespin gives a ball at `speed`,
+## signed positive toward the striker's left, the way it pushes (the bow it
+## makes is on the other side, `curl_bow`): the integrator's Magnus term, lift
+## saturating in the spin factor.
+static func curl_accel(curl: float, speed: float) -> float:
 	var v: float = maxf(speed, 1.0)
 	var s: float = absf(curl) * SimConsts.BALL_RADIUS / v
 	var cl: float = SimConsts.MAGNUS_CL_MAX * s / (s + SimConsts.MAGNUS_S_HALF)
-	var accel: float = SimConsts.MAGNUS_K * cl * v * v
-	var t: float = distance / v
-	return signf(curl) * accel * t * t * 0.125 * airborne_share * CURL_BOW_DECAY
+	return signf(curl) * SimConsts.MAGNUS_K * cl * v * v * SimConsts.MAGNUS_CURL_GAIN
+
+
+## How far a bending ball leaves the line it is travelling along now over the
+## next `seconds`, signed as `curl_accel`, the way it bends: what a man reading it straight misses
+## by (`SimTrajectory.seen`). Constant acceleration from the tangent, `a t^2 / 2`,
+## under the bow's own decay.
+static func curl_swerve(curl: float, speed: float, seconds: float) -> float:
+	return curl_accel(curl, speed) * seconds * seconds * 0.5 * CURL_BOW_DECAY
 
 
 ## Velocity that lofts the ball from `from` to `to` with roughly the requested

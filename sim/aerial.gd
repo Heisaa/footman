@@ -180,7 +180,8 @@ static func lets_it_drop(ctx: SimContext, player: SimPlayer) -> bool:
 	# forecast already knows: the first sample below head height within a stride
 	# of him is the moment he would take it on his chest.
 	var traj := ctx.trajectory_now()
-	var i := traj.first_reachable_index(player.pos, DROP_RANGE, HEADER_FROM)
+	var i := traj.first_reachable_index(player.pos, DROP_RANGE, HEADER_FROM,
+		SimTrajectory.bend_read(player))
 	return i >= 0 and traj.time_of_index(i) <= DROP_SECONDS
 
 

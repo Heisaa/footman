@@ -1075,7 +1075,15 @@ static func _plan_free_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 			var near_z: float = signf(ctx.restart_pos.z) if absf(ctx.restart_pos.z) > 0.3 else 1.0
 			z = -near_z * (ctx.pitch.goal_half_width - 0.5) * ctx.rng.range_float(0.45, 1.0)
 		var aim := Vector3(goal.x, ctx.rng.range_float(0.6, 2.0), z)
-		return {"action": SimDecision.Action.SHOOT, "aim": aim, "power": 0.8, "first_time": false, "success": 0.08}
+		# Whipped, the way a free kick taker strikes it: his foot's own bend,
+		# and over a wall the dip that gets it up at their heads and down under
+		# the bar (`SimStrikeModel.FK_DIP`).
+		var technique := clampf(taker.attrs.technique, 0.0, 1.0)
+		var sign: float = 1.0 if SimStrikeModel.striking_foot(taker, aim - ctx.restart_pos) \
+			== SimAttributes.FOOT_RIGHT else -1.0
+		return {"action": SimDecision.Action.SHOOT, "aim": aim, "power": 0.8, "first_time": false,
+			"success": 0.08, "curl": SimStrikeModel.SHOT_CURL_BENT * technique * sign,
+			"dip": SimStrikeModel.FK_DIP * technique if not ctx.restart_wall.is_empty() else 0.0}
 	if distance < 42.0:
 		var aim := goal - Vector3(ctx.pitch.attack_dir(taker.team) * 9.0, -2.0, 0.0)
 		var mate := ctx.nearest_to(Vector3(aim.x, 0.0, aim.z), taker.team, taker.id)

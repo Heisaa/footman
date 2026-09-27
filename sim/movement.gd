@@ -480,14 +480,17 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 ## they can actually get to.
 static func _intercept_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 	var traj := ctx.trajectory_now()
+	# The ball as he reads it: a bend he did not see coming takes him to the
+	# wrong grass, and the forecast re-read every tick brings him back.
+	var read := SimTrajectory.bend_read(p)
 	for i in range(0, traj.count, 3):
-		var sample := traj.points[i]
+		var sample := traj.at(i, read)
 		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
 		if SimValueField.time_to_arrive(p, sample, 0.0) <= t + 0.12:
 			return Vector3(sample.x, 0.0, sample.z)
-	var last := traj.points[traj.count - 1]
+	var last := traj.at(traj.count - 1, read)
 	return Vector3(last.x, 0.0, last.z)
 
 

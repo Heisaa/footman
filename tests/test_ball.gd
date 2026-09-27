@@ -20,6 +20,8 @@ func run() -> void:
 	_bow_prediction_matches_a_simulated_flight()
 	_ball_never_sinks()
 	_forecast_agrees_with_the_integrator()
+	_a_bend_is_misread_and_corrects_as_it_comes()
+	_a_dip_clears_a_wall_and_is_misread()
 	_ground_predictors_are_the_integrator()
 
 
@@ -128,7 +130,8 @@ func _topspin_runs_on() -> void:
 
 func _sidespin_bends_a_cross() -> void:
 	# PLAN.md §3.1: the Magnus coefficient is tuned so that about 6 rad/s of
-	# sidespin bends a 30 m cross by roughly 2 m.
+	# sidespin bends a 30 m cross by roughly 2 m -- before the bend's own gain,
+	# `MAGNUS_CURL_GAIN`, which multiplies it.
 	var env := dry_env()
 	var straight := launch_ball(Vector3(18.0, 7.0, 0.0))
 	var curled := launch_ball(Vector3(18.0, 7.0, 0.0), Vector3(0.0, 6.0, 0.0))
@@ -139,7 +142,9 @@ func _sidespin_bends_a_cross() -> void:
 		if curled.grounded or straight.grounded:
 			break
 		deflection = absf(curled.pos.z - straight.pos.z)
-	check_between(deflection, 1.0, 3.5, "6 rad/s of sidespin should bend a 30 m ball by about 2 m")
+	var gain := SimConsts.MAGNUS_CURL_GAIN
+	check_between(deflection, 1.0 * gain, 3.5 * gain,
+		"6 rad/s of sidespin should bend a 30 m ball by about 2 m, times the curl gain")
 	check_greater(absf(curled.pos.z), 0.5, "the curled ball must actually go sideways")
 
 
@@ -226,77 +231,51 @@ func _ground_solve_lands_a_curled_driven_pass() -> void:
 
 
 func _bow_prediction_matches_a_simulated_flight() -> void:
-	# `curl_bow` against the integrator, by two-flight difference -- the way
-	# every lateral figure in this project has been measured. Mid-journey,
-	# because that is where the uncorrected path sits `a t^2 / 8` off its
-	# launch line, which is the bow the predictor claims. Loose on purpose:
-	# same sign, half to double.
+	# `curl_bow` against the integrator, on the ball the engine strikes: solved
+	# to land on its aim with the spin in hand. Mid-journey, the path sits off
+	# its chord by the bow, on the side opposite the push -- it is launched out
+	# one side and bends back. Loose on purpose: same side, half to double.
 	var env := dry_env()
+	var solver := SimBallistics.new()
+	var from := Vector3(0.0, SimConsts.BALL_RADIUS, 0.0)
+	# Along +x the striker's left is -z, so a bow of `b` toward the left is z = -b.
 
-	# In clean air.
-	var straight := launch_ball(Vector3(18.0, 7.0, 0.0))
-	var curled := launch_ball(Vector3(18.0, 7.0, 0.0), Vector3(0.0, 6.0, 0.0))
-	var total := 0.0
-	for i in 300:
-		straight.integrate(SimConsts.DT, env)
-		curled.integrate(SimConsts.DT, env)
-		if straight.grounded:
-			break
-		total = straight.pos.x
-	var mid_diff := 0.0
-	straight = launch_ball(Vector3(18.0, 7.0, 0.0))
-	curled = launch_ball(Vector3(18.0, 7.0, 0.0), Vector3(0.0, 6.0, 0.0))
-	for i in 300:
-		straight.integrate(SimConsts.DT, env)
-		curled.integrate(SimConsts.DT, env)
-		if straight.pos.x >= total * 0.5:
-			mid_diff = curled.pos.z - straight.pos.z
-			break
-	var said := SimBallistics.curl_bow(6.0, 18.0, total)
-	check_greater(said, 0.0, "positive curl must predict a bow to the left")
-	check_less(mid_diff, 0.0, "positive curl must deflect toward -z, the striker's left")
-	check_between(absf(mid_diff) / maxf(said, 0.001), 0.5, 2.0,
+	# In clean air: a lofted ball.
+	var to := Vector3(30.0, SimConsts.BALL_RADIUS + 0.1, 0.0)
+	var spin := Vector3.UP * 30.0
+	var b := launch_ball(solver.solve_lofted(from, to, 1.9, env, spin), spin, from)
+	var mid := _z_at(b, env, to.x * 0.5)
+	var said := SimBallistics.curl_bow(30.0, to.x / 1.9, to.x)
+	check_less(said, 0.0, "positive curl, pushing left, bows a solved ball to the right of its chord")
+	check_greater(mid, 0.0, "the solved flight bows to the striker's right, +z")
+	check_between(mid / maxf(-said, 0.001), 0.5, 2.0,
 		"the airborne bow prediction must sit within half to double the flight")
 
-	# And in the driven pass's hops.
-	var solver := SimBallistics.new()
-	var launch := solver.ground_launch(22.0, 7.0, env)
-	var speed: float = launch["speed"]
-	var loft: float = launch["loft"]
-	var backspin: float = launch["backspin"]
-	var base_spin := Vector3(0.0, 0.0, speed / SimConsts.BALL_RADIUS * backspin)
-	var s2 := launch_ball(Vector3(speed, loft, 0.0), base_spin)
-	var c2 := launch_ball(Vector3(speed, loft, 0.0), base_spin + Vector3.UP * 25.0)
-	var drift := 0.0
-	var t := 0.0
-	while t < 6.0:
-		s2.integrate(SimConsts.DT, env)
-		c2.integrate(SimConsts.DT, env)
-		t += SimConsts.DT
-		if s2.pos.x >= 11.0:
-			drift = c2.pos.z - s2.pos.z
-			break
-	var said_driven := SimBallistics.curl_bow(25.0, speed, 22.0, SimBallistics.DRIVEN_BOW_SHARE)
-	check_less(drift, 0.0, "the driven ball's hops must drift toward the striker's left too")
-	check_between(absf(drift) / maxf(said_driven, 0.001), 0.5, 2.0,
-		"the driven bow prediction must sit within half to double the hops")
+	# And in the driven pass's hops, solved by `ground_launch` as the touch does.
+	for row in [[25.0, 0.0, SimBallistics.DRIVEN_BOW_SHARE, "driven"],
+			[36.0, SimBallistics.BEND_LIFT, SimBallistics.BEND_BOW_SHARE, "lifted"]]:
+		var curl: float = row[0]
+		var lift: float = row[1]
+		var launch := solver.ground_launch(22.0, 7.0, env, curl, lift)
+		var speed: float = launch["speed"]
+		var vel := Vector3.RIGHT.rotated(Vector3.UP, float(launch["yaw"])) * speed
+		vel.y = float(launch["loft"]) + lift
+		var roll := speed / SimConsts.BALL_RADIUS * float(launch["backspin"])
+		var ball := launch_ball(vel, -Vector3.UP.cross(Vector3.RIGHT) * roll + Vector3.UP * curl, from)
+		var drift := _z_at(ball, env, 11.0)
+		var said_hops := SimBallistics.curl_bow(curl, speed, 22.0, float(row[2]))
+		check_greater(drift, 0.0, "the %s ball bows to the right of its chord too" % row[3])
+		check_between(drift / maxf(-said_hops, 0.001), 0.5, 2.0,
+			"the %s bow prediction must sit within half to double the hops" % row[3])
 
-	# And the lifted bend's share, against the lifted flight.
-	var s3 := launch_ball(Vector3(speed, loft + SimBallistics.BEND_LIFT, 0.0), base_spin)
-	var c3 := launch_ball(Vector3(speed, loft + SimBallistics.BEND_LIFT, 0.0),
-		base_spin + Vector3.UP * 36.0)
-	var drift3 := 0.0
-	var t3 := 0.0
-	while t3 < 6.0:
-		s3.integrate(SimConsts.DT, env)
-		c3.integrate(SimConsts.DT, env)
-		t3 += SimConsts.DT
-		if s3.pos.x >= 11.0:
-			drift3 = c3.pos.z - s3.pos.z
-			break
-	var said_lifted := SimBallistics.curl_bow(36.0, speed, 22.0, SimBallistics.BEND_BOW_SHARE)
-	check_between(absf(drift3) / maxf(said_lifted, 0.001), 0.5, 2.0,
-		"the lifted bow prediction must sit within half to double the flight")
+
+## Where a ball is sideways when it has come `x` metres along.
+static func _z_at(b: SimBall, env: SimEnv, x: float) -> float:
+	for i in 600:
+		b.integrate(SimConsts.DT, env)
+		if b.pos.x >= x:
+			return b.pos.z
+	return b.pos.z
 
 
 func _ball_never_sinks() -> void:
@@ -328,6 +307,75 @@ func _forecast_agrees_with_the_integrator() -> void:
 	var predicted := traj.position_at(1.0)
 	advance(b, env, 1.0)
 	check_less(predicted.distance_to(b.pos), 0.9, "the shared forecast must track the real integrator")
+
+
+func _a_bend_is_misread_and_corrects_as_it_comes() -> void:
+	# `SimTrajectory.seen`: the ball as a man reads it off its line. A curled
+	# ball's read lands off the true one on the side it is bending away from,
+	# a straight ball is read exactly, and the same ball read again later in
+	# its flight is read closer -- the bend shows itself as it happens.
+	var env := dry_env()
+	var pitch := SimPitch.regulation()
+	var traj := SimTrajectory.new()
+	var b := launch_ball(Vector3(20.0, 6.0, 0.0), Vector3(0.0, 40.0, 0.0))
+	traj.recompute(b, env, pitch)
+	check(traj.seen_live, "a curled ball in flight must have a read that differs")
+	var i := 30
+	var early := traj.at(i, 0.0).distance_to(traj.points[i])
+	check_greater(early, 0.3, "read straight, a whipped ball's bend is missed by a real distance")
+	# Positive yaw bends toward `UP.cross(vel)`, -z here; the read has not bent.
+	check_less(traj.points[i].z, traj.at(i, 0.0).z, "the misread is on the side the ball bends away from")
+	check_near(traj.at(i, 1.0).distance_to(traj.points[i]), 0.0, 1e-5, "a full read is the truth")
+	check_less(traj.at(i, 0.5).distance_to(traj.points[i]), early, "a better read misses by less")
+	# The same moment in the flight, read from half a second later.
+	var t := traj.time_of_index(i)
+	var truth := traj.position_at(t)
+	advance(b, env, 0.5)
+	traj.recompute(b, env, pitch)
+	var late := traj.position_at(t - 0.5, 0.0).distance_to(truth)
+	check_less(late, early * 0.6, "read later, the bend already shown is no longer misread")
+	var plain := launch_ball(Vector3(20.0, 6.0, 0.0))
+	traj.recompute(plain, env, pitch)
+	check(not traj.seen_live, "a ball with no bend is read as it goes")
+
+
+func _a_dip_clears_a_wall_and_is_misread() -> void:
+	# `SimStrikeModel.FK_DIP`: topspin pulls the flight down, so the solve
+	# launches the same pace higher to reach the same point -- up at a wall's
+	# heads 9.15 m out -- and it still arrives under the bar. And the eye,
+	# which does not allow for struck topspin (`SimBall.dipping`), reads it
+	# carrying higher than it does.
+	var env := dry_env()
+	var solver := SimBallistics.new()
+	var from := Vector3(0.0, SimConsts.BALL_RADIUS, 0.0)
+	var to := Vector3(20.0, 2.0, 0.0)
+	var dip := Vector3.UP.cross(Vector3.RIGHT) * SimStrikeModel.FK_DIP * 0.7
+	var heights := []
+	for spin in [Vector3.ZERO, dip]:
+		var b := launch_ball(solver.solve_direct(from, to, 22.0, env, spin), spin, from)
+		var at_wall := 0.0
+		var at_goal := -1.0
+		for i in 200:
+			var was := b.pos.x
+			b.integrate(SimConsts.DT, env)
+			if was < 9.15 and b.pos.x >= 9.15:
+				at_wall = b.pos.y
+			if was < to.x and b.pos.x >= to.x:
+				at_goal = b.pos.y
+				break
+		heights.append([at_wall, at_goal])
+	check_greater(heights[1][0], heights[0][0] + 0.3, "a dipped strike is higher at the wall than a straight one to the same point")
+	check_near(heights[1][1], to.y, 0.4, "and still comes down on its aim")
+	var pitch := SimPitch.regulation()
+	var traj := SimTrajectory.new()
+	var b := launch_ball(solver.solve_direct(from, to, 22.0, env, dip), dip, from)
+	b.dipping = true
+	traj.recompute(b, env, pitch)
+	check(traj.seen_live, "a dipping ball is read off its flight")
+	check_greater(traj.at(20, 0.0).y, traj.points[20].y + 0.1, "read without the dip, it carries higher than it does")
+	b.dipping = false
+	traj.recompute(b, env, pitch)
+	check(not traj.seen_live, "topspin the eye is used to is not misread")
 
 
 func _ground_predictors_are_the_integrator() -> void:
