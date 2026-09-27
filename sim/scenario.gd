@@ -127,6 +127,21 @@ class Check extends RefCounted:
 	## `func(sc: SimScenario, ctx: SimContext, r: Result) -> bool`, once, at the end.
 	## For what is only known when the trial is over: whether a shot was on target.
 	var at_end := Callable()
+	## Where the chain broke, for a trial the check did not fire in. `acts` are
+	## the decision layer's (`SimDecision.Action`): how often each was on the
+	## scenario side's list and how often played, read off
+	## `SimDecisionTally.kind_listed`. `rares` the same off `RARE_ACTS`. `why`,
+	## every tick until it fires, `func(sc, ctx, st) -> String`: the gate that
+	## refused the mechanism this tick, or "" when the tick is not its business.
+	## A 0% then says which link broke, not only that one did.
+	var acts: Array[int] = []
+	var rares: Array[int] = []
+	var why := Callable()
+	## The gates `why` can name, in the order the mechanism applies them. The
+	## bench reports, per trial, the furthest one it got to: where that trial's
+	## chain broke, which the tick shares blur -- every tick of the approach is
+	## an early gate.
+	var gates: Array = []
 
 	## Whether the trial passes this check, given whether it fired.
 	func passes(fired: bool) -> bool:
@@ -209,6 +224,12 @@ class Result extends RefCounted:
 	var log: Array = []
 	## Per check in `SimScenario.checks`, whether it fired in this trial.
 	var fired := PackedByteArray()
+	## Per check, the ticks each refusing gate was named by `Check.why`.
+	var why: Array[Dictionary] = []
+	## Per check, per act in `Check.acts` then `Check.rares`:
+	## `[decisions, listed, played, lost success, played success]` for the
+	## side, this trial. `decisions` is every decision the side made.
+	var chain: Array = []
 
 	func _init() -> void:
 		acts.resize(SimTelemetry.TOUCH_NAMES.size())
@@ -359,6 +380,8 @@ func run(m: SimMatch) -> Result:
 	# trial and was scored a 9.4 s gap in a carry nobody was making.
 	var ran := 0
 	r.fired.resize(checks.size())
+	for c in checks:
+		r.why.append({})
 	var states: Array[Dictionary] = []
 	for c in checks:
 		states.append({})
@@ -432,6 +455,10 @@ func run(m: SimMatch) -> Result:
 			if r.fired[k] == 0 and checks[k].on_tick.is_valid() \
 					and checks[k].on_tick.call(self, ctx, states[k]):
 				r.fired[k] = 1
+			if r.fired[k] == 0 and checks[k].why.is_valid():
+				var gate: String = checks[k].why.call(self, ctx, states[k])
+				if gate != "":
+					r.why[k][gate] = int(r.why[k].get(gate, 0)) + 1
 
 		# The ball on its way down through the height it was aimed to arrive at,
 		# which is the moment the question "was anybody there" has an answer.
@@ -480,7 +507,28 @@ func run(m: SimMatch) -> Result:
 	for k in checks.size():
 		if r.fired[k] == 0 and checks[k].at_end.is_valid() and checks[k].at_end.call(self, ctx, r):
 			r.fired[k] = 1
+		r.chain.append(_chain(ctx, checks[k]))
 	return r
+
+
+## `Result.chain` for one check, off this trial's tallies. Each trial is its
+## own match, so the whole-match tally is the trial's.
+func _chain(ctx: SimContext, c: Check) -> Array:
+	var t := ctx.tallies.decision
+	var kinds := SimDecision.Action.size()
+	var side := attacking_team * kinds
+	var decisions := 0
+	for k in kinds:
+		decisions += t.kind_played[side + k]
+	var out := []
+	for a in c.acts:
+		out.append([decisions, t.kind_listed[side + a], t.kind_played[side + a],
+			t.kind_lost_success[side + a], t.kind_won_success[side + a]])
+	for a in c.rares:
+		var offered := t.rare_offered[a] if t.rare_offered.size() > a else 0
+		var played := t.rare_played[a] if t.rare_played.size() > a else 0
+		out.append([decisions, offered, played, 0.0, 0.0])
+	return out
 
 
 ## Distance from `at` to the nearest attacking outfielder who is not the man who
@@ -547,9 +595,25 @@ static func at_end(label: String, fn: Callable, wanted := false) -> Check:
 ## A touch of one of `kinds` (`SimTelemetry.Touch`) by the scenario's side, or
 ## by the other side when `ours` is false.
 static func touched(label: String, kinds: Array, ours := true, wanted := false) -> Check:
-	return on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, _st: Dictionary) -> bool:
+	var c := on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, _st: Dictionary) -> bool:
 		return int(e["ev"]) == SimTelemetry.Ev.TOUCH and kinds.has(int(e.get("kind", -1))) \
 			and (int(e.get("team", -1)) == sc.attacking_team) == ours, wanted)
+	if ours:
+		for kind in kinds:
+			if ACT_OF_TOUCH.has(kind):
+				c.acts.append(ACT_OF_TOUCH[kind])
+	return c
+
+
+## The decision act a touch kind is chosen as, for `Check.acts`.
+const ACT_OF_TOUCH := {
+	SimTelemetry.Touch.SHOT: SimDecision.Action.SHOOT,
+	SimTelemetry.Touch.CROSS: SimDecision.Action.CROSS,
+	SimTelemetry.Touch.THROUGH_BALL: SimDecision.Action.THROUGH_BALL,
+	SimTelemetry.Touch.LOFTED_PASS: SimDecision.Action.LOFTED_PASS,
+	SimTelemetry.Touch.GROUND_PASS: SimDecision.Action.GROUND_PASS,
+	SimTelemetry.Touch.CLEARANCE: SimDecision.Action.CLEAR,
+}
 
 
 ## An event of `kind` (`SimTelemetry.Ev`) by the scenario's side, or by the other
@@ -568,7 +632,7 @@ static func played_rare(label: String, acts: Array, wanted := false) -> Check:
 		var i := SimDecisionTally.RARE_ACTS.find(act)
 		assert(i >= 0, "no rare act named " + str(act))
 		which.append(i)
-	return on_tick(label, func(_sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool:
+	var c := on_tick(label, func(_sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool:
 		var now := 0
 		for i in which:
 			if ctx.tallies.decision.rare_played.size() > i:
@@ -576,6 +640,8 @@ static func played_rare(label: String, acts: Array, wanted := false) -> Check:
 		if not st.has("base"):
 			st["base"] = now
 		return now > int(st["base"]), wanted)
+	c.rares = which
+	return c
 
 
 ## The trial ended in one of `resolutions`.

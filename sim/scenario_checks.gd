@@ -45,10 +45,10 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(_meets_drop("one of the arriving men meets it (29)", true))
 		"cross-byline":
 			c.append(_near_byline("reaches the byline with the ball", false))
-			c.append(_pullback("cuts it back", false))
+			c.append(_rares(_pullback("cuts it back", false), [SimDecisionTally.RARE_PULLBACK]))
 		"cross-pullback":
 			c.append(_pullback("pulls it back along the floor", false))
-			c.append(_first_time_shot("struck first time", true))
+			c.append(_acts(_first_time_shot("struck first time", true), [SimDecision.Action.SHOOT]))
 		"cross-open":
 			c.append(SimScenario.touched("met in one touch at goal", [SimTelemetry.Touch.SHOT, SimTelemetry.Touch.HEADER]))
 			c.append(SimScenario.ended("scores", [SimScenario.GOAL]))
@@ -59,19 +59,21 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 		"offside-trap":
 			c.append(SimScenario.happened("the line steps up", SimTelemetry.Ev.TRAP, false, true))
 		"switch":
-			c.append(_pass_across("a long diagonal to the far side", 25.0, true))
+			c.append(_acts(_pass_across("a long diagonal to the far side", 25.0, true),
+				[SimDecision.Action.LOFTED_PASS, SimDecision.Action.GROUND_PASS]))
 		"build-up":
-			c.append(_passes_completed("keeps it with short passes", 2, true, SHORT))
+			c.append(_acts(_passes_completed("keeps it with short passes", 2, true, SHORT),
+				[SimDecision.Action.GROUND_PASS, SimDecision.Action.DRIBBLE]))
 			c.append(SimScenario.ended("reaches the middle third with it", [SimScenario.NONE]))
 		"pocket":
 			c.append(_forward_pass("plays forward or lays it off", 0.0))
 		"shot-edge":
 			c.append(_shot_or_wide("shoots or plays it wide"))
 		"volley":
-			c.append(_volley("struck first time off the drop (5)", true))
+			c.append(_acts(_volley("struck first time off the drop (5)", true), [SimDecision.Action.SHOOT]))
 			c.append(SimScenario.never(_carried_before_shot("taken down and carried before the shot")))
 		"long-range":
-			c.append(_shot_from("shoots from range", 20.0, true))
+			c.append(_acts(_shot_from("shoots from range", 20.0, true), [SimDecision.Action.SHOOT]))
 		"race":
 			c.append(_faster_wins("the faster man gets there first"))
 		"aerial":
@@ -106,21 +108,24 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(SimScenario.ended("out to the middle third", [SimScenario.NONE]))
 		# The drills.
 		"rondo":
-			c.append(_passes_completed("the circle keeps it for five passes", 5, true))
+			c.append(_acts(_passes_completed("the circle keeps it for five passes", 5, true),
+				[SimDecision.Action.GROUND_PASS, SimDecision.Action.DRIBBLE, SimDecision.Action.HOLD]))
 			c.append(SimScenario.never(_long_pass("a pass longer than the circle", 18.0)))
 			c.append(_they_close("the two in the middle close the ball", 2))
 		"2v1":
 			c.append(_draws_then_passes("draws the defender and passes to the free man"))
 			c.append(SimScenario.touched("a shot at the end of it", [SimTelemetry.Touch.SHOT]))
 		"3v2":
-			c.append(_across_before_shot("moves it across the front before shooting", ACROSS, true))
+			c.append(_acts(_across_before_shot("moves it across the front before shooting", ACROSS, true),
+				[SimDecision.Action.GROUND_PASS, SimDecision.Action.DRIBBLE]))
 			c.append(SimScenario.touched("a shot", [SimTelemetry.Touch.SHOT], true, true))
 		"overlap":
 			c.append(_pattern_fired("the full-back overlaps", [SimPattern.Kind.OVERLAP_LEFT,
 				SimPattern.Kind.OVERLAP_RIGHT]))
-			c.append(_pass_to_overlap("the ball goes round the outside to him", true))
+			c.append(_acts(_pass_to_overlap("the ball goes round the outside to him", true),
+				[SimDecision.Action.GROUND_PASS, SimDecision.Action.THROUGH_BALL, SimDecision.Action.DRIBBLE]))
 		"wall-pass":
-			c.append(_one_two("the one-two is played", true))
+			c.append(_acts(_one_two("the one-two is played", true), [SimDecision.Action.GROUND_PASS, SimDecision.Action.DRIBBLE]))
 		"third-man":
 			c.append(_third_man("the ball reaches the third man in two passes"))
 		"counter-press":
@@ -128,7 +133,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(SimScenario.ended("wins it back", [SimScenario.NONE], true))
 		"jockey":
 			c.append(_errand_seen("the defender jockeys him", SimMovement.Errand.JOCKEY, false))
-			c.append(_errand_seen("steps in when he runs at him", SimMovement.Errand.STEP_IN, false))
+			c.append(_step_in_why(_errand_seen("steps in when he runs at him", SimMovement.Errand.STEP_IN, false)))
 		"late-chase":
 			c.append(_last_man_above("the side squeezes up: its last man averages above -15 m", -15.0))
 	return c
@@ -476,6 +481,36 @@ static func _bodies_past_ball(label: String, n: int, wanted: bool) -> SimScenari
 					and ctx.pitch.orient(sc.attacking_team, p.pos).x > ball_x + 2.0:
 				past += 1
 		return past >= n, wanted)
+
+
+## Where the chain broke, for the bench (`SimScenario.Check.acts`, `rares`).
+static func _acts(c: SimScenario.Check, acts: Array[int]) -> SimScenario.Check:
+	c.acts = acts
+	return c
+
+
+static func _rares(c: SimScenario.Check, rares: Array[int]) -> SimScenario.Check:
+	c.rares = rares
+	return c
+
+
+## The step-in's refusing gate, asked of the nearest of theirs to our man on
+## the ball while he is close enough for it to be the question.
+static func _step_in_why(c: SimScenario.Check) -> SimScenario.Check:
+	c.gates = SimDefending.STEP_IN_GATES
+	c.why = func(sc: SimScenario, ctx: SimContext, _st: Dictionary) -> String:
+		var holder_id := ctx.ball.last_touch_player
+		if holder_id < 0 or ctx.players[holder_id].team != sc.attacking_team:
+			return ""
+		var holder: SimPlayer = ctx.players[holder_id]
+		var at := ctx.ball.ground_pos()
+		if holder.dist_to(at) > SimTouch.DRIBBLE_AHEAD_MAX:
+			return ""
+		var d := _nearest(ctx, SimConsts.other_team(sc.attacking_team), at)
+		if d < 0 or ctx.players[d].dist_to(at) > SimDefending.JOCKEY_FAR:
+			return ""
+		return SimDefending.step_in_refusal(ctx, ctx.players[d], holder, at)
+	return c
 
 
 static func _mark(wanted: bool, c: SimScenario.Check) -> SimScenario.Check:

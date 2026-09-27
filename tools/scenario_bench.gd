@@ -155,9 +155,74 @@ static func _checks(list: Array[SimScenario], results: Dictionary, trials: int) 
 				failed += 1
 			print("    %-7s %4.0f%%  %s%s" % [mark, 100.0 * float(held) / float(trials),
 				"not: " if c.forbid else "", c.label])
+			if held < trials and not c.forbid:
+				_where_it_broke(c, k, results[s.name])
 	print("  %d held checks failed. `wanted` is football the engine does not reliably" % failed)
 	print("  do yet; it is reported and never fails.")
 	return failed
+
+
+## Under a check that did not always fire, where its chain broke, summed over
+## the trials it did not fire in: for each act the decision layer chooses, how
+## often it was on the side's list and played, and what it lost on; for a
+## mechanism with a `why`, the share of ticks each gate refused it.
+static func _where_it_broke(c: SimScenario.Check, k: int, results: Array) -> void:
+	var names: Array[String] = []
+	for a in c.acts:
+		names.append(String(SimDecision.Action.keys()[a]).to_lower().replace("_", " "))
+	for a in c.rares:
+		names.append(SimDecisionTally.RARE_ACTS[a] + " (both sides)")
+	var sums := []
+	for i in names.size():
+		sums.append([0, 0, 0, 0.0, 0.0])
+	var gates := {}
+	var ticks := 0
+	var misses := 0
+	var furthest := {}
+	for r in results:
+		var res := r as SimScenario.Result
+		if res.fired[k] == 1:
+			continue
+		misses += 1
+		for i in names.size():
+			var row: Array = res.chain[k][i]
+			for j in 5:
+				sums[i][j] += row[j]
+		for g in res.why[k]:
+			gates[g] = int(gates.get(g, 0)) + int(res.why[k][g])
+			ticks += int(res.why[k][g])
+		var deepest := -1
+		for g in res.why[k]:
+			deepest = maxi(deepest, c.gates.find(g))
+		if deepest >= 0:
+			var name: String = c.gates[deepest]
+			furthest[name] = int(furthest.get(name, 0)) + 1
+	for i in names.size():
+		var d: int = sums[i][0]
+		var listed: int = sums[i][1]
+		var played: int = sums[i][2]
+		if d == 0:
+			print("              %s: the side made no decision; chosen outside the decision layer" % names[i])
+			continue
+		var line := "              %s: on the list in %d of %d decisions, played %d" % [names[i], listed, d, played]
+		var lost := listed - played
+		if lost > 0 and i < c.acts.size():
+			line += "; lost at success %.2f against %.2f played" % [
+				float(sums[i][3]) / lost, float(sums[i][4]) / lost]
+		print(line)
+	if ticks > 0:
+		var keys := gates.keys()
+		keys.sort_custom(func(a: String, b: String) -> bool: return int(gates[a]) > int(gates[b]))
+		var parts := PackedStringArray()
+		for g in keys:
+			parts.append("%s %.0f%%" % [g, 100.0 * float(gates[g]) / float(ticks)])
+		print("              refused, share of %d ticks in %d trials: %s" % [ticks, misses, ", ".join(parts)])
+	if not furthest.is_empty():
+		var parts := PackedStringArray()
+		for g in c.gates:
+			if furthest.has(g):
+				parts.append("%s %d" % [g, int(furthest[g])])
+		print("              furthest gate reached, trials: %s" % ", ".join(parts))
 
 
 static func _trace(list: Array[SimScenario], index: int, quality: float) -> void:

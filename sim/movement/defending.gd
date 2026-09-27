@@ -215,27 +215,45 @@ const STEP_IN_AHEAD_HIGH := SimConsts.CONTROL_RANGE
 
 
 static func step_in_weight(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vector3) -> float:
+	return _step_in(ctx, p, holder, at).x
+
+
+## Why the step-in did not fire, as one of `STEP_IN_GATES`, or "" when it did.
+## The same function as the weight, so the instrument cannot drift from the
+## mechanic (`SimScenarioChecks`, "where the chain broke").
+const STEP_IN_GATES := ["not arrived goal-side", "on top of him", "not run at", "carrier sprinting", "no cover"]
+
+
+static func step_in_refusal(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vector3) -> String:
+	var gate := int(_step_in(ctx, p, holder, at).y)
+	return STEP_IN_GATES[gate] if gate >= 0 else ""
+
+
+## The weight, and the first gate that zeroed it (-1 when none did).
+static func _step_in(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vector3) -> Vector2:
 	var arrived := jockey_weight(ctx, p, holder, at)
 	if arrived <= 0.0:
-		return 0.0
+		return Vector2(0.0, 0)
 	var to_me := SimConsts.horizontal(p.pos - holder.pos)
 	var d := to_me.length()
 	if d < 1e-3:
-		return 0.0
+		return Vector2(0.0, 1)
 	# The gap closing, not the carrier's speed: a defender backpedalling with
 	# him is not being run at.
 	var closing: float = (holder.vel - p.vel).dot(to_me / d)
 	var run: float = clampf((closing - STEP_IN_CLOSE_LOW) / (STEP_IN_CLOSE_HIGH - STEP_IN_CLOSE_LOW), 0.0, 1.0)
+	if run <= 0.0:
+		return Vector2(0.0, 2)
 	# The sprint is the carrier's own pace at him. Read off the closing gap,
 	# a defender still coming in on a jogging carrier read as a sprint and
 	# never stepped: `jockey` 0 step-ins in 8 trials, closing 4.5-8 m/s.
 	var pace: float = holder.vel.dot(to_me / d)
 	run *= 1.0 - clampf((pace - STEP_IN_SPRINT_LOW) / (STEP_IN_SPRINT_HIGH - STEP_IN_SPRINT_LOW), 0.0, 1.0)
 	if run <= 0.0:
-		return 0.0
+		return Vector2(0.0, 3)
 	if not _covered(ctx, p):
-		return 0.0
-	return arrived * run
+		return Vector2(0.0, 4)
+	return Vector2(arrived * run, -1)
 
 
 ## Pressing: a side up the pitch past its own press line, with a man covering

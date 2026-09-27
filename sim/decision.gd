@@ -931,7 +931,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 				best_push = i
 		if best_push >= 0:
 			idx = best_push
-	ctx.tallies.decision.record_choice(player.id, idx)
+	ctx.tallies.decision.record_choice(player.id, player.team, idx)
 	if SimChoices.enabled:
 		SimChoices.note_decision(ctx, player, idx, _scores, _weights)
 	_last_pick = idx

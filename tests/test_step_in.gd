@@ -94,7 +94,11 @@ func _runs_at_him_and_is_met() -> void:
 	_place(ctx, holder, defender, cover, 6.0, 5.0)
 	check_equal(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
 		"a carrier sprinting at him is not stepped in on; he retreats")
+	check_equal(SimDefending.step_in_refusal(ctx, defender, holder, ctx.ball.ground_pos()), "carrier sprinting",
+		"and the refusal names the sprint")
 
 	_place(ctx, holder, defender, cover, 3.5, 40.0)
 	check_equal(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
 		"the last man, nobody near enough to cover, delays")
+	check_equal(SimDefending.step_in_refusal(ctx, defender, holder, ctx.ball.ground_pos()), "no cover",
+		"and the refusal names the cover")

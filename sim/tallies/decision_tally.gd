@@ -158,6 +158,17 @@ var in_flight_action := PackedInt32Array()
 var rare_offered := PackedInt32Array()
 var rare_played := PackedInt32Array()
 
+## Per team and action kind (`team * Action.size() + kind`): decisions with
+## the kind on the list, decisions that played it, and, over the ones it was
+## on the list and lost, its best candidate's success and the played one's.
+## Link 4 of the chain for one side, which a scenario reads per trial
+## (`SimScenario.Check.acts`): a mechanism check at 0% is either an act never
+## generated or one generated and beaten, and the two want opposite fixes.
+var kind_listed := PackedInt32Array()
+var kind_played := PackedInt32Array()
+var kind_lost_success := PackedFloat32Array()
+var kind_won_success := PackedFloat32Array()
+
 ## Teammates refused a place on the list because the passer could not see them.
 var unseen := 0
 var shortlisted := 0
@@ -232,6 +243,10 @@ func _init() -> void:
 	rare_offered.resize(RARE_ACTS.size())
 	rare_played.resize(RARE_ACTS.size())
 	lost.resize(SimDecision.Action.size() * LOST_STRIDE)
+	kind_listed.resize(2 * SimDecision.Action.size())
+	kind_played.resize(2 * SimDecision.Action.size())
+	kind_lost_success.resize(2 * SimDecision.Action.size())
+	kind_won_success.resize(2 * SimDecision.Action.size())
 	break_hist.resize(BREAK_BUCKETS.size() + 1)
 	behind_gate.resize(BEHIND_GATES.size())
 	behind_gate_run.resize(BEHIND_GATES.size())
@@ -290,7 +305,7 @@ const CALIB_KIND_STRIDE := 2 * CALIB_PART_STRIDE
 
 ## Files every kind that was on the list and did not get played, against the one
 ## that did.
-func record_choice(passer: int, chosen: int) -> void:
+func record_choice(passer: int, team: int, chosen: int) -> void:
 	if _best_of_kind.size() != SimDecision.Action.size():
 		_best_of_kind.resize(SimDecision.Action.size())
 	for k in SimDecision.Action.size():
@@ -302,6 +317,16 @@ func record_choice(passer: int, chosen: int) -> void:
 			_best_of_kind[kind] = i
 	var won: Dictionary = SimDecision.candidates[chosen]
 	var won_kind := int(won["action"])
+	var side := team * SimDecision.Action.size()
+	kind_played[side + won_kind] += 1
+	for k in SimDecision.Action.size():
+		var best: int = _best_of_kind[k]
+		if best < 0:
+			continue
+		kind_listed[side + k] += 1
+		if k != won_kind:
+			kind_lost_success[side + k] += float(SimDecision.candidates[best].get("success", 0.0))
+			kind_won_success[side + k] += float(won.get("success", 0.0))
 	_note_in_flight(passer, won_kind, chosen)
 	if SimDecision.is_pass(won_kind):
 		var won_at := chosen * SimDecision.PARTS

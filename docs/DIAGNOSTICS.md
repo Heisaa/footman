@@ -16,6 +16,18 @@ tier strides the layer being measured.
   if one did. `wanted` checks are football the engine does not reliably do yet:
   printed with their share, never failed. When a mechanic lands, flip its check
   to held. `tests/test_scenarios.gd` runs the same in the suite.
+
+  Under a check that did not fire in every trial, **where its chain broke**,
+  over the trials it missed. For an act the decision layer chooses
+  (`Check.acts`, `rares`): how often it was on the side's list and played, and
+  the success it lost at against the ball played -- never listed and listed
+  but beaten want opposite fixes. The count is per kind, not per target: a
+  ground pass on the list is not the one-two's return ball. For a mechanism
+  outside the decision layer (`Check.why`, `gates`; the step-in so far), the
+  gate that refused it, by share of ticks and by the **furthest gate reached**
+  per trial. Read the furthest gate: the tick shares are mostly the approach.
+  A new mechanism check should name its gates from the function that applies
+  them (`SimDefending.step_in_refusal`), so the readout cannot drift from it.
 - **`./run.sh pose-audit [--seed N] [--scenario NAME]`** (~25 s for 60 s of
   play; `POSE_SECONDS`): the 3D view headless, every figure every frame. Boots
   through the grass, a planted foot that moves, floating, upside down, non-finite

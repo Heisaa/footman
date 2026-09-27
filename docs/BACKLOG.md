@@ -183,7 +183,15 @@ check or an audit category; watch its bookmark before building on it.
   (12%), a first-time finish off the pull-back (12%), chipping or rounding
   the keeper (`1v1-onrushing` 12%; read 0 until the tally counted them played).
 - **`3v2` loses the ball**: 80-85% of 40 trials `lost`, a shot in 2-10%, with
-  or without the step-in. Three against two should end in a shot.
+  or without the step-in. Three against two should end in a shot, and the
+  shot is never on the list (0 of 21 decisions in the trials it missed).
+- **Where the chain breaks** (the readout under each check):
+  - The crossing rows: the cross is on the list in 70-90% of decisions and
+    loses at a success of 0.09-0.26 against about 0.8 for the ball played.
+    The cross's price, not its generation (24).
+  - `cross-pullback`: a first-time shot is never on the list (0 of 9).
+  - `volley`: a shot is played in 9 decisions of 12, never off the drop; he
+    controls it first.
 - **The crossing rows rarely cross**: `cross-early`, `-right`, `-left` 0%,
   `-loaded` 12%, `-deep` 38%; no runner meets a cross as it drops (29).
 - **A throw-in in the final third is lost** (0/8): the next touch is theirs or
