@@ -615,6 +615,9 @@ static func _resolve_contest(ctx: SimContext) -> void:
 			var challenger := ctx.nearest_challenger(p)
 			var made: float = shielded(p, challenger) if challenger != null else 0.0
 			w *= lerpf(1.0, lerpf(1.05, 1.5, p.attrs.strength), made)
+		# In the air, whoever gets his head highest (`SimAerial.leap_reach`).
+		if aerial:
+			w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
 		w *= p.fatigue_factor()
 		# Arriving at pace helps you win the ball and helps you foul.
 		var closing := _closing_speed(p, ball)

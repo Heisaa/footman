@@ -467,6 +467,13 @@ static func _against(now: Dictionary, path: String) -> int:
 			100.0 * float(b[0]) / float(b[1]), float(m[3]), key])
 	if moved.is_empty():
 		print("  nothing moved")
+	# At two standard errors about one comparison in twenty moves by chance
+	# when the trials are different samples -- a change to the squads, or to
+	# anything drawn before the situation is set -- and none does when the
+	# samples are the same and only the code differs.
+	print("  %d compared; if the squads differ from the saved run's, about %d would move this far by chance" % [
+		now.keys().filter(func(k: String) -> bool: return before.has(k)).size(),
+		int(round(0.046 * float(now.keys().filter(func(k: String) -> bool: return before.has(k)).size())))])
 	var gone := before.keys().filter(func(k: String) -> bool: return not now.has(k))
 	var new := now.keys().filter(func(k: String) -> bool: return not before.has(k))
 	# A `--only` run leaves most of the saved keys out; the count says so.

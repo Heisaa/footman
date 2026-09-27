@@ -349,7 +349,7 @@ func _build_row() -> void:
 		var p = _pool[first + i]
 		if _man > 0 and _man <= _pool.size():
 			p = _pool[_man - 1]
-		var appearance := SimCharacterModel.appearance_for(p.appearance_seed)
+		var appearance := SimCharacterModel.appearance_for(p.appearance_seed, p.height)
 		var styles := SimCharacterBuilder.HAIR_LIBRARY.size()
 		if _hair >= 0:
 			appearance.hair_style = (_hair + i) % styles

@@ -217,8 +217,28 @@ static func settling_a_chest(ctx: SimContext, player: SimPlayer) -> bool:
 ## holder's to defend: both men are arriving at it, and what settles it is who
 ## gets up to it. Strength is counted by `SimDuel` on top of this, as it is for a
 ## contest on the floor, and it belongs in both.
+## The timing of a header: the skill in an aerial contest. Who gets up to the
+## ball is `leap_reach`, which `SimDuel` weighs separately.
 static func duel_skill(p: SimPlayer) -> float:
-	return p.attrs.heading * 0.55 + p.attrs.jumping * 0.45
+	return p.attrs.heading
+
+
+## How high his head gets: standing head reach, which his height sets, and the
+## leap, which `jumping` does. The man who gets his head highest meets a
+## dropping ball first, and `SimDuel` weighs a contest by it
+## (`LEAP_EDGE`): added to a skill instead, a man 13 cm taller was worth about
+## 2% of the contest, and the taller man won 47% of `aerial`'s first headers.
+static func leap_reach(p: SimPlayer) -> float:
+	return p.head_reach() + p.attrs.jumping * LEAP
+
+## The leap's range across `jumping`, in metres.
+const LEAP := 0.55
+## Metres of reach that multiply a man's weight in an aerial contest by e: ten
+## centimetres is about two to one, the sixty-five to seventy per cent a
+## clearly taller centre-half wins in the air.
+const LEAP_EDGE := 0.15
+## The reach the weights are read against. Only differences matter.
+const LEAP_REF := 2.2
 
 
 ## The chance a ball at chest height has to be worth before a man strikes it as
@@ -248,7 +268,7 @@ static func play(ctx: SimContext, player: SimPlayer) -> void:
 ## (`SimPlayer.commit_move`): the height over his head is what he jumped, and
 ## the way down takes what gravity says.
 static func _leap(ctx: SimContext, player: SimPlayer, ball_y: float) -> void:
-	var rise: float = ball_y - SimConsts.HEAD_REACH_HEIGHT
+	var rise: float = ball_y - player.head_reach()
 	if rise <= 0.0:
 		return
 	player.commit_move(player.vel, sqrt(2.0 * rise / SimConsts.GRAVITY), true, 0.0)

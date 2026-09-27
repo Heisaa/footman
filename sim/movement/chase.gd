@@ -315,7 +315,7 @@ static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 		if i >= traj.count:
 			break
 		var sample := traj.points[i]
-		if sample.y > SimConsts.HEAD_REACH_HEIGHT:
+		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
 		if SimValueField.time_to_arrive(p, sample, p.reaction) <= t:

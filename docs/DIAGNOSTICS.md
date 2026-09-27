@@ -34,7 +34,11 @@ tier strides the layer being measured.
   outcomes that moved by two standard errors of the difference or more, and
   exits 1 if a held check dropped that far -- the floor `--checks` alone does
   not have (a held check fails there only at zero). At 8 trials, 100% to 50% is
-  2.3; raise `--trials` to see smaller moves.
+  2.3; raise `--trials` to see smaller moves. **Only a change to the code with the same
+  squads is a clean comparison**: anything drawn before the situation is set
+  (a squad generator's draw, say) makes every trial a different sample, and
+  about one row in twenty then moves two standard errors by chance; the
+  output says how many.
 
   **How a row lost the ball**: the table (and `--checks`, for a row lost in
   half its trials or more) names the first event that took it off the side,

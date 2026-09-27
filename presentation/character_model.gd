@@ -118,9 +118,14 @@ static func has_model(body_type: int) -> bool:
 ## the face, the hair and the skin; the packed bits overrule the height and the
 ## build, which is how a man the record says is 2.04 m stops being drawn as an
 ## ordinary one. An unpacked seed is returned untouched.
-static func appearance_for(seed_value: int) -> SimAppearance:
+static func appearance_for(seed_value: int, height := NAN) -> SimAppearance:
 	var appearance := SimAppearance.from_seed(seed_value)
 	if not WorldLook.is_packed(seed_value):
+		# A quick-match man has no record, and the sim drew his height
+		# (`SimPlayer.height`): the figure is drawn at the one he plays at.
+		if not is_nan(height):
+			appearance.height = height
+			appearance.settle_head()
 		return appearance
 	appearance.height = WorldLook.height_of(seed_value)
 	appearance.build = WorldLook.build_of(seed_value)

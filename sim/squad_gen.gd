@@ -65,6 +65,10 @@ static func _make_player(rng: SimRng, id: int, team_index: int, role: int, quali
 	p.configure(id, team_index, role, attrs, person_name(rng))
 	p.shirt = shirt
 	p.appearance_seed = rng.next_u32()
+	# From its own stream, seeded by his look: drawn from the squad's, it
+	# shifted every later attribute, and every scenario trial became a
+	# different squad.
+	p.height = SimPlayer.draw_height(SimRng.new(p.appearance_seed), role)
 	p.stamina = 1.0
 	p.sharpness = rng.range_float(0.94, 1.0)
 	p.morale = rng.range_float(0.4, 0.7)

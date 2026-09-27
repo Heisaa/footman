@@ -189,7 +189,7 @@ static func redirect_share(ball_vel: Vector3, dir: Vector3) -> float:
 ## True if `player` can physically contact the ball this tick with `kind`.
 ## Height band a player can play the ball at without jumping.
 static func playable_height(player: SimPlayer, ball_y: float) -> bool:
-	return ball_y <= SimConsts.HEAD_REACH_HEIGHT + player.attrs.jumping * 0.55
+	return ball_y <= SimAerial.leap_reach(player)
 
 
 # --- The primitive ----------------------------------------------------------

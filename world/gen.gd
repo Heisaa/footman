@@ -34,8 +34,8 @@ const AGE_SPREAD := 4.6
 const AGE_MIN := 17
 const AGE_MAX := 38
 
-const HEIGHT_MEAN := 1.79
-const HEIGHT_SPREAD := 0.065
+const HEIGHT_MEAN := SimPlayer.HEIGHT_MEAN
+const HEIGHT_SPREAD := SimPlayer.HEIGHT_SPREAD
 const GIANT_HEIGHT := 1.95
 const SPRITE_HEIGHT := 1.64
 

@@ -267,7 +267,15 @@ much of the match they touch; each is a mechanism, not a tuning.
    press, a recovery run and a counter never meet legs that have just
    sprinted. Wants a short-term (anaerobic) store beside the match one; it
    decides whether a high press is a choice with a cost (§5).
-3. **No height.** Aerial duels read `jumping` and `heading`; keeper reach,
+3. ~~No height~~: `SimPlayer.height`, from the record or drawn per role for a
+   quick-match squad (from its own stream, so the squads are unchanged). It
+   sets the body a ball runs into, head reach and the leap
+   (`SimAerial.leap_reach`), which weighs an aerial contest by
+   `exp(reach difference / 0.15 m)`, and a keeper's reach; the figure is drawn
+   at it. `aerial`: a same-tick contest goes to the higher reach 72% of the
+   time (`tools/_height_aerial_probe.gd`); most first headers are not
+   contested on one tick, and those go to whoever gets there. Was:
+   **No height.** Aerial duels read `jumping` and `heading`; keeper reach,
    the header won by a man a foot taller (PLAN §9.7) and the target man have
    no body behind them. An attribute, so it is cheapest before squads and
    saves carry data.

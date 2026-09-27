@@ -789,13 +789,44 @@ func dist_sq_to(p: Vector3) -> float:
 	return dx * dx + dz * dz
 
 
-## How tall he stands: the body a ball can run into (`SimTouch.body_contact`).
+## How tall he stands, in metres. Set from the record (`WorldPlayer.height`)
+## or drawn by `SimSquadGen`; the figure is drawn at it. What it does on the
+## pitch: the body a ball runs into (`body_height`), the ball he can head and
+## how high he leaps for it (`head_reach`), the aerial duel
+## (`SimAerial.duel_skill`) and a keeper's reach (`reach_scale`). Before it the
+## giant was a giant in his attributes and nowhere else.
+var height := HEIGHT_MEAN
+const HEIGHT_MEAN := 1.79
+const HEIGHT_SPREAD := 0.065
+const HEIGHT_MIN := 1.56
+const HEIGHT_MAX := 2.04
+## Keepers and centre-halves are picked for height in the first place.
+const HEIGHT_TALL_ROLES := 0.05
+
+
+## The body a ball can run into (`SimTouch.body_contact`).
 func body_height() -> float:
-	return BODY_HEIGHT
+	return height
 
 
-## A man's standing height, in metres.
-const BODY_HEIGHT := 1.8
+## The highest ball he can head standing: `SimConsts.HEAD_REACH_HEIGHT` for a
+## man of average height, his own height's difference on top of it.
+func head_reach() -> float:
+	return SimConsts.HEAD_REACH_HEIGHT + (height - HEIGHT_MEAN)
+
+
+## His reach against the average man's, for a keeper's dive and stretch: arm
+## span goes with height.
+func reach_scale() -> float:
+	return height / HEIGHT_MEAN
+
+
+## A height for a man of `role`, the way `WorldGen` draws one.
+static func draw_height(rng: SimRng, role: int) -> float:
+	var mean := HEIGHT_MEAN
+	if role == SimRole.GK or role == SimRole.CB:
+		mean += HEIGHT_TALL_ROLES
+	return clampf(rng.gauss_clamped(mean, HEIGHT_SPREAD, 2.2), HEIGHT_MIN, HEIGHT_MAX)
 
 
 ## Highest ball this player can reach, standing. Jumping is resolved separately

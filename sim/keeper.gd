@@ -561,7 +561,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# Reach envelope: an ellipsoid that grows over the dive duration, sized by
 	# height and agility.
 	var extension: float = clampf(dive_time / DIVE_TIME, 0.0, 1.0)
-	var reach: float = lerpf(REACH_STANDING, REACH_DIVING, extension)
+	var reach: float = lerpf(REACH_STANDING, REACH_DIVING, extension) * k.reach_scale()
 	reach *= lerpf(0.85, 1.15, k.attrs.agility)
 	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
 	reach *= ctx.config.keeper_reach_scale()

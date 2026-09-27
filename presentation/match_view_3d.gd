@@ -1430,7 +1430,7 @@ func _build_players() -> void:
 	]
 	var kits := _kits
 	for p in _match.ctx.players:
-		var appearance := SimCharacterModel.appearance_for(p.appearance_seed)
+		var appearance := SimCharacterModel.appearance_for(p.appearance_seed, p.height)
 		var team := p.id if _animation_study and p.id < 2 else p.team
 		var node := SimCharacterModel.build(p.appearance_seed, appearance, kits[team], p.shirt)
 		node.set_meta("appearance", appearance)

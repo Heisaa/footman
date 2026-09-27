@@ -184,6 +184,7 @@ func to_sim_player(sim_id: int, team_index: int) -> SimPlayer:
 	p.configure(sim_id, team_index, role, attrs.clone(), display_name())
 	p.shirt = shirt
 	p.appearance_seed = appearance_seed
+	p.height = height
 	p.stamina = condition
 	p.sharpness = sharpness
 	p.morale = morale

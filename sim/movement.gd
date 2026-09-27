@@ -482,7 +482,7 @@ static func _intercept_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 	var traj := ctx.trajectory_now()
 	for i in range(0, traj.count, 3):
 		var sample := traj.points[i]
-		if sample.y > SimConsts.HEAD_REACH_HEIGHT:
+		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
 		if SimValueField.time_to_arrive(p, sample, 0.0) <= t + 0.12:

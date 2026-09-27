@@ -104,7 +104,8 @@ header; between, the chest.
 | The clearing header goes where his body can send it | built — the man going to their ball in the air watches it in, opened upfield; the header goes within a neck's turn of his facing: upfield and wide, else toward the touchline, else behind wide of the post | `SimMovement.orient_under_ball`, `SimAerial.NECK_ARC` |
 | Chest it down | built | `SimReceive.chest` |
 | Let a dropping ball come | built | `SimAerial.lets_it_drop` |
-| Contest it in the air | built | `SimDuel`, `SimAerial.duel_skill` |
+| Contest it in the air | built — heading for the timing, and whoever gets his head highest: his height and his leap | `SimDuel`, `SimAerial.leap_reach` |
+| Height | built — the body, head reach and the leap, a keeper's reach, the figure | `SimPlayer.height` |
 | A ball off a body nobody meant it to hit | built — off a shin, a back, a thigh, bouncing soft; his touch for the restart, not a play for offside; not the keeper's, whose body is his save model's | `SimTouch.body_contact` |
 | Volley on purpose | built | `SimTouch.VOLLEY_FULL` |
 | Attack a corner, head it at goal | partial — headed attempts are rare (29) | `SimSetPiece._corner_choose` |
