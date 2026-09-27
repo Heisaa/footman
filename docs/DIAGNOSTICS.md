@@ -35,6 +35,12 @@ tier strides the layer being measured.
   exits 1 if a held check dropped that far -- the floor `--checks` alone does
   not have (a held check fails there only at zero). At 8 trials, 100% to 50% is
   2.3; raise `--trials` to see smaller moves.
+
+  `--checks` ends with **Instruments**: every rare act's played/offered over
+  all trials, `SUSPECT` where one was offered and never played or played more
+  than offered, and every check that fired in no trial of its row. A tally
+  that never counts reads exactly like football that never happens; count an
+  offer where the candidate joins the list, never at a gate before it.
 - **`./run.sh pose-audit [--seed N] [--scenario NAME]`** (~25 s for 60 s of
   play; `POSE_SECONDS`): the 3D view headless, every figure every frame. Boots
   through the grass, a planted foot that moves, floating, upside down, non-finite

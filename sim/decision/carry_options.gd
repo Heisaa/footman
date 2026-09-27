@@ -379,7 +379,6 @@ static func _round_the_keeper(ctx: SimContext, player: SimPlayer, dir: Vector3) 
 			continue
 		if SimExecution.near_segment(o.pos, player.pos, goal, 3.0):
 			return false
-	ctx.tallies.decision.note_rare(SimDecisionTally.RARE_ROUND, false)
 	return true
 
 
@@ -962,6 +961,11 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		# For the rare-act tally: the knock past the keeper is this candidate.
 		"round_keeper": round_keeper,
 	})
+	# Offered here, where the candidate is on the list, and not at the gate:
+	# two returns between them dropped it, and the tally read 15 offered, 0
+	# played (`scenario --checks`, "Instruments").
+	if round_keeper:
+		ctx.tallies.decision.note_rare(SimDecisionTally.RARE_ROUND, false)
 	if debug_parts:
 		var beat_id: int = beat_man.id if beat_man != null else -1
 		SimDecision.candidates[SimDecision.candidates.size() - 1]["parts"] = {

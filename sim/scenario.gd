@@ -230,6 +230,9 @@ class Result extends RefCounted:
 	## `[decisions, listed, played, lost success, played success]` for the
 	## side, this trial. `decisions` is every decision the side made.
 	var chain: Array = []
+	## This trial's rare-act tally, both sides, for the bench's canary.
+	var rare_offered := PackedInt32Array()
+	var rare_played := PackedInt32Array()
 
 	func _init() -> void:
 		acts.resize(SimTelemetry.TOUCH_NAMES.size())
@@ -508,6 +511,8 @@ func run(m: SimMatch) -> Result:
 		if r.fired[k] == 0 and checks[k].at_end.is_valid() and checks[k].at_end.call(self, ctx, r):
 			r.fired[k] = 1
 		r.chain.append(_chain(ctx, checks[k]))
+	r.rare_offered = ctx.tallies.decision.rare_offered.duplicate()
+	r.rare_played = ctx.tallies.decision.rare_played.duplicate()
 	return r
 
 

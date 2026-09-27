@@ -104,6 +104,7 @@ static func run(flags: Dictionary) -> int:
 			print("  %-16s %.0f s  %s" % [s.name, s.seconds, s.title])
 			print("  %-16s       expect: %s" % ["", s.expect])
 	var failed := _checks(list, results, trials)
+	_canaries(list, results, trials)
 	var shares := _shares(list, results, trials)
 	if flags.has("against"):
 		failed += _against(shares, String(flags["against"]))
@@ -234,6 +235,58 @@ static func _where_it_broke(c: SimScenario.Check, k: int, results: Array) -> voi
 			if furthest.has(g):
 				parts.append("%s %d" % [g, int(furthest[g])])
 		print("              furthest gate reached, trials: %s" % ", ".join(parts))
+
+
+## The instruments checked against themselves. A tally that never counts
+## reads exactly like football that never happens: the chip was offered in
+## eleven decisions of `1v1-onrushing` and counted played in none, for weeks,
+## because only the offer was ever noted. So, over every trial: a rare act
+## offered and never played, or played more often than offered, is a
+## suspect instrument before it is a finding; and the checks that fired in no
+## trial of any row are listed together, since a check that cannot fire looks
+## like one that has not yet.
+static func _canaries(list: Array[SimScenario], results: Dictionary, trials: int) -> void:
+	var acts := SimDecisionTally.RARE_ACTS.size()
+	var offered := PackedInt32Array()
+	var played := PackedInt32Array()
+	offered.resize(acts)
+	played.resize(acts)
+	var never := PackedStringArray()
+	for s in list:
+		for r in results[s.name]:
+			var res := r as SimScenario.Result
+			for a in mini(acts, res.rare_offered.size()):
+				offered[a] += res.rare_offered[a]
+				played[a] += res.rare_played[a]
+		for k in s.checks.size():
+			var c: SimScenario.Check = s.checks[k]
+			if c.forbid:
+				continue
+			var any := false
+			for r in results[s.name]:
+				if (r as SimScenario.Result).fired[k] == 1:
+					any = true
+					break
+			if not any:
+				never.append("%s: %s" % [s.name, c.label])
+	print("")
+	print("Instruments  (over every trial of every row run)")
+	var parts := PackedStringArray()
+	var suspect := PackedStringArray()
+	for a in acts:
+		var name: String = SimDecisionTally.RARE_ACTS[a]
+		parts.append("%s %d/%d" % [name, played[a], offered[a]])
+		if offered[a] > 0 and played[a] == 0:
+			suspect.append("%s offered %d times and never played: is `played` counted?" % [name, offered[a]])
+		elif played[a] > offered[a]:
+			suspect.append("%s played %d times, offered %d: counted played without an offer" % [name, played[a], offered[a]])
+	print("  rare acts, played/offered: %s" % ", ".join(parts))
+	for line in suspect:
+		print("  SUSPECT  %s" % line)
+	if not never.is_empty():
+		print("  never fired in any trial (%d): a check that cannot fire looks like this too" % never.size())
+		for line in never:
+			print("    %s" % line)
 
 
 ## Every check's held count and every row's resolutions, as `[count, trials]`

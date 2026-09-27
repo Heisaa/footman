@@ -192,6 +192,9 @@ check or an audit category; watch its bookmark before building on it.
   - `cross-pullback`: a first-time shot is never on the list (0 of 9).
   - `volley`: a shot is played in 9 decisions of 12, never off the drop; he
     controls it first.
+  - `1v1-onrushing`: rounding the keeper reaches the list once in 8 trials;
+    `_round_the_keeper` passes and the burst's room gates drop it. The tally
+    counted the gate, not the list, until the canary caught it.
 - **The crossing rows rarely cross**: `cross-early`, `-right`, `-left` 0%,
   `-loaded` 12%, `-deep` 38%; no runner meets a cross as it drops (29).
 - **A throw-in in the final third is lost** (0/8): the next touch is theirs or
