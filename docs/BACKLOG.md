@@ -160,22 +160,28 @@ wanted.
 - `line_broken` corrects the through ball only; the lofted ball measured worse
   with it.
 
-### Found by the checks, 2026-09-26
+### Found by the checks, 2026-09-27
 
 `scenario --checks` at 8 trials. Each is a `wanted`
 check or an audit category; watch its bookmark before building on it.
 
-- ~~The defender never wins a race~~: he braked to 35% of his pace until he
-  reacted. Fixed; `race` also lengthened so pace decides it.
-- **Scenario acts that never happen in 8 trials**: the long diagonal (`switch`),
-  a shot from 20 m+ (`long-range`), the one-two (`wall-pass`), the pass to the
-  overlapping full-back (`overlap`), a chip or rounding the keeper
-  (`1v1-onrushing`), a first-time finish off the pull-back, the volley.
-- **The crossing rows rarely cross**: 0-25% of trials. `cross-early` crossed
-  0.10 a trial at n=40, against 0.28 at n=160 on 2026-09-02.
-- **A throw-in in the final third is lost**: the next touch is theirs or the
-  ball goes out.
-- **The counter-press wins it back 1 time in 8**; the two nearest do close.
+- ~~The step-in never happens in `jockey`~~: the drill's lone centre-back was
+  the last man, and the sprint cut read the closing gap, so a defender still
+  coming in read as facing a sprint. Fixed; 8/8, and the check is held.
+- **Scenario acts that never happen in 8 trials**: a chip or rounding the keeper
+  (`1v1-onrushing`), the volley struck first time (5), the circle keeping it
+  for five passes (`rondo`), `build-up` keeping it short, both curl rows, a
+  header on the left corner (29).
+- **Rare, 12-38%**: the long diagonal (`switch` 12%), a shot from range (12%),
+  the one-two (`wall-pass` 38%), the ball round the outside to the overlap
+  (12%), a first-time finish off the pull-back (12%), `3v2` moving it across
+  (12%).
+- **The crossing rows rarely cross**: `cross-early`, `-right`, `-left` 0%,
+  `-loaded` 12%, `-deep` 38%; no runner meets a cross as it drops (29).
+- **A throw-in in the final third is lost** (0/8): the next touch is theirs or
+  the ball goes out. No backlog entry owns it.
+- **The counter-press drill wins it back 1 time in 8**; the two nearest close
+  (75%). In matches it wins it back 46%.
 ### Reverted, to retry later
 
 Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and

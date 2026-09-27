@@ -1562,9 +1562,11 @@ static func counter_press() -> SimScenario:
 	return s
 
 
-## A carrier running at a centre-back, one against one, thirty metres out.
+## A carrier running at a centre-back, thirty metres out, with the other
+## centre-back level and wide of him. The partner is the cover the step-in
+## needs (`SimDefending._covered`): a lone last man never steps in, he delays.
 static func jockey_drill() -> SimScenario:
-	return _make("jockey", "a carrier running at a lone centre-back",
+	return _make("jockey", "a carrier running at a centre-back, his partner covering",
 		"The defender stands off side-on, shows him wide, and steps in when he knocks it too far.", 6.0,
 		func(sc: SimScenario, ctx: SimContext) -> void:
 			var team := sc.attacking_team
@@ -1578,7 +1580,10 @@ static func jockey_drill() -> SimScenario:
 			var cb := _one(ctx, SimConsts.other_team(team), [SimRole.CB])
 			cb.pos = at + Vector3(dir * 9.0, 0.0, 0.5)
 			_face(cb, at)
-			_only(ctx, [carrier, cb])
+			var partner := _one(ctx, SimConsts.other_team(team), [SimRole.CB], 1)
+			partner.pos = at + Vector3(dir * 10.0, 0.0, -9.0)
+			_face(partner, at)
+			_only(ctx, [carrier, cb, partner])
 			ctx.update_possession())
 
 

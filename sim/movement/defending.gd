@@ -226,7 +226,11 @@ static func step_in_weight(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at:
 	# him is not being run at.
 	var closing: float = (holder.vel - p.vel).dot(to_me / d)
 	var run: float = clampf((closing - STEP_IN_CLOSE_LOW) / (STEP_IN_CLOSE_HIGH - STEP_IN_CLOSE_LOW), 0.0, 1.0)
-	run *= 1.0 - clampf((closing - STEP_IN_SPRINT_LOW) / (STEP_IN_SPRINT_HIGH - STEP_IN_SPRINT_LOW), 0.0, 1.0)
+	# The sprint is the carrier's own pace at him. Read off the closing gap,
+	# a defender still coming in on a jogging carrier read as a sprint and
+	# never stepped: `jockey` 0 step-ins in 8 trials, closing 4.5-8 m/s.
+	var pace: float = holder.vel.dot(to_me / d)
+	run *= 1.0 - clampf((pace - STEP_IN_SPRINT_LOW) / (STEP_IN_SPRINT_HIGH - STEP_IN_SPRINT_LOW), 0.0, 1.0)
 	if run <= 0.0:
 		return 0.0
 	if not _covered(ctx, p):

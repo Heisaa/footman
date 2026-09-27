@@ -82,6 +82,11 @@ func _runs_at_him_and_is_met() -> void:
 	check_greater(SimDefending.step_in_go(ctx, defender, holder, at), 0.9,
 		"and goes when the touch pushes it a control range off his foot")
 
+	_place(ctx, holder, defender, cover, 3.5, 5.0)
+	defender.vel = Vector3(-3.0 * ctx.pitch.attack_dir(holder.team), 0.0, 0.0)
+	check_greater(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.9,
+		"a defender still coming in on a carrier jogging at him is not facing a sprint")
+
 	_place(ctx, holder, defender, cover, 0.0, 5.0)
 	check_equal(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
 		"a carrier standing still is stood off")

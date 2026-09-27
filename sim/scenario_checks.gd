@@ -124,7 +124,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(SimScenario.ended("wins it back", [SimScenario.NONE], true))
 		"jockey":
 			c.append(_errand_seen("the defender jockeys him", SimMovement.Errand.JOCKEY, false))
-			c.append(_errand_seen("steps in when he runs at him", SimMovement.Errand.STEP_IN, false, true))
+			c.append(_errand_seen("steps in when he runs at him", SimMovement.Errand.STEP_IN, false))
 		"late-chase":
 			c.append(_last_man_above("the side squeezes up: its last man averages above -15 m", -15.0))
 	return c
