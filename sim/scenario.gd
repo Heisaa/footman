@@ -230,6 +230,9 @@ class Result extends RefCounted:
 	## `[decisions, listed, played, lost success, played success]` for the
 	## side, this trial. `decisions` is every decision the side made.
 	var chain: Array = []
+	## For a trial that ended `lost`: the first event that took the ball off
+	## the side, and the side's last touch before it. "" otherwise.
+	var lost_how := ""
 	## This trial's rare-act tally, both sides, for the bench's canary.
 	var rare_offered := PackedInt32Array()
 	var rare_played := PackedInt32Array()
@@ -382,6 +385,10 @@ func run(m: SimMatch) -> Result:
 	# `fk-shot`, whose trial resolved on a keeper's catch at 2.3 s of a 12 s
 	# trial and was scored a 9.4 s gap in a carry nobody was making.
 	var ran := 0
+	# The first event that took the ball off the side, for `Result.lost_how`,
+	# and the side's last touch kind before it.
+	var how := ""
+	var last_ours := -1
 	r.fired.resize(checks.size())
 	for c in checks:
 		r.why.append({})
@@ -404,6 +411,10 @@ func run(m: SimMatch) -> Result:
 			var kind: int = e["ev"]
 			if traced:
 				r.log.append([float(i) * SimConsts.DT, e])
+			if how == "" and not defending:
+				how = _how_lost(ctx, e, last_ours)
+			if kind == SimTelemetry.Ev.TOUCH and int(e.get("team", -1)) == attacking_team:
+				last_ours = int(e.get("kind", -1))
 			for k in checks.size():
 				if r.fired[k] == 0 and checks[k].on_event.is_valid() \
 						and checks[k].on_event.call(self, ctx, e, states[k]):
@@ -507,6 +518,8 @@ func run(m: SimMatch) -> Result:
 		r.carry_gap = maxf(r.carry_gap, float(ran) * SimConsts.DT - touched_at)
 
 	r.resolution = _verdict(ctx, shot, conceded, scored)
+	if r.resolution == LOST:
+		r.lost_how = how if how != "" else "no event: the clock or the escape line"
 	for k in checks.size():
 		if r.fired[k] == 0 and checks[k].at_end.is_valid() and checks[k].at_end.call(self, ctx, r):
 			r.fired[k] = 1
@@ -534,6 +547,45 @@ func _chain(ctx: SimContext, c: Check) -> Array:
 		var played := t.rare_played[a] if t.rare_played.size() > a else 0
 		out.append([decisions, offered, played, 0.0, 0.0])
 	return out
+
+
+## Whether this event took the ball off the side, and how, named with the
+## side's last touch before it. "" when it did not.
+func _how_lost(ctx: SimContext, e: Dictionary, last_ours: int) -> String:
+	var kind: int = e["ev"]
+	var ours := int(e.get("team", -1)) == attacking_team
+	var after := " after a " + SimTelemetry.touch_name(last_ours) if last_ours >= 0 else ""
+	match kind:
+		SimTelemetry.Ev.OFFSIDE:
+			return "offside" if ours else ""
+		SimTelemetry.Ev.DUEL:
+			# A contest for the ball the carrier had, won by them: a challenge
+			# when they went in on him, a race to a loose ball when nobody did.
+			if ours or int(e.get("loser", -1)) < 0 \
+					or ctx.players[int(e["loser"])].team != attacking_team:
+				return ""
+			return ("duel: challenged" if bool(e.get("challenge", false)) else "duel: a race to it") + after
+		SimTelemetry.Ev.FOUL:
+			return "our foul" if ours else ""
+		SimTelemetry.Ev.PASS_OUTCOME:
+			if ours and not bool(e.get("ok", false)):
+				return "pass lost (%s)" % SimTelemetry.touch_name(int(e.get("kind", -1)))
+		SimTelemetry.Ev.SET_PIECE:
+			if not ours:
+				return "out: their %s%s" % [SimSetPiece.kind_name(int(e.get("kind", -1))), after]
+		SimTelemetry.Ev.TOUCH:
+			if ours:
+				return ""
+			var touch := int(e.get("kind", -1))
+			var by := int(e.get("p", -1))
+			if by >= 0 and ctx.players[by].is_keeper:
+				return "their keeper" + after
+			if SimTelemetry.is_defensive_kind(touch):
+				return SimTelemetry.touch_name(touch) + after
+			# No contest logged: they played a ball ours had last touched,
+			# usually a carrier's knock taken off his toe.
+			return "taken with their %s%s" % [SimTelemetry.touch_name(touch), after]
+	return ""
 
 
 ## Distance from `at` to the nearest attacking outfielder who is not the man who

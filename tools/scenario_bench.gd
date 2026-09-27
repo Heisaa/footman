@@ -97,6 +97,15 @@ static func run(flags: Dictionary) -> int:
 			"touch", "gap s", "away", "back"])
 		for s in list:
 			print("  " + _row(s, results[s.name]))
+		print("  how the lost trials were lost, where a row lost any:")
+		for s in list:
+			var any := false
+			for r in results[s.name]:
+				if (r as SimScenario.Result).lost_how != "":
+					any = true
+			if any:
+				print("  %s" % s.name)
+				_how_lost(results[s.name], trials, 0.0)
 		print("  a share near a half carries about %.0f points of standard error at n=%d;" % [
 			50.0 / sqrt(float(trials)), trials])
 		print("  a row that moved by less than that has not moved. --trials N for more.")
@@ -153,6 +162,7 @@ static func _checks(list: Array[SimScenario], results: Dictionary, trials: int) 
 		if s.checks.is_empty():
 			continue
 		print("  %s" % s.name)
+		_how_lost(results[s.name], trials, 0.5)
 		for k in s.checks.size():
 			var c: SimScenario.Check = s.checks[k]
 			var held := 0
@@ -235,6 +245,28 @@ static func _where_it_broke(c: SimScenario.Check, k: int, results: Array) -> voi
 			if furthest.has(g):
 				parts.append("%s %d" % [g, int(furthest[g])])
 		print("              furthest gate reached, trials: %s" % ", ".join(parts))
+
+
+## How the trials that ended `lost` were lost, when at least `share` of them
+## did: the first event that took the ball off the side. A row reading `lost`
+## 85% says which layer to open only once it says by what.
+static func _how_lost(results: Array, trials: int, share: float) -> void:
+	var ways := {}
+	var lost := 0
+	for r in results:
+		var how: String = (r as SimScenario.Result).lost_how
+		if how == "":
+			continue
+		lost += 1
+		ways[how] = int(ways.get(how, 0)) + 1
+	if lost == 0 or float(lost) < share * float(trials):
+		return
+	var keys := ways.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return int(ways[a]) > int(ways[b]))
+	var parts := PackedStringArray()
+	for k in keys:
+		parts.append("%s %d" % [k, int(ways[k])])
+	print("              lost in %d of %d: %s" % [lost, trials, ", ".join(parts)])
 
 
 ## The instruments checked against themselves. A tally that never counts

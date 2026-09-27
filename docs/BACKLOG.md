@@ -185,6 +185,8 @@ check or an audit category; watch its bookmark before building on it.
 - **`3v2` loses the ball**: 80-85% of 40 trials `lost`, a shot in 2-10%, with
   or without the step-in. Three against two should end in a shot, and the
   shot is never on the list (0 of 21 decisions in the trials it missed).
+  26 of its 34 losses are the carrier's dribble taken by a defender's own
+  touch with no duel logged; `jockey` loses 25 of 27 the same way.
 - **Where the chain breaks** (the readout under each check):
   - The crossing rows: the cross is on the list in 70-90% of decisions and
     loses at a success of 0.09-0.26 against about 0.8 for the ball played.

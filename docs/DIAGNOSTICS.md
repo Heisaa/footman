@@ -36,6 +36,13 @@ tier strides the layer being measured.
   not have (a held check fails there only at zero). At 8 trials, 100% to 50% is
   2.3; raise `--trials` to see smaller moves.
 
+  **How a row lost the ball**: the table (and `--checks`, for a row lost in
+  half its trials or more) names the first event that took it off the side,
+  with the side's last touch before it: a duel (challenged, or a race to it),
+  a pass lost by kind, their keeper, out for their restart, offside, our
+  foul, or "taken with their <touch>" -- a ball ours last touched played by
+  them with no contest logged, usually a carrier's knock taken off his toe.
+
   `--checks` ends with **Instruments**: every rare act's played/offered over
   all trials, `SUSPECT` where one was offered and never played or played more
   than offered, and every check that fired in no trial of its row. A tally
