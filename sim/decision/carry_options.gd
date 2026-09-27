@@ -959,6 +959,8 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		# touch is the decision layer lying to itself about its own option.
 		"push": push,
 		"bias": tactics.retention_bias() * lerpf(0.9, 1.25, player.attrs.pace) * settle,
+		# For the rare-act tally: the knock past the keeper is this candidate.
+		"round_keeper": round_keeper,
 	})
 	if debug_parts:
 		var beat_id: int = beat_man.id if beat_man != null else -1

@@ -173,14 +173,17 @@ check or an audit category; watch its bookmark before building on it.
 - ~~The step-in never happens in `jockey`~~: the drill's lone centre-back was
   the last man, and the sprint cut read the closing gap, so a defender still
   coming in read as facing a sprint. Fixed; 8/8, and the check is held.
-- **Scenario acts that never happen in 8 trials**: a chip or rounding the keeper
-  (`1v1-onrushing`), the volley struck first time (5), the circle keeping it
-  for five passes (`rondo`), `build-up` keeping it short, both curl rows, a
-  header on the left corner (29).
+- **Scenario acts that never happen in 8 trials**: the volley struck first
+  time (5), the circle keeping it for five passes (`rondo`; nothing tells the
+  five they are in a rondo, and a pass comes every five seconds, 28),
+  `build-up` keeping it with passes of 25 m or less, both curl rows, a header
+  on the left corner (29).
 - **Rare, 12-38%**: the long diagonal (`switch` 12%), a shot from range (12%),
   the one-two (`wall-pass` 38%), the ball round the outside to the overlap
-  (12%), a first-time finish off the pull-back (12%), `3v2` moving it across
-  (12%).
+  (12%), a first-time finish off the pull-back (12%), chipping or rounding
+  the keeper (`1v1-onrushing` 12%; read 0 until the tally counted them played).
+- **`3v2` loses the ball**: 80-85% of 40 trials `lost`, a shot in 2-10%, with
+  or without the step-in. Three against two should end in a shot.
 - **The crossing rows rarely cross**: `cross-early`, `-right`, `-left` 0%,
   `-loaded` 12%, `-deep` 38%; no runner meets a cross as it drops (29).
 - **A throw-in in the final third is lost** (0/8): the next touch is theirs or

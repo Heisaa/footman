@@ -15,6 +15,10 @@ const BYLINE := 8.0
 const MEETS := 3.0
 ## A carry touch this fast is a knock past a man, not a touch at his feet.
 const KNOCK := 8.0
+## A short pass, for `build-up`: no longer than this.
+const SHORT := 25.0
+## A ball across the front, for `3v2`: this far across the pitch.
+const ACROSS := 8.0
 
 
 static func for_name(name: String) -> Array[SimScenario.Check]:
@@ -57,7 +61,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 		"switch":
 			c.append(_pass_across("a long diagonal to the far side", 25.0, true))
 		"build-up":
-			c.append(_passes_completed("keeps it with short passes", 2, true))
+			c.append(_passes_completed("keeps it with short passes", 2, true, SHORT))
 			c.append(SimScenario.ended("reaches the middle third with it", [SimScenario.NONE]))
 		"pocket":
 			c.append(_forward_pass("plays forward or lays it off", 0.0))
@@ -71,7 +75,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 		"race":
 			c.append(_faster_wins("the faster man gets there first"))
 		"aerial":
-			c.append(_header_any("somebody heads it"))
+			c.append(_header_any("somebody heads it or chests it"))
 			c.append(SimScenario.never(_bounces_untouched("it bounces between them untouched")))
 		"hold-up":
 			c.append(_shields("shields it", true))
@@ -109,7 +113,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(_draws_then_passes("draws the defender and passes to the free man"))
 			c.append(SimScenario.touched("a shot at the end of it", [SimTelemetry.Touch.SHOT]))
 		"3v2":
-			c.append(_passes_completed("moves it across the front before shooting", 1, true))
+			c.append(_across_before_shot("moves it across the front before shooting", ACROSS, true))
 			c.append(SimScenario.touched("a shot", [SimTelemetry.Touch.SHOT], true, true))
 		"overlap":
 			c.append(_pattern_fired("the full-back overlaps", [SimPattern.Kind.OVERLAP_LEFT,
@@ -156,11 +160,35 @@ static func _pass_reaches(label: String, kinds: Array = []) -> SimScenario.Check
 			and (kinds.is_empty() or kinds.has(int(e.get("kind", -1)))))
 
 
-static func _passes_completed(label: String, n: int, wanted := false) -> SimScenario.Check:
+## `n` of ours arrive, each no longer than `longest` as it was struck. The
+## outcome carries no length, so the attempt's is held until it resolves.
+static func _passes_completed(label: String, n: int, wanted := false, longest := INF) -> SimScenario.Check:
 	return _mark(wanted, SimScenario.on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, st: Dictionary) -> bool:
-		if _is(e, SimTelemetry.Ev.PASS_OUTCOME) and _ours(sc, e) and bool(e.get("ok", false)):
+		if not _ours(sc, e):
+			return false
+		if _is(e, SimTelemetry.Ev.PASS_ATTEMPT):
+			st["len"] = SimConsts.horizontal_length((e.get("to", Vector3.ZERO) as Vector3) - (e.get("from", Vector3.ZERO) as Vector3))
+		elif _is(e, SimTelemetry.Ev.PASS_OUTCOME) and bool(e.get("ok", false)) \
+				and float(st.get("len", 0.0)) <= longest:
 			st["n"] = int(st.get("n", 0)) + 1
 		return int(st.get("n", 0)) >= n))
+
+
+## A pass of ours struck `metres` or more across the pitch, arriving, before
+## the first shot.
+static func _across_before_shot(label: String, metres: float, wanted := false) -> SimScenario.Check:
+	return _mark(wanted, SimScenario.on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, st: Dictionary) -> bool:
+		if not _ours(sc, e) or st.has("shot"):
+			return false
+		if _is(e, SimTelemetry.Ev.SHOT):
+			st["shot"] = true
+			return false
+		if _is(e, SimTelemetry.Ev.PASS_ATTEMPT):
+			var from: Vector3 = e.get("from", Vector3.ZERO)
+			var to: Vector3 = e.get("to", Vector3.ZERO)
+			st["across"] = absf(to.z - from.z) >= metres
+			return false
+		return _is(e, SimTelemetry.Ev.PASS_OUTCOME) and bool(e.get("ok", false)) and bool(st.get("across", false))))
 
 
 static func _shot_or_pass(label: String) -> SimScenario.Check:
@@ -379,13 +407,16 @@ static func _one_two(label: String, wanted := false) -> SimScenario.Check:
 		return back))
 
 
-## A passes to B and B on to a third man C, all within the trial.
+## A's pass reaches B and B's reaches a third man C, one after the other.
 static func _third_man(label: String) -> SimScenario.Check:
 	return SimScenario.on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, st: Dictionary) -> bool:
-		if not (_is(e, SimTelemetry.Ev.PASS_ATTEMPT) and _ours(sc, e)):
+		if not (_is(e, SimTelemetry.Ev.PASS_OUTCOME) and _ours(sc, e)):
+			return false
+		if not bool(e.get("ok", false)):
+			st.erase("last")
 			return false
 		var from := int(e.get("p", -1))
-		var to := int(e.get("target", -1))
+		var to := int(e.get("receiver", -1))
 		var third := false
 		if st.has("last"):
 			var last: Vector2i = st["last"]

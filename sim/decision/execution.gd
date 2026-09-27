@@ -20,6 +20,8 @@ static func execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrol
 		SimDecision.Action.DRIBBLE:
 			if c.has("opening"):
 				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_OPENING, true)
+			if c.get("round_keeper", false):
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_ROUND, true)
 			if SimCarryOptions.try_beat(ctx, player, c["dir"]):
 				return  # The cut drew the foul; play is stopping.
 			SimTouch.dribble(ctx, player, c["dir"], c["space"], float(c.get("push", 0.0)), float(c.get("away", 0.0)), float(c.get("max_ahead", INF)))
@@ -56,6 +58,7 @@ static func execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrol
 			# He lets it run. No touch is played; the cooldown is what stops him
 			# being a contender again while the ball goes past him.
 			ctx.tallies.decision.tally_dummy += 1
+			ctx.tallies.decision.note_rare(SimDecisionTally.RARE_DUMMY, true)
 			player.touch_cooldown = maxf(player.touch_cooldown, float(c.get("wait", 0.4)))
 		SimDecision.Action.HOLD:
 			play_hold(ctx, player, uncontrolled, c.get("dir", Vector3.ZERO))
@@ -71,6 +74,8 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 	var ft := bool(c.get("first_time", false))
 	match int(c["action"]):
 		SimDecision.Action.SHOOT:
+			if c.get("chip", false):
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_CHIP, true)
 			# The candidate's signed bend executes, as the pass's does.
 			if c.has("curl"):
 				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
@@ -78,6 +83,8 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 				bool(c.get("chip", false)), float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
 		SimDecision.Action.GROUND_PASS:
+			if c.get("pullback", false):
+				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_PULLBACK, true)
 			# The candidate's signed bend executes -- never `curl_for` re-read
 			# here, where the foot could disagree with the one that was priced.
 			if c.has("curl"):
