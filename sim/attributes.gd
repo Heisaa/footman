@@ -52,7 +52,7 @@ var distribution := 0.5
 ## What reads them is `SimTouch`: the side of the body a ball is played to costs
 ## aim and costs range, exactly the way the direction the body is pointing
 ## already does, and the foot that ends up striking the ball is what decides
-## which way it bends. See `SimTouch.foot_cost` and `SimTouch.curl_for`.
+## which way it bends. See `SimStrikeModel.foot_cost` and `SimStrikeModel.curl_for`.
 const FOOT_RIGHT := 0
 const FOOT_LEFT := 1
 var foot := FOOT_RIGHT

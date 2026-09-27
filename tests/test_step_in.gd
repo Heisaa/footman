@@ -1,6 +1,6 @@
 class_name TestStepIn
 extends SimTestCase
-## The step-in (`SimMovement.step_in_weight`): the mechanism, not the match.
+## The step-in (`SimDefending.step_in_weight`): the mechanism, not the match.
 ##
 ## A defender who has arrived goal-side of a carrier meets him when the
 ## carrier runs at him, waits when he does not, and waits as the last man.
@@ -70,26 +70,26 @@ func _runs_at_him_and_is_met() -> void:
 
 	_place(ctx, holder, defender, cover, 3.5, 5.0)
 	var at := ctx.ball.ground_pos()
-	check_greater(SimMovement._jockey_weight(ctx, defender, holder, at), 0.5,
+	check_greater(SimDefending.jockey_weight(ctx, defender, holder, at), 0.5,
 		"the defender 3 m goal-side has arrived")
-	check_greater(SimMovement.step_in_weight(ctx, defender, holder, at), 0.9,
+	check_greater(SimDefending.step_in_weight(ctx, defender, holder, at), 0.9,
 		"a carrier running at him at 3.5 m/s with cover level is met")
 
-	check_less(SimMovement.step_in_go(ctx, defender, holder, at), 0.01,
+	check_less(SimDefending.step_in_go(ctx, defender, holder, at), 0.01,
 		"but the roll waits while the ball is under his sole")
 	ctx.ball.pos.x += 0.6 * ctx.pitch.attack_dir(holder.team)
 	at = ctx.ball.ground_pos()
-	check_greater(SimMovement.step_in_go(ctx, defender, holder, at), 0.9,
+	check_greater(SimDefending.step_in_go(ctx, defender, holder, at), 0.9,
 		"and goes when the touch pushes it a control range off his foot")
 
 	_place(ctx, holder, defender, cover, 0.0, 5.0)
-	check_equal(SimMovement.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
+	check_equal(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
 		"a carrier standing still is stood off")
 
 	_place(ctx, holder, defender, cover, 6.0, 5.0)
-	check_equal(SimMovement.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
+	check_equal(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
 		"a carrier sprinting at him is not stepped in on; he retreats")
 
 	_place(ctx, holder, defender, cover, 3.5, 40.0)
-	check_equal(SimMovement.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
+	check_equal(SimDefending.step_in_weight(ctx, defender, holder, ctx.ball.ground_pos()), 0.0,
 		"the last man, nobody near enough to cover, delays")

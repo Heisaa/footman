@@ -118,7 +118,7 @@ different decision.
 
 - **`./run.sh strike`**: strikes the real ball with the real perturbation and
   says where it lands, against what the decision layer believes. The only check
-  that the model of the ball matches the ball. Run it after touching `_perturb`,
+  that the model of the ball matches the ball. Run it after touching `SimStrikeModel.perturb`,
   `aim_sigma`, `weight_sigma` or the lofted solver. Read the axes separately; the
   `bias` column is the long axis signed.
 - **`./run.sh behind`**: the through-ball geometry, set. Can the man reach it?

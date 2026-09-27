@@ -42,7 +42,7 @@ var offered := PackedInt32Array()
 var weight := PackedFloat32Array()
 
 ## Runs that ended because the possession ended in a shot. Split out of
-## `cut_short`, which was counting them as failures. See `_expire`.
+## `cut_short`, which was counting them as failures. See `SimOffBall.expire`.
 var shot := PackedInt32Array()
 
 ## Which of the six ideas a man off the ball actually gets to have.
@@ -53,7 +53,7 @@ var shot := PackedInt32Array()
 ## was never a candidate on the grass he was standing on, or it was a candidate
 ## and lost the softmax, or it won the softmax and was then refused by `QUOTA`
 ## because two men were already running. The last of those is silent: `_consider`
-## files a pick and `_assign` drops it without anything being recorded.
+## files a pick and `SimOffBall.assign` drops it without anything being recorded.
 ##
 ## So, per kind, over every man considered on every assignment tick: how often the
 ## option existed at all, the share of the softmax it held while it did, how often
@@ -68,20 +68,20 @@ var chose_blocked := PackedInt32Array()
 var chose_men := 0
 
 ## The first test of the off-ball gate each man failed, per run, indexed by
-## `SimOffBall.BEHIND_WHY`, `BOX_WHY` and `WIDE_WHY`.
+## `BEHIND_WHY`, `BOX_WHY` and `WIDE_WHY`.
 var behind_why := PackedInt32Array()
 var box_why := PackedInt32Array()
 var wide_why := PackedInt32Array()
 
-## Box runs by the point taken, indexed by `SimOffBall.BOX_TARGETS`.
+## Box runs by the point taken, indexed by `BOX_TARGETS`.
 var box_target := PackedInt32Array()
 
 ## Box runs holding against attacking the cross, indexed by
-## `SimOffBall.BOX_EASE_NAMES`, which says why.
+## `BOX_EASE_NAMES`, which says why.
 var box_ease := PackedInt32Array()
 
 ## The same two halves for the show and the drift, indexed by
-## `SimOffBall.MEET_EASE_NAMES`.
+## `MEET_EASE_NAMES`.
 var meet_ease := PackedInt32Array()
 
 ## Drifts abandoned for a run, by the kind that was given up. A man mid-drift can
@@ -99,7 +99,7 @@ var switched := PackedInt32Array()
 ## run, or they are eligible and the run scores badly, or they run and the man on
 ## the ball never picks them. They are fixed in three different files.
 ##
-## So this is the eligibility gate in `_assign`, counted rather than reasoned
+## So this is the eligibility gate in `SimOffBall.assign`, counted rather than reasoned
 ## about: for every man on the side in possession, the first of the gate's own
 ## tests he fails. `resting` is the one to read first, and it is indexed by the
 ## kind he is resting *from*, because `REST_SECONDS` charges 10 s for a run in
@@ -120,7 +120,7 @@ var regain_considered := PackedInt32Array()
 ## How much of its window a run had served when a turnover ended it, by kind, and
 ## how many of them there were.
 ##
-## The quantity the fix in `_expire` would scale the rest by, measured before it
+## The quantity the fix in `SimOffBall.expire` would scale the rest by, measured before it
 ## is applied: a man charged 10 s for a run he made a fifth of is a man the engine
 ## has taken off the pitch for the next ten seconds on the strength of half a
 ## stride.
@@ -136,7 +136,7 @@ var born_weight := PackedFloat32Array()
 var born_received := PackedInt32Array()
 
 ## The live half of those two, per player, reset at `_commit` and folded in at
-## `_expire`.
+## `SimOffBall.expire`.
 var live_offered := PackedInt32Array()
 var live_best_weight := PackedFloat32Array()
 
@@ -147,7 +147,7 @@ var rest_kind := PackedInt32Array()
 var live_born := PackedInt32Array()
 
 ## What the ball to each kind of offer was priced at, `PRICED_COLS`
-## columns a kind, filled by `SimOffBall.note_offer`.
+## columns a kind, filled by `note_offer`.
 var priced := PackedFloat32Array()
 
 ## Where the generated run points land against the line's defenders: lateral
@@ -159,6 +159,44 @@ var behind_gap_n := 0
 
 func _init() -> void:
 	start(0)
+
+
+## The same two halves for the show and the drift, counted for the same reason.
+const MEET_EASE_NAMES := ["holding", "meeting the ball"]
+
+
+## And whether he is holding short of it or attacking it, which is `BOX_EASE`
+## against `BOX_EASE_CROSS`. Counted because both halves of this timing have now
+## been dead once each -- the ease unreachable behind the onside return, the
+## trigger a float read as a truth value -- and a run to a point looks the same
+## from outside either way.
+const BOX_EASE_NAMES := ["holding", "attacking the cross"]
+
+
+## And which of the three he went to, when he went. Three points authored as the
+## near post, the penalty spot and the far post are only three positions if the
+## men actually spread across them; scored on his own race, every man can pick the
+## same one and the box is one body deep.
+const BOX_TARGETS := ["near post", "penalty spot", "far post"]
+
+
+## And, for the two kinds that are almost never on the list, which test refused
+## them. Measured because `on the list 6%` names no line of code, and a gate
+## upstream of every value knob is what this project has been caught by four
+## times. Each man is filed under the first test he fails, in the order they are
+## applied, so the rows read down like the function does.
+const BEHIND_WHY := [
+	"not his job", "under pressure", "too far from the ball", "ball too deep",
+	"behind the ball", "already offside", "run too short", "run too long",
+	"on the list",
+]
+const BOX_WHY := [
+	"not his job", "too far from goal", "not in their half", "already offside",
+	"no point free for him", "on the list",
+]
+const WIDE_WHY := [
+	"not his job", "ball already on his flank", "too far to run", "on the list",
+]
 
 
 ## Sizes the per-player arrays for `n` players and zeroes every count. The
@@ -212,9 +250,9 @@ func start(n: int) -> void:
 	offered.resize(SimOffBall.KIND_NAMES.size())
 	weight.resize(SimOffBall.KIND_NAMES.size())
 	shot.resize(SimOffBall.KIND_NAMES.size())
-	behind_why.resize(SimOffBall.BEHIND_WHY.size())
-	box_why.resize(SimOffBall.BOX_WHY.size())
-	wide_why.resize(SimOffBall.WIDE_WHY.size())
+	behind_why.resize(BEHIND_WHY.size())
+	box_why.resize(BOX_WHY.size())
+	wide_why.resize(WIDE_WHY.size())
 	for i in behind_why.size():
 		behind_why[i] = 0
 	for i in box_why.size():
@@ -223,13 +261,13 @@ func start(n: int) -> void:
 		wide_why[i] = 0
 	behind_gap_sum = 0.0
 	behind_gap_n = 0
-	box_target.resize(SimOffBall.BOX_TARGETS.size())
+	box_target.resize(BOX_TARGETS.size())
 	for i in box_target.size():
 		box_target[i] = 0
-	box_ease.resize(SimOffBall.BOX_EASE_NAMES.size())
+	box_ease.resize(BOX_EASE_NAMES.size())
 	for i in box_ease.size():
 		box_ease[i] = 0
-	meet_ease.resize(SimOffBall.MEET_EASE_NAMES.size())
+	meet_ease.resize(MEET_EASE_NAMES.size())
 	for i in meet_ease.size():
 		meet_ease[i] = 0
 	switched.resize(SimOffBall.KIND_NAMES.size())
@@ -308,7 +346,7 @@ func note_channel(ctx: SimContext, team: int, point: Vector3, line: float, dir: 
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.is_keeper:
 			continue
-		if absf(o.pos.x * dir - line) > SimOffBall.BEHIND_LINE_BAND:
+		if absf(o.pos.x * dir - line) > SimOfferPoints.BEHIND_LINE_BAND:
 			continue
 		nearest = minf(nearest, absf(o.pos.z - point.z))
 	if not is_inf(nearest):

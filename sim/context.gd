@@ -25,7 +25,7 @@ var value: SimValueField
 
 ## Where the shape thinks the ball is: the ball's position, followed at a walk.
 ##
-## The formation's stations slide with the ball (`SimMovement.BALL_PULL_X`), and
+## The formation's stations slide with the ball (`SimShape.BALL_PULL_X`), and
 ## reading the live ball meant every station in the side moved at the ball's own
 ## speed times the pull. Measured off `diagnose`'s `Holding the shape`, the point
 ## a man was running at moved at 4 to 7 m/s while he was allowed 1.9 to hold
@@ -211,7 +211,7 @@ var offer_check_until := PackedInt32Array()
 ## Where a show holds, a stride short of its point, until the ball is coming.
 var offer_hold_point := PackedVector3Array()
 ## Whether a cross is coming, per side: the tick it was last asked and the tick
-## the answer holds until. See `SimOffBall._cross_coming`.
+## the answer holds until. See `SimOfferPoints.cross_coming`.
 var cross_tick := [-1, -1]
 var cross_until := [-1, -1]
 ## Who takes which of the three box points, per side, held for the tick it was
@@ -238,11 +238,11 @@ var chase_role := PackedInt32Array()
 ## race, and recomputing it for that would be walking the forecast twice.
 var chase_time := PackedFloat32Array()
 ## Whether this player is currently in a race, latched. See
-## `SimMovement._contest_pace`.
+## `SimMovement.contest_pace`.
 var contest_latch := PackedInt32Array()
 ## Which side of the ball each support presser chose to close, latched for the
 ## length of his press and zero when he is not pressing. See
-## `SimMovement._support_press_point`, which is the only reader and the only
+## `SimDefending.support_press_point`, which is the only reader and the only
 ## writer.
 var press_side := PackedFloat32Array()
 ## The man whose passing lane each support presser is standing in, latched for

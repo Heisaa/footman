@@ -89,10 +89,10 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"], SimTelemetry.Touch.THROUGH_BALL, xv, ft)
 		SimDecision.Action.LOFTED_PASS:
 			SimTouch.lofted_pass(ctx, player, c["point"], c["flight"], c["target"], SimTelemetry.Touch.LOFTED_PASS,
-				SimTouch.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimTouch.LOFT_CURL, SimTouch.LOFT_CURL_SIGMA), xv, ft)
+				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.LOFT_CURL, SimStrikeModel.LOFT_CURL_SIGMA), xv, ft)
 		SimDecision.Action.CROSS:
 			SimTouch.lofted_pass(ctx, player, c["point"], c["flight"], c["target"], SimTelemetry.Touch.CROSS,
-				SimTouch.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimTouch.CROSS_CURL, SimTouch.CROSS_CURL_SIGMA), xv, ft)
+				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.CROSS_CURL, SimStrikeModel.CROSS_CURL_SIGMA), xv, ft)
 
 
 # --- The planted foot -------------------------------------------------------
@@ -179,7 +179,7 @@ const CROSS_BLOCK_CLIMB := 6.0
 ## dead-ball kick, whose release is `SimSetPiece.release`.
 static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: float,
 		restart := false) -> void:
-	var ticks := SimTouch.windup_ticks(seconds)
+	var ticks := SimStrikeModel.windup_ticks(seconds)
 	seconds = float(ticks) * SimConsts.DT
 	player.strike_at = ctx.tick_index + ticks
 	player.strike_act = {"c": c, "restart": restart, "seconds": seconds, "ticks": ticks,
@@ -192,9 +192,9 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	var line_dir := line.normalized()
 	# The foot the strike will be on, read on the body after the run-up's
 	# turn -- the same line the strike reads. The backswing is posed on it.
-	var foot := SimTouch.striking_foot(player, SimTouch.faced_line(player, line, seconds))
+	var foot := SimStrikeModel.striking_foot(player, SimStrikeModel.faced_line(player, line, seconds))
 	player.anim_foot = foot
-	# +Z is his right when he faces +X (`SimTouch.lateral_of`); the plant
+	# +Z is his right when he faces +X (`SimStrikeModel.lateral_of`); the plant
 	# foot is the other one, and he stands to its side.
 	var right := line_dir.cross(Vector3.UP)
 	var beside := right * (-PLANT_BESIDE if foot == SimAttributes.FOOT_RIGHT else PLANT_BESIDE)
@@ -213,9 +213,9 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	var plant_seconds := float(ticks - run_ticks) * SimConsts.DT
 	player.strike_act["plant_tick"] = ctx.tick_index + run_ticks
 	# The run-up turns the hips onto the line, by the turn the price read
-	# (`SimTouch.windup_turn`), spread over the wind-up and landed on the
+	# (`SimStrikeModel.windup_turn`), spread over the wind-up and landed on the
 	# strike tick.
-	var turn := SimTouch.windup_turn(player, line, seconds)
+	var turn := SimStrikeModel.windup_turn(player, line, seconds)
 	# Committed a tick past the strike: the strike tick's own step is still
 	# his, and `fire` ends the commit. Uncommitted for that one step, the
 	# steer had him for a tick before the swing.
@@ -390,7 +390,7 @@ static func play_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# the spot the option priced is the spot the touch goes to.
 		var chosen := recv_dir if recv_dir != Vector3.ZERO \
 			else safe_direction(ctx, player, SimDecision.HOLD_AHEAD)
-		SimTouch.first_touch(ctx, player, chosen)
+		SimReceive.first_touch(ctx, player, chosen)
 		return
 	var dir := safe_direction(ctx, player, SimDecision.HOLD_AHEAD)
 	player.settling = true
@@ -559,7 +559,7 @@ static func one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, ta
 	return ctx.value.xt_at(player.team, target, ctx.pitch) * back * ONE_TWO_RETURN
 
 
-## The body's charge on a carry along `dir`: the hips' (`SimTouch.facing_control`),
+## The body's charge on a carry along `dir`: the hips' (`SimStrikeModel.facing_control`),
 ## or the run's when he is going that way already, whichever is kinder.
 ##
 ## A carry is several touches along the run, and the first is the only one the
@@ -572,7 +572,7 @@ const CARRY_RUN_SPEED := 2.0
 
 
 static func carry_facing(player: SimPlayer, dir: Vector3) -> float:
-	var hips := SimTouch.facing_control(player, dir)
+	var hips := SimStrikeModel.facing_control(player, dir)
 	var run := SimConsts.horizontal(player.vel)
 	if run.length() < CARRY_RUN_SPEED:
 		return hips

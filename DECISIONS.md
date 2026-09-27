@@ -217,7 +217,7 @@ throw, the celebration, the dive and the heave of an exhausted man all scaled
 the whole figure, and the owner did not like the look. Every pose is joints and
 position now; the figure keeps its shape.
 
-**A kick is posed on the foot that struck it.** `SimTouch.striking_foot` already
+**A kick is posed on the foot that struck it.** `SimStrikeModel.striking_foot` already
 decided which foot every footed touch was played with; the snapshot now carries
 it (`player_foot`) and the kick and the hold are mirrored onto it, so a
 left-footer reads as one.

@@ -66,7 +66,7 @@ const CHALLENGE_FOUL_BEHIND := 2.4
 ## a challenge every 2.7 seconds and roughly eighty fouls a side.
 const CHALLENGE_COMMIT_PER_SECOND := 0.5
 ## And the step-in multiplies it: a defender who has arrived and is being run
-## at goes in where a jockey waits (`SimMovement.step_in_weight`). At four
+## at goes in where a jockey waits (`SimDefending.step_in_weight`). At four
 ## the roll is 2 a second, a challenge inside half a second on average. A
 ## first value, untuned.
 const STEP_IN_COMMIT := 4.0
@@ -196,7 +196,7 @@ static func _ready_for(ctx: SimContext, p: SimPlayer) -> bool:
 ## striker in his eyes, otherwise the tick the ball came into his view --
 ## negative while it still has not. His own side's ball is always news he had.
 ## The clock `_ready_for` runs reach on, public so the chase can run its legs on
-## it too (`SimMovement._recompute_target`): one answer to one question.
+## it too (`SimMovement.recompute_target`): one answer to one question.
 static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 	var ball := ctx.ball
 	if ball.last_touch_player < 0:
@@ -571,7 +571,7 @@ static func _add_challengers(ctx: SimContext) -> void:
 			continue
 		var commit := CHALLENGE_COMMIT_PER_SECOND * SimConsts.DT * lerpf(0.5, 1.6, p.attrs.aggression)
 		# The step-in, read off the same body the movement reads it off.
-		var step := SimMovement.step_in_go(ctx, p, carrier, ball.ground_pos())
+		var step := SimDefending.step_in_go(ctx, p, carrier, ball.ground_pos())
 		commit *= 1.0 + step * (STEP_IN_COMMIT - 1.0)
 		# 0 is directly behind the carrier, 1 is square in front of him.
 		var frontness: float = 0.5 * (clampf((to / d).dot(heading), -1.0, 1.0) + 1.0)
@@ -720,7 +720,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 	# runs on loose and both of them have to go and get it.
 	# A challenge landing inside the wind-up: the man who holds it off gets
 	# his strike away now, rushed by the share of the swing he had left --
-	# `SimTouch.aim_sigma` and `strike_scale` price that share as the
+	# `SimStrikeModel.aim_sigma` and `strike_scale` price that share as the
 	# backlift he did not have. He does not decide again here. The loser's
 	# wind-up was cancelled above: that is the tackle.
 	if winner.strike_at >= 0:

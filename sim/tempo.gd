@@ -164,7 +164,7 @@ static func _next(ctx: SimContext, team: int, current: int) -> Dictionary:
 			# way back to the keeper is a settle at once.
 			if x < -third - MARGIN and pressure < FREE_PRESSURE:
 				return {"phase": SETTLE, "cause": Cause.PLAYED_BACK}
-			var mid := SimOffBall.opponents_midfield_line(ctx, team)
+			var mid := SimOfferPoints.opponents_midfield_line(ctx, team)
 			var back: float = third - MARGIN
 			if not is_inf(mid):
 				back = minf(back, mid - MARGIN)
@@ -182,15 +182,15 @@ static func _next(ctx: SimContext, team: int, current: int) -> Dictionary:
 
 
 ## Whether this man stands between the opponents' midfield and their back
-## line, inside both by `BETWEEN_MARGIN`. The pocket `SimOffBall._pocket_point`
+## line, inside both by `BETWEEN_MARGIN`. The pocket `SimOfferPoints.pocket_point`
 ## sends a link player to, read off the man instead of the station.
 static func between_the_lines(ctx: SimContext, p: SimPlayer) -> bool:
-	var mid := SimOffBall.opponents_midfield_line(ctx, p.team)
+	var mid := SimOfferPoints.opponents_midfield_line(ctx, p.team)
 	if is_inf(mid):
 		return false
 	var dir := ctx.pitch.attack_dir(p.team)
 	var line: float = SimReferee.offside_line(ctx, p.team) * dir
-	if line - mid < SimOffBall.POCKET_GAP:
+	if line - mid < SimOfferPoints.POCKET_GAP:
 		return false
 	var x := p.pos.x * dir
 	return x > mid + BETWEEN_MARGIN and x < line - BETWEEN_MARGIN

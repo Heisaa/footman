@@ -10,11 +10,11 @@ extends RefCounted
 ## it, to within a stride.
 ##
 ## A ball arriving with pace on it is not that act at all. `SimExecution.play_hold` sends it
-## to `SimTouch.first_touch`, which is a cushion and not a stop: an ordinary one
+## to `SimReceive.first_touch`, which is a cushion and not a stop: an ordinary one
 ## leaves 2.6 to 3.5 m/s on the ball, one to two and a half metres of it, in a
 ## direction the receiver only partly chooses. Scored at his feet, that was the
 ## settling touch's bug in miniature -- the option said the ball stays here and
-## the engine then moved it. `SimTouch.first_touch_drift` is the execution's own
+## the engine then moved it. `SimReceive.first_touch_drift` is the execution's own
 ## model asked in advance, so the two layers cannot drift apart again.
 ##
 ## Since `SimDecision.hold_score` went in this feeds the loss term alone -- where the ball
@@ -32,7 +32,7 @@ static func _hold_rest_point(ctx: SimContext, player: SimPlayer, uncontrolled: b
 	if not uncontrolled:
 		return player.pos
 	var dir := recv_dir if recv_dir != Vector3.ZERO else SimExecution.safe_direction(ctx, player, SimDecision.HOLD_AHEAD)
-	var drift := SimTouch.first_touch_drift(ctx, player, dir)
+	var drift := SimReceive.first_touch_drift(ctx, player, dir)
 	return ctx.pitch.clamp_to_pitch(ctx.ball.ground_pos() + drift, 1.0)
 
 
@@ -89,7 +89,7 @@ static func receive_direction(ctx: SimContext, player: SimPlayer) -> Vector3:
 
 
 static func _receive_worth(ctx: SimContext, player: SimPlayer, dir: Vector3) -> float:
-	var drift := SimTouch.first_touch_drift(ctx, player, dir)
+	var drift := SimReceive.first_touch_drift(ctx, player, dir)
 	var run := SimConsts.horizontal_length(drift)
 	# A drift the grass cannot hold is not a direction, and the clamped point
 	# must not be scored in its place -- clamping hides that it was outside.
@@ -143,7 +143,7 @@ static func add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, reg
 	# this success, so it stays what the owner asked for: something a man with bad
 	# control does occasionally and a good one rarely.
 	# Only for a ball already at his feet. A ball arriving with pace is taken by
-	# `SimTouch.first_touch`, which is a cushion and not a stop -- it leaves pace
+	# `SimReceive.first_touch`, which is a cushion and not a stop -- it leaves pace
 	# on the ball and the man running onto it keeps up with it, which is what
 	# taking one down on the move is.
 	if not uncontrolled:
@@ -208,7 +208,7 @@ static func add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	# The shot he cannot hit facing this way.
 	var goal_dist := SimConsts.horizontal_length(goal - from)
 	if goal_dist <= 36.0 and goal_dist > 1.0:
-		var scale := SimTouch.strike_scale(player, goal - from)
+		var scale := SimStrikeModel.strike_scale(player, goal - from)
 		if scale < SET_FACING:
 			var q := SimShotOptions.expected_goals(ctx, player, from, Vector3(goal.x, 0.9, 0.0))
 			# The shot once he is over it, against the defence as it will be then.

@@ -105,7 +105,7 @@ static func _lofted(ctx: SimContext, mate: SimPlayer, first_time: bool) -> Dicti
 	return {
 		"action": SimDecision.Action.LOFTED_PASS,
 		"point": Vector3(mate.pos.x, 0.0, mate.pos.z),
-		"flight": SimTouch.lofted_flight(SimConsts.horizontal_length(mate.pos - ctx.ball.pos)),
+		"flight": SimStrikeModel.lofted_flight(SimConsts.horizontal_length(mate.pos - ctx.ball.pos)),
 		"target": mate.id,
 		"first_time": first_time,
 	}
@@ -237,13 +237,13 @@ func _a_challenge_inside_it_rushes_the_strike() -> void:
 			break
 	_place(ctx, holder, mate, 0.0)
 	var dir := Vector3(ctx.pitch.attack_dir(holder.team), 0.0, 0.0)
-	var full := SimTouch.strike_scale(holder, dir)
+	var full := SimStrikeModel.strike_scale(holder, dir)
 	holder.rushed = 1.0
-	check_near(SimTouch.strike_scale(holder, dir), full * SimTouch.STRIKE_BEHIND, 1e-4,
+	check_near(SimStrikeModel.strike_scale(holder, dir), full * SimStrikeModel.STRIKE_BEHIND, 1e-4,
 		"a strike with no swing behind it has the range of one struck with no backlift")
-	var calm := SimTouch.aim_sigma(ctx, holder, 0.6, 20.0, SimTouch.GROUND_AIM_BASE, dir)
+	var calm := SimStrikeModel.aim_sigma(ctx, holder, 0.6, 20.0, SimStrikeModel.GROUND_AIM_BASE, dir)
 	holder.rushed = 0.0
-	check_near(calm, SimTouch.aim_sigma(ctx, holder, 0.6, 20.0, SimTouch.GROUND_AIM_BASE, dir)
+	check_near(calm, SimStrikeModel.aim_sigma(ctx, holder, 0.6, 20.0, SimStrikeModel.GROUND_AIM_BASE, dir)
 		* SimTouch.FIRST_TIME_HARD, 1e-4, "and the aim error of the hardest first-time ball")
 
 	var c := _lofted(ctx, mate, false)
@@ -320,7 +320,7 @@ func _the_readers_read_the_backlift() -> void:
 
 
 ## The run-up turns the hips onto the strike line by the turn the price read
-## (`SimTouch.windup_turn`): the decision prices the strike on the body the
+## (`SimStrikeModel.windup_turn`): the decision prices the strike on the body the
 ## wind-up leaves him with (`faced_line`), and at the strike he has it.
 func _the_run_up_turns_the_hips_onto_the_line() -> void:
 	var m := _settled_match()
@@ -340,11 +340,11 @@ func _the_run_up_turns_the_hips_onto_the_line() -> void:
 	holder.facing = atan2(line.z, line.x) + PI * 0.5
 	var c := _lofted(ctx, mate, false)
 	var seconds := SimExecution.windup_of(ctx, holder, c)
-	var turn := SimTouch.windup_turn(holder, line, seconds)
+	var turn := SimStrikeModel.windup_turn(holder, line, seconds)
 	check_between(absf(turn), 0.5, PI * 0.5 + 1e-4, "four tenths of wind-up turns him a good part of the way round")
-	check_less(SimTouch.off_axis(holder, SimTouch.faced_line(holder, line, seconds)),
-		SimTouch.off_axis(holder, line) - 0.05, "and the price reads the body after the turn")
-	check_equal(SimTouch.windup_turn(holder, line, 0.0), 0.0, "a first-time strike turns nothing")
+	check_less(SimStrikeModel.off_axis(holder, SimStrikeModel.faced_line(holder, line, seconds)),
+		SimStrikeModel.off_axis(holder, line) - 0.05, "and the price reads the body after the turn")
+	check_equal(SimStrikeModel.windup_turn(holder, line, 0.0), 0.0, "a first-time strike turns nothing")
 	var before := holder.facing
 	SimExecution.execute(ctx, holder, c, false)
 	check_near(holder.plant_face, before + turn, 1e-6, "the body is committed to land the turn on the strike")
@@ -378,7 +378,7 @@ func _receive_forecast_is_an_intent() -> void:
 	ctx.ball.intended_target = p.id
 	ctx.ball.last_touch_player = 8
 	ctx.ball.last_touch_team = p.team
-	SimMovement._assign_chasers(ctx)
+	SimChase.assign_chasers(ctx)
 	var snap := SimSnapshot.new()
 	m.write_snapshot(snap)
 	check(snap.player_receive_tick[p.id] > ctx.tick_index, "named receiver prepares before arrival")

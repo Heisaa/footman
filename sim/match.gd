@@ -658,7 +658,7 @@ func _record_trace() -> void:
 	facings.resize(ctx.players.size())
 	for i in ctx.players.size():
 		var p := ctx.players[i]
-		stations[i] = SimMovement.shape_position(ctx, p)
+		stations[i] = SimShape.shape_position(ctx, p)
 		targets[i] = p.move_target
 		errands[i] = p.errand
 		facings[i] = p.facing
@@ -761,5 +761,5 @@ func _write_receive_forecast(snap: SimSnapshot) -> void:
 		snap.player_receive_pos[id] = point
 		var previous := ctx.ball.pos if i == 0 else trajectory.points[i - 1]
 		snap.player_receive_in[id] = (point - previous) / SimConsts.FORECAST_DT
-		snap.player_receive_foot[id] = SimTouch.striking_foot(p, p.heading_dir())
+		snap.player_receive_foot[id] = SimStrikeModel.striking_foot(p, p.heading_dir())
 		return

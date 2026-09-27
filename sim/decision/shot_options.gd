@@ -73,9 +73,9 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	var trivela := false
 	var straight_blockers := shot_blockers(ctx, player, from, aim)
 	if straight_blockers > 0:
-		var foot_sign: float = 1.0 if SimTouch.striking_foot(player, aim - from) \
+		var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, aim - from) \
 			== SimAttributes.FOOT_RIGHT else -1.0
-		var meant: float = SimTouch.SHOT_CURL_BENT \
+		var meant: float = SimStrikeModel.SHOT_CURL_BENT \
 			* clampf(player.attrs.technique, 0.0, 1.0) * foot_sign
 		var speed: float = lerpf(SimConsts.SHOT_SPEED_MIN, SimConsts.SHOT_SPEED_MAX,
 			clampf(power * lerpf(0.65, 1.0, player.attrs.power), 0.0, 1.0))
@@ -237,11 +237,11 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, shot_power(d), first_time)
 	# And whether there is a shot there at all from where his body is pointing
 	# -- after the run-up has turned him onto the line (`faced_line`).
-	# `SimTouch.shot` scales the strike by the same number, so the chance the
+	# `SimOffBallTally.shot` scales the strike by the same number, so the chance the
 	# engine prices and the ball it then hits are the same event: a man with the
 	# goal over his shoulder gets a scuffed poke, and the way to a real shot is to
 	# turn first.
-	base *= SimTouch.strike_scale(player, SimTouch.faced_line(player, aim - from, windup))
+	base *= SimStrikeModel.strike_scale(player, SimStrikeModel.faced_line(player, aim - from, windup))
 	# The two things the model was blind to, and only those two
 	# (`docs/THE_FOOTBALL.md` 2). The trap this proposal names is double-counting:
 	# `aim_sigma` prices skill, pressure, speed, distance, composure, facing and
@@ -344,7 +344,7 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 	SimDecision.candidates.append({
 		"action": SimDecision.Action.SHOOT,
 		# Solved as a dropping arc: the aim is the grass just over the line, and
-		# `SimTouch.shot` lofts it there. The keeper's save model still gets its
+		# `SimOffBallTally.shot` lofts it there. The keeper's save model still gets its
 		# say from the forecast, which is what makes a bad chip a catch.
 		"aim": Vector3(goal.x + ctx.pitch.attack_dir(player.team) * 0.8, 0.0, 0.0),
 		"chip": true,
@@ -378,7 +378,7 @@ static func _chip_quality(ctx: SimContext, player: SimPlayer, from: Vector3, goa
 	# The whole point of the act: the further out he is, the more net is behind
 	# him, and on his line there is nothing to chip over at all.
 	base *= clampf((off_line - CHIP_KEEPER_OUT) / 6.0, 0.0, 1.0)
-	base *= SimTouch.strike_scale(player, goal - from)
+	base *= SimStrikeModel.strike_scale(player, goal - from)
 	# Only a body close to the striker can block a ball that leaves the ground.
 	var blockers := 0
 	for oid in ctx.opponent_ids(player.team):

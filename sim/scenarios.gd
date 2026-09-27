@@ -40,7 +40,7 @@ const RECOVERY_PACE := 4.5
 ## the ball is struck measures the delivery and nothing else, which is what the
 ## empty-box rows are for; this is the other half of the same chain -- the ball
 ## into an area that is being attacked -- and the pair differ in exactly this.
-## Twelve metres is about three seconds, which is `SimOffBall.BOX_WINDOW`: the
+## Twelve metres is about three seconds, which is `SimOfferPoints.BOX_WINDOW`: the
 ## lead the engine's own run is priced against.
 const ARRIVAL_BACK := 12.0
 const ARRIVAL_PACE := 4.0
@@ -418,13 +418,13 @@ static func cross_open() -> SimScenario:
 			# The ball, struck the way `SimPassOptions.add_crosses` would strike it:
 			# at one of the three points the cross is aimed at, hung up rather
 			# than whipped, with the bend a cross carries.
-			var targets := SimOffBall.box_targets(ctx, team, ball_at)
+			var targets := SimOfferPoints.box_targets(ctx, team, ball_at)
 			var aim: Vector3 = targets[1]
-			aim.y = SimTouch.CROSS_ARRIVE
+			aim.y = SimStrikeModel.CROSS_ARRIVE
 			var from := Vector3(ball_at.x, SimConsts.BALL_RADIUS + 0.1, ball_at.z)
-			var flight: float = SimTouch.cross_hang(
+			var flight: float = SimStrikeModel.cross_hang(
 				SimConsts.horizontal_length(aim - from))
-			var spin := Vector3.UP * SimTouch.CROSS_CURL * crosser.attrs.technique
+			var spin := Vector3.UP * SimStrikeModel.CROSS_CURL * crosser.attrs.technique
 			var vel := ctx.ballistics.solve_lofted(from, aim, flight, ctx.env, spin)
 			# Each man a stride short of his point and moving on to it.
 			#
@@ -511,7 +511,7 @@ static func _cross(name: String, title: String, expect: String, along: float,
 ## `n` of ours already running at the box, held short of the points the ball is
 ## aimed at.
 ##
-## The points are `SimOffBall.box_targets`, which is where the cross is aimed and
+## The points are `SimOfferPoints.box_targets`, which is where the cross is aimed and
 ## where the engine's own run goes, so a loaded row asks about the ball and the
 ## finish rather than about a geometry nothing else uses. Nearest the goal first,
 ## because that is who would be in the move; the crosser is never one of them.
@@ -520,7 +520,7 @@ static func _arrivals(ctx: SimContext, team: int, n: int, ball_at: Vector3,
 	if n <= 0:
 		return
 	var dir := ctx.pitch.attack_dir(team)
-	var targets := SimOffBall.box_targets(ctx, team, ball_at)
+	var targets := SimOfferPoints.box_targets(ctx, team, ball_at)
 	var pool: Array[SimPlayer] = []
 	for p in ctx.players:
 		if p.team != team or p.is_keeper or p.id == crosser.id:
@@ -561,7 +561,7 @@ static func _widest(ctx: SimContext, team: int, across: float, ball_at: Vector3)
 	for p in ctx.players:
 		if p.team != team or p.is_keeper:
 			continue
-		var z: float = SimMovement.shape_position(ctx, p, ball_at).z * side
+		var z: float = SimShape.shape_position(ctx, p, ball_at).z * side
 		if z > best_z:
 			best_z = z
 			best = p
@@ -874,7 +874,7 @@ static func through_ball() -> SimScenario:
 
 ## The offside trap, sprung. Their back line with the trap turned right up, the
 ## ball played *back* to a midfielder twelve metres in front of it -- the
-## trigger `SimMovement._consider_trap` reads -- and two forwards a stride
+## trigger `SimDefending.consider_trap` reads -- and two forwards a stride
 ## onside, moving. What the row measures is whether the line steps and whether
 ## the runner is caught: `--acts` prints offsides per trial.
 static func offside_trap() -> SimScenario:
@@ -998,9 +998,9 @@ static func build_up() -> SimScenario:
 ## A midfielder receiving between the lines with his back to goal and a man on
 ## him.
 ##
-## The pocket is built (`SimOffBall._pocket_point`); what is untested is what
-## happens to a man who gets there. Turning is `SimTouch.first_touch` and the
-## half-turn is `SimMovement._orient_receiver`, and neither has ever been watched
+## The pocket is built (`SimOfferPoints.pocket_point`); what is untested is what
+## happens to a man who gets there. Turning is `SimReceive.first_touch` and the
+## half-turn is `SimMovement.orient_receiver`, and neither has ever been watched
 ## in the one situation they exist for.
 static func pocket() -> SimScenario:
 	return _make("pocket", "receiving between the lines, back to goal, marked",

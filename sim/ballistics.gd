@@ -383,7 +383,7 @@ func solve_lofted(from: Vector3, to: Vector3, flight_time: float, env: SimEnv, s
 	# measured along the line of the ball -- how far it got and how long it took.
 	# A curled ball's whole point is that it does not travel along that line, and
 	# nothing here was looking sideways: measured, a cross at the engine's own
-	# `SimTouch.CROSS_CURL` came down **1.5 m** off its target, and at a
+	# `SimStrikeModel.CROSS_CURL` came down **1.5 m** off its target, and at a
 	# footballer's spin it was six. Every bend the game could put on a ball was
 	# therefore a bend away from where it was aimed, which is why there was
 	# almost none. `solve_direct` had the same hole; it is closed the same way,

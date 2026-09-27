@@ -26,7 +26,7 @@ const LOFTED_BIAS := 0.30
 ## fifty-odd metres and a goalkeeper's kick is more, and `switch` measured what
 ## that costs -- the free man on the far side was 54 m away, so the ball the
 ## scenario is named for was never a candidate and the first decision of every
-## trial was twelve carries and a hold. `SimTouch.strike_range` still caps every
+## trial was twelve carries and a hold. `SimStrikeModel.strike_range` still caps every
 ## ball by the man striking it, so this is a ceiling on the act and not a promise
 ## about anybody's leg.
 const MAX_LOFTED_PASS := 55.0
@@ -117,13 +117,13 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		var raw_distance := SimConsts.horizontal_length(believed - from)
 		# How long a ball he can hit this way at all. A pass played across or
 		# behind the body is not a shorter version of the same pass, it is a
-		# different act with a fraction of the range -- see `SimTouch.strike_scale`,
+		# different act with a fraction of the range -- see `SimStrikeModel.strike_scale`,
 		# which `ground_pass` and `lofted_pass` clamp the struck ball to. Gating the
 		# candidate on the same number is what stops the engine scoring a
 		# forty-metre diagonal off a man's back foot, choosing it, and then playing
 		# a fifteen-metre one. The way to the long ball is to turn and hit it.
-		var ground_reach := SimTouch.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS)
-		var air_reach := SimTouch.strike_range(player, believed - from, MAX_LOFTED_PASS)
+		var ground_reach := SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS)
+		var air_reach := SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS)
 
 		# A ball he cannot hit only because of where his body points is not
 		# refused, it is deferred: the setting touch is the act that buys it.
@@ -482,7 +482,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var t_distance := SimConsts.horizontal_length(target - from)
 			if target.x * attack_dir < line - BEHIND_BREAK:
 				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)
-			elif t_distance <= 4.0 or t_distance > SimTouch.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0):
+			elif t_distance <= 4.0 or t_distance > SimStrikeModel.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0):
 				# Refused on range, and the distance is filed: the lofted ball
 				# over the top serves 24-55 m, so a refusal inside that band is
 				# a man another act can still reach.
@@ -496,7 +496,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var t_windup := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
 					0.0, uncontrolled)
 				# A ball the runner beats to the spot is not a ball he chases.
-				# `SimDecisionTally.BEHIND_ARRIVE` slows the strike so a chasing man can close on
+				# `SimPassModel.BEHIND_ARRIVE` slows the strike so a chasing man can close on
 				# it, and on an aim clamped inside the meeting point that
 				# slowness is the ball that crawls into his back (owner,
 				# 2026-09-01). When he is there first by a stride it is struck
@@ -571,11 +571,11 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		if raw_distance <= air_reach and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)):
 			# Flight time, which is the whole character of a ball in the air: ask
 			# for a long one and the solver lobs it, ask for a short one and it
-			# drives it. `SimTouch.lofted_flight` owns the rule and its own note
+			# drives it. `SimStrikeModel.lofted_flight` owns the rule and its own note
 			# has the knee it sits on -- it was a second copy here and a third in
 			# `add_crosses`, and the accuracy model now needs the same number to
 			# work out the angle the ball leaves at.
-			var flight: float = SimTouch.lofted_flight(raw_distance)
+			var flight: float = SimStrikeModel.lofted_flight(raw_distance)
 			# Where he is going, not where he is pointing. This was
 			# `believed + mate.vel * flight * 0.55` -- dead reckoning on the
 			# velocity he happens to have, which is the exact defect `SimPassModel.lead_point`
@@ -657,7 +657,7 @@ const CROSS_WIDE := 0.45
 ## Two links are still thin and they are different problems. The offer rate has not
 ## moved at all (11.7% to 11.8%) and is a generation question. The last one is
 ## **delivery**: a cross reaches the area under a quarter of the time, and the
-## reason is `SimTouch.long_sigma`, whose range error at 20-40 m was *measured
+## reason is `SimStrikeModel.long_sigma`, whose range error at 20-40 m was *measured
 ## against the integrator* by `./run.sh strike` and is the authority. So it is not
 ## a bug to be fixed here -- it is either a physical statement the engine should
 ## keep and the aim points should respect, or a tuning-freeze decision
@@ -772,7 +772,7 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 	var offered := false
 	for point in targets:
 		var distance := SimConsts.horizontal_length(point - from)
-		if distance < 6.0 or distance > SimTouch.strike_range(player, point - from, SimDecision.MAX_GROUND_PASS):
+		if distance < 6.0 or distance > SimStrikeModel.strike_range(player, point - from, SimDecision.MAX_GROUND_PASS):
 			continue
 		var pace := SimPassModel.arrival_pace(ctx, distance, player.team)
 		var travel := ctx.ballistics.ground_travel_time(
@@ -890,7 +890,7 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 	# from `SimOffBall` rather than written out again here, because the ball and
 	# the run have to be aimed at the same three points or neither is worth
 	# anything -- which is what they were, in two copies, until one of them moved.
-	var targets := SimOffBall.box_targets(ctx, player.team, from)
+	var targets := SimOfferPoints.box_targets(ctx, player.team, from)
 	var off_balance: float = 1.0
 	if uncontrolled:
 		off_balance = lerpf(0.3, 0.7, player.attrs.first_touch * player.attrs.technique)
@@ -905,17 +905,17 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 	for i in targets.size():
 		var point: Vector3 = targets[i]
 		var distance := SimConsts.horizontal_length(point - from)
-		if distance < CROSS_FROM or distance > SimTouch.strike_range(player, point - from, MAX_LOFTED_PASS):
+		if distance < CROSS_FROM or distance > SimStrikeModel.strike_range(player, point - from, MAX_LOFTED_PASS):
 			continue
 		# The two flights this ball could have: whipped in, or hung up. Which one
 		# is struck is decided below by the man it is for.
-		var whipped: float = SimTouch.cross_flight(distance)
-		var hung: float = SimTouch.cross_hang(distance)
+		var whipped: float = SimStrikeModel.cross_flight(distance)
+		var hung: float = SimStrikeModel.cross_hang(distance)
 		# Who is attacking it, and the man who has claimed the point is that man.
-		# `SimOffBall.box_claimant` is the run being made right now; the race below
+		# `SimOfferPoints.box_claimant` is the run being made right now; the race below
 		# is the fallback for a ball into an area nobody has set off for yet, which
 		# is still a cross a footballer plays.
-		var mate := SimOffBall.box_claimant(ctx, player.team, from, i)
+		var mate := SimOfferPoints.box_claimant(ctx, player.team, from, i)
 		var arrive := INF
 		if mate >= 0 and mate != player.id:
 			arrive = SimValueField.time_to_arrive(ctx.players[mate], point,
@@ -923,7 +923,7 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 		# He has to be able to get there, claim or no claim -- but the ball can
 		# wait for him, up to the hung flight, so what he is measured against is
 		# the slowest ball rather than the fastest. The run's own window
-		# (`SimOffBall.BOX_WINDOW`) allows a man four seconds away and no cross
+		# (`SimOfferPoints.BOX_WINDOW`) allows a man four seconds away and no cross
 		# hangs that long.
 		if mate == player.id or arrive > hung + CROSS_LATE:
 			mate = -1

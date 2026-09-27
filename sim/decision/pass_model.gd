@@ -188,7 +188,7 @@ static func behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from
 	# ball arrives first and rolls on ahead of the runner, which is a ball into
 	# the channel and not one into his back. Under the range gate's own cap so
 	# the clamped ball is still offered.
-	aim = SimTouch.clamp_to_reach(player, from, aim, (SimDecision.MAX_GROUND_PASS + 6.0) * 0.97)
+	aim = SimStrikeModel.clamp_to_reach(player, from, aim, (SimDecision.MAX_GROUND_PASS + 6.0) * 0.97)
 	return keep_in_play(ctx, aim)
 
 
@@ -380,7 +380,7 @@ static func arrival_gain(ctx: SimContext, team: int, point: Vector3, believed: V
 	if run.length() > 0.5:
 		onto = clampf(run.normalized().dot(to_goal), 0.0, 1.0)
 	else:
-		# The body he has opened while the ball travelled (`_orient_receiver`),
+		# The body he has opened while the ball travelled (`SimMovement.orient_receiver`),
 		# not the way his last run left him.
 		onto = clampf(receiver.heading_dir().dot(to_goal), 0.0, 1.0)
 	if onto <= 0.01:
@@ -542,12 +542,12 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# choosing to turn, or to give it to the man he can see instead.
 	var tolerance := pass_tolerance(distance) * (SPACE_TOLERANCE if into_space else 1.0)
 	# A ball into space is aimed at grass and a ball to feet is aimed at a man, so
-	# only the first of them can be the wrong *length*. See `SimTouch.LONG_NONE`.
+	# only the first of them can be the wrong *length*. See `SimStrikeModel.LONG_NONE`.
 	# On the body the wind-up leaves him with, not the one he has now
-	# (`SimTouch.faced_line`): the run-up turns him onto the line.
-	var struck := SimTouch.execution_accuracy(ctx, player, player.attrs.passing, distance,
-		SimTouch.GROUND_AIM_BASE, tolerance, SimTouch.faced_line(player, to - from, windup),
-		SimTouch.LONG_GROUND if into_space else SimTouch.LONG_NONE)
+	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
+	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
+		SimStrikeModel.GROUND_AIM_BASE, tolerance, SimStrikeModel.faced_line(player, to - from, windup),
+		SimStrikeModel.LONG_GROUND if into_space else SimStrikeModel.LONG_NONE)
 	# A ball along the floor has no `control` term. See `receiver_touch`: whether
 	# the man takes it cleanly is not whether the ball reaches him, and it is
 	# priced on what the pass is worth instead.
@@ -560,8 +560,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	if into_space and space > 1e-4:
 		var line := SimConsts.horizontal(to - from)
 		if line.length_squared() > 1e-6:
-			var off := line.normalized() * SimTouch.long_sigma(player, player.attrs.passing,
-				distance, SimTouch.LONG_GROUND)
+			var off := line.normalized() * SimStrikeModel.long_sigma(player, player.attrs.passing,
+				distance, SimStrikeModel.LONG_GROUND)
 			var missed := 0.5 * (
 				ctx.value.control_at_pass(ctx, keep_in_play(ctx, to + off), player.team,
 					travel + windup, receiver.id, player.id, true)
@@ -732,7 +732,7 @@ const LANE_POSITION := 0.08
 ## What it prices is real and stays, one model along. A man who cannot take it
 ## cleanly is worth less to give it to, because less of the position he is put in
 ## survives his first touch -- and *that* the engine does simulate, in
-## `SimTouch.first_touch`. So it is a bias on the value of the ball, where it
+## `SimReceive.first_touch`. So it is a bias on the value of the ball, where it
 ## changes which man gets picked without claiming the pass will not get there.
 ##
 ## The aerial branch keeps its own version and should: `lofted_success`'s
@@ -809,11 +809,11 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	var skill: float = player.attrs.crossing if kind == SimDecision.Action.CROSS else player.attrs.passing
 	# How flat this particular ball is, so a hung cross is not charged the whipped
 	# one's scatter. A lofted pass has one flight and asks for the default.
-	var whip := SimTouch.cross_whip_share(distance, flight) if kind == SimDecision.Action.CROSS else 1.0
-	var struck := SimTouch.execution_accuracy(ctx, player, skill, distance,
-		SimTouch.AIR_MODEL_AIM_BASE, pass_tolerance(distance) * AERIAL_TOLERANCE,
-		SimTouch.faced_line(player, to - ctx.ball.pos, windup),
-		SimTouch.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimTouch.LONG_AIR, whip)
+	var whip := SimStrikeModel.cross_whip_share(distance, flight) if kind == SimDecision.Action.CROSS else 1.0
+	var struck := SimStrikeModel.execution_accuracy(ctx, player, skill, distance,
+		SimStrikeModel.AIR_MODEL_AIM_BASE, pass_tolerance(distance) * AERIAL_TOLERANCE,
+		SimStrikeModel.faced_line(player, to - ctx.ball.pos, windup),
+		SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR, whip)
 	# And where it goes when it does not go there, because a ball in the air that
 	# misses its spot is a loose ball and not a turnover.
 	#
@@ -869,7 +869,7 @@ static func _scattered(ctx: SimContext, player: SimPlayer, to: Vector3, flight: 
 	var line := SimConsts.horizontal(to - ctx.ball.pos)
 	if line.length_squared() < 1e-6:
 		return 0.0
-	var off := line.normalized() * SimTouch.long_sigma(player, skill, distance, SimTouch.LONG_AIR)
+	var off := line.normalized() * SimStrikeModel.long_sigma(player, skill, distance, SimStrikeModel.LONG_AIR)
 	var long_ball := keep_in_play(ctx, to + off)
 	var short_ball := keep_in_play(ctx, to - off)
 	return 0.5 * (ctx.value.control_at_time(ctx, long_ball, player.team, flight, player.id)

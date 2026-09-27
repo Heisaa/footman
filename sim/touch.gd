@@ -7,6 +7,9 @@ extends RefCounted
 ## different parameters and different error distributions. A bad first touch
 ## leaving the ball loose is a feature: 50/50 balls, deflections and scrambles
 ## come out of it for free.
+##
+## Beside it in `sim/touch/`: `SimStrikeModel`, how far a struck ball goes from
+## where it was aimed, and `SimReceive`, the first touch.
 
 # How fast a dribbled ball pulls away from the man running alongside it is
 # `SimEnv.roll_decel` and nothing else, which is why there is no constant for it
@@ -93,29 +96,6 @@ const DRIBBLE_AHEAD_MAX := 4.2
 ## It is still not glued. He has to run onto every touch; what has changed is
 ## that the run is a stride rather than a chase.
 const DRIBBLE_AHEAD_FLOOR := SimConsts.CONTROL_RANGE
-## How far round a first touch can turn the ball from the line it arrived on, in
-## radians, from a player with no touch to speak of to one who can take anything
-## down facing anywhere. Beyond this he takes what he can now and turns with his
-## second touch, which is what taking it on the half-turn means.
-const TURN_MIN := 1.15
-const TURN_MAX := 2.55
-## The most pace a first touch can leave on the ball however hard it arrived, in
-## m/s, from a player who cannot control it at all to one who can take anything
-## down dead. See `first_touch`: this is what makes killing a driven ball
-## possible, which a purely proportional residual cannot express at any setting.
-##
-## The best figure is deliberately not zero. A ball stopped stone dead under the
-## sole is a thing footballers do and mostly do not want -- the touch that gets
-## used is the one that leaves it rolling into the next stride, and `settle`
-## above pushes it there. This is the ceiling on what survives, not the target.
-const CUSHION_WORST := 6.0
-const CUSHION_BEST := 0.8
-## The hardest a ball can be to take down: struck as firmly as anyone strikes
-## one, dropping out of the air, arriving with a man on you, and needing to be
-## turned back the way it came. Everything in `first_touch` is measured as a
-## fraction of this, so it is a scale rather than a threshold -- nothing is
-## clamped by it except a ball that is worse than all four at once.
-const DIFFICULTY_MAX := 1.6
 ## Sidespin on a driven pass, in rad/s of yaw, scaled by technique. Zero-mean:
 ## one man wraps it round with the inside, the next steers it with the outside,
 ## and the bend is a property of the strike rather than an aim the model owes.
@@ -142,7 +122,7 @@ const PASS_CURL := 40.0
 ## driven lane with the bow this gives, so the ball the model sees is the ball
 ## that is struck.
 static func pass_shape_curl(player: SimPlayer, dir: Vector3) -> float:
-	var sign: float = 1.0 if striking_foot(player, dir) == SimAttributes.FOOT_RIGHT else -1.0
+	var sign: float = 1.0 if SimStrikeModel.striking_foot(player, dir) == SimAttributes.FOOT_RIGHT else -1.0
 	return sign * PASS_CURL * clampf(player.attrs.technique, 0.0, 1.0)
 ## The outside of the boot. A trivela bends the ball the *other* way -- the way
 ## the striking foot cannot -- and costs control: this multiplies the aim error
@@ -164,61 +144,7 @@ const TRIVELA_SIGMA := 1.35
 ## solver converging, since a floating flat trajectory and a proper arc can share
 ## a flight time.
 const LOFT_BACKSPIN := false
-## How much having to play the ball away from the way the body is pointing
-## multiplies aim error, at its worst — square across the body costs a quarter of
-## this, straight back the whole of it.
-##
-## `PLAN.md` §3.3 lists body orientation as an error source on the pass and this
-## is it. What it buys is that the *direction a player is facing becomes a fact
-## about the game*: a midfielder turned upfield has a different set of options
-## from the same midfielder with his back to play, and the difference is paid for
-## rather than announced. Because the decision layer prices its passes through
-## `execution_accuracy`, which shares this function, the blind ball back is not
-## forbidden — it is simply worth less, so it gets played less often and by the
-## players who can actually hit it.
-const FACING_COST := 3.6
-## The share of that cost a player standing still still pays.
-##
-## On the spot he can plant and turn his hips; at a sprint he cannot, and the
-## ball has to be dug out from under him. He is not charged nothing, and that is
-## deliberate: the engine has no notion of *taking a moment* to turn, so a
-## stationary player would otherwise get the turn for free and the whole mechanic
-## would disappear the instant a carrier slowed down. This fraction is the price
-## of the second he does not spend.
-const FACING_STATIC_SHARE := 0.5
 
-## The same statement about the other axis of the body: which foot the ball is
-## on.
-##
-## `FACING_COST` prices playing the ball somewhere the body is not pointing.
-## This prices playing it to the side the body cannot open onto, and it is the
-## half of a footballer's shape that was missing entirely: before this every man
-## in the game struck the ball equally well in every direction, so no winger ever
-## cut inside, nobody was ever shown onto a foot he could not use, and a full-back
-## overlapped for reasons that had nothing to do with which foot he crossed with.
-##
-## The geometry is the inside of the boot. A right-footer's natural ball goes to
-## his *left*, across his body -- which is why a right-footed corner from the left
-## flag swings in, and why the inverted winger cutting onto his stronger foot is
-## a shape and not a quirk. So the cost rises as the ball is played to the same
-## side as the striking foot, and squared, for the reason `facing_penalty` squares
-## its own: opening up a little is ordinary football and reaching right across
-## yourself is not.
-const FOOT_COST := 0.85
-## What is left of a full-blooded strike played off the weaker foot, as a
-## fraction of range -- the same currency `STRIKE_BEHIND` is in, and for the same
-## reason. Nobody hits a forty-metre diagonal with his wrong foot; he hits a
-## fifteen-metre one and looks for someone closer.
-const FOOT_STRIKE := 0.62
-## How far behind his good foot a one-footed player's other foot is, in the units
-## `foot_cost` is measured in.
-##
-## Above 1.0 on purpose. At exactly 1.0 the worst angle for the strong foot and
-## the best angle for a useless weak foot cost the same, so the man would swap
-## feet rather than contort -- and the thing everyone has watched a one-footed
-## player do is contort. Over 1.0, he wraps his good foot round it and pays for
-## that instead, and only a player with a genuine other foot switches.
-const WEAK_FOOT_GAP := 1.3
 
 ## What striking a moving ball first-time costs in aim error, from the easiest
 ## first-time ball there is to the hardest.
@@ -328,9 +254,9 @@ static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, s
 		if player.strike_at >= 0:
 			player.struck_windup = float(player.strike_act.get("seconds", 0.0)) * (1.0 - player.rushed)
 		ctx.tallies.touch.foot_strikes += 1
-		ctx.tallies.touch.foot_cost_sum += foot_cost(player, line)
-		ctx.tallies.touch.foot_across_sum += absf(lateral_of(player, line))
-		player.anim_foot = striking_foot(player, line)
+		ctx.tallies.touch.foot_cost_sum += SimStrikeModel.foot_cost(player, line)
+		ctx.tallies.touch.foot_across_sum += absf(SimStrikeModel.lateral_of(player, line))
+		player.anim_foot = SimStrikeModel.striking_foot(player, line)
 		if player.anim_foot != player.attrs.foot:
 			ctx.tallies.touch.foot_off_foot += 1
 	ctx.ball.launch(vel, spin)
@@ -484,674 +410,6 @@ static func windup_anim(kind: int, distance: float, power: float) -> int:
 	return SimConsts.Anim.KICK_HARD
 
 
-# --- Error model ------------------------------------------------------------
-
-
-## Angular error, in radians, for an action. Every source of difficulty in the
-## game funnels through this function.
-##
-## `dir` is the line the ball is being played along, and passing it in is what
-## charges the action for the body being turned away from it. Left out, the
-## action is treated as one the body is set for -- which is right for a header, a
-## hack clear or anything else struck wherever the player happens to be pointing.
-static func aim_sigma(ctx: SimContext, player: SimPlayer, skill: float, distance: float, base: float, dir: Vector3 = Vector3.ZERO) -> float:
-	var press := ctx.pressure_on(player)
-	var speed_ratio: float = player.speed() / maxf(player.nominal_max_speed(), 1e-3)
-	var sigma := base
-	# The floor came down 0.45 -> 0.38 (owner, 2026-08-31): a 1.0-quality
-	# side sprayed its passes more than its class should.
-	sigma *= lerpf(1.9, 0.38, clampf(skill, 0.0, 1.0))
-	sigma *= 1.0 + 0.16 * press
-	# The tackle arriving is not the man standing near: pressure rates a
-	# challenger at the carrier's back at nearly zero (`apply`'s own note), so a
-	# man being tackled paid ~6% on his strike while the hold and the set touch
-	# paid challenge at full rate -- and the 31 m diagonal priced within a
-	# coin-flip of the safe touch exactly when a challenger arrived (owner's
-	# bookmark seed3-t75, 2026-08-31). Charged here so the priced ball and the
-	# struck ball stay one model.
-	sigma *= 1.0 + CHALLENGE_AIM * ctx.challenge_on(player)
-	# The strike a challenge rushed (`SimPlayer.rushed`): the share of the
-	# swing he did not get is priced as the hardest first-time ball.
-	sigma *= lerpf(1.0, FIRST_TIME_HARD, player.rushed)
-	sigma *= 1.0 + 0.35 * speed_ratio * speed_ratio
-	sigma *= 1.0 + 0.012 * maxf(distance - 12.0, 0.0)
-	sigma *= lerpf(1.25, 0.9, player.attrs.composure)
-	sigma *= body_penalty(player, dir)
-	sigma /= maxf(player.fatigue_factor(), 0.5)
-	return sigma
-
-
-## Multiplier on aim error for playing the ball along `dir` rather than straight
-## ahead of the body: 1.0 straight ahead, rising as the ball has to be worked
-## across the body, and worst of all straight back.
-##
-## The skill it reads is deliberately not the skill of the action. Technique and
-## agility are what let a player open his hips and strike a ball he is not
-## looking at, so a gifted midfielder can clip one back off the outside of his
-## foot at pace and a merely accurate passer has to take the extra touch first.
-## Nothing here forbids the pass behind; it makes it a thing only some players
-## can do well, which is the point.
-static func facing_penalty(player: SimPlayer, dir: Vector3) -> float:
-	# Squared, so playing it square across the body costs a quarter of turning it
-	# all the way round rather than half: opening up to play the ball sideways is
-	# ordinary football, and hitting one you cannot see is not.
-	var off := off_axis(player, dir)
-	return 1.0 + FACING_COST * off * off * lerpf(1.0, 0.28, deftness_of(player)) * momentum_of(player)
-
-
-## How far off the way the body is pointing the ball is being played: 0 straight
-## ahead, 0.5 square across him, 1 straight back.
-##
-## One measure, read by everything that prices the body -- the aim error above,
-## the reach below, and through them the decision layer's own estimate of both.
-## Two of anything here is two things that drift apart.
-static func off_axis(player: SimPlayer, dir: Vector3) -> float:
-	var d := SimConsts.horizontal(dir)
-	var length := d.length()
-	if length < 1e-6:
-		return 0.0
-	var ahead: float = player.heading_dir().dot(d / length)
-	return (1.0 - clampf(ahead, -1.0, 1.0)) * 0.5
-
-
-## Opening the hips and striking a ball you are not looking at: technique and
-## agility, not the skill of whatever action it is.
-static func deftness_of(player: SimPlayer) -> float:
-	return clampf(player.attrs.technique * 0.6 + player.attrs.agility * 0.4, 0.0, 1.0)
-
-
-## The pace a player carries *along his body*, as a share of his top speed:
-## the run-up behind the strike. The body is its own state
-## (`SimPlayer.look_target`), so a man shuffling across his hips at four metres
-## a second has none of it and a man sprinting has all of it. One helper for
-## `momentum_of` and `strike_scale`, so the two cannot drift apart.
-static func drive_of(player: SimPlayer) -> float:
-	var along: float = player.vel.x * cos(player.facing) + player.vel.z * sin(player.facing)
-	return clampf(along / maxf(player.nominal_max_speed(), 1e-3), 0.0, 1.0)
-
-
-## The share of the facing cost a running player pays over a standing one. See
-## `FACING_STATIC_SHARE`.
-static func momentum_of(player: SimPlayer) -> float:
-	return lerpf(FACING_STATIC_SHARE, 1.0, drive_of(player))
-
-
-## Which side of the body the ball is being played to: -1 hard to his left, 0
-## straight ahead or straight behind, +1 hard to his right.
-##
-## The companion of `off_axis`, which measures the same line in the other plane,
-## and it is one function for the same reason that one is: the aim error, the
-## range, the decision layer's estimate of both and the direction the ball bends
-## all have to be reading the same angle.
-##
-## `heading_dir` is `(cos, 0, sin)`, so a man facing +X has +Z on his right.
-static func lateral_of(player: SimPlayer, dir: Vector3) -> float:
-	var d := SimConsts.horizontal(dir)
-	var length := d.length()
-	if length < 1e-6:
-		return 0.0
-	return clampf(player.heading_dir().cross(Vector3.UP).dot(d / length), -1.0, 1.0)
-
-
-## How awkward this foot finds a ball played along `dir`: 0 natural, 1 at full
-## stretch across himself.
-##
-## Zero on the whole of the side the boot opens onto, because the inside of the
-## foot plays that ball and there is no cost to it, and rising into the side the
-## foot is on, where he has to use the outside of it or reach across.
-static func foot_awkwardness(player: SimPlayer, dir: Vector3, foot: int) -> float:
-	var lateral := lateral_of(player, dir)
-	var across: float = maxf(lateral if foot == SimAttributes.FOOT_RIGHT else -lateral, 0.0)
-	return across * across
-
-
-## Which foot he strikes this ball with and what it costs him, as
-## `(foot, cost)` -- the cheaper of his two, once the weak one is charged for
-## being the weak one.
-##
-## The two answers come out of one comparison on purpose. The foot the ball bends
-## off has to be the foot he was charged for using, and computing them apart is
-## the way that stops being true after the next edit to either.
-##
-## Note what is *not* here. `facing_penalty` lets technique buy back some of its
-## cost, and this does not, because `weak_foot` is already the per-player dial and
-## charging technique on top of it would be two attributes answering one
-## question. A gifted one-footed player is a real thing and the engine should be
-## able to produce him.
-static func foot_choice(player: SimPlayer, dir: Vector3) -> Vector2:
-	var strong := foot_awkwardness(player, dir, player.attrs.foot)
-	var other := SimAttributes.other_foot(player.attrs.foot)
-	var weak := foot_awkwardness(player, dir, other) \
-		+ WEAK_FOOT_GAP * (1.0 - clampf(player.attrs.weak_foot, 0.0, 1.0))
-	if strong <= weak:
-		return Vector2(float(player.attrs.foot), clampf(strong, 0.0, 1.0))
-	return Vector2(float(other), clampf(weak, 0.0, 1.0))
-
-
-## What the ball being on the wrong side costs this player, 0 to 1.
-static func foot_cost(player: SimPlayer, dir: Vector3) -> float:
-	return foot_choice(player, dir).y
-
-
-## Which foot actually strikes this ball.
-static func striking_foot(player: SimPlayer, dir: Vector3) -> int:
-	return int(foot_choice(player, dir).x)
-
-
-## Multiplier on aim error for the ball being on the wrong foot.
-static func foot_penalty(player: SimPlayer, dir: Vector3) -> float:
-	return 1.0 + FOOT_COST * foot_cost(player, dir)
-
-
-## The ticks a wind-up of `seconds` takes. One rounding for the plant and for
-## the turn it allows, so the two cannot come out a tick apart.
-static func windup_ticks(seconds: float) -> int:
-	return maxi(int(ceil(seconds * float(SimConsts.TICK_HZ) - 1e-6)), 1)
-
-
-## The turn the wind-up gives the hips: signed radians toward `dir`, as far as
-## the hips' rate at the pace he has now gets him over the wind-up. The run-up
-## squares him onto the line, and a short wind-up barely turns him. One
-## function for the price and the act: the decision prices the strike on the
-## body this leaves him with (`faced_line`) and `SimExecution.wind_up` turns him
-## by exactly it, so the body priced and the body that strikes are the same.
-static func windup_turn(player: SimPlayer, dir: Vector3, seconds: float) -> float:
-	var d := SimConsts.horizontal(dir)
-	if seconds <= 0.0 or d.length_squared() < 1e-6:
-		return 0.0
-	var most: float = player.turn_rate(player.speed()) * float(windup_ticks(seconds)) * SimConsts.DT
-	return clampf(angle_difference(player.facing, atan2(d.z, d.x)), -most, most)
-
-
-## The strike line as the body meets it after the wind-up's turn: `dir` brought
-## back toward the facing he has now by `windup_turn`, so the body penalties
-## read the angle he will strike at without a facing threaded through them. A
-## first-time strike (`seconds` 0) is priced on the body as it stands.
-static func faced_line(player: SimPlayer, dir: Vector3, seconds: float) -> Vector3:
-	var turn := windup_turn(player, dir, seconds)
-	if turn == 0.0:
-		return dir
-	var d := SimConsts.horizontal(dir)
-	var a := atan2(d.z, d.x) - turn
-	return Vector3(cos(a), 0.0, sin(a)) * d.length()
-
-
-## Everything the body costs an action played along `dir`: which way he is
-## pointing, and which foot it is on.
-##
-## One function, because `aim_sigma` charges it and `facing_control` refunds it,
-## and a strike priced by one and executed under the other is the bug the
-## reciprocal exists to prevent.
-static func body_penalty(player: SimPlayer, dir: Vector3) -> float:
-	return facing_penalty(player, dir) * foot_penalty(player, dir)
-
-
-## The sidespin a strike is *meant* to have, in rad/s of yaw.
-##
-## The engine has always been able to bend a ball -- `SimBall` carries a
-## three-axis spin and a Magnus term that is `spin.cross(vel)` -- and no strike
-## in open play has ever meant to. Every curl was zero-mean noise scaled by
-## technique, so the better a player was the harder he bent it in a direction
-## `ctx.rng` chose, and half of every cross in the game curled into the keeper's
-## hands. The physics was free and the intention was missing.
-##
-## The intention is the foot. The inside of the boot turns the ball away from the
-## foot that struck it: right-footed it bends to his left, left-footed to his
-## right. That single sign is the inswinging corner, the whipped cross from the
-## wrong flank and the finish bent round the far post, and it is why an inverted
-## winger is a shape somebody chose rather than a player standing on the wrong
-## side.
-##
-## `mean` is the intended bend and `sigma` the part he does not control, so a man
-## still occasionally steers one the other way with the outside of the foot --
-## which is what the old comment here described and the old code could not tell
-## apart from the ball he meant to whip.
-##
-## `spin` along +UP deflects the ball toward `UP.cross(vel)`, which is the
-## striker's left when he is facing down the line of the ball. Only worth putting
-## on a ball whose launch is *solved* with the spin in hand: the shot, the lofted
-## pass and the cross all are, and the driven ground pass is not -- see
-## `ground_pass`.
-static func curl_for(ctx: SimContext, player: SimPlayer, dir: Vector3, mean: float, sigma: float) -> float:
-	var sign: float = 1.0 if striking_foot(player, dir) == SimAttributes.FOOT_RIGHT else -1.0
-	return (sign * mean + ctx.rng.gauss_clamped(0.0, sigma, 2.0)) \
-		* clampf(player.attrs.technique, 0.0, 1.0)
-
-
-## How much bend each struck ball is meant to have, and how much of it is noise.
-##
-## The cross is the biggest because whipping one is the whole act; the shot bends
-## less because it is hit harder and travels less far; the lofted pass least,
-## because a ball clipped over a line into space is not trying to curve round
-## anything.
-## **The cross was barely spinning and it is the reason nothing bent.** 3.4 rad/s
-## is half a turn a second, where a footballer whips one at five to ten, and the
-## flight bowed **0.28 m** over twenty-five metres -- a straight ball with a
-## number on it. It was not raised before because the solver could not put it
-## back: sidespin pushed the ball off its target and nothing corrected for it
-## (`SimBallistics.solve_lofted`, now fixed). Measured with that in hand, the same
-## cross bows **1.3 to 1.8 m** and still lands where it was aimed.
-const CROSS_CURL := 40.0
-const CROSS_CURL_SIGMA := 9.0
-const SHOT_CURL := 1.9
-const SHOT_CURL_SIGMA := 1.3
-## And the bend a shot *means*, when the decision layer has found a blocker the
-## curl takes out of the corridor (`SimShotOptions.add_shot`). `SHOT_CURL` is
-## shape -- the small bend every strike carries; this is intent, a footballer's
-## whip, and it bows a 20 m shot about half a metre (`SimBallistics.curl_bow`)
-## -- a ball around a body. Technique scales it before it gets here. Starting
-## value, unturned (`PLAN.md` 11.1.1).
-const SHOT_CURL_BENT := 45.0
-const LOFT_CURL := 1.2
-const LOFT_CURL_SIGMA := 1.2
-
-
-## What is left of a full-blooded strike when the ball has to be played along
-## `dir` rather than out in front of the body, as a fraction.
-##
-## Aim error used to be the whole of the body-facing model, and error alone
-## cannot say the thing anyone watching sees. A man with his back to play does
-## not hit a forty-metre diagonal *wide of the mark* -- he does not hit it at
-## all. There is no backlift behind him and no hips to swing through the ball, so
-## what comes off his boot is a flick or a scoop that travels a fraction of the
-## distance. The option is not a worse pass; it is not that pass, and the answer
-## a footballer uses is to turn first and hit it properly a moment later.
-##
-## Read as a fraction of *range* rather than of speed, which is what makes it
-## legible: a man who can find somebody forty-five metres away in front of him
-## can find somebody ten metres behind him. Squared in the off-axis measure, the
-## same shape `facing_penalty` uses -- square across the body is ordinary and
-## costs a quarter of what turning it all the way round costs. Technique buys
-## some of it back, and standing still buys the rest, which is the same statement
-## `FACING_STATIC_SHARE` makes about the second he does not spend turning.
-##
-## `SimDecision` gates its pass candidates on this and the touch primitives clamp
-## to it, so the ball the engine scores is the ball it can actually strike.
-const STRIKE_BEHIND := 0.22
-## The share of that cost a player standing still pays.
-##
-## Deliberately higher than `FACING_STATIC_SHARE`, which is the same idea about
-## aim. A man on the spot can plant, look and get most of his *accuracy* back;
-## what he cannot get back is the swing, because there is no run-up behind a ball
-## played past his own heel whether he is moving or not. Standing still is worth
-## something here and it is not worth half.
-const STRIKE_STATIC_SHARE := 0.75
-
-
-## The two costs are separate factors rather than one blended one, because they
-## are different sentences about the strike. Behind him there is no backlift;
-## on the wrong foot there is a backlift and no boot worth swinging. A man
-## turning to hit one off his weaker foot is charged both, and should be.
-## A strike a challenge rushed (`SimPlayer.rushed`) has that share of its
-## backlift missing, and no backlift is `STRIKE_BEHIND`: the same number for
-## the same fact.
-static func strike_scale(player: SimPlayer, dir: Vector3) -> float:
-	var off := off_axis(player, dir)
-	var momentum: float = lerpf(STRIKE_STATIC_SHARE, 1.0, drive_of(player))
-	var cost: float = clampf(off * off * lerpf(1.0, 0.75, deftness_of(player)) * momentum, 0.0, 1.0)
-	return lerpf(1.0, STRIKE_BEHIND, cost) * lerpf(1.0, FOOT_STRIKE, foot_cost(player, dir)) \
-		* lerpf(1.0, STRIKE_BEHIND, player.rushed)
-
-
-## The longest ball this player can strike along `dir`, given that he could hit
-## it `full_range` metres out in front of himself.
-static func strike_range(player: SimPlayer, dir: Vector3, full_range: float) -> float:
-	return full_range * strike_scale(player, dir)
-
-
-## Pulls an aim point back to a distance the striker can actually reach. What
-## comes out is the ball falling short, which is what a hooked clearance off the
-## back foot does.
-static func clamp_to_reach(player: SimPlayer, from: Vector3, target: Vector3, full_range: float) -> Vector3:
-	var line := SimConsts.horizontal(target - from)
-	var distance := line.length()
-	var reach := strike_range(player, line, full_range)
-	if distance <= reach or distance < 1e-3:
-		return target
-	var pulled := from + line / distance * reach
-	return Vector3(pulled.x, target.y, pulled.z)
-
-
-## The share of a touch's control that survives being played along `dir`: 1.0
-## straight ahead, falling away behind.
-##
-## The reciprocal of `body_penalty`, and it exists so that a candidate priced
-## with this and a touch struck with `aim_sigma` are talking about the same
-## thing. A decision layer that scores a turn it cannot execute is the same bug
-## as one that scores a nine-metre knock and then plays a four-metre touch.
-##
-## The name is still the facing's because that is what its one caller is asking
-## about; what it refunds is everything the body costs, the foot included, which
-## is what `aim_sigma` charges.
-static func facing_control(player: SimPlayer, dir: Vector3) -> float:
-	return 1.0 / body_penalty(player, dir)
-
-
-## Multiplicative weight error on a struck ball.
-static func weight_sigma(player: SimPlayer, skill: float) -> float:
-	return lerpf(0.19, 0.055, clampf((skill + player.attrs.technique) * 0.5, 0.0, 1.0))
-
-
-## The base aim error of each strike, in one place, because the model and the
-## strike have to read the same number or `execution_accuracy` is describing a
-## ball nobody hits. They did not: the lofted model used 0.085 and the lofted
-## strike 0.07, and nothing could see it.
-##
-## The two air numbers still differ, and now on purpose. `./run.sh strike` rolls
-## the real ball against the integrator and says the *model* is right on the
-## sideways axis — 4.19 m said against 4.52 m at thirty metres — because a ball in
-## the air lands further out than the yaw at the boot implies: it inherits the
-## spread of its own range. `AIR_MODEL_AIM_BASE` is that, and the bench is what
-## keeps it honest. If it were pulled down to `AIR_AIM_BASE` for tidiness the one
-## axis that works would stop working.
-##
-## **And it came down anyway, 2026-08-23, because the ball changed under it.**
-## `SimBallistics.solve_lofted` now corrects the launch heading for the spin on
-## the ball, so the sideways spread a curled ball used to inherit is gone: the
-## same bench rows that read 4.19 said against 4.52 rolled now read 5.05 against
-## **3.83**, and the model was overstating by about a quarter at every distance on
-## both air kinds. 0.085 to 0.066 is that quarter. The lesson is the one in the
-## sentence above -- the bench is what keeps it honest -- and it caught this the
-## first time it was asked.
-const GROUND_AIM_BASE := 0.055
-const AIR_AIM_BASE := 0.07
-const AIR_MODEL_AIM_BASE := 0.066
-
-## How much harder a ball in the air is to weight than one on the floor, and how
-## much of the aim error goes into the launch angle rather than across it. Both
-## were literals inside the two strikes; they are read by the model now, so they
-## cannot drift from it.
-const LOFT_WEIGHT_SCALE := 1.15
-## And how much of the elevation error a cross carries, against the same man's
-## lofted pass.
-##
-## **Because the range error it turns into is enormous.** Measured on
-## `cross-loaded`, a ten per cent error in the weight of the strike came out as
-## **nine metres** of range: trial after trial the ball either dropped nine metres
-## short of the aim or sailed nine past it onto the goalkeeper, which is what the
-## owner watched -- *the crosses are almost always hit too far or far forward,
-## close to the goal, so the attacking players do not really have a chance*
-## (2026-08-23). The amplification is physical and stays: a fast, flat ball
-## overhit by a tenth crosses heading height a long way later.
-##
-## What is not physical is charging a winger a generic lofted ball's error on the
-## one strike he hits fifty times a day at the same three targets. **And it is
-## the elevation and not the weight**: halving the weight error moved the rolled
-## range scatter 8.1 m to 6.9 and no further, because a five-degree error in the
-## angle a flat ball leaves at is worth more range than a tenth of its speed.
-## `_perturb` has carried the scale for exactly this since it was written --
-## "flat balls are far less sensitive to it than lofted ones" -- and the cross is
-## the flattest ball the engine strikes.
-const CROSS_ELEVATION_SCALE := 0.5
-const ELEVATION_SHARE := 0.75
-
-
-## The flight time a lofted ball is asked for. A function of the distance alone,
-## which is what lets the model work out the angle it leaves the boot at.
-##
-## There is a floor under it and it is not a taste question: below a certain
-## flight time the only way to cover the ground is to strike the ball harder than
-## a person can, and the solver will do it. Measured against the integrator, the
-## knee where launch speed runs away sits at about 0.2 + 0.045 d.
-static func lofted_flight(distance: float) -> float:
-	return clampf(0.35 + distance * 0.055, 0.8, 2.4)
-
-
-## And the flight a *cross* is asked for, which is a shorter one.
-##
-## A cross is whipped and a lofted pass is clipped: they are the same primitive
-## and they are not the same ball. Asked for the lofted flight, a twenty-five
-## metre cross hung for **1.73 s** and came down through heading height at 11.8
-## m/s, which is a floated ball -- long enough for the goalkeeper to leave his
-## line and take it, which is what the owner watched (2026-08-23). Football's is
-## about 1.2 s over that distance and it arrives before he gets there.
-##
-## The floor is the same statement `lofted_flight`'s is: below it the only way to
-## cover the ground is to strike the ball harder than a person can. Measured
-## against the integrator at the arrival height a cross is solved for, a 25 m ball
-## at 1.25 s leaves the boot at 24 m/s and a 40 m one at 1.7 s at 31 -- a
-## full-blooded strike and no more, which is what this ball is.
-static func cross_flight(distance: float) -> float:
-	return clampf(0.30 + distance * 0.038, 0.7, 1.7)
-
-
-## And the other end of it: the ball hung up rather than whipped in.
-##
-## A cross has two flights and the engine had one. The whipped one above beats
-## the goalkeeper to the spot; this one buys a man time to get there, and it is
-## the ball that goes over a defender's head onto somebody arriving at the far
-## post. Which of them is struck is not a taste -- `SimPassOptions.add_crosses`
-## fits the flight to how long the man it is for actually needs, so the ball is
-## aimed at where he is going to be in time as well as in space (owner,
-## 2026-08-23: *they should be aimed at where team mates are going to end up*).
-##
-## Higher, because the solver has to keep it in the air longer over the same
-## ground. That is where the high cross went and where it comes back from.
-static func cross_hang(distance: float) -> float:
-	return clampf(0.45 + distance * 0.060, 1.0, 2.5)
-
-
-## Where a cross of this length sits between the two: 1 whipped, 0 hung.
-static func cross_whip_share(distance: float, flight: float) -> float:
-	var whipped := cross_flight(distance)
-	var hung := cross_hang(distance)
-	if hung - whipped < 1e-3:
-		return 1.0
-	return clampf((hung - flight) / (hung - whipped), 0.0, 1.0)
-
-
-## What share of a lofted pass's distance the ball covers *after* touchdown.
-##
-## The flight the solver lands wherever it is asked — verified to inside 2% —
-## but it arrives with twelve to fifteen metres a second of horizontal pace and
-## no backspin (backspin floats; see `LOFT_BACKSPIN`), so it skips on in hops
-## for about two-fifths of the distance it flew. Measured on the bench with the
-## noise off: +8.3, +12.3 and +16.2 m of deterministic run-on at 20, 30 and
-## 40 m, a constant share. The owner watched it: "lofted balls go way too far."
-##
-## So the lofted pass is aimed to *finish* at the target rather than to land on
-## it: touchdown is pulled short by this share, the hops carry the rest, and
-## the man it was played to meets a ball that has sat down — which is also what
-## `docs/THE_FOOTBALL.md` 23 asks of the ball over the top. A cross is exempt: it is
-## attacked in the air at the point it drops, so it keeps landing on its aim.
-const LOFT_RUNON_SHARE := 0.28
-
-## The height a cross is aimed to arrive at, and the other half of the exemption
-## above.
-##
-## "It is attacked in the air at the point it drops" was the argument, and the
-## ball was still solved to arrive at **grass level** on the aim point, which is
-## not the same thing: it comes down through a forehead's height several metres
-## before it gets there. Measured on the bench once the bench was reading the
-## right point — a cross aimed 20, 30 and 40 m is headable **5.3, 4.2 and 3.6 m
-## short** of where it was aimed, every time, which puts it behind a man attacking
-## the near post rather than on him. That is `docs/THE_FOOTBALL.md` 29 in one
-## number, and it is why a headed attempt is struck from a median of 13 m.
-##
-## Solved rather than fudged: the aim keeps its point and gains a height, and
-## `SimBallistics.solve_lofted` already takes the target height and already
-## insists the ball be falling when it reaches it. `SimAerial.HEADER_FROM` is 1.75
-## m, so a ball arriving here is one a man can actually head.
-const CROSS_ARRIVE := 1.9
-
-
-## The spread of where a struck ball finishes, along its own line.
-##
-## This was `weight_sigma * distance` — a linear map from a weight error to a
-## range error — and range is not linear in the strike. A ball in the air carries
-## `v^2 sin(2t)/g` and a ball on the grass decays as `v^2/2a`, so a weight factor
-## `w` moves the finishing point by `w^2`. It is the same square the `arrival_pace`
-## note records for the pace at the far end, in the other axis, and it was missed
-## in the same place twice.
-##
-## Rolled against the integrator by `./run.sh strike`, 300 strikes a row, the old
-## term was out by three on the floor and by four in the air:
-##
-##     lofted 20 m   said 2.12 m   rolled 10.22 m
-##     lofted 30 m   said 3.18 m   rolled 14.12 m
-##     lofted 40 m   said 4.24 m   rolled 17.28 m
-##
-## on the axis a ball in the air fails on, while the sideways axis was right the
-## whole time. That is why no aggregate ever showed it: the two errors are in
-## different directions and a single `struck` is their product.
-##
-## **`AIR_RANGE_SPREAD` is measured, not derived, and that is deliberate.** The
-## first version of this was a closed form — the square law plus the launch angle
-## the ball leaves at, `dR/R = 2 dt / tan(2t)` — and it reproduced the total at
-## thirty and forty metres. It was still wrong: cutting the elevation error to a
-## third moved the real ball by 7% where the formula said 60%, so the split was
-## wrong even though the sum was right. Drag, the solver and the `vel.y` floor all
-## live in that number and no closed form survived its own check. The bench is the
-## authority, and re-running it is what says whether this is still true after
-## anything in `_perturb` moves.
-static func long_sigma(player: SimPlayer, skill: float, distance: float, axis: int,
-		whip := 1.0) -> float:
-	# The floor's spread is measured, not the square law's 2.0 it used to be.
-	# The square law prices the ball's roll to rest, and a pass is not measured
-	# there: it finishes where it has decayed to its arrival pace, and the
-	# excess of an overhit ball is shed in the slowest part of the decay -- on a
-	# driven ball, in the skim, where there is almost no friction to shed it
-	# with. `DRIVE_BACKSPIN` going 0.2 to 0.5 gave the skim its bite back and
-	# tightened the ball itself (22 m: 8.0 m long down to 6.5); re-rolled at 8,
-	# 14, 22 and 30 m the implied scale is 3.1, 2.3, 2.6 and 2.1 times the
-	# weight error, and a flat number in the middle is again closer than any
-	# shape. Before the pair of fixes the decision layer was told a 25 m ball
-	# in behind lands inside tolerance at nearly three times its real rate,
-	# which is the giveaway the owner watched.
-	var scale := GROUND_RANGE_SPREAD
-	# And in the air it does not grow with the length of the ball the way a
-	# straight line says. Measured on `./run.sh strike`, the lofted pass rolls
-	# **6.1, 8.5 and 9.0 m** long at 20, 30 and 40 m, where a line through the
-	# first of those puts 12 at forty: drag limits how far an overhit long ball
-	# actually travels, and the model was charging a 42 m switch a quarter more
-	# scatter than the ball has. It then told the decision layer the ball lands
-	# inside its tolerance 39% of the time while the ball managed 52%, which is
-	# the difference between a switch being on the list and being on it at zero.
-	#
-	# One knee for both air axes and a scale each, fitted to the six bench rows.
-	var reach := distance / (1.0 + distance / AIR_RANGE_KNEE) if axis != LONG_GROUND else distance
-	match axis:
-		LONG_AIR:
-			scale = AIR_RANGE_SPREAD
-		LONG_AIR_CROSS:
-			# And a cross is charged by how flat it is. The whipped ball's spread
-			# is the one the bench measured after `cross_flight` landed; a hung
-			# one is the ball that was there before it and scatters like the
-			# lofted pass it flies like. Flat by default, so every caller that
-			# does not know the flight asks about the ball the bench rolls.
-			scale = lerpf(CROSS_HANG_SPREAD, CROSS_RANGE_SPREAD, clampf(whip, 0.0, 1.0))
-	return scale * weight_sigma(player, skill) * reach
-
-
-## How many times his weight error a ball in the air finishes off its mark by.
-##
-## Two numbers since `LOFT_RUNON_SHARE`, because the two balls finish
-## differently. The lofted pass is aimed to sit down at its man, so the hops
-## that used to amplify a weight error into rest-position scatter are spent
-## short of him: re-rolled on the bench after the change, 2.6, 2.9 and 1.9
-## times the weight error at twenty, thirty and forty metres, and a flat
-## number in the middle is again closer than any shape.
-##
-## **The cross was 4.4 and is 2.3, because the bench was reading the wrong point
-## of its flight.** `tools/strike_bench.gd` took an air ball's finish to be where
-## it stops, which is right for the lofted pass and wrong for the one ball that is
-## attacked before it ever gets there: it was charging the cross with 10.4, 13.0
-## and 16.0 m of scatter measured at rest, tens of metres past the far post. Read
-## where a cross is actually met -- coming down through heading height, which is
-## what `CROSS_ARRIVE` now solves for -- the same strike rolls **5.8, 6.5 and
-## 7.7 m**, or 2.8, 2.1 and 1.9 times the weight error, and a flat 2.3 is again
-## closer than any shape.
-##
-## This is the two models being made to share one again rather than a softening:
-## at 4.4 the decision layer was told a thirty-metre cross lands inside its
-## tolerance 36% of the time when the ball manages 69%, so it turned down crosses
-## it could hit. `docs/THE_FOOTBALL.md` 29.
-## Where the air's range error stops growing with the length of the ball, in
-## metres. See `long_sigma`: the three scales below are all measured against it,
-## so moving it means re-reading the bench.
-const AIR_RANGE_KNEE := 30.0
-const AIR_RANGE_SPREAD := 4.8
-## The floor's own, fitted to the same bench. See the note in `long_sigma`.
-const GROUND_RANGE_SPREAD := 2.5
-## **And the cross's own went 2.3 to 3.2 when the ball was whipped rather than
-## floated** (`cross_flight`, 2026-08-23). A flatter, faster ball overhit by the
-## same fraction of its weight sails much further before it drops back through
-## heading height, and the bench says so: at 20, 30 and 40 m the same strike
-## rolled 8.1, 9.5 and 12.2 m against a model still claiming 4.7, 7.0 and 9.3.
-## The two models have to share one number or the decision layer is pricing a
-## ball nobody hits -- which is the whole reason `./run.sh strike` exists.
-const CROSS_RANGE_SPREAD := 4.7
-## And what the same ball hung up rather than whipped scatters by, which is what
-## the cross measured before it was given a flight of its own.
-const CROSS_HANG_SPREAD := 3.4
-
-
-## Probability that a struck ball actually lands within `tolerance` of where it
-## was aimed, given the same error model the execution uses.
-##
-## The decision layer needs this: without it, a value function happily picks a
-## forty-metre ball because the target square looks good, having no idea the
-## player cannot hit it. Sharing `aim_sigma` means tuning the error model
-## automatically retunes what the engine is willing to attempt.
-static func execution_accuracy(ctx: SimContext, player: SimPlayer, skill: float, distance: float, base_sigma: float, tolerance: float, dir: Vector3 = Vector3.ZERO, long_axis: int = LONG_NONE, whip := 1.0) -> float:
-	var sigma := aim_sigma(ctx, player, skill, distance, base_sigma, dir)
-	var lateral := _within(tolerance, sigma * distance)
-	if long_axis == LONG_NONE:
-		return lateral
-	return lateral * _within(tolerance,
-		long_sigma(player, skill, distance, long_axis, whip))
-
-
-## Whether a ball misses by being the wrong length, and by which law.
-##
-## Not every ball does, and charging them all alike is what this used to do. A
-## ball rolled at a man's feet and overhit by five metres has not missed him -- it
-## runs through him on the same line and he takes it moving. What that costs is
-## the pace it arrives at, which is real and is priced where it belongs, in
-## `arrival_pace` and the through ball's `arriving faster than the man can run`.
-##
-## A ball aimed at *grass* is the opposite. Nobody is standing on the spot to
-## catch a long one, so five metres past is five metres the runner has to make up,
-## and the ball in behind fails exactly this way. Same for anything in the air,
-## which stops where it lands.
-##
-## `LONG_GROUND` is the rolling law, `LONG_AIR` the flying ball that finishes
-## at its man, and `LONG_AIR_CROSS` the cross, which lands hot on its spot and
-## scatters accordingly; `long_sigma` has all three.
-const LONG_NONE := 0
-const LONG_GROUND := 1
-const LONG_AIR := 2
-const LONG_AIR_CROSS := 3
-
-
-## Multiplier per unit of `challenge_on` (0 to 2) on every strike's aim error.
-const CHALLENGE_AIM := 0.35
-
-
-## P(|X| < r) for a zero-mean normal, via the usual logistic approximation to
-## the normal CDF. Accurate to about one part in a hundred, and far cheaper.
-static func _within(r: float, sigma: float) -> float:
-	if sigma < 1e-4:
-		return 1.0
-	return clampf(2.0 / (1.0 + exp(-1.702 * r / sigma)) - 1.0, 0.0, 1.0)
-
-
-static func _perturb(ctx: SimContext, vel: Vector3, sigma_rad: float, weight_sigma_v: float, elevation_scale: float = 1.0) -> Vector3:
-	var yaw: float = ctx.rng.gauss_clamped(0.0, sigma_rad, 2.8)
-	var out := vel.rotated(Vector3.UP, yaw)
-	if elevation_scale > 0.0:
-		# Elevation error tilts the launch in the vertical plane containing the
-		# shot. Flat balls are far less sensitive to it than lofted ones.
-		var horiz := SimConsts.horizontal(out)
-		var hl := horiz.length()
-		if hl > 1e-4:
-			var axis := horiz.cross(Vector3.UP) / hl
-			var pitch_err: float = ctx.rng.gauss_clamped(0.0, sigma_rad * ELEVATION_SHARE * elevation_scale, 2.8)
-			out = out.rotated(axis, pitch_err)
-	var weight: float = 1.0 + ctx.rng.gauss_clamped(0.0, weight_sigma_v, 2.5)
-	return out * clampf(weight, 0.45, 1.7)
-
-
 # --- Actions ----------------------------------------------------------------
 
 
@@ -1269,11 +527,11 @@ static func dribble(ctx: SimContext, player: SimPlayer, dir: Vector3, space: flo
 	var delta := sqrt(2.0 * maxf(ctx.env.roll_decel, 0.1) * opening)
 	var along: float = 0.0 if settle else maxf(player.vel.dot(d), 0.0)
 
-	var sigma := aim_sigma(ctx, player, player.attrs.dribbling, ahead, DRIBBLE_AIM_BASE, d)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.dribbling, ahead, DRIBBLE_AIM_BASE, d)
 	# The weight error belongs to the part of the strike he is choosing, and for
 	# a carry that is `delta` alone.
 	#
-	# `_perturb` scales the whole velocity, which everywhere else is the right
+	# `SimStrikeModel.perturb` scales the whole velocity, which everywhere else is the right
 	# thing: a pass, a shot and a clearance are struck from nothing, so all of
 	# the speed is his. A carry is not -- most of the ball's speed is the
 	# momentum it already shares with a running man, and that is in the ball
@@ -1285,7 +543,7 @@ static func dribble(ctx: SimContext, player: SimPlayer, dir: Vector3, space: flo
 	# and the owner's words: *a carry forward becomes much longer than the player
 	# intended*.
 	var weight: float = clampf(1.0 + ctx.rng.gauss_clamped(
-		0.0, weight_sigma(player, player.attrs.dribbling) * 1.25, 2.5), 0.3, 2.0)
+		0.0, SimStrikeModel.weight_sigma(player, player.attrs.dribbling) * 1.25, 2.5), 0.3, 2.0)
 	var struck: float = clampf(along + delta * weight, 1.2, 16.0)
 	var vel := (d * struck).rotated(Vector3.UP, ctx.rng.gauss_clamped(0.0, sigma, 2.8))
 	vel.y = 0.0
@@ -1344,7 +602,7 @@ static func is_thrown(kind: int) -> bool:
 ## has to be redirected -- see `FIRST_TIME_EASY`.
 static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arrive_pace: float, target_id: int, kind: int = SimTelemetry.Touch.GROUND_PASS, expected_value: float = 0.0, first_time: bool = false, curl_mean: float = NAN, trivela: bool = false) -> void:
 	if not is_thrown(kind):
-		target = clamp_to_reach(player, ctx.ball.pos, target, GROUND_RANGE)
+		target = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, target, GROUND_RANGE)
 	var delta := SimConsts.horizontal(target - ctx.ball.pos)
 	var distance: float = maxf(delta.length(), 0.6)
 	var dir := delta / distance
@@ -1388,7 +646,7 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 		speed = launch["speed"]
 		launch_yaw = launch["yaw"]
 
-	var sigma := aim_sigma(ctx, player, player.attrs.passing, distance, GROUND_AIM_BASE, dir)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance, SimStrikeModel.GROUND_AIM_BASE, dir)
 	if trivela:
 		sigma *= TRIVELA_SIGMA
 	# Struck first-time, the error grows with how far the moving ball has to be
@@ -1401,8 +659,8 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	# The launch leaves the boot along the solved yaw -- off the line of the
 	# aim, so the bend brings it back on -- while the aim error above was read
 	# off the line he *means*, which is the ball he is charged for.
-	var vel := _perturb(ctx, dir.rotated(Vector3.UP, launch_yaw) * speed, sigma,
-		weight_sigma(player, player.attrs.passing), 0.0)
+	var vel := SimStrikeModel.perturb(ctx, dir.rotated(Vector3.UP, launch_yaw) * speed, sigma,
+		SimStrikeModel.weight_sigma(player, player.attrs.passing), 0.0)
 	vel.y = 0.0
 	# The skim and the backspin are re-read off the *perturbed* speed, so an
 	# overhit ball is driven a little harder and flatter, the way it came off
@@ -1421,11 +679,35 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	_log_pass_attempt(ctx, player, kind, target, target_id, expected_value, distance, vel.length())
 
 
+## What share of a lofted pass's distance the ball covers *after* touchdown.
+##
+## The flight the solver lands wherever it is asked — verified to inside 2% —
+## but it arrives with twelve to fifteen metres a second of horizontal pace and
+## no backspin (backspin floats; see `LOFT_BACKSPIN`), so it skips on in hops
+## for about two-fifths of the distance it flew. Measured on the bench with the
+## noise off: +8.3, +12.3 and +16.2 m of deterministic run-on at 20, 30 and
+## 40 m, a constant share. The owner watched it: "lofted balls go way too far."
+##
+## So the lofted pass is aimed to *finish* at the target rather than to land on
+## it: touchdown is pulled short by this share, the hops carry the rest, and
+## the man it was played to meets a ball that has sat down — which is also what
+## `docs/THE_FOOTBALL.md` 23 asks of the ball over the top. A cross is exempt: it is
+## attacked in the air at the point it drops, so it keeps landing on its aim.
+const LOFT_RUNON_SHARE := 0.28
+
+
+## How much harder a ball in the air is to weight than one on the floor, and how
+## much of the aim error goes into the launch angle rather than across it. Both
+## were literals inside the two strikes; they are read by the model now, so they
+## cannot drift from it.
+const LOFT_WEIGHT_SCALE := 1.15
+
+
 ## Lofted pass or cross. `curl` is sidespin in rad/s, signed.
 static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false) -> void:
 	var aim := target
 	if not is_thrown(kind):
-		aim = clamp_to_reach(player, ctx.ball.pos, aim, AIR_RANGE)
+		aim = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, aim, AIR_RANGE)
 	aim.y = maxf(aim.y, SimConsts.BALL_RADIUS)
 	# The touchdown is short of the aim and the run-on covers the rest; see
 	# `LOFT_RUNON_SHARE`. The flight time shortens with the flight.
@@ -1433,22 +715,22 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		var whole := SimConsts.horizontal(aim - ctx.ball.pos)
 		aim = ctx.ball.pos + whole * (1.0 - LOFT_RUNON_SHARE)
 		aim.y = maxf(target.y, SimConsts.BALL_RADIUS)
-		flight_time = lofted_flight(SimConsts.horizontal_length(whole) * (1.0 - LOFT_RUNON_SHARE))
+		flight_time = SimStrikeModel.lofted_flight(SimConsts.horizontal_length(whole) * (1.0 - LOFT_RUNON_SHARE))
 	elif kind == SimTelemetry.Touch.CROSS:
 		# Arrive on the head, not on the grass. See `CROSS_ARRIVE`.
-		aim.y = maxf(aim.y, CROSS_ARRIVE)
+		aim.y = maxf(aim.y, SimStrikeModel.CROSS_ARRIVE)
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS else player.attrs.passing
 	var spin := Vector3.UP * curl
 	var vel := ctx.ballistics.solve_lofted(ctx.ball.pos, aim, flight_time, ctx.env, spin)
 	var line := SimConsts.horizontal(aim - ctx.ball.pos)
 	var distance := line.length()
 
-	var sigma := aim_sigma(ctx, player, skill, distance, AIR_AIM_BASE, line)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_AIM_BASE, line)
 	if first_time:
 		sigma *= lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ctx.ball.vel, line))
 		ctx.tallies.touch.ft_played += 1
-	var elevation := CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
-	vel = _perturb(ctx, vel, sigma, weight_sigma(player, skill) * LOFT_WEIGHT_SCALE, elevation)
+	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
+	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE, elevation)
 	vel.y = maxf(vel.y, 1.0)
 
 	apply(ctx, player, kind, vel, spin, target_id, {"dist": distance, "ft": first_time})
@@ -1490,7 +772,7 @@ const VOLLEY_POWER := 1.12
 static func shot_speed(player: SimPlayer, power: float, line: Vector3) -> float:
 	var speed: float = lerpf(SimConsts.SHOT_SPEED_MIN, SimConsts.SHOT_SPEED_MAX,
 		clampf(power * lerpf(0.65, 1.0, player.attrs.power), 0.0, 1.0))
-	return speed * strike_scale(player, line)
+	return speed * SimStrikeModel.strike_scale(player, line)
 
 
 static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: float, first_time: bool, chance_quality: float, chip: bool = false, curl_mean: float = NAN, trivela: bool = false) -> void:
@@ -1502,9 +784,9 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	# driven pass's contract. One draw either way; the stream cannot tell.
 	var curl: float
 	if is_nan(curl_mean):
-		curl = curl_for(ctx, player, line, SHOT_CURL, SHOT_CURL_SIGMA)
+		curl = SimStrikeModel.curl_for(ctx, player, line, SimStrikeModel.SHOT_CURL, SimStrikeModel.SHOT_CURL_SIGMA)
 	else:
-		curl = curl_mean + ctx.rng.gauss_clamped(0.0, SHOT_CURL_SIGMA, 2.0) \
+		curl = curl_mean + ctx.rng.gauss_clamped(0.0, SimStrikeModel.SHOT_CURL_SIGMA, 2.0) \
 			* clampf(player.attrs.technique, 0.0, 1.0)
 	var spin := Vector3.UP * curl
 	var vel: Vector3
@@ -1516,7 +798,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 
 	# The scale is 1.0 at real time: `SimMatchConfig`, "the compressed match's
 	# scoring fit".
-	var sigma := aim_sigma(ctx, player, player.attrs.finishing, distance,
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
 		SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
 	if trivela:
 		sigma *= TRIVELA_SIGMA
@@ -1546,7 +828,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 		ctx.tallies.touch.volleys_struck += 1 if lift > 0.35 else 0
 	# Elevation is the harder axis: the goal is 7.32 m wide and 2.44 m high, and
 	# most missed shots miss over the bar rather than round the post.
-	vel = _perturb(ctx, vel, sigma, weight_sigma(player, player.attrs.finishing), 1.6)
+	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, player.attrs.finishing), 1.6)
 
 	var from := ctx.ball.pos
 	apply(ctx, player, SimTelemetry.Touch.SHOT, vel, spin, -1, {"first_time": first_time})
@@ -1592,313 +874,6 @@ static func _log_shot(ctx: SimContext, player: SimPlayer, from: Vector3, aim_poi
 		SimConsts.horizontal_length(ctx.ball.vel), from.y, ctx.ball.vel.y, 0.0)
 
 
-## What a first touch is going to be, before it is played: the direction he can
-## actually turn the ball in, and how well he takes it. Written into three
-## statics rather than returned, so the decision layer can ask the question
-## without allocating and without a second copy of the model.
-##
-## The decision layer has to ask it. `SimHoldOptions.add_hold` scores a first touch
-## as keeping the ball, and where the ball ends up decides what that is worth --
-## so the two layers have to agree about where that is. `docs/INVARIANTS.md` has
-## the general case: the layer that scores an action and the layer that performs
-## it holding separate opinions of it is this engine's most persistent bug, and
-## the shared function is the only fix that stays fixed.
-static var _ft_dir := Vector3.ZERO
-static var _ft_wanted := Vector3.ZERO
-static var _ft_quality := 0.0
-## The angle the ball was turned through, signed; the body turns with it.
-static var _ft_swing := 0.0
-
-
-static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> void:
-	var incoming := ctx.ball.vel
-	var incoming_speed := incoming.length()
-	var dir := SimConsts.horizontal(intent_dir)
-	if dir.length_squared() < 1e-6:
-		dir = player.heading_dir()
-	dir = dir.normalized()
-
-	# How much of the incoming pace the player kills. Difficulty rises with the
-	# speed of the ball, with height, and with how far the ball has to be turned
-	# from the line it arrived on.
-	#
-	# That last term had its sign the wrong way round, and it was worth more than
-	# everything else in the function put together. `-incoming` points back up the
-	# ball's path, toward whoever played it, so dotting *that* against the way the
-	# receiver wants to go scores a man who lets the ball run on in its own line
-	# -- the easiest touch there is, and the commonest, a ball rolled into his
-	# path that he carries on with -- at the maximum penalty of 1.0, and scores
-	# turning it back where it came from at nothing. Exactly inverted.
-	#
-	# Measured on seed 7 at ten minutes, `quality` came out at 0.02 to 0.10 for
-	# every first touch in the match, in all three of the bands the report prints.
-	# `first_touch` and `technique` were dead weight: every footballer in the
-	# engine controlled every pass like the worst player on the pitch, took 55% of
-	# the pace with it, and then had to chase it. Nothing counts that -- a touch
-	# taken cleanly and one that runs away from a man are one event in the log --
-	# which is why it survived this long.
-	var angle_penalty := 0.0
-	if incoming_speed > 0.1:
-		angle_penalty = 0.5 * (1.0 - (incoming / incoming_speed).dot(dir))
-	var difficulty: float = clampf(incoming_speed / 18.0 + angle_penalty + ctx.ball.pos.y * 0.22 + ctx.pressure_on(player) * 0.15, 0.0, DIFFICULTY_MAX)
-	# Difficulty discounts the skill; it used to be subtracted from it. The
-	# difference is not a coefficient, it is whether the attributes survive at
-	# all: subtracted, a difficulty of 0.8 wiped out every player in the squad,
-	# because `first_touch * technique` for an ordinary footballer is about 0.44
-	# and the subtraction was 0.55 of the difficulty. An ordinary firm pass is
-	# 0.55 of that scale before anybody has to turn with it, so the function
-	# returned zero for nearly every touch in the match and both attributes might
-	# as well not have been read.
-	#
-	# It is also the disagreement `docs/INVARIANTS.md` warns about, in its clearest form
-	# yet: `SimPassOptions.shortlist` prices the same man's control of the same ball
-	# at `lerpf(0.72, 0.99, first_touch)` when deciding whether to pass it to him,
-	# while this graded what he then did with it at 0.02. One of the two was
-	# wrong, and it was not the one calibrated against a footballer.
-	var skill: float = player.attrs.first_touch * lerpf(0.75, 1.0, player.attrs.technique)
-	var quality := _touch_quality(skill, difficulty)
-	var wanted := dir
-	_ft_swing = 0.0
-	# And he does not try to reverse a firm ball in one touch, because nobody
-	# does. The decision layer hands down where he would *like* to be going --
-	# `safe_direction`, which is at the goal unless somebody is in the way -- and
-	# asking for that literally is how a man receiving a ball played back to him
-	# ends up attempting a 180 degree turn on a ball travelling at ten metres a
-	# second, failing it, and chasing it back the way it came. He takes it on the
-	# half-turn instead: as much of the turn as he can manage now, the rest with
-	# his second touch. The same limit `locomote` puts on a body, put on the ball.
-	if incoming_speed > 0.1:
-		var line := SimConsts.horizontal(incoming)
-		if line.length() > 0.1:
-			line /= line.length()
-			var swing := atan2(line.x * dir.z - line.z * dir.x, line.x * dir.x + line.z * dir.z)
-			var most: float = lerpf(TURN_MIN, TURN_MAX, skill)
-			var applied: float = clampf(swing, -most, most)
-			_ft_swing = applied
-			var ca := cos(applied)
-			var sa := sin(applied)
-			dir = Vector3(line.x * ca - line.z * sa, 0.0, line.x * sa + line.z * ca)
-			# The difficulty was priced against the turn he was asked for; charge
-			# him for the one he is actually attempting.
-			angle_penalty = 0.5 * (1.0 - cos(applied))
-			difficulty = clampf(incoming_speed / 18.0 + angle_penalty + ctx.ball.pos.y * 0.22 + ctx.pressure_on(player) * 0.15, 0.0, DIFFICULTY_MAX)
-			quality = _touch_quality(skill, difficulty)
-	_ft_dir = dir
-	_ft_wanted = wanted
-	_ft_quality = quality * player.fatigue_factor()
-
-
-## How much of the difficulty a good touch shrugs off.
-##
-## Difficulty used to be discounted from skill flat -- `skill * (1 - difficulty /
-## DIFFICULTY_MAX)` -- and flat means *the same in relative terms for everybody*.
-## A 1.0 receiver and a 0.5 receiver both lost the same 62% of what they had to
-## the same ball, so the gap between them never widened where it should widen
-## most. The two attributes were read and then made not to matter.
-##
-## Work through what that cost the best player you can build. A completely
-## ordinary pass -- 9 m/s, met square, on the floor, nobody near him -- is
-## `9/18 + 0.5`, a difficulty of 1.0 against a maximum of 1.6. So a perfect first
-## touch came out at 0.375, a residual of 0.37, and the ball left his foot at
-## 3.3 m/s. The finest receiver in the game could not take a normal pass cleanly,
-## and the match average sat at 0.14 to 0.25 with balls arriving at 9 and leaving
-## at 3.5.
-##
-## Difficulty is the thing skill exists to overcome. Taking a firm ball on the
-## half-turn *is* what a good first touch is, so a good one is charged 0.45 of the
-## difficulty and a poor one all of it. The same ordinary pass now comes back at
-## 0.72 for the 1.0 receiver -- residual 0.20, the ball set in his stride at
-## 1.8 m/s -- and 0.27 for the 0.5 one, which is still a scramble.
-##
-## This is also the passing fix. `SimPassModel.arrival_pace` was deliberately
-## slowed because the first touch could not handle pace, and slow balls are what
-## interceptions eat.
-const TOUCH_RESIST_BEST := 0.45
-
-
-static func _touch_quality(skill: float, difficulty: float) -> float:
-	var resist: float = lerpf(1.0, TOUCH_RESIST_BEST, clampf(skill, 0.0, 1.0))
-	return clampf(skill * (1.0 - resist * difficulty / DIFFICULTY_MAX), 0.0, 1.0)
-
-
-## A damping impulse opposing the incoming ball. What is left over is the loose
-## ball -- and a large share of the game's drama comes from here, so it is never
-## clamped away.
-static func first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> void:
-	_resolve_first_touch(ctx, player, intent_dir)
-	var incoming := ctx.ball.vel
-	var incoming_speed := incoming.length()
-	var dir := _ft_dir
-	# A touch turns the body. The hips swing toward where the ball is set, by
-	# no more than the ball itself was turned -- the same limit, from the same
-	# skill -- and the look is held there so the run out of the touch does not
-	# take them back.
-	var run := atan2(dir.z, dir.x)
-	var most := absf(_ft_swing)
-	player.facing += clampf(angle_difference(player.facing, run), -most, most)
-	player.look_target = player.pos + dir * 4.0
-	var wanted := _ft_wanted
-	var quality := _ft_quality
-	var residual: float = lerpf(0.55, 0.06, quality) * (1.0 + ctx.rng.gauss_clamped(0.0, 0.28, 2.5))
-	residual = clampf(residual, 0.02, 0.95)
-
-	# The ball keeps some of its own momentum and gains a small push in the
-	# direction the player wanted to take it.
-	#
-	# A first touch is a redirection and not only a brake, and until this was
-	# written it was only a brake: whatever pace survived `residual` survived
-	# along the ball's own line, so a man who came to meet a pass and wanted to
-	# turn with it watched it carry on past him at a couple of metres a second
-	# and then had to turn round and chase it. A twelve-metre ball met square, at
-	# an ordinary residual of 0.3, left him going one way at 3.6 m/s and the ball
-	# going the other -- which is exactly the complaint that the ball ends up
-	# behind the man receiving it, and the small circle he runs afterwards is not
-	# a locomotion problem, it is this.
-	#
-	# How much of the surviving pace gets turned into the direction he wanted is
-	# `quality`, the same number that decides how much survives. Both halves of a
-	# good first touch are then the one attribute: he takes the sting out of it
-	# *and* he sets it where he is going. A poor one does neither, and the ball
-	# runs on along the line it arrived at, which is what it always did.
-	var settle: float = lerpf(0.4, 1.9, quality)
-	var kept := incoming * residual
-	var horiz := SimConsts.horizontal(kept)
-	# And a touch is a cushion as well as a brake.
-	#
-	# `residual` is purely proportional, and proportional alone cannot express
-	# the act. It says a ball arriving twice as fast leaves twice as fast however
-	# well it is controlled, so a driven ball taken down by the best receiver on
-	# the pitch still ran away from him: at a good quality of 0.4 a 15 m/s ball
-	# left his foot at 5.4, which is faster than he can run. There is no value of
-	# `residual` that fixes that without also making a bad touch gentle, and a bad
-	# touch on a firm ball *should* spray it -- that is where the loose balls come
-	# from.
-	#
-	# What is missing is the other half of the physics. A footballer does not
-	# scale the ball's pace down, he absorbs it: the foot, thigh or chest gives
-	# way with the ball and takes the sting out, and how much sting a man can take
-	# out is a fact about his technique, not about how hard it arrived. So the two
-	# models are each half right, and the touch keeps the *lesser* of them --
-	# proportional for an ordinary ball, absorbed for a fierce one.
-	#
-	# It is a cushion and not a clamp: it is keyed on `quality`, so it barely
-	# exists for a poor touch, and `quality` carries the skill, the difficulty and
-	# the noise on `residual` before it. Nothing is clamped away.
-	var cushion: float = lerpf(CUSHION_WORST, CUSHION_BEST, quality)
-	if horiz.length() > cushion:
-		horiz *= cushion / horiz.length()
-	var vel := horiz.lerp(dir * horiz.length(), quality)
-	vel.y = kept.y
-	vel += dir * settle
-	vel.y = minf(vel.y * 0.35, 2.0)
-	var sigma := aim_sigma(ctx, player, player.attrs.first_touch, 2.0, 0.16, dir)
-	vel = _perturb(ctx, vel, sigma, 0.14, 0.0)
-	var spin := -Vector3.UP.cross(vel.normalized() if vel.length() > 0.1 else dir) * (vel.length() / SimConsts.BALL_RADIUS * 0.4)
-
-	# `set` is where the ball ended up relative to where he was trying to go: 1
-	# into his stride, 0 square across him, -1 left behind him. Nothing else in
-	# the log can see it -- a first touch that sets the ball up and one that
-	# leaves it behind are the same event, by the same player, in the same place.
-	var flat := SimConsts.horizontal(vel)
-	# Against what he *wanted*, not against the half-turn he settled for, or the
-	# instrument would be measuring its own compromise and always approve of it.
-	var set_dot: float = flat.normalized().dot(wanted) if flat.length() > 0.05 else 1.0
-	apply(ctx, player, SimTelemetry.Touch.FIRST_TOUCH, vel, spin, -1, {
-		"quality": quality, "residual": residual, "set": set_dot, "pace": flat.length(),
-		"in": incoming_speed,
-	})
-
-
-## The ceiling on what a chest or a thigh leaves on the ball, in m/s.
-##
-## Tighter than `CUSHION_BEST` for a boot, and that is the point of the act. A
-## chest is the largest, softest surface a footballer has and it is the one he
-## uses when the ball is dropping on him: he leans back, gives with it, and the
-## ball dies at his feet. A boot at the same height is a volley, which is a
-## different thing entirely and not what he is doing here.
-const CHEST_CUSHION_WORST := 4.5
-const CHEST_CUSHION_BEST := 0.55
-## How hard the ball is driven into the grass, worst touch to best. A chest that
-## works ends with the ball on the floor in front of him; one that does not lets
-## it drop where it likes and somebody else gets there.
-const CHEST_DROP_WORST := 0.3
-const CHEST_DROP_BEST := 2.2
-
-
-## Taken down off the body: chest, thigh, whatever is in the way of a ball that
-## is too high to play with a foot and too low to head.
-##
-## Football's other answer to a ball in the air, and the engine had only the one.
-## Every ball above the boot was headed, so a cross met at chest height was nodded
-## on, a ball dropping over a shoulder was nodded on, and a match had a header in
-## it every time the ball left the ground -- which is not what a match looks like.
-## The commonest thing a footballer does with a ball at that height is kill it and
-## put it on the floor.
-##
-## It is the first touch with the same skill, the same difficulty and the same
-## dice, held to two changes. The cushion is tighter, because the chest absorbs
-## what a boot cannot; and the ball goes *down*, never up, so what it buys him is
-## the ball at his feet a moment later rather than a metre of ground now.
-static func chest(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> void:
-	_resolve_first_touch(ctx, player, intent_dir)
-	var incoming_speed := ctx.ball.vel.length()
-	var dir := _ft_dir
-	var quality := _ft_quality
-	var residual: float = lerpf(0.5, 0.05, quality) * (1.0 + ctx.rng.gauss_clamped(0.0, 0.28, 2.5))
-	residual = clampf(residual, 0.02, 0.95)
-	var horiz := SimConsts.horizontal(ctx.ball.vel) * residual
-	var cushion: float = lerpf(CHEST_CUSHION_WORST, CHEST_CUSHION_BEST, quality)
-	if horiz.length() > cushion:
-		horiz *= cushion / horiz.length()
-	# Same shape as the first touch: what survives, turned toward where he wants
-	# to go by however good the touch was, plus the small push that sets it.
-	var vel := horiz.lerp(dir * horiz.length(), quality) + dir * lerpf(0.3, 1.1, quality)
-	vel.y = -lerpf(CHEST_DROP_WORST, CHEST_DROP_BEST, quality)
-	var sigma := aim_sigma(ctx, player, player.attrs.first_touch, 2.0, 0.16, dir)
-	# No elevation error: the one thing this touch decides is that the ball comes
-	# down, and a tilt that sent it back up would be a header by another name.
-	vel = _perturb(ctx, vel, sigma, 0.14, 0.0)
-	var flat := SimConsts.horizontal(vel)
-	apply(ctx, player, SimTelemetry.Touch.CHEST, vel, Vector3.ZERO, -1, {
-		"quality": quality, "residual": residual, "pace": flat.length(),
-		"in": incoming_speed, "height": ctx.ball.pos.y,
-	})
-
-
-## Where a first touch here would leave the ball, as a displacement from where it
-## is struck.
-##
-## `first_touch` with the dice taken out: the same direction, the same quality,
-## the mean residual rather than a sample of it, and no aim error. What comes
-## back is the ball's own journey from his foot to where it stops rolling.
-##
-## Two things it is not. It is not where the ball will be when he next plays it
-## -- he chases it and touches it again well before it stops -- so this is the
-## far end of the range rather than the middle of it. And it is not a promise: a
-## first touch is the one act in the engine whose whole point is that it
-## sometimes gets away from a man, and the spread around this is wide by design.
-##
-## It exists because `SimHoldOptions.add_hold` scores a first touch as *not moving
-## the ball*, which was true of nothing: measured on seed 7 at ten minutes, an
-## ordinary one leaves 2.6 to 3.5 m/s on it, which is one to two and a half
-## metres of grass. The same frame confusion the settling touch had, a quarter
-## the size, and with a real model underneath it rather than an accident.
-static func first_touch_drift(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> Vector3:
-	_resolve_first_touch(ctx, player, intent_dir)
-	var dir := _ft_dir
-	var quality := _ft_quality
-	var residual: float = lerpf(0.55, 0.06, quality)
-	var horiz := SimConsts.horizontal(ctx.ball.vel) * residual
-	var cushion: float = lerpf(CUSHION_WORST, CUSHION_BEST, quality)
-	if horiz.length() > cushion:
-		horiz *= cushion / horiz.length()
-	var vel := horiz.lerp(dir * horiz.length(), quality) + dir * lerpf(0.4, 1.9, quality)
-	var speed := vel.length()
-	if speed < 0.05:
-		return Vector3.ZERO
-	return vel / speed * (speed * speed / (2.0 * maxf(ctx.env.roll_decel, 0.1)))
-
-
 ## High and away from goal. Wide by nature: it is a panic action.
 static func clearance(ctx: SimContext, player: SimPlayer, out: Vector3 = Vector3.INF) -> void:
 	if out.is_finite():
@@ -1915,8 +890,8 @@ static func clearance(ctx: SimContext, player: SimPlayer, out: Vector3 = Vector3
 	var speed: float = lerpf(16.0, 26.0, player.attrs.power) * ctx.rng.range_float(0.85, 1.1)
 	var elevation: float = ctx.rng.range_float(0.5, 0.85)
 	var vel := dir * (speed * cos(elevation)) + Vector3(0.0, speed * sin(elevation), 0.0)
-	var sigma := aim_sigma(ctx, player, player.attrs.power * 0.5 + 0.25, 20.0, 0.2)
-	vel = _perturb(ctx, vel, sigma, 0.2, 1.0)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.power * 0.5 + 0.25, 20.0, 0.2)
+	vel = SimStrikeModel.perturb(ctx, vel, sigma, 0.2, 1.0)
 	apply(ctx, player, SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
 
 
@@ -1929,7 +904,7 @@ static func _put_out(ctx: SimContext, player: SimPlayer, out: Vector3) -> void:
 	var speed: float = lerpf(10.0, 15.0, player.attrs.power) * ctx.rng.range_float(0.9, 1.1)
 	var elevation := ctx.rng.range_float(0.1, 0.35)
 	var vel := dir * (speed * cos(elevation)) + Vector3(0.0, speed * sin(elevation), 0.0)
-	vel = _perturb(ctx, vel, aim_sigma(ctx, player, player.attrs.technique, 8.0, 0.2), 0.1, 1.0)
+	vel = SimStrikeModel.perturb(ctx, vel, SimStrikeModel.aim_sigma(ctx, player, player.attrs.technique, 8.0, 0.2), 0.1, 1.0)
 	apply(ctx, player, SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
 
 
@@ -1981,8 +956,8 @@ static func header(ctx: SimContext, player: SimPlayer, dir: Vector3, aim_up: flo
 		+ minf(incoming * 0.35, HEADER_PACE_BONUS_MAX)
 	power *= lerpf(0.8, 1.1, player.attrs.jumping) * player.fatigue_factor() * power_scale
 	var vel := d * (power * cos(aim_up)) + Vector3(0.0, power * sin(aim_up), 0.0)
-	var sigma := aim_sigma(ctx, player, player.attrs.heading, 10.0, 0.13)
-	vel = _perturb(ctx, vel, sigma, 0.16, 1.0)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.heading, 10.0, 0.13)
+	vel = SimStrikeModel.perturb(ctx, vel, sigma, 0.16, 1.0)
 	player.spend_action(2.5)
 	var from := ctx.ball.pos
 	# What he was trying to do with it. Nothing else in the log can tell a

@@ -1,0 +1,340 @@
+class_name SimChase
+extends RefCounted
+## Who goes to the ball: the chase assignment, and the anti-swarm guard that keeps it to a chosen few.
+
+
+# --- Chase assignment -------------------------------------------------------
+
+
+## Scratch, reused every tick so the movement path allocates nothing.
+static var _rank_ids := PackedInt32Array()
+static var _rank_times := PackedFloat32Array()
+static var _near_ids := PackedInt32Array()
+static var _near_scores := PackedFloat32Array()
+
+
+## How many players per team get the full interception model. Beyond the
+## nearest handful, nobody is winning a race to the ball.
+const CHASE_CANDIDATES := 5
+
+
+## Decides, per team, who goes to the ball, and writes it into `_chase_role`.
+##
+## This is the anti-swarm mechanism. The number of players allowed to leave
+## shape comes from the pressing intensity, so a low block sends one and a high
+## press sends three -- and nobody else moves toward the ball at all.
+static func assign_chasers(ctx: SimContext) -> void:
+	var n := ctx.players.size()
+	if ctx.chase_role.size() != n:
+		ctx.chase_role.resize(n)
+		ctx.chase_time.resize(n)
+		ctx.press_side.resize(n)
+		ctx.press_lane.resize(n)
+		ctx.contest_latch.resize(n)
+		for i in n:
+			ctx.contest_latch[i] = 0
+			ctx.press_lane[i] = -1
+	for i in n:
+		ctx.chase_role[i] = SimMovement.CHASE_NONE
+		ctx.chase_time[i] = INF
+
+	var ball_ground := ctx.ball.ground_pos()
+	var carrier := ctx.possession_player
+	var receiver := ctx.ball.intended_target
+	# Rank against where the ball is going rather than where it is.
+	_gather_forecast(ctx)
+	# A ball nobody has is there to be won, and who is closest to it is a
+	# different question from who should leave his station to press a man.
+	var loose := SimMovement.ball_is_loose(ctx)
+	# A ball over everyone's heads is contested by more than one man a side, and
+	# it is contested at the ball rather than in the lane behind it.
+	var aerial := not ctx.ball.grounded and SimAerial.is_aerial(ctx)
+	for team in 2:
+		var tactics := ctx.tactics(team)
+		var allowed := tactics.press_commitment()
+		if SimPatterns.pressing_restart(ctx, team):
+			allowed += 2
+		if ctx.possession_team == team:
+			# In possession, only the player nearest the ball goes to it.
+			allowed = 1
+		if aerial:
+			allowed = maxi(allowed, AERIAL_CHASERS)
+		# Two passes. A squared distance to where the ball is heading is enough
+		# to rule out most of the team, and the real interception model -- which
+		# walks the forecast for every candidate -- then runs only for the few
+		# who could plausibly get there. Running it for all eleven was the single
+		# most expensive thing in the engine.
+		_near_ids.clear()
+		_near_scores.clear()
+		for pid in ctx.team_players[team]:
+			var p := ctx.players[pid]
+			if not p.on_pitch or p.is_keeper:
+				continue
+			var proxy := _proxy_distance(p)
+			if pid == receiver:
+				proxy *= 0.4
+			_insert_near(pid, proxy)
+
+		_rank_ids.clear()
+		_rank_times.clear()
+		var considered: int = mini(CHASE_CANDIDATES, _near_ids.size())
+		for i in considered:
+			var pid: int = _near_ids[i]
+			var p := ctx.players[pid]
+			var t := intercept_time(ctx, p)
+			# Kept before the adjustments below, which are preferences about who
+			# ought to go rather than statements about who can get there. Only
+			# the physical time means anything to a race.
+			ctx.chase_time[pid] = t
+			# Players who should be holding a defensive station are reluctant to
+			# leave it, so the nearest body is not automatically the presser.
+			#
+			# Only against a man in possession. Getting in front of a ball that
+			# belongs to nobody is the most valuable thing a defender does, and
+			# charging him three-quarters of a second for it meant the quickest
+			# man to a loose ball stood and watched a midfielder arrive from
+			# further away. Measured, that was 41% of every occasion the slower
+			# man was sent.
+			if SimRole.is_defensive(p.role) and ctx.possession_team != team and not loose:
+				t += 0.7
+			# The player a pass was aimed at goes to meet it. Without this, the
+			# passer is still the closest body to the ball and ends up chasing
+			# his own pass while the intended receiver holds shape.
+			if pid == receiver:
+				t -= 1.2
+			# A man who has just had it taken off him is beaten, and the nearest
+			# body is the wrong way to pick a presser at that moment. He is standing
+			# next to the ball by definition, so without this he always leads the
+			# press, wins it straight back off the man who has just turned away from
+			# him, and the turnover simply reverses: the same two players trade the
+			# ball in one square metre and the passage of play goes nowhere. He
+			# still goes if nobody else is near -- this changes who is picked, not
+			# whether anyone presses.
+			if ctx.tick_index - p.dispossessed_tick < SimMovement.BEATEN_TICKS:
+				t += SimMovement.BEATEN_PENALTY
+			_insert_ranked(pid, t)
+		var limit: int = mini(allowed, _rank_ids.size())
+		for i in limit:
+			# The nearest player always goes. Anyone beyond the first only joins
+			# if the ball is inside the plan's engagement distance -- this is
+			# what stops a whole team converging on it.
+			if i == 0:
+				ctx.chase_role[_rank_ids[i]] = SimMovement.CHASE_PRIMARY
+				continue
+			# A ball in the air has no lane behind it to close, so the second and
+			# third men go at the ball as well. This is what makes a near post, a
+			# far post and a second ball exist at all.
+			if aerial:
+				ctx.chase_role[_rank_ids[i]] = SimMovement.CHASE_PRIMARY
+				continue
+			var p := ctx.players[_rank_ids[i]]
+			if p.dist_to(ball_ground) <= tactics.engage_distance():
+				ctx.chase_role[_rank_ids[i]] = SimMovement.CHASE_SUPPORT
+		# The man on the ball goes to the ball whatever the ranking said, because
+		# he is chasing his own touch. Not the man who has just passed it: his
+		# touch was played to somebody else, and it is that man's to go and get.
+		#
+		# `possession_player` is derived from the last touch and stays with the
+		# passer while the ball is within three metres of him and uncontested --
+		# most of the flight of a short pass, and almost none of a long one. So
+		# this line used to hand the passer a second CHASE_PRIMARY in a phase
+		# whose cap is one, and he set off after the ball he had just played.
+		# Measured on seed 7: on passes under twelve metres the passer was a
+		# designated chaser for 42% of the flight, and his side had two primary
+		# chasers for 35% of it, against 12% and 11% for a pass of 12 to 25 m.
+		var passed_it_on := ctx.ball.intended_target >= 0 \
+			and ctx.ball.intended_target != carrier
+		if carrier >= 0 and ctx.players[carrier].team == team \
+				and ctx.chase_role[carrier] == SimMovement.CHASE_NONE and not passed_it_on:
+			ctx.chase_role[carrier] = SimMovement.CHASE_PRIMARY
+		if loose:
+			_add_nearby_chaser(ctx, team, receiver, ball_ground)
+		SimDefending.pick_cover(ctx, team)
+		SimDefending.consider_trap(ctx, team)
+	# A man who is not a support presser has no side to close. Cleared here so
+	# that the next press he is given picks one afresh, rather than inheriting
+	# whichever side he happened to be on in some earlier phase.
+	for i in n:
+		if ctx.chase_role[i] != SimMovement.CHASE_SUPPORT:
+			ctx.press_side[i] = 0.0
+			ctx.press_lane[i] = -1
+
+
+## How many men a side sends at a ball in the air.
+##
+## In possession the cap is one, and one is right for a ball at somebody's feet.
+## It is also the whole reason a cross used to arrive at nobody: the man it was
+## aimed at went for it, and the near post, the far post and the second ball were
+## covered by players holding a shape. A ball hung up in the air is the moment a
+## side stops keeping the ball and attacks a space, and the side defending it
+## does the same -- so both get the floor, whatever the plan says about pressing.
+##
+## Two. Two men going up for a cross is a contest; four is the swarm the guard
+## exists to prevent, and the box would empty out behind them.
+const AERIAL_CHASERS := 2
+
+## A loose ball this close in time, and this close in metres, is a man's to go
+## and get whatever the press cap says.
+const NEARBY_SECONDS := 1.1
+const NEARBY_RANGE := 9.0
+## And this is the fastest it may be moving. Past it, the ball is not rolling
+## past him, it is flying past him, and the man it goes by is not the man who
+## wins it — he is the man who gets pulled out of shape by every driven pass in
+## the match.
+const NEARBY_SPEED := 8.0
+## How many men it may add per side. One. And he takes the chase over rather
+## than joining it: two teammates converging on the same loose ball run into
+## each other, and the collision is how it gets lost. Opponents settle a close
+## race by running (`SimMovement.contest_pace`); teammates settle it by the call, and the
+## call goes to the man already going unless the other is clearly quicker.
+const NEARBY_EXTRA := 1
+
+
+## The one exception to the press cap: a ball nobody owns, dying within a stride
+## or two of a man who can reach it.
+##
+## The cap in `assign_chasers` is right about pressing -- a side does not send
+## five men at a carrier -- and wrong about this, because going to a loose ball
+## at your feet is not a decision to leave a station. Measured against the
+## complaint that players ignore balls rolling slowly beside them, the reason was
+## always the same: the man was the second-ranked chaser and `allowed` was one,
+## which in possession it always is.
+##
+## All four conditions carry weight. Loose, or a marker abandons the press to
+## stand over a ball the carrier has under his foot; slow and near, or a driven
+## pass drags whoever it passes out of shape; in time, or this is just a bigger
+## cap by another name. And not for the side a pass is already travelling to,
+## whose man is on his way to meet it -- a second body converging on the same
+## ball is the swarm, not an interception.
+##
+## The same reasoning applies inside the team, and that is the call. A teammate
+## is only added over the head of the primary already going if he is clearly
+## quicker -- quicker by more than the dead-heat window -- and then the primary
+## stands down to support instead of arriving second into the back of him. Two
+## teammates never race each other to a ball: one of them owns it the moment
+## the assignment is made, which is what the shout does on a real pitch.
+static func _add_nearby_chaser(ctx: SimContext, team: int, receiver: int, ball_ground: Vector3) -> void:
+	if ctx.ball.ground_speed() > NEARBY_SPEED:
+		return
+	if receiver >= 0 and receiver < ctx.players.size() and ctx.players[receiver].team == team:
+		return
+	# The man already called for it, and how quick he is. Raw time: the call is
+	# about who gets there, not who ought to.
+	var going := -1
+	var going_t := INF
+	for pid in _rank_ids:
+		if ctx.chase_role[pid] == SimMovement.CHASE_PRIMARY and ctx.chase_time[pid] < going_t:
+			going = pid
+			going_t = ctx.chase_time[pid]
+	var added := 0
+	for pid in _rank_ids:
+		if added >= NEARBY_EXTRA:
+			return
+		if ctx.chase_role[pid] != SimMovement.CHASE_NONE:
+			continue
+		if ctx.chase_time[pid] > NEARBY_SECONDS:
+			continue
+		if ctx.players[pid].dist_to(ball_ground) > NEARBY_RANGE:
+			continue
+		if ctx.chase_time[pid] + SimMovement.CONTEST_DEAD_HEAT >= going_t:
+			continue
+		if going >= 0:
+			ctx.chase_role[going] = SimMovement.CHASE_SUPPORT
+		ctx.chase_role[pid] = SimMovement.CHASE_PRIMARY
+		added += 1
+
+
+## Points along the forecast the prefilter measures players against, with the
+## time each is reached. Gathered once per assignment and shared by both teams.
+static var _forecast_pts := PackedVector3Array()
+static var _forecast_ts := PackedFloat32Array()
+
+
+## Collects the reachable part of the ball's forecast.
+##
+## The prefilter used to measure everybody against a single point -- where the
+## ball would be in six tenths of a second -- and that is not where a chase is
+## decided. A cleared ball or a long pass is caught up with at its landing spot,
+## twenty or thirty metres from that instant, so the men actually in the race
+## were ranked as though they were nowhere near it and the five who got the real
+## interception model were the wrong five. The nearest point of the whole
+## forecast is the question the real model answers, so it is the question the
+## prefilter should approximate.
+static func _gather_forecast(ctx: SimContext) -> void:
+	_forecast_pts.clear()
+	_forecast_ts.clear()
+	var traj := ctx.trajectory_now()
+	for i in range(0, traj.count, PROXY_STEP):
+		var sample := traj.points[i]
+		if sample.y > SimConsts.HEAD_REACH_HEIGHT:
+			continue
+		_forecast_pts.append(sample)
+		_forecast_ts.append(traj.time_of_index(i))
+	if _forecast_pts.is_empty() and traj.count > 0:
+		# Every sample is above head height: the ball is in the air throughout
+		# the forecast, and the place to be is wherever it comes down.
+		_forecast_pts.append(traj.points[traj.count - 1])
+		_forecast_ts.append(traj.time_of_index(traj.count - 1))
+
+
+## How far ahead the cheap prefilter is willing to project a player's own
+## momentum when measuring him against the ball.
+const PROXY_LOOKAHEAD := 1.0
+
+
+## Squared distance from where this player can be to the nearest point of the
+## forecast -- his own momentum counted, because a committed runner judged as
+## though he were standing still is exactly who this filter used to drop.
+static func _proxy_distance(p: SimPlayer) -> float:
+	var best := INF
+	for i in _forecast_pts.size():
+		var lead: float = minf(_forecast_ts[i], PROXY_LOOKAHEAD)
+		var dx := p.pos.x + p.vel.x * lead - _forecast_pts[i].x
+		var dz := p.pos.z + p.vel.z * lead - _forecast_pts[i].z
+		best = minf(best, dx * dx + dz * dz)
+	return best
+
+
+## Stride through the forecast when gathering the prefilter's points. Coarse:
+## consecutive samples are a sixtieth of a second apart and the answer wanted is
+## "roughly how near does this ball ever come to him".
+const PROXY_STEP := 6
+
+
+## Sample times along the forecast at which interception is tested. Coarse on
+## purpose: the point is to rank players, not to solve the meeting exactly.
+const INTERCEPT_SAMPLES := [2, 8, 17, 29, 44, 62]
+
+
+## Earliest time at which `p` could meet the ball, given where the ball is
+## actually going. Ranking on the ball's *current* position instead is the
+## classic way to end up with nobody running onto a pass.
+static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
+	var traj := ctx.trajectory_now()
+	for i in INTERCEPT_SAMPLES:
+		if i >= traj.count:
+			break
+		var sample := traj.points[i]
+		if sample.y > SimConsts.HEAD_REACH_HEIGHT:
+			continue
+		var t := traj.time_of_index(i)
+		if SimValueField.time_to_arrive(p, sample, p.reaction) <= t:
+			return t
+	var last := traj.points[traj.count - 1]
+	return SimValueField.time_to_arrive(p, last, p.reaction)
+
+
+static func _insert_near(pid: int, score: float) -> void:
+	var i := 0
+	while i < _near_scores.size() and _near_scores[i] <= score:
+		i += 1
+	_near_ids.insert(i, pid)
+	_near_scores.insert(i, score)
+
+
+static func _insert_ranked(pid: int, t: float) -> void:
+	var i := 0
+	while i < _rank_times.size() and _rank_times[i] <= t:
+		i += 1
+	_rank_ids.insert(i, pid)
+	_rank_times.insert(i, t)

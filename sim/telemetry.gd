@@ -36,7 +36,7 @@ enum Ev {
 	BLOCK_LUNGE,
 	## Where the keeper sent a parry (`SimKeeper._take_the_save`). Appended.
 	PARRY,
-	## A back line stepping up together on a trigger (`SimMovement._consider_trap`).
+	## A back line stepping up together on a trigger (`SimDefending.consider_trap`).
 	TRAP,
 	## The possession changed phase (`SimTempo`): settle, probe or attack, and why.
 	TEMPO,
@@ -99,7 +99,7 @@ var trace: Array[PackedVector3Array] = []
 ##
 ## Recorded with the trace and read by nothing in `sim/`. It exists because the
 ## question "is the side holding its shape" cannot be answered from positions
-## alone: `SimMovement.shape_position` slides every station with play, so a man
+## alone: `SimShape.shape_position` slides every station with play, so a man
 ## twenty metres from his formation home may be exactly where the shape put him
 ## or nowhere near it, and those look identical in the trace.
 var shape_trace: Array[PackedVector3Array] = []

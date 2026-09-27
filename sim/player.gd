@@ -58,7 +58,7 @@ const TURN_GRIP := 9.0
 ## constant says how fast he can shuffle and past what he must turn.
 const STRAFE_SHARE := 0.5
 ## The slaving releases at this share of the threshold. Entry and release
-## differ (INVARIANTS: `_contest_pace`, `_press_side`) or a desired speed on
+## differ (INVARIANTS: `SimMovement.contest_pace`, `_press_side`) or a desired speed on
 ## the line flips the body every tick.
 const STRAFE_RELEASE := 0.8
 ## Acceleration share at full reverse, linear in the angle between the drive
@@ -133,7 +133,7 @@ var move_deadband := 0.4
 ## run has to be made precisely -- a striker who is four metres short of the
 ## shoulder is not making a run, they are standing still.
 var making_run := false
-## Which arm of `SimMovement._recompute_target` last decided where this player
+## Which arm of `SimMovement.recompute_target` last decided where this player
 ## should be: a `SimMovement.Errand`. Written by the ladder itself as it goes,
 ## rather than worked out afterwards from the target, because a second function
 ## that infers the arm is a model of the first and drifts from it. Read by
@@ -206,7 +206,7 @@ var anim_touch_pos := Vector3.INF
 var anim_touch_in := Vector3.ZERO
 var anim_touch_out := Vector3.ZERO
 ## And turned by the run-up: the facing he strikes with and the turn per tick
-## that gets him there over the wind-up (`SimTouch.windup_turn`), INF for none.
+## that gets him there over the wind-up (`SimStrikeModel.windup_turn`), INF for none.
 var plant_face := INF
 var plant_turn := 0.0
 ## The planted foot: the tick his queued strike goes (`-1` for none) and the
@@ -221,7 +221,7 @@ var strike_act := {}
 var struck_tick := -100000
 var struck_windup := 0.0
 ## The share of the swing a challenge left unswung, for the one strike it
-## rushed: `SimTouch.aim_sigma` and `strike_scale` read it while
+## rushed: `SimStrikeModel.aim_sigma` and `strike_scale` read it while
 ## `SimExecution.fire` holds it, and it is zero otherwise.
 var rushed := 0.0
 ## On the floor: sliding, or down after a slide, a dive or a fall. The soft
@@ -241,7 +241,7 @@ const SLIDE_DECEL := 5.0
 const FALL_SECONDS := 0.6
 const FLOOR_SECONDS := 0.5
 const GET_UP_SECONDS := 0.6
-## Escorting a dying ball over the line (`SimMovement._escort_wanted`): his
+## Escorting a dying ball over the line (`SimDefending.escort_wanted`): his
 ## body is between the ball and the man who wants it, and he does not touch
 ## it. `SimDuel.resolve_contacts` leaves him out while it is set.
 var escorting := false

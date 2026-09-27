@@ -127,7 +127,7 @@ func _lofted_passes(ctx: SimContext, moving: bool) -> void:
 		var mean := 0.0
 		for i in REPS:
 			_place(ctx, p, moving)
-			SimTouch.lofted_pass(ctx, p, aim, SimTouch.lofted_flight(distance), -1)
+			SimTouch.lofted_pass(ctx, p, aim, SimStrikeModel.lofted_flight(distance), -1)
 			mean += _finish(ctx).x
 		mean /= float(REPS)
 		check_between(mean, distance - 11.0, distance + 6.0,
@@ -143,7 +143,7 @@ func _crosses(ctx: SimContext) -> void:
 		var mean := 0.0
 		for i in REPS:
 			_place(ctx, p, false)
-			SimTouch.lofted_pass(ctx, p, aim, SimTouch.lofted_flight(distance), -1,
+			SimTouch.lofted_pass(ctx, p, aim, SimStrikeModel.lofted_flight(distance), -1,
 				SimTelemetry.Touch.CROSS)
 			mean += _closest_in_air(ctx, aim)
 		mean /= float(REPS)
@@ -245,6 +245,6 @@ func _small_touches(ctx: SimContext) -> void:
 	mean = 0.0
 	for i in REPS:
 		_place(ctx, p, false, SimConsts.BALL_RADIUS, Vector3(-8.0, 0.0, 0.0))
-		SimTouch.first_touch(ctx, p, Vector3(1, 0, 0))
+		SimReceive.first_touch(ctx, p, Vector3(1, 0, 0))
 		mean += _finish(ctx).length()
 	check_less(mean / float(REPS), 4.5, "a first touch kills the ball near the man")

@@ -191,7 +191,7 @@ static func _release(ctx: SimContext, k: SimPlayer, throwing: bool) -> void:
 ## away at the other end.
 ##
 ## Public because the restart code needs it too. A keeper used to be positioned
-## for a set piece by `SimMovement.shape_position`, like an outfielder, and that
+## for a set piece by `SimShape.shape_position`, like an outfielder, and that
 ## function slides the whole formation toward the ball: at the opposition's goal
 ## kick it put him nearly thirty metres off his own line and walking further,
 ## which is a shape for a centre-half and not for a goalkeeper.
@@ -811,7 +811,7 @@ static func _goal_line_crossing(ctx: SimContext, k: SimPlayer) -> Dictionary:
 			#
 			# The frame is the referee's, to the millimetre. This used to allow a
 			# ball radius of slack at each post and over the bar, and
-			# `SimReferee._crosses_goal` does not -- so a ball passing just
+			# `SimReferee.crosses_goal` does not -- so a ball passing just
 			# outside the post was a shot the keeper saved and a shot the match
 			# record called wide. Two implementations of "is this going in", and
 			# the disagreement was worth half of every shot in a match:

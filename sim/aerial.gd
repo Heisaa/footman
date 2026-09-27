@@ -27,7 +27,7 @@ const INTENT_NAMES := ["cleared", "at goal", "to a man", "down for himself"]
 ##
 ## Above the shoulders, and measured off the drawn figure: the head sits at about
 ## 1.7 m, so a ball at 1.75 is one he has to get his forehead to. Below it he has
-## a chest, a thigh and a shoulder, and `SimTouch.chest` is what he does with
+## a chest, a thigh and a shoulder, and `SimReceive.chest` is what he does with
 ## them.
 ##
 ## It was 1.45 — chest height — and every ball above that was headed, which is
@@ -188,7 +188,7 @@ static func lets_it_drop(ctx: SimContext, player: SimPlayer) -> bool:
 ## to arrive at his feet.
 ##
 ## A chest-down cushions the ball to under a metre a second of drop -- that is
-## the whole act, and `SimTouch.chest` is right to do it -- so from chest height
+## the whole act, and `SimReceive.chest` is right to do it -- so from chest height
 ## it is most of half a second in the air afterwards. His touch cooldown is a
 ## quarter of that. Without this he is a contender again while his own ball is
 ## still falling, `above_boot` sends him back through `_play_off_the_body`, and
@@ -307,7 +307,7 @@ static func _play_off_the_body(ctx: SimContext, player: SimPlayer) -> void:
 		return
 	var dir := SimExecution.safe_direction(ctx, player, CHEST_AHEAD)
 	_note(ctx, player, "taken down on the chest")
-	SimTouch.chest(ctx, player, dir)
+	SimReceive.chest(ctx, player, dir)
 
 
 ## `./run.sh replay` reads these. A header does not go through the candidate list,

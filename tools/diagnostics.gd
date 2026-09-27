@@ -2060,12 +2060,12 @@ static func _the_ball_in_behind(ctx: SimContext, events: Array) -> void:
 ##
 ##   `on the list` — the option existed at all on the grass he was standing on.
 ##   A kind that is rarely a candidate is a geometry or a trigger problem
-##   (`_behind_point`, `_box_point` return `Vector3.INF`), and no score reaches it.
+##   (`SimOfferPoints.behind_point`, `SimOfferPoints.box_point` return `Vector3.INF`), and no score reaches it.
 ##   `share` — the mean share of the softmax it held while it was a candidate,
 ##   against `none`, which is holding station. A kind that is always on the list
 ##   and never above a few per cent is losing on value, and the thing to read next
 ##   is what it is scored with: `behind` and `box` are the two that skip
-##   `_value_of` and so carry no `possession_value` at all.
+##   `SimOffBall.value_of` and so carry no `possession_value` at all.
 ##   `won` and `blocked` — it won the softmax, and then `QUOTA` refused it because
 ##   the team already had its two. That one is silent everywhere else in the
 ##   engine: the pick is filed and dropped without a trace.
@@ -2090,12 +2090,12 @@ static func _which_idea_he_had(t: SimTallies) -> void:
 		])
 	print("    `share` is the mean over the passes the option was on the list for, so")
 	print("    a kind that is rarely listed can still read a healthy one")
-	_why_not(SimOffBall.BEHIND_WHY, t.off_ball.behind_why, "the run in behind")
+	_why_not(SimOffBallTally.BEHIND_WHY, t.off_ball.behind_why, "the run in behind")
 	if t.off_ball.behind_gap_n > 0:
 		print("    and the run aimed %.1f m wide of the nearest man on the line  (%d points)" % [
 			t.off_ball.behind_gap_sum / float(t.off_ball.behind_gap_n), t.off_ball.behind_gap_n])
-	_why_not(SimOffBall.BOX_WHY, t.off_ball.box_why, "the run into the box")
-	_why_not(SimOffBall.WIDE_WHY, t.off_ball.wide_why, "the outlet wide")
+	_why_not(SimOffBallTally.BOX_WHY, t.off_ball.box_why, "the run into the box")
+	_why_not(SimOffBallTally.WIDE_WHY, t.off_ball.wide_why, "the outlet wide")
 	# Three authored points are three positions only if the men spread over them.
 	var box_runs := 0
 	for c in t.off_ball.box_target:
@@ -2103,7 +2103,7 @@ static func _which_idea_he_had(t: SimTallies) -> void:
 	if box_runs > 0:
 		var where := PackedStringArray()
 		for i in t.off_ball.box_target.size():
-			where.append("%s %.0f%%" % [SimOffBall.BOX_TARGETS[i],
+			where.append("%s %.0f%%" % [SimOffBallTally.BOX_TARGETS[i],
 				100.0 * float(t.off_ball.box_target[i]) / float(box_runs)])
 		print("    and which point he went to:  %s  (%d runs)" % [
 			",  ".join(where), box_runs])
@@ -2114,16 +2114,16 @@ static func _which_idea_he_had(t: SimTallies) -> void:
 		ease_ticks += c
 	var eased := PackedStringArray()
 	for i in t.off_ball.box_ease.size():
-		eased.append("%s %d" % [SimOffBall.BOX_EASE_NAMES[i], t.off_ball.box_ease[i]])
+		eased.append("%s %d" % [SimOffBallTally.BOX_EASE_NAMES[i], t.off_ball.box_ease[i]])
 	print("    and while the ball was on the grass he was:  %s  (ticks)" % ",  ".join(eased))
 	# The same timing for the show and the drift. Zero on both is the mechanic
 	# dead rather than quiet.
 	var met := PackedStringArray()
 	for i in t.off_ball.meet_ease.size():
-		met.append("%s %d" % [SimOffBall.MEET_EASE_NAMES[i], t.off_ball.meet_ease[i]])
+		met.append("%s %d" % [SimOffBallTally.MEET_EASE_NAMES[i], t.off_ball.meet_ease[i]])
 	print("    and a show or drift was:  %s  (ticks)" % ",  ".join(met))
 	# And how many of the runs above were a man changing his mind. A drift is the
-	# one offer that can be abandoned (`SimOffBall._assign`), so this is the whole
+	# one offer that can be abandoned (`SimOffBall.assign`), so this is the whole
 	# population of it, and a zero is the mechanic dead rather than quiet.
 	var switched := PackedStringArray()
 	for i in t.off_ball.switched.size():
@@ -2153,7 +2153,7 @@ static func _why_not(names: Array, counts: PackedInt32Array, what: String) -> vo
 ##
 ## Read top to bottom, and stop at the first row that is wrong.
 ##
-##   the first line is eligibility. `resting` is `SimOffBall._expire` charging
+##   the first line is eligibility. `resting` is `SimOffBall.expire` charging
 ##   `REST_SECONDS` — up to 10 s for a run in behind — the instant possession
 ##   changes, which is the instant before this window opens.
 ##   the second is scoring: of the men who were considered, how many took a run.
@@ -2772,7 +2772,7 @@ const SPRINT_SPEED := 8.0
 ## there.
 ##
 ## `The lines`, `The width` and `The clump` all say what the shape looked like.
-## None of them can say whether that *was* the shape: `SimMovement.shape_position`
+## None of them can say whether that *was* the shape: `SimShape.shape_position`
 ## slides every station with play, so a back four squeezed into the middle third
 ## may be exactly where the formation asked or nowhere near it, and both read the
 ## same off the trace. This is the only block that has both numbers side by side.
@@ -2783,7 +2783,7 @@ const SPRINT_SPEED := 8.0
 ## shape being asked for and not reached. They add up to `off station`, and they
 ## are different faults with different fixes.
 ##
-## The errand is stamped by the branch of `SimMovement._recompute_target` that
+## The errand is stamped by the branch of `SimMovement.recompute_target` that
 ## took him, so an arm that stops firing stops appearing here -- which is
 ## `docs/DIAGNOSTICS.md` link 0, a counter on each arm of the branch.
 ##
@@ -3233,7 +3233,7 @@ static func _by_body_angle(ctx: SimContext, events: Array) -> void:
 	if total == 0:
 		return
 	print("\nPassing by body angle  (where the ball went, relative to the way the passer faced)")
-	# The length column is what `SimTouch.strike_scale` shows up as. A ball played
+	# The length column is what `SimStrikeModel.strike_scale` shows up as. A ball played
 	# behind the body is not a worse pass, it is a shorter one -- there is no swing
 	# behind it -- so the mechanic is visible here as the mean length falling away
 	# across the sectors, and nowhere else.
@@ -3265,7 +3265,7 @@ const KEEPER_HANDS_UP := SimConsts.FOOT_REACH_HEIGHT
 ## in the air being played at all, or landing among people who let them bounce?
 ## How much of that is a head and how much a chest -- because a match in which
 ## every ball off the grass is headed is a match nobody would recognise, and that
-## is exactly what this engine produced before `SimTouch.chest` existed. When
+## is exactly what this engine produced before `SimReceive.chest` existed. When
 ## they are headed, is it a clearance, a knock-down or an attempt on goal --
 ## because a match where every header is a clearance is a match with no attacking
 ## aerial game in it. And does the keeper come for anything?
@@ -3319,7 +3319,7 @@ static func _when_the_cross_drops(ctx: SimContext, events: Array) -> void:
 		# between reading the box as the ball comes down and reading it early.
 		var flight: float = float(e.get("flight", 0.0))
 		if flight <= 0.0:
-			flight = SimTouch.cross_flight(float(e.get("dist", 0.0)))
+			flight = SimStrikeModel.cross_flight(float(e.get("dist", 0.0)))
 		var tick := int(e["t"]) + int(flight * float(SimConsts.TICK_HZ))
 		var index := tick / SimConsts.TRACE_TICKS
 		if index < 0 or index >= trace.size():
@@ -5088,7 +5088,7 @@ static func _new_mechanics(events: Array, t: SimTallies) -> void:
 	print("  volleys                 %4d" % t.touch.volleys_struck)
 	# Does the foot reach the strike. `mean across` at zero would mean every ball
 	# in the match is played straight down the line the striker is facing, and the
-	# whole of `SimTouch.foot_cost` would be a term that cannot vary.
+	# whole of `SimStrikeModel.foot_cost` would be a term that cannot vary.
 	if t.touch.foot_strikes > 0:
 		var n := float(t.touch.foot_strikes)
 		print("  struck with a foot %4d   off his weaker one %4d (%.0f%%)" % [

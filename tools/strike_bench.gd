@@ -3,13 +3,13 @@ extends RefCounted
 ## `./run.sh strike` — where a struck ball actually lands, against where the
 ## decision layer was told it would.
 ##
-## `SimTouch.execution_accuracy` exists so a value function cannot pick a
+## `SimStrikeModel.execution_accuracy` exists so a value function cannot pick a
 ## forty-metre ball on the strength of the grass at the far end, having no idea
 ## the player cannot hit it, and its own note says the point of it is that the
 ## model and the strike **share one error model**. Nothing checked that they did.
 ##
 ## They are checkable, and this is the check: strike the real ball, with the real
-## `_perturb`, and integrate it to where it lands. The ball is not asked to be
+## `SimStrikeModel.perturb`, and integrate it to where it lands. The ball is not asked to be
 ## accurate — it is asked to be *as accurate as the model says*, which is a
 ## different question and the only one that can be wrong on its own.
 ##
@@ -52,7 +52,7 @@ static func run(flags: Dictionary) -> void:
 		_row(ctx, SimTelemetry.Touch.LOFTED_PASS, d)
 	for d in AIR_AT:
 		_row(ctx, SimTelemetry.Touch.CROSS, d)
-	print("  `said` is what `SimTouch.execution_accuracy` hands the decision layer for that")
+	print("  `said` is what `SimStrikeModel.execution_accuracy` hands the decision layer for that")
 	print("  same ball; `rolled` is where the ball went. A gap on one axis only is the two")
 	print("  models disagreeing about the physics, not the player being bad at football")
 
@@ -107,24 +107,24 @@ static func _row(ctx: SimContext, kind: int, distance: float) -> void:
 	# What the decision layer was told about this same ball, off the same call it
 	# makes -- never off a second copy of the formula, which is the fault being
 	# measured.
-	var base: float = SimTouch.AIR_MODEL_AIM_BASE if in_air else SimTouch.GROUND_AIM_BASE
-	var sigma := SimTouch.aim_sigma(ctx, player, skill, distance, base, aim - from)
+	var base: float = SimStrikeModel.AIR_MODEL_AIM_BASE if in_air else SimStrikeModel.GROUND_AIM_BASE
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, base, aim - from)
 	var said_lat := sigma * distance
 	# The cross has its own long law since `LOFT_RUNON_SHARE`: the lofted pass
 	# finishes at its man while the cross lands hot on its spot, and the bench
 	# has to quote the claim the decision layer actually hears for each.
-	var axis := SimTouch.LONG_NONE
+	var axis := SimStrikeModel.LONG_NONE
 	if kind == SimTelemetry.Touch.CROSS:
-		axis = SimTouch.LONG_AIR_CROSS
+		axis = SimStrikeModel.LONG_AIR_CROSS
 	elif in_air:
-		axis = SimTouch.LONG_AIR
+		axis = SimStrikeModel.LONG_AIR
 	# The floor's long claim is the space ball's (`LONG_GROUND`); asked with
 	# `LONG_NONE` the row printed a knee'd reach no caller hears. `axis` stays
 	# NONE for `said_in`, whose inside count is sideways-only for the floor,
 	# like the model's own charge to feet.
-	var said_long := SimTouch.long_sigma(player, skill, distance,
-		SimTouch.LONG_GROUND if not in_air else axis)
-	var said_in := SimTouch.execution_accuracy(
+	var said_long := SimStrikeModel.long_sigma(player, skill, distance,
+		SimStrikeModel.LONG_GROUND if not in_air else axis)
+	var said_in := SimStrikeModel.execution_accuracy(
 		ctx, player, skill, distance, base, tolerance, aim - from, axis)
 	print("  %-8s %5.0f m %8.2f   %6.2fm %6.2fm   %6.2fm %6.2fm %+6.2fm   %5.0f%% %5.0f%%" % [
 		SimTelemetry.touch_name(kind), distance, skill,
@@ -147,8 +147,8 @@ static func _strike(ctx: SimContext, player: SimPlayer, kind: int, aim: Vector3,
 		var pace := SimPassModel.arrival_pace(ctx, distance, player.team)
 		SimTouch.ground_pass(ctx, player, aim, pace, -1, kind)
 		return
-	var flight: float = SimTouch.cross_flight(distance) if kind == SimTelemetry.Touch.CROSS \
-		else SimTouch.lofted_flight(distance)
+	var flight: float = SimStrikeModel.cross_flight(distance) if kind == SimTelemetry.Touch.CROSS \
+		else SimStrikeModel.lofted_flight(distance)
 	SimTouch.lofted_pass(ctx, player, aim, flight, -1, kind)
 
 

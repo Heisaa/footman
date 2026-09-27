@@ -100,7 +100,7 @@ const CONTROL_TOUCHES := [
 ]
 
 ## The height a dropping ball is called arrived at, for `Result.drop_gap`.
-## `SimTouch.CROSS_ARRIVE` is what a cross is solved to come down on, so the
+## `SimStrikeModel.CROSS_ARRIVE` is what a cross is solved to come down on, so the
 ## measurement is taken where the delivery was aimed.
 const DROP_HEIGHT := 2.2
 
@@ -220,7 +220,7 @@ class Result extends RefCounted:
 ## The shape is asked rather than authored because a scenario with nine men
 ## parked on the touchline is not the situation it claims to be -- the value
 ## field reads the whole pitch, so the grass behind the play is part of what the
-## striker is deciding about. `SimMovement.shape_position` is the engine's own
+## striker is deciding about. `SimShape.shape_position` is the engine's own
 ## answer to "where does this side stand when the ball is there", so a scenario
 ## only has to say what is *different* about the moment.
 ## **Whose ball it is is settled before anybody is placed**, because
@@ -274,7 +274,7 @@ func settle(ctx: SimContext, ball_at: Vector3, holder: SimPlayer) -> void:
 
 	# And only now the bodies, on a shape that knows all of it.
 	for p in ctx.players:
-		p.pos = SimMovement.shape_position(ctx, p, ball_at)
+		p.pos = SimShape.shape_position(ctx, p, ball_at)
 		var toward := SimConsts.horizontal(ctx.pitch.target_goal(p.team) - p.pos)
 		if toward.length() > 1e-3:
 			p.facing = atan2(toward.z, toward.x)

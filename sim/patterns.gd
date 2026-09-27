@@ -235,7 +235,7 @@ static func _try_run_in_behind(ctx: SimContext, team: int, pattern: SimPattern) 
 		return
 	var dir := ctx.pitch.attack_dir(team)
 	# Not from deep inside our own half — the ball cannot be played that far, and
-	# `SimOffBall._behind_point` refuses the run there on the same ground.
+	# `SimOfferPoints.behind_point` refuses the run there on the same ground.
 	if carrier.pos.x * dir < -ctx.pitch.half_length * 0.25:
 		return
 	var line := SimReferee.believed_offside_line(ctx, carrier) * dir
@@ -276,7 +276,7 @@ static func _try_run_in_behind(ctx: SimContext, team: int, pattern: SimPattern) 
 ##
 ## `docs/THE_FOOTBALL.md` 31. Half of it was already here and the half that was
 ## missing is the half that makes it a move rather than a prior:
-## `SimPassModel.give_and_go_bias` prices the return ball and `SimOffBall._just_passed`
+## `SimPassModel.give_and_go_bias` prices the return ball and `SimOffBall.just_passed`
 ## lifts the passer's own run score, so the engine *valued* a one-two and never
 ## *made* one. Nothing committed the passer to going, nothing named the move, and
 ## §5.3 wants a small number of recognisable things a player can count.
@@ -451,7 +451,7 @@ static func movement_override(ctx: SimContext, p: SimPlayer) -> Vector3:
 		if int(run["runner"]) != p.id:
 			continue
 		var target: Vector3 = run["target"]
-		# A pattern's runner is skipped by `SimOffBall._assign`, so he has no
+		# A pattern's runner is skipped by `SimOffBall.assign`, so he has no
 		# intent -- and `point_for` therefore never applies the check-back that
 		# keeps a BEHIND runner onside. He ran to `line + BEHIND_DEPTH` and stood
 		# there waiting to be flagged.

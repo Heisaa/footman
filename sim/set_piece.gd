@@ -66,7 +66,7 @@ const AREA_CLEARANCE := 2.5
 ## The deepest the ball may be, as a fraction of the half length, when the
 ## kicking side builds its restart shape around it.
 ##
-## `SimMovement.shape_position` slides the whole formation with the ball, which
+## `SimShape.shape_position` slides the whole formation with the ball, which
 ## is right in open play and wrong over a dead ball in your own six-yard box. A
 ## goal kick pulled the back four onto the goal line they were defending -- the
 ## pull is 0.36 of the ball's own depth, so from 47 metres out it is nearly
@@ -98,7 +98,7 @@ static func kickoff(ctx: SimContext, team: int) -> void:
 	ctx.phase = SimConsts.Phase.KICKOFF
 	# Everyone into their own half; the kicking side puts one player on the ball.
 	for p in ctx.players:
-		var spot := SimMovement.shape_position(ctx, p)
+		var spot := SimShape.shape_position(ctx, p)
 		var dir := ctx.pitch.attack_dir(p.team)
 		if spot.x * dir > -2.0:
 			spot.x = -2.0 * dir
@@ -120,7 +120,7 @@ const THROW_LONG := 26.0
 ## way his team attacks and +Z is infield from the touchline he is standing on.
 ##
 ## A throw-in used to be taken into whatever shape happened to be standing there,
-## and the shape has no idea a throw-in is happening: `SimMovement.shape_position`
+## and the shape has no idea a throw-in is happening: `SimShape.shape_position`
 ## slides the formation toward the ball, so the nearest men drifted *toward* the
 ## touchline and stood in each other's light while the thrower looked for someone
 ## to aim at. What he needs is what a real side gives him -- one short down the
@@ -449,7 +449,7 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 ## `push_defenders` gives the other side the same imaginary ball, and it is what
 ## a goal kick needs. The rule above was written for the kicking side alone, and
 ## the missing half is what put an opponent's chest in front of the ball.
-## `SimMovement.shape_position` slides a shape toward the ball; measured in the
+## `SimShape.shape_position` slides a shape toward the ball; measured in the
 ## frame the defending side attacks in, a ball on the six-yard line sits
 ## forty-seven metres up the pitch, so `BALL_PULL_X` carried their whole team
 ## seventeen metres onto it. A front line standing seventeen metres inside the
@@ -466,16 +466,16 @@ static func _restart_shape(ctx: SimContext, p: SimPlayer, spot: Vector3, team: i
 		return SimKeeper.station(ctx, p, spot)
 	var mine := p.team == team
 	if not push_up or (not mine and not push_defenders):
-		return SimMovement.shape_position(ctx, p)
+		return SimShape.shape_position(ctx, p)
 	var canonical := ctx.pitch.orient(p.team, spot)
 	var limit := -ctx.pitch.half_length * RESTART_SHAPE_DEPTH
 	# Deep in his own half for the kicking side, far up it for the defending one:
 	# the same line, met from either direction, and the shape is built at it.
 	if (canonical.x >= limit) if mine else (canonical.x <= -limit):
-		return SimMovement.shape_position(ctx, p)
+		return SimShape.shape_position(ctx, p)
 	canonical.x = limit if mine else -limit
 	canonical.y = 0.0
-	return SimMovement.shape_position(ctx, p, ctx.pitch.orient(p.team, canonical))
+	return SimShape.shape_position(ctx, p, ctx.pitch.orient(p.team, canonical))
 
 
 ## Puts everyone at their shape position, pushes the defending side back the
@@ -780,7 +780,7 @@ static func _take(ctx: SimContext, taker: SimPlayer) -> void:
 		ctx.ball.pos = Vector3(taker.pos.x, THROW_HEIGHT, taker.pos.z)
 	taker.touch_cooldown = 0.0
 	# A man standing over a dead ball has set his body, and the aim error charged
-	# by `SimTouch.facing_penalty` should not be reading whichever way he happened
+	# by `SimStrikeModel.facing_penalty` should not be reading whichever way he happened
 	# to be jogging when he arrived. A throw-in taker walks out to the line facing
 	# the touchline, so without this every throw is played over his own shoulder.
 	# He is set looking upfield, which is what a taker does; a restart he then
@@ -1037,7 +1037,7 @@ static func _corner_plant(ctx: SimContext) -> void:
 
 ## The swing on a corner is the taker's foot, and it used to be the flag he
 ## stood at: `-signf(taker.pos.z)`, which reads the same for both ends of the
-## pitch while the goal being attacked does not. `SimTouch.curl_for` asks the
+## pitch while the goal being attacked does not. `SimStrikeModel.curl_for` asks the
 ## only question that decides it -- `docs/THE_FOOTBALL.md` 36 -- and a
 ## right-footer at the left flag whips it in; `SimExecution.strike` draws it.
 static func _plan_corner(ctx: SimContext, taker: SimPlayer) -> Dictionary:

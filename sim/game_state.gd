@@ -71,7 +71,7 @@ static func extra_runners(ctx: SimContext, team: int, kind: int) -> int:
 
 ## Metres the whole shape moves up the pitch at `chase` +1: a side chasing the
 ## game squeezes up with the ball and presses higher without it; a side
-## protecting a lead drops by as much. Read by `SimMovement.shape_position`.
+## protecting a lead drops by as much. Read by `SimShape.shape_position`.
 ## `chase` moves only with the clock, smoothly, and at a goal, which is a dead
 ## ball, so the station never jumps in play.
 const PUSH_WITH := 10.0

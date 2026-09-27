@@ -346,7 +346,7 @@ static func choose_and_execute(ctx: SimContext, player: SimPlayer) -> void:
 	var regain := _generate(ctx, player)
 
 	if candidates.is_empty():
-		SimTouch.first_touch(ctx, player, ctx.pitch.target_goal(player.team) - player.pos)
+		SimReceive.first_touch(ctx, player, ctx.pitch.target_goal(player.team) - player.pos)
 		return
 
 	var chosen := _softmax_pick(ctx, player)

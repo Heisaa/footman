@@ -111,9 +111,9 @@ func _pressure_widens_the_error() -> void:
 	p.pos = Vector3.ZERO
 	p.vel = Vector3(4.0, 0.0, 0.0)
 	ctx.pressure[p.id] = 0.0
-	var calm := SimTouch.aim_sigma(ctx, p, p.attrs.passing, 20.0, 0.055)
+	var calm := SimStrikeModel.aim_sigma(ctx, p, p.attrs.passing, 20.0, 0.055)
 	ctx.pressure[p.id] = 2.0
-	var harried := SimTouch.aim_sigma(ctx, p, p.attrs.passing, 20.0, 0.055)
+	var harried := SimStrikeModel.aim_sigma(ctx, p, p.attrs.passing, 20.0, 0.055)
 	check_greater(harried, calm * 1.15, "pressure must widen the error distribution")
 
 
@@ -129,7 +129,7 @@ func _first_touch_leaves_residual_pace() -> void:
 		p.touch_cooldown = 0.0
 		ctx.ball.reset(Vector3(0.5, SimConsts.BALL_RADIUS, 0.0))
 		ctx.ball.vel = Vector3(-18.0, 0.0, 0.0)
-		SimTouch.first_touch(ctx, p, Vector3(1, 0, 0))
+		SimReceive.first_touch(ctx, p, Vector3(1, 0, 0))
 		if ctx.ball.ground_speed() > 3.0:
 			loose += 1
 	check_greater(float(loose), 20.0, "a poor first touch must leave the ball loose")
@@ -164,8 +164,8 @@ func _execution_accuracy_falls_off_with_distance() -> void:
 	var p := ctx.players[9]
 	p.pos = Vector3.ZERO
 	p.vel = Vector3.ZERO
-	var near := SimTouch.execution_accuracy(ctx, p, p.attrs.passing, 10.0, 0.055, SimPassModel.pass_tolerance(10.0))
-	var far := SimTouch.execution_accuracy(ctx, p, p.attrs.passing, 45.0, 0.055, SimPassModel.pass_tolerance(45.0))
+	var near := SimStrikeModel.execution_accuracy(ctx, p, p.attrs.passing, 10.0, 0.055, SimPassModel.pass_tolerance(10.0))
+	var far := SimStrikeModel.execution_accuracy(ctx, p, p.attrs.passing, 45.0, 0.055, SimPassModel.pass_tolerance(45.0))
 	check_greater(near, 0.75, "a ten-metre pass is nearly always struck as intended")
 	check_less(far, near - 0.15, "a forty-five-metre pass is not")
 
@@ -183,32 +183,32 @@ func _the_ball_is_on_a_foot() -> void:
 	var right := Vector3(0, 0, 1)
 	var left := Vector3(0, 0, -1)
 
-	check_near(SimTouch.lateral_of(p, right), 1.0, 0.01, "+Z is the right of a man facing +X")
-	check_near(SimTouch.lateral_of(p, left), -1.0, 0.01, "and -Z is his left")
-	check_near(SimTouch.lateral_of(p, Vector3(1, 0, 0)), 0.0, 0.01, "straight ahead is neither")
+	check_near(SimStrikeModel.lateral_of(p, right), 1.0, 0.01, "+Z is the right of a man facing +X")
+	check_near(SimStrikeModel.lateral_of(p, left), -1.0, 0.01, "and -Z is his left")
+	check_near(SimStrikeModel.lateral_of(p, Vector3(1, 0, 0)), 0.0, 0.01, "straight ahead is neither")
 
 	# A right-footer opens onto his left. The ball to his right is the awkward
 	# one, and that is the whole asymmetry the mechanic exists to create.
 	p.attrs.foot = SimAttributes.FOOT_RIGHT
 	p.attrs.weak_foot = 0.2
-	check_near(SimTouch.foot_cost(p, left), 0.0, 0.01, "a right-footer plays the ball to his left for nothing")
-	check_greater(SimTouch.foot_cost(p, right), 0.4, "and pays to play it to his right")
-	check_greater(SimTouch.aim_sigma(ctx, p, 0.6, 20.0, 0.05, right),
-		SimTouch.aim_sigma(ctx, p, 0.6, 20.0, 0.05, left),
+	check_near(SimStrikeModel.foot_cost(p, left), 0.0, 0.01, "a right-footer plays the ball to his left for nothing")
+	check_greater(SimStrikeModel.foot_cost(p, right), 0.4, "and pays to play it to his right")
+	check_greater(SimStrikeModel.aim_sigma(ctx, p, 0.6, 20.0, 0.05, right),
+		SimStrikeModel.aim_sigma(ctx, p, 0.6, 20.0, 0.05, left),
 		"so the ball on his wrong side is struck worse")
-	check_less(SimTouch.strike_range(p, right, 40.0), SimTouch.strike_range(p, left, 40.0),
+	check_less(SimStrikeModel.strike_range(p, right, 40.0), SimStrikeModel.strike_range(p, left, 40.0),
 		"and struck shorter")
 
 	# Mirrored, or the model has a handedness of its own.
 	p.attrs.foot = SimAttributes.FOOT_LEFT
-	check_near(SimTouch.foot_cost(p, right), 0.0, 0.01, "and a left-footer is the mirror of him")
-	check_greater(SimTouch.foot_cost(p, left), 0.4, "in both directions")
+	check_near(SimStrikeModel.foot_cost(p, right), 0.0, 0.01, "and a left-footer is the mirror of him")
+	check_greater(SimStrikeModel.foot_cost(p, left), 0.4, "in both directions")
 
 	# The dial has to reach both ends. A genuinely two-footed player pays
 	# nothing either way, which is what stops this being a flat tax on everyone.
 	p.attrs.weak_foot = 1.0
-	check_near(SimTouch.foot_cost(p, right), 0.0, 0.01, "a two-footed man has no wrong side")
-	check_near(SimTouch.foot_cost(p, left), 0.0, 0.01, "on either flank")
+	check_near(SimStrikeModel.foot_cost(p, right), 0.0, 0.01, "a two-footed man has no wrong side")
+	check_near(SimStrikeModel.foot_cost(p, left), 0.0, 0.01, "on either flank")
 
 
 ## `docs/THE_FOOTBALL.md` 36. The sign is the point: the curl used to be
@@ -228,13 +228,13 @@ func _the_curl_comes_off_the_striking_foot() -> void:
 	p.attrs.foot = SimAttributes.FOOT_RIGHT
 	var mean_right := 0.0
 	for i in 200:
-		mean_right += SimTouch.curl_for(ctx, p, ahead, SimTouch.CROSS_CURL, SimTouch.CROSS_CURL_SIGMA)
+		mean_right += SimStrikeModel.curl_for(ctx, p, ahead, SimStrikeModel.CROSS_CURL, SimStrikeModel.CROSS_CURL_SIGMA)
 	check_greater(mean_right / 200.0, 0.5, "a right-footed strike bends to his left")
 
 	p.attrs.foot = SimAttributes.FOOT_LEFT
 	var mean_left := 0.0
 	for i in 200:
-		mean_left += SimTouch.curl_for(ctx, p, ahead, SimTouch.CROSS_CURL, SimTouch.CROSS_CURL_SIGMA)
+		mean_left += SimStrikeModel.curl_for(ctx, p, ahead, SimStrikeModel.CROSS_CURL, SimStrikeModel.CROSS_CURL_SIGMA)
 	check_less(mean_left / 200.0, -0.5, "and a left-footed one to his right")
 
 	# And the bend a viewer would actually name: a right-footed corner from the
@@ -247,7 +247,7 @@ func _the_curl_comes_off_the_striking_foot() -> void:
 	var upfield := SimConsts.horizontal(goal - flag)
 	p.facing = atan2(upfield.z, upfield.x)
 	var aim := goal + Vector3(-6.5 * ctx.pitch.attack_dir(p.team), 2.1, 0.0)
-	var curl := SimTouch.curl_for(ctx, p, aim - flag, SimTouch.CROSS_CURL, 0.0)
+	var curl := SimStrikeModel.curl_for(ctx, p, aim - flag, SimStrikeModel.CROSS_CURL, 0.0)
 	# Positive yaw sends it to his left, and facing the goalmouth from that flag
 	# his left is the goal.
 	var bend := Vector3.UP.cross(SimConsts.horizontal(aim - flag).normalized()) * curl
@@ -261,12 +261,12 @@ func _momentum_reads_the_body() -> void:
 	var p := make_player(0.6, 0.6)
 	p.facing = 0.0
 	p.vel = Vector3(0.0, 0.0, 6.0)
-	check_near(SimTouch.momentum_of(p), SimTouch.FACING_STATIC_SHARE, 1e-6, "a man shuffling across his hips has a standing man's run-up")
+	check_near(SimStrikeModel.momentum_of(p), SimStrikeModel.FACING_STATIC_SHARE, 1e-6, "a man shuffling across his hips has a standing man's run-up")
 	p.vel = Vector3(-6.0, 0.0, 0.0)
-	check_near(SimTouch.momentum_of(p), SimTouch.FACING_STATIC_SHARE, 1e-6, "and so has a backpedal")
+	check_near(SimStrikeModel.momentum_of(p), SimStrikeModel.FACING_STATIC_SHARE, 1e-6, "and so has a backpedal")
 	p.vel = Vector3(6.0, 0.0, 0.0)
-	check_greater(SimTouch.momentum_of(p), 0.8, "a man running through his hips has most of it")
-	check_near(SimTouch.strike_scale(p, Vector3(1, 0, 0)), 1.0, 1e-6, "and a ball straight ahead costs nothing either way")
+	check_greater(SimStrikeModel.momentum_of(p), 0.8, "a man running through his hips has most of it")
+	check_near(SimStrikeModel.strike_scale(p, Vector3(1, 0, 0)), 1.0, 1e-6, "and a ball straight ahead costs nothing either way")
 
 
 func _the_first_touch_turns_the_body() -> void:
@@ -281,7 +281,7 @@ func _the_first_touch_turns_the_body() -> void:
 	p.attrs.technique = 0.7
 	ctx.ball.reset(Vector3(0.0, SimConsts.BALL_RADIUS, -0.3))
 	ctx.ball.vel = Vector3(0.0, 0.0, 6.0)
-	SimTouch.first_touch(ctx, p, Vector3(1, 0, 0))
+	SimReceive.first_touch(ctx, p, Vector3(1, 0, 0))
 	check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "the first touch turns the body onto the ball it set")
 	check_greater(p.look_target.x - p.pos.x, 1.0, "and holds the look there")
 

@@ -510,10 +510,10 @@ static func in_play_odds(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead
 		else touch_travel(ctx, player, dir, ahead)
 	if travel < 0.1:
 		return 1.0
-	var yaw := SimTouch.aim_sigma(ctx, player, player.attrs.dribbling, ahead, SimTouch.DRIBBLE_AIM_BASE, dir)
+	var yaw := SimStrikeModel.aim_sigma(ctx, player, player.attrs.dribbling, ahead, SimTouch.DRIBBLE_AIM_BASE, dir)
 	# Travel goes as the square of the launch speed, so a relative error in how
 	# firmly it is struck arrives roughly doubled in how far it runs.
-	var stretch: float = 2.0 * SimTouch.weight_sigma(player, player.attrs.dribbling) * 1.25
+	var stretch: float = 2.0 * SimStrikeModel.weight_sigma(player, player.attrs.dribbling) * 1.25
 	var ball := ctx.ball.ground_pos()
 	var pitch := ctx.pitch
 	var odds := 1.0

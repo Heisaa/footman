@@ -85,7 +85,7 @@ static func add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 		for c in blocked:
 			var point: Vector3 = c["point"]
 			var distance := SimConsts.horizontal_length(point - landing)
-			if distance < 4.0 or distance > SimTouch.strike_range(player, point - landing, SimDecision.MAX_GROUND_PASS):
+			if distance < 4.0 or distance > SimStrikeModel.strike_range(player, point - landing, SimDecision.MAX_GROUND_PASS):
 				continue
 			var receiver: SimPlayer = ctx.players[int(c["target"])]
 			var travel := ctx.ballistics.ground_travel_time(distance,
@@ -316,12 +316,12 @@ static func _carry_delivery_gain(ctx: SimContext, player: SimPlayer, target: Vec
 	if target.x * attack <= ctx.pitch.half_length / 3.0 \
 			or absf(target.z) <= ctx.pitch.half_width * SimPassOptions.CROSS_WIDE:
 		return 0.0
-	var points := SimOffBall.box_targets(ctx, player.team, target)
+	var points := SimOfferPoints.box_targets(ctx, player.team, target)
 	if points.size() == 0:
 		return 0.0
 	var spot: Vector3 = points[mini(1, points.size() - 1)]
 	var reach := SimConsts.horizontal_length(spot - target)
-	var flight: float = SimTouch.cross_flight(reach)
+	var flight: float = SimStrikeModel.cross_flight(reach)
 	var worth: float = ctx.value.xt_at(player.team, spot, ctx.pitch) \
 		* ctx.value.control_at_time(ctx, spot, player.team, flight, player.id)
 	# Measured flat on purpose. The length-law gradient (/ (1 + reach * 0.055))

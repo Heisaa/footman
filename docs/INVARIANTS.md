@@ -41,7 +41,7 @@ reset from `SimMatch.setup`, where a new match is a *fact*, never on
 `ctx.tick_index == 0` from inside the layer — a layer that only runs in play
 never sees tick 0. Determinism is what this protects.
 
-**The anti-swarm guard lives in `SimMovement._assign_chasers`** and nowhere else.
+**The anti-swarm guard lives in `SimChase.assign_chasers`** and nowhere else.
 Only an explicitly chosen handful of players per team may move toward the ball.
 `TestMatch._whole_match_invariants` measures it.
 
@@ -87,7 +87,7 @@ sprinter is what sees it, and it halved when the phase was eased.
   `_support_adjust` returned a 12 m ring round it, so four or five men at a time
   were sent to a circle travelling at 15 m/s. Return a bounded *step* toward such
   a point, never the point.
-- **A sign recomputed every tick flips.** `_support_press_point` chose its side of
+- **A sign recomputed every tick flips.** `SimDefending.support_press_point` chose its side of
   the ball from `signf(...)` on the presser's own position, and a man near the
   line through the ball crossed ten metres and came back. Latch a discrete choice
   for the length of the act.
@@ -186,7 +186,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   back. A first cut of the recovery run aimed *ahead* of the carrier halved the
   shots in a match. Going round a man means arriving beside the ball.
 
-- **A pace rule that reads its own output has to be latched.** `_contest_pace`
+- **A pace rule that reads its own output has to be latched.** `SimMovement.contest_pace`
   sets the chaser's speed cap off the margin between his intercept and his
   rival's — and the intercept is a race with a decelerating ball, so it is very
   sensitive to the speed this rule just set. Recomputed clean every refresh the
@@ -200,7 +200,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
 - **"Fast enough to arrive" is the wrong rule when somebody else wants the ball
   too.** Right for a loose ball nobody contests, wrong for a fifty-fifty: two men
   who each pace themselves to turn up jog alongside each other and neither wins
-  it. `_contest_pace`, `_escape_pace` and `_carry_pace` are the same fix three
+  it. `SimMovement.contest_pace`, `_escape_pace` and `_carry_pace` are the same fix three
   times, which is the sign that the rule needed the exception.
 
 - **A press is not a race, and telling them apart is the whole difficulty.**
@@ -254,7 +254,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   tick past the strike so the strike tick's step is the plant's and `fire`
   ends it -- never a timer per act, and nothing else may start a strike or decide again for a man in
   it. Inside the window the body runs to the spot, turns his hips onto the
-  line by `SimTouch.windup_turn` and no other rate (`plant_face`,
+  line by `SimStrikeModel.windup_turn` and no other rate (`plant_face`,
   `plant_turn`, landed on the strike tick) and brakes over the supporting
   leg (`plant_ticks`). The approach keeps the incoming velocity and uses
   bounded acceleration and braking; neither the plant nor the release may
@@ -262,7 +262,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   committed until `fire` or cancellation releases it. The kick anim starts
   at the plant, with the view blending the backswing over the approach.
   The strike is priced on the
-  body after that turn (`SimTouch.faced_line`) and struck with it: a price
+  body after that turn (`SimStrikeModel.faced_line`) and struck with it: a price
   read on the hips he had at the decision was the ball going where the
   body did not say. Everything that used to pretend a backlift reads the real one: the
   block's window is the wind-up plus the flight (`block_chance`, thrown on
@@ -284,7 +284,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   this.
 
 - **Two models of the same event drift apart unless something makes them agree.**
-  `expected_goals` is calibrated against real shots; `SimTouch.shot` decided where
+  `expected_goals` is calibrated against real shots; `SimOffBallTally.shot` decided where
   the ball went from an aim error nothing reconciled with it — five times the
   ground pass's, so the least accurate act in the engine was the one a footballer
   practises most. It showed up only as summed expected goals at three times the
@@ -402,14 +402,14 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   pretending it was.** `SimTouch.dribble` sized the strike to open a *further*
   `ahead` on top of wherever the ball already lay — and a carrier's ball is never
   at his feet, it is most of a metre in front, because that is where his last
-  touch put it. And `_perturb` scaled the *whole* velocity, which for a carry is
+  touch put it. And `SimStrikeModel.perturb` scaled the *whole* velocity, which for a carry is
   mostly the momentum the ball already shares with a running man. At 8.8 m/s the
   gap he wants is worth **0.93 m/s** of relative speed and a twenty per cent
   mis-hit on the total is **1.95** — the error was twice the intent, so the size
   of a carry was decided by the draw. Measured, the longest a ball ran between
   two touches of one carry was **16.8 m**; fixed, 4.3. `dribble_opening` is the
   first, and striking `along + delta * weight` is the second. Elsewhere
-  `_perturb` is right: a pass, a shot and a clearance really are struck from
+  `SimStrikeModel.perturb` is right: a pass, a shot and a clearance really are struck from
   nothing.
 
 - **A settling touch is a check, and a sprinting man cannot make one.**
@@ -420,14 +420,14 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   was 1.3 m *behind* him a quarter of a second later. The distance he needs to
   pull up in is his own, `v² / 2a`; when that is longer than where the ball comes
   to rest he runs past it. An *arriving* ball is exempt — that is
-  `SimTouch.first_touch`, a cushion that leaves pace on the ball.
+  `SimReceive.first_touch`, a cushion that leaves pace on the ball.
 
 - **The goalkeeper coming out is not a body in your lane.** `_carry_pace` counts
   opponents in the carrier's lane and withdraws his pace floor as they fill it,
   which is right for a defender and exactly backwards for a keeper: measured, a
   striker through on goal was capped at 8.05 and walked down to **5.06** as the
   keeper advanced, decelerating while the ball ran on at 6.3 — so the gap grew
-  and the keeper collected it. `_contest_pace` cannot cover this either; it is
+  and the keeper collected it. `SimMovement.contest_pace` cannot cover this either; it is
   guarded to a ball nobody has, and this one is still his.
 
 - **A race solved in closed form cannot see the other man's velocity.**
@@ -506,15 +506,15 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   `body_slaved` is the latch: slaved with no look or above `STRAFE_SHARE` of top
   speed, released only below `STRAFE_SHARE * STRAFE_RELEASE`. The latch is not
   optional -- a desired speed on the threshold flips the body every tick
-  (`_contest_pace`, `_press_side`, the same medicine) -- and a slaved run is
+  (`SimMovement.contest_pace`, `_press_side`, the same medicine) -- and a slaved run is
   bit-identical to a run with no body at all, so a chase is never slowed by a
   look. `time_to_arrive` and `reach_in` stay the velocity's view: a slaved
   runner is nearly everyone and they are exact for him, and a side-on start
   costs a hip turn the test bounds rather than a term the predictor fits.
-  Where a look is set, it ends: `_recompute_target` clears it every cadence,
+  Where a look is set, it ends: `SimMovement.recompute_target` clears it every cadence,
   the receiver's ends at his touch (a carrier held on his receiving look was
   capped to a shuffle), and a restart clears it because a restart is a fact.
-  The strike's run-up is the pace *along* the hips (`SimTouch.drive_of`), one
+  The strike's run-up is the pace *along* the hips (`SimStrikeModel.drive_of`), one
   helper for `momentum_of` and `strike_scale` so the two cannot drift.
 
 - **A body off its feet is not steered, and one state says so.** The block's
@@ -611,7 +611,7 @@ ones that did not: `control` read 0.86 against 0.85, `in time` 0.96 against 0.99
 separate them, its value is a coefficient.
 
 **A model of the engine is not checked by anything the engine prints.**
-`SimTouch.execution_accuracy` is the decision layer's estimate of `SimTouch`'s own
+`SimStrikeModel.execution_accuracy` is the decision layer's estimate of `SimTouch`'s own
 strike, and they had drifted apart three ways at once: different base sigma,
 different weight sigma, and a linear weight-to-range map where range goes as the
 square. The engine believed it could drop a thirty-metre ball inside seven metres
