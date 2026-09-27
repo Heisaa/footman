@@ -225,6 +225,9 @@ static var calib_parts := PackedFloat32Array()
 ## them one at a time. Off unless asked; nothing in `sim/` reads it.
 static var calib_logging := false
 static var calib_log: Array = []
+## And every pass claim as it is made, `[passer, action, target, point]`, so a
+## probe can look at the world the moment the ball was chosen. Same switch.
+static var calib_claims: Array = []
 const CALIB_PART_STRIDE := PARTS + 1
 const CALIB_KIND_STRIDE := 2 * CALIB_PART_STRIDE
 
@@ -383,6 +386,9 @@ static func _note_in_flight(passer: int, action: int, chosen: int) -> void:
 		return
 	_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
 	_flight_action[passer] = action
+	if calib_logging:
+		calib_claims.append([passer, action, int(_candidates[chosen].get("target", -1)),
+			_candidates[chosen].get("point", Vector3.ZERO)])
 	for k in PARTS:
 		_flight[passer * PARTS + k] = _cand_parts[at + k]
 
@@ -1717,7 +1723,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				# match: 274 of them generated on one ten-minute seed, the best
 				# at a 0.39 chance of arriving, and not one selected.
 				var t_success := _pass_success(ctx, player, from, target, t_travel, mate, true,
-					false, 0.0, t_windup)
+					false, 0.0, t_windup, false)
 				# Offside is judged where the *receiver* stands when the ball is
 				# struck, not where it is going -- that is the entire point of a
 				# through ball, and testing the target instead flagged every one
@@ -2741,7 +2747,7 @@ const THERE_FIRST_MARGIN := 0.35
 
 ## `windup` is the strike's wind-up (`SimTouch.windup_for`): the ball lands
 ## that much later, and every man in the lane has it as a head start.
-static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0) -> float:
+static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0, runs_on: bool = true) -> float:
 	# Three separate questions, and conflating them is how an engine talks
 	# itself into forty-metre passes: who owns that space, can this particular
 	# receiver be there when the ball is, and does the ball survive the journey.
@@ -2803,6 +2809,8 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 		space = minf(space, ctx.value.control_at_pass(
 			ctx, receiver.pos, player.team, minf(travel + windup, ESCAPE_WINDOW),
 			receiver.id, player.id, false))
+		if runs_on:
+			space = _run_on(ctx, player, from, to, travel + windup, receiver, space)
 	# Whether the receiver is there when it is -- and only for a ball to feet.
 	#
 	# For a ball into space the two lines above and this one are the same question
@@ -2879,6 +2887,59 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 			delivered = clampf(lerpf(missed, space, struck) / space, 0.0, 1.0)
 	_note_parts(space, in_time, lane, 1.0, delivered)
 	return clampf(space * in_time * lane * delivered, 0.0, 0.99)
+
+
+## The ball does not wait. A ball into space reaches its point rolling, and if
+## he is not there it runs on, and whoever reaches it further along has it.
+##
+## `control_at_pass` could not see that. It is a share between the sides, so a
+## man half a second late to grass nobody else is near still owned it -- his
+## weight was small and theirs smaller -- while the defender five metres past
+## the point, where the ball actually went, was pruned from the question as too
+## far from it. Measured over twenty matches (`tools/_ground_forensic_probe.gd`):
+## ground balls into space said 0.84 and arrived 73.5%, and a receiver late by
+## half a second or more lost 32% of them against 2% for one a second early, on
+## a `space` that moved 0.86 to 0.91 across the whole range. 377 of the 401
+## balls lost at the arrival were never within reach of the man they were for;
+## they were taken a median 40% of the pass's length beyond its point.
+##
+## So the arrival is two outcomes: he meets it at the point, priced as the race
+## `_in_time` already runs for a ball to feet, or it runs on for `RUN_ON`
+## seconds and whoever wins the grass it has got to by then has it. Nobody near
+## the extension and he catches it up, which is what a late runner on an empty
+## flank does; somebody there and it is his.
+##
+## That second contest is the neutral race (`control_at_time`), not the aimed
+## one. The aimed contest gives the receiver the ball's destination for free
+## because he knew it before it was struck; a ball that has beaten him to its
+## point is loose, and he is reacting to it like everyone else. Asked as aimed,
+## the grass past the point read 0.76 for the passing side on the balls he was
+## late to, which arrived 66% of the time.
+##
+## His race to the point pays his reaction, unlike the aimed contest: the ball
+## is led to where his run is going, and he adjusts to it once it is struck.
+## Without the reaction the lateness stopped ordering the price at all.
+##
+## Not for the through ball (`runs_on` false). It is struck at his own pace
+## along his line to a solved meeting point (`_behind_aim`), so a stride late to
+## its point is a ball he runs onto, which its aimed contest already prices.
+## With the run-on it said 0.45 on balls that arrived 61%, from 0.59 and 63%.
+static func _run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3,
+		ball_time: float, receiver: SimPlayer, at_point: float) -> float:
+	var meet := _in_time(ball_time - SimValueField.time_to_arrive(receiver, to, receiver.reaction),
+		SimConsts.horizontal_length(to - receiver.pos))
+	var line := SimConsts.horizontal(to - from)
+	if meet >= 0.999 or line.length_squared() < 1e-6:
+		return at_point
+	var rolling := arrival_pace(ctx, line.length(), player.team)
+	var past := _keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
+	var beyond := ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
+	return lerpf(beyond, at_point, meet)
+
+
+## How long past its point a ball into space is followed: about a reaction and
+## a stride, the lateness the arrival race is uncertain over.
+const RUN_ON := 0.5
 
 
 ## How sure the receiver is of being where the ball is going. `margin` is the

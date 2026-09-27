@@ -66,8 +66,8 @@ Most of the list comes from four causes, so they go first:
    away. That lane cut is 24 again -- or the drill's geometry; check it first.
 
 **What the order left: 24.** The switch, the one-two and the build-up all
-end at the pass model's success, which reads long balls and lanes past a
-nearby marker far below football's completion. It is the next thing.
+end at the pass model's success. The ball into space is priced now; the lane
+past a nearby marker still reads far below what arrives (proposal 6).
 
 ## Open proposals
 
@@ -96,20 +96,27 @@ nearby marker far below football's completion. It is the next thing.
    play, and passes are now too *few*: 98 a team against the owner's 132-154.
    Carries and passes are both calibrated (said 0.85, kept 90% in an open lane;
    passes above), so the balance is a value question, and a tuning one.
-6. **24 — the pass model's calibration** — done for the ball in the air,
-   2026-09-26, ten full matches, said against arrived: ground 0.80/0.77,
-   lofted 0.36/0.65 -> 0.66/0.61, through 0.38/0.54 -> 0.57/0.58, cross
-   0.28/0.45 -> 0.47/0.62 (n=16). `tools/_calib_probe.gd` pools the tallies.
-   What is left of 24 is the ground pass rated risky: under 0.55 it said
-   about 0.42 and 57% arrived, and no factor separates arrived from lost there
-   (space 0.80/0.84, in time 0.87/0.90, lane 0.75/0.70, struck 0.87/0.87) --
-   the correlated terms, multiplied. `tools/_lowpass_probe.gd`. `CORRELATED`
-   failed on this once; a fresh idea is wanted, not that one again.
-   By failure mode (`tools/_failmode_probe.gd`, six matches): on the passes it
-   rates safest the lane says 1.2% cut and 4% are, the arrival says 5.6% lost
-   and 9-11% are -- the model is too extreme at both ends, not biased overall.
-   Letting a defender facing away turn into the lane (dropping the
-   `_bearing_in_arc` zero in `_cut_chance`) moved nothing and was reverted.
+6. **24 — the pass model's calibration** — done for the ball in the air and
+   the ground ball into space. The ball into space was over-confident because
+   the ball does not wait: a receiver late to its point let it roll on to
+   whoever was past it, and `control_at_pass`, a share between the sides, read
+   a late man with nobody near as owning the grass. `SimDecision._run_on` prices
+   the arrival as his race to the point, or the neutral contest where the ball
+   has rolled to. Twenty full matches (`tools/_ground_forensic_probe.gd`,
+   `godot --headless --script` it with `--seeds`), said/arrived: ground
+   0.81/0.77 -> 0.76/0.77, its top bucket 0.93/0.84 -> 0.92/0.88; into space
+   0.84/0.735 -> 0.72/0.76, and now ordered by lateness (late 0.63/0.64, a
+   second early 0.76/0.88). The through ball is left out, struck at the
+   runner's pace to be run onto: 0.59/0.63 -> 0.62/0.64. Per match, goals
+   5.35 -> 5.55, shots 11.3 -> 12.1, passes 200 -> 192.
+   Left: the ground pass rated risky, under 0.55 said about 0.42 and about 57%
+   arrive. It is the lane (a defender near the line) and no factor separates
+   arrived from lost there. `CORRELATED` failed on it, and so did letting a
+   defender facing away turn into the lane (`_bearing_in_arc` in `_cut_chance`).
+   Also seen and not fixed: to feet, about 9% of balls rated safe are lost at
+   the arrival whatever the receiver's timing, mostly never within his reach;
+   and on 15% of ground passes the receiver is not his side's chaser for most
+   of the flight, because another man is 1.4-2 s nearer the ball's path.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named

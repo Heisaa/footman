@@ -165,7 +165,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 15 | `decisions` in the FB, W and ST weights | built |
 | 19 | Paired-run contrast | open |
 | 23 | The lofted ball sits down for its man | built, `LOFT_RUNON_SHARE` |
-| 24 | Pass model under-confidence | open |
+| 24 | Pass model calibration | air and the ball into space built (`_run_on`); the lane open |
 | 26 | The driven pass | built |
 | 27 | The direct plan and the longer ball | open |
 | 28 | Touch rate | open |
