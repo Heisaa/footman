@@ -232,6 +232,8 @@ var anim_plant_tick := -1
 var anim_contact := Vector3.INF
 var anim_strike_line := Vector3.ZERO
 var anim_sidefoot := false
+## Where the keeper's dive meets the ball's line, for the view.
+var anim_dive_at := Vector3.INF
 ## The last body contact, for the view: its tick and the direction from him
 ## to the man he met (a contest won or lost, a foul given or suffered).
 var anim_bump_tick := -1000

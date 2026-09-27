@@ -594,6 +594,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		# lands short of the ball's line, not on it (`MISS_SHORT`).
 		_dive(ctx, k, at, dive_time, _short_of(k, at, reach))
 		_record_facing(ctx, k, margin, reach, false, false)
+		k.anim_dive_at = at
 		k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 		return
 
@@ -605,6 +606,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	save_chance *= clampf(1.2 - ball_speed / 85.0, 0.75, 1.12)
 	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
 	save_chance *= ctx.config.keeper_save_scale()
+	k.anim_dive_at = at
 	k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 	if not ctx.rng.chance(save_chance):
 		# Within reach and not saved: he got there a hand short, and the dive

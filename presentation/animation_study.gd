@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks", "Falls, challenge, block"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks", "Falls, challenge, block", "Keeper"]
 const SECONDS := 8.0
 
 
@@ -46,6 +46,7 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_touch_out.fill(Vector3.ZERO)
 	s.player_scan_tick.fill(-1000)
 	s.player_bump_tick.fill(-1000)
+	s.player_dive_at.fill(Vector3.INF)
 	s.player_bump_from.fill(Vector3.ZERO)
 	s.player_aerial_tick.fill(-1)
 	s.player_aerial_pos.fill(Vector3.INF)
@@ -63,6 +64,28 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		16:
+			s.player_facing[0] = PI * 0.5
+			if clip == 0:
+				# The ball comes toward him from 40 m: he sets.
+				s.ball_pos = Vector3(lerpf(-6.0, 2.0, u / 2.0), SimConsts.BALL_RADIUS, lerpf(40.0, 8.0, u / 2.0))
+				return "Keeper sets as the ball comes"
+			# Dives to his right across the camera (world -x), low, high, and
+			# held; the sim carries him across and the view lays him down.
+			var heights := [0.3, 1.9, 1.0]
+			var point := Vector3(-1.8, heights[clip - 1], 0.3)
+			var dive := clampf((u - 0.5) / 0.4, 0.0, 1.0)
+			s.player_pos[0] = Vector3(-1.6 * smoothstep(0.0, 1.0, dive), 0.0, 0.0)
+			s.player_dive_at[0] = point
+			var arrive := u - 0.9
+			s.ball_pos = point + Vector3(0.0, 0.0, 1.0) * -arrive * 14.0 if arrive < 0.0 else point + Vector3(0.0, 0.0, -1.0) * arrive * 14.0
+			if u >= 0.5 and u < 1.3:
+				s.player_anim[0] = SimConsts.Anim.DIVE_RIGHT
+			if clip == 3 and arrive >= 0.0:
+				s.ball_pos = s.player_pos[0] + Vector3(0.0, 0.3, 0.0)
+				_touch(s, int(round((float(clip) * 2.0 + 0.9) / SimConsts.DT)), SimTelemetry.Touch.KEEPER_CATCH, point, Vector3(0.0, 0.0, -14.0), Vector3.ZERO)
+				s.player_anim[0] = SimConsts.Anim.KEEPER_CATCH if arrive < 0.6 else SimConsts.Anim.KEEPER_HOLD
+			return ["", "Low dive, beaten, and up", "High dive at the corner, and up", "Diving catch, and up with it"][clip]
 		15:
 			var clip_tick := int(round(float(clip) * 2.0 / SimConsts.DT))
 			s.player_facing[0] = PI * 0.5
