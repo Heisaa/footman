@@ -43,6 +43,12 @@ tier strides the layer being measured.
   foul, or "taken with their <touch>" -- a ball ours last touched played by
   them with no contest logged, usually a carrier's knock taken off his toe.
 
+  **What the defence did with it**: the crossing, set-piece and box rows
+  (`SimScenarios.PLAY_ON`) play on four seconds after a trial the defence won
+  and the table says what came of it: kept out of its third, kept in it, back
+  to them, loose, out for whose restart, or a goal. The verdict and the checks
+  are settled before, so nothing else moves.
+
   `--checks` ends with **Instruments**: every rare act's played/offered over
   all trials, `SUSPECT` where one was offered and never played or played more
   than offered, and every check that fired in no trial of its row. A tally

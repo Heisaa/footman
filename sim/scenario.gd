@@ -74,6 +74,12 @@ var place := Callable()
 ## `NONE`, which on these two rows is what success is called.
 var escape_x := INF
 
+## Seconds to play on after a trial the defence won (`lost` or `blocked`), for
+## what the defence then did with the ball (`Result.after`). The verdict and
+## every check are settled before it, so no other number moves. Zero for the
+## rows it is not asked of; `SimScenarios.PLAY_ON` names the ones it is.
+var play_on := 0.0
+
 
 ## A row that starts with the ball *theirs* and asks whether ours wins it back:
 ## the counter-press. It runs until the ball is ours or the clock is out, and
@@ -233,6 +239,9 @@ class Result extends RefCounted:
 	## For a trial that ended `lost`: the first event that took the ball off
 	## the side, and the side's last touch before it. "" otherwise.
 	var lost_how := ""
+	## After a trial the defence won, what it did with the ball in the
+	## `SimScenario.play_on` seconds that followed. "" when not played on.
+	var after := ""
 	## This trial's rare-act tally, both sides, for the bench's canary.
 	var rare_offered := PackedInt32Array()
 	var rare_played := PackedInt32Array()
@@ -520,6 +529,8 @@ func run(m: SimMatch) -> Result:
 	r.resolution = _verdict(ctx, shot, conceded, scored)
 	if r.resolution == LOST:
 		r.lost_how = how if how != "" else "no event: the clock or the escape line"
+	if play_on > 0.0 and (r.resolution == LOST or r.resolution == BLOCKED) and not defending:
+		r.after = _play_on(m)
 	for k in checks.size():
 		if r.fired[k] == 0 and checks[k].at_end.is_valid() and checks[k].at_end.call(self, ctx, r):
 			r.fired[k] = 1
@@ -547,6 +558,33 @@ func _chain(ctx: SimContext, c: Check) -> Array:
 		var played := t.rare_played[a] if t.rare_played.size() > a else 0
 		out.append([decisions, offered, played, 0.0, 0.0])
 	return out
+
+
+## What the defence did with the ball it won: the first restart or goal in
+## the window, or, if play ran on, whose it was at the end and where.
+func _play_on(m: SimMatch) -> String:
+	var ctx := m.ctx
+	var dfn := SimConsts.other_team(attacking_team)
+	var seen := ctx.telemetry.events.size()
+	for i in int(play_on / SimConsts.DT):
+		if m.finished:
+			break
+		m.tick()
+		while seen < ctx.telemetry.events.size():
+			var e: Dictionary = ctx.telemetry.events[seen]
+			seen += 1
+			var kind: int = e["ev"]
+			if kind == SimTelemetry.Ev.GOAL:
+				return "conceded a goal" if int(e.get("team", -1)) == attacking_team else "scored"
+			if kind == SimTelemetry.Ev.SET_PIECE:
+				var to := "to them" if int(e.get("team", -1)) == attacking_team else "to us"
+				return "out: %s %s" % [SimSetPiece.kind_name(int(e.get("kind", -1))), to]
+	if ctx.possession_team == attacking_team:
+		return "back to them"
+	if ctx.possession_team != dfn:
+		return "loose"
+	var x := ctx.pitch.orient(dfn, ctx.ball.ground_pos()).x
+	return "kept, out of our third" if x > -ctx.pitch.half_length / 3.0 else "kept, in our third"
 
 
 ## Whether this event took the ball off the side, and how, named with the

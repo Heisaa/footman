@@ -187,6 +187,10 @@ check or an audit category; watch its bookmark before building on it.
   shot is never on the list (0 of 21 decisions in the trials it missed).
   26 of its 34 losses are the carrier's dribble taken by a defender's own
   touch with no duel logged; `jockey` loses 25 of 27 the same way.
+- **The second ball after a clearance** (scenario table, four seconds on):
+  the defence that wins a corner or a cross has it back with the attack
+  within four seconds in 8 of 28 (`corner-left`) and 12 of 31
+  (`cross-deep`); kept out of its own third 4 times in each.
 - **Where the chain breaks** (the readout under each check):
   - The crossing rows: the cross is on the list in 70-90% of decisions and
     loses at a success of 0.09-0.26 against about 0.8 for the ball played.

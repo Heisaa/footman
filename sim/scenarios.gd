@@ -99,7 +99,18 @@ static func all() -> Array[SimScenario]:
 	]
 	for s in list:
 		s.checks = SimScenarioChecks.for_name(s.name)
+		if PLAY_ON.has(s.name):
+			s.play_on = PLAY_ON_SECONDS
 	return list
+
+
+## The rows the defence's next act is asked of (`SimScenario.play_on`): the
+## ball into the box, where a clearance to nobody is a second ball and a
+## clearance behind is a corner, and the trial used to stop at the touch.
+const PLAY_ON := ["cross-early", "cross-right", "cross-left", "cross-loaded", "cross-deep",
+	"cross-byline", "cross-pullback", "corner-right", "corner-left", "fk-wide", "volley",
+	"shot-edge", "aerial"]
+const PLAY_ON_SECONDS := 4.0
 
 
 static func by_name(name: String) -> SimScenario:

@@ -97,6 +97,10 @@ static func run(flags: Dictionary) -> int:
 			"touch", "gap s", "away", "back"])
 		for s in list:
 			print("  " + _row(s, results[s.name]))
+		print("  what the defence did with it, %.0f s on, where a row plays on:" % SimScenarios.PLAY_ON_SECONDS)
+		for s in list:
+			if s.play_on > 0.0:
+				_after(s, results[s.name])
 		print("  how the lost trials were lost, where a row lost any:")
 		for s in list:
 			var any := false
@@ -245,6 +249,26 @@ static func _where_it_broke(c: SimScenario.Check, k: int, results: Array) -> voi
 			if furthest.has(g):
 				parts.append("%s %d" % [g, int(furthest[g])])
 		print("              furthest gate reached, trials: %s" % ", ".join(parts))
+
+
+## What the defence did with the balls it won (`Result.after`).
+static func _after(s: SimScenario, results: Array) -> void:
+	var ways := {}
+	var n := 0
+	for r in results:
+		var after: String = (r as SimScenario.Result).after
+		if after == "":
+			continue
+		n += 1
+		ways[after] = int(ways.get(after, 0)) + 1
+	if n == 0:
+		return
+	var keys := ways.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return int(ways[a]) > int(ways[b]))
+	var parts := PackedStringArray()
+	for k in keys:
+		parts.append("%s %d" % [k, int(ways[k])])
+	print("  %-16s won in %d: %s" % [s.name, n, ", ".join(parts)])
 
 
 ## How the trials that ended `lost` were lost, when at least `share` of them
