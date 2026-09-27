@@ -2437,10 +2437,9 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		named = true
 	else:
 		node.set_meta("slide_clock", -100.0)
-	if kick.x <= 0.0 and ((locomotion and not named) or anim == SimConsts.Anim.HOLD):
-		var scan_age := _quantise((lerpf(float(_prev.tick), float(_curr.tick), _alpha)
-			- float(_curr.player_scan_tick[index])) * SimConsts.DT)
-		pose_scan(node, scan_age, angle_difference(_facing(index), _curr.player_scan_dir[index]))
+	if locomotion and not named and kick.x <= 0.0:
+		_pose_stand(node, index, clock)
+	_pose_look(node, index, clock, kick.x <= 0.0 and ((locomotion and not named) or anim == SimConsts.Anim.HOLD))
 	node.position.y += ground
 	if anim == SimConsts.Anim.SLIDE or (named and clock - last_slide < 0.4 and (locomotion or anim == SimConsts.Anim.GET_UP)):
 		_ground_slide(node)
@@ -2462,6 +2461,147 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
 	)
+
+
+## A man standing is not a statue. His weight drifts from foot to foot on a
+## slow clock of his own; with the ball near and play on he sets, knees soft
+## and chest over his feet; at a stoppage some men put their hands on their
+## hips. Weighted by how still he is, so none of it survives a step.
+const STAND_READY_NEAR := 6.0
+const STAND_READY_FAR := 16.0
+
+
+func _pose_stand(node: Node3D, index: int, clock: float) -> void:
+	var still := 1.0 - smoothstep(0.1, 0.6, _velocity(index).length())
+	if still <= 0.0:
+		return
+	var d := SimConsts.horizontal_length(_curr.ball_pos - _curr.player_pos[index])
+	var ready := 0.0
+	var rest := 0.0
+	if _curr.in_play:
+		ready = 1.0 - smoothstep(STAND_READY_NEAR, STAND_READY_FAR, d)
+	elif index % 3 != 1:
+		rest = 1.0
+	pose_stand(node, clock + float(index) * 2.3, still, ready, rest * still)
+
+
+static func pose_stand(node: Node3D, t: float, still: float, ready: float, rest: float) -> void:
+	# The weight goes over one foot and back, a cycle every seven seconds or so.
+	var shift := sin(t * 0.9) * still * (1.0 - ready)
+	for tag in ["L", "R"]:
+		var side := -1.0 if tag == "L" else 1.0
+		var hip := _joint(node, "Hip" + tag)
+		var knee := _joint(node, "Knee" + tag)
+		# The unweighted leg's knee gives; the weighted one stays straight.
+		var off := maxf(-shift * side, 0.0)
+		if hip != null:
+			hip.rotation.x -= (0.12 * off + 0.3 * ready) * still
+		if knee != null:
+			knee.rotation.x += (0.2 * off + 0.45 * ready) * still
+	node.position.y -= (0.012 * absf(shift) + 0.06 * ready) * still
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation.z += shift * 0.035
+		spine.rotation.x += 0.18 * ready * still
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation.x -= 0.1 * ready * still
+	_blend(node, "ShoulderL", -0.15, -0.3, ready * still)
+	_blend(node, "ShoulderR", -0.15, 0.3, ready * still)
+	_blend(node, "ElbowL", -0.6, 0.0, ready * still)
+	_blend(node, "ElbowR", -0.6, 0.0, ready * still)
+	if rest > 0.0:
+		for tag in ["L", "R"]:
+			var shoulder := _joint(node, "Shoulder" + tag)
+			if shoulder != null:
+				shoulder.quaternion = shoulder.quaternion.slerp(hands_on_hips(tag), rest)
+			var elbow := _joint(node, "Elbow" + tag)
+			if elbow != null:
+				elbow.quaternion = elbow.quaternion.slerp(Quaternion(Vector3.RIGHT, -1.7), rest)
+
+
+## Hands on hips, as a shoulder rotation. It needs the upper arm turned on its
+## own length first, which no Euler order `_rotate` writes: twisted a quarter
+## turn so the elbow's bend folds the forearm in toward the waist rather than
+## forward, then drawn a little back, then out from the side. The L joints sit
+## at -x (`art/figure/rig.py`).
+static func hands_on_hips(tag: String) -> Quaternion:
+	var out := -1.0 if tag == "L" else 1.0
+	return Quaternion(Vector3.BACK, 0.75 * out) * Quaternion(Vector3.RIGHT, 0.35) \
+		* Quaternion(Vector3.UP, -PI * 0.5 * out)
+
+
+## Where his head is: on the ball, and over his shoulder when he scans.
+##
+## Attention is the view's: the sim has no gaze but the scan, and every man in
+## it is reading the ball. Twenty-two heads that face their hips read as
+## twenty-two men watching nothing; turned to the ball, they read as one match.
+## The head gets there at `LOOK_RATE`, not in a frame, and lets go of a ball
+## behind him (`LOOK_BEHIND`) rather than swinging across his back. Off while
+## an act owns the body, and eased in and out (`LOOK_EASE`).
+const LOOK_RATE := 5.0
+const LOOK_EASE := 4.0
+const LOOK_BEHIND := 2.3
+## The most the head turns on the ball: neck and chest together. A scan turns
+## further, because a scan is the man choosing to look behind him.
+const LOOK_TURN_MAX := 1.25
+
+
+func _pose_look(node: Node3D, index: int, clock: float, allowed: bool) -> void:
+	var previous: float = node.get_meta("look_clock", -1.0)
+	node.set_meta("look_clock", clock)
+	var ball := _prev.ball_pos.lerp(_curr.ball_pos, _alpha)
+	var to := ball - node.global_position
+	var facing := PI * 0.5 - node.rotation.y
+	var turn := angle_difference(facing, atan2(to.z, to.x))
+	var behind := 1.0 - smoothstep(LOOK_BEHIND, LOOK_BEHIND + 0.4, absf(turn))
+	var target_weight := behind if allowed else 0.0
+	var target_turn := clampf(turn, -LOOK_TURN_MAX, LOOK_TURN_MAX)
+	# Down at a ball at his feet, up at one in the air; the eyes do the rest.
+	var target_pitch := clampf(atan2(_head_height(node) - ball.y,
+		maxf(SimConsts.horizontal_length(to), 0.1)) * 0.7, -0.35, 0.45)
+	var weight: float = node.get_meta("look_weight", 0.0)
+	var head_turn: float = node.get_meta("look_turn", 0.0)
+	var pitch: float = node.get_meta("look_pitch", 0.0)
+	var dt := clock - previous
+	if previous < 0.0 or dt < 0.0 or dt > 0.25:
+		weight = target_weight
+		head_turn = target_turn
+		pitch = target_pitch
+	else:
+		weight = move_toward(weight, target_weight, dt * LOOK_EASE)
+		head_turn = move_toward(head_turn, target_turn, dt * LOOK_RATE)
+		pitch = move_toward(pitch, target_pitch, dt * LOOK_RATE * 0.5)
+	node.set_meta("look_weight", weight)
+	node.set_meta("look_turn", head_turn)
+	node.set_meta("look_pitch", pitch)
+	var scan_age := _quantise((lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+		- float(_curr.player_scan_tick[index])) * SimConsts.DT)
+	if not allowed:
+		scan_age = -1.0
+	pose_look(node, head_turn, pitch, weight, scan_age,
+		angle_difference(_facing(index), _curr.player_scan_dir[index]))
+
+
+## `turn` and `pitch` are where attention puts the head, `attend` how much of
+## it applies; a scan `scan_age` seconds old takes the head from it toward
+## `scan_turn` and gives it back. Turns are world angles off his facing.
+static func pose_look(node: Node3D, turn: float, pitch: float, attend: float,
+		scan_age: float, scan_turn: float) -> void:
+	var w := scan_weight(scan_age)
+	var total := lerpf(turn * attend, scan_turn, w)
+	var nod := pitch * attend * (1.0 - w)
+	# World angles run the other way round from the figure's yaw.
+	var local := -total
+	var chest := signf(local) * minf(absf(local) * SCAN_CHEST_SHARE, SCAN_CHEST_MAX)
+	var neck_yaw := signf(local) * minf(absf(local) - absf(chest), SCAN_NECK_MAX)
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation.y += chest
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation.y += neck_yaw
+		neck.rotation.x += nod
 
 
 ## The scan (`SimPerception._consider_scan`): his look over the shoulder, drawn
@@ -2494,19 +2634,7 @@ const SCAN_CHEST_SHARE := 0.3
 
 
 static func pose_scan(node: Node3D, age: float, turn: float) -> void:
-	var w := scan_weight(age)
-	if w <= 0.0:
-		return
-	# World angles run the other way round from the figure's yaw.
-	var local := -turn
-	var chest := signf(local) * minf(absf(local) * SCAN_CHEST_SHARE, SCAN_CHEST_MAX)
-	var neck_yaw := signf(local) * minf(absf(local) - absf(chest), SCAN_NECK_MAX)
-	var spine := _joint(node, "Spine")
-	if spine != null:
-		spine.rotation.y += chest * w
-	var neck := _joint(node, "Neck")
-	if neck != null:
-		neck.rotation.y += neck_yaw * w
+	pose_look(node, 0.0, 0.0, 0.0, age, turn)
 
 
 ## How far into the look he is: 0 facing his front, 1 turned.
@@ -3297,6 +3425,10 @@ const GAIT_KNEE_LEAD := 0.45
 const GAIT_KNEE_STANCE := 0.5
 const GAIT_ANKLE_PUSH := 0.75
 const GAIT_ANKLE_LIFT := 0.45
+## The share of the push a jog keeps, and how much of the knee's fold the ankle
+## takes back in swing.
+const GAIT_ANKLE_PUSH_JOG := 0.35
+const GAIT_ANKLE_FOLD := 0.3
 ## How far the whole figure rides up between footfalls. Higher at mid-swing on
 ## each side and lowest at mid-stance, so it is twice a cycle — the second thing
 ## after the knees that separates running from gliding.
@@ -3324,10 +3456,16 @@ static func _pose_leg(node: Node3D, tag: String, phase: float, amplitude: float,
 	var knee: float = amplitude * (
 		GAIT_KNEE_SWING * pow(lift, 0.75) + GAIT_KNEE_STANCE * planted * planted
 	)
-	# Positive points the toe down, negative lifts it.
+	# Positive points the toe down, negative lifts it. The push is a sprinter's:
+	# at a jog the foot leaves the grass nearly flat, and a toe pointed at the
+	# turf behind a jogger is a man on tiptoe. It is also over by early swing,
+	# and the folding knee brings the toe up with it (`GAIT_ANKLE_FOLD`), or
+	# the shin swings the boot round until it points straight down.
+	var push: float = lerpf(GAIT_ANKLE_PUSH_JOG, 1.0, smoothstep(0.5, 0.9, amplitude / GAIT_SWING_MAX))
 	var ankle: float = amplitude * (
-		GAIT_ANKLE_PUSH * pow(maxf(sin(phase), 0.0), 2.0)
+		GAIT_ANKLE_PUSH * push * pow(maxf(sin(phase), 0.0), 4.0)
 		- GAIT_ANKLE_LIFT * maxf(-sin(phase), 0.0)
+		- GAIT_ANKLE_FOLD * GAIT_KNEE_SWING * pow(lift, 0.75)
 	)
 	var lateral := sin(phase) * amplitude * across
 	# A shuffle closes the feet and opens them again; it must not sweep a
@@ -3374,6 +3512,8 @@ func _pose_run(node: Node3D, index: int, clock: float, allow_cut := true) -> voi
 	var phase := _gait_phase(node, index, clock, speed, amplitude)
 	node.set_meta("gait_speed", speed)
 	pose_gait(node, speed, phase, turn, across, back, drive, braking, launch, shield)
+	pose_tired(node, 1.0 - smoothstep(STAMINA_TIRED_EMPTY, STAMINA_TIRED_FROM, _curr.player_stamina[index]),
+		clampf(speed / GAIT_SATURATION_SPEED, 0.0, 1.0))
 	var spine := _joint(node, "Spine")
 	if spine != null:
 		spine.rotation += Vector3(0.0, chase * 0.65, 0.0)
@@ -3390,6 +3530,39 @@ func _pose_run(node: Node3D, index: int, clock: float, allow_cut := true) -> voi
 		_blend_lean(node, 0.15, cut.x * 0.22, -cut.x * 0.15, cut.y)
 		_blend(node, "ShoulderL", -0.15, -0.45, cut.y)
 		_blend(node, "ShoulderR", -0.15, 0.45, cut.y)
+
+
+## Tiredness in the run (§9.5), from `SimSnapshot.player_stamina`: none above
+## `STAMINA_TIRED_FROM`, all of it at `STAMINA_TIRED_EMPTY`. The sim's own
+## fatigue knee is 0.4 (`SimConsts.STAMINA_FATIGUE_KNEE`); the body shows it a
+## little before the legs lose pace, so it can be read before it costs him.
+const STAMINA_TIRED_FROM := 0.5
+const STAMINA_TIRED_EMPTY := 0.15
+
+
+## A tired man runs heavy: the knees lift less, the arms hang and barely swing,
+## the shoulders round and the head drops. `effort` is his pace's share of flat
+## out, which is how much of it shows.
+static func pose_tired(node: Node3D, tired: float, effort: float) -> void:
+	if tired <= 0.0:
+		return
+	for tag in ["L", "R"]:
+		var knee := _joint(node, "Knee" + tag)
+		if knee != null:
+			knee.rotation.x *= 1.0 - 0.25 * tired
+		var shoulder := _joint(node, "Shoulder" + tag)
+		if shoulder != null:
+			shoulder.rotation.x *= 1.0 - 0.45 * tired
+		var elbow := _joint(node, "Elbow" + tag)
+		if elbow != null:
+			elbow.rotation.x = lerpf(elbow.rotation.x, -0.2, 0.5 * tired)
+	node.position.y -= 0.02 * tired * effort
+	var spine := _joint(node, "Spine")
+	if spine != null:
+		spine.rotation.x += 0.12 * tired
+	var neck := _joint(node, "Neck")
+	if neck != null:
+		neck.rotation.x += 0.12 * tired
 
 
 ## First strides start on a support leg, then lengthen as the body rises.

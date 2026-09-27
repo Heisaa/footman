@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired"]
 const SECONDS := 8.0
 
 
@@ -45,6 +45,7 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_touch_out.fill(Vector3.ZERO)
 	s.player_scan_tick.fill(-1000)
 	s.player_scan_dir.fill(0.0)
+	s.player_stamina.fill(1.0)
 	s.player_team[0] = 0
 	s.player_team[1] = 1
 	s.player_pos[0] = Vector3.ZERO
@@ -57,6 +58,26 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		11:
+			match clip:
+				0:
+					var angle := lerpf(-1.5, 1.5, smoothstep(0.2, 1.8, u))
+					s.ball_pos = Vector3(8.0 * cos(angle), SimConsts.BALL_RADIUS, 8.0 * sin(angle))
+					return "Watching the ball go round him"
+				1:
+					s.ball_pos = Vector3(lerpf(20.0, 3.5, smoothstep(0.0, 1.6, u)), SimConsts.BALL_RADIUS, 1.0)
+					return "Setting as the ball comes near"
+				2:
+					s.in_play = false
+					s.player_facing[0] = PI * 0.5
+					s.ball_pos = Vector3(6.0, SimConsts.BALL_RADIUS, 4.0)
+					return "Hands on hips at a stoppage"
+			s.player_stamina[0] = 0.1
+			s.player_pos[0].x = 3.2 * (u - 1.0)
+			s.player_vel[0].x = 3.2
+			s.player_anim[0] = SimConsts.Anim.RUN
+			s.ball_pos = Vector3(25.0, SimConsts.BALL_RADIUS, 0.0)
+			return "Tired: stamina 0.1"
 		10:
 			# Two looks a sample, one over each shoulder, as `_consider_scan`
 			# alternates them.
