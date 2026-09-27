@@ -100,7 +100,7 @@ func _ground_passes(ctx: SimContext, moving: bool) -> void:
 		var mean := 0.0
 		for i in REPS:
 			_place(ctx, p, moving)
-			var pace := SimDecision.arrival_pace(ctx, distance, p.team)
+			var pace := SimPassModel.arrival_pace(ctx, distance, p.team)
 			SimTouch.ground_pass(ctx, p, aim, pace, -1)
 			# A ground ball is met at the pace it was asked to arrive at, so its
 			# finishing point for a receiver is where it decays to that pace.
@@ -113,7 +113,7 @@ func _ground_passes(ctx: SimContext, moving: bool) -> void:
 		# Five metres either side, and the far edge is the wider one because the
 		# ball is asked to still be *doing* the arrival pace when it gets there:
 		# struck by a moving man it carries some of his run as well, and at the
-		# floor `SimDecision.arrival_pace` was raised to (2026-08-23) a 22 m ball
+		# floor `SimPassModel.arrival_pace` was raised to (2026-08-23) a 22 m ball
 		# came out 4.0 m long against a ceiling of 4.0.
 		check_between(mean, distance - 5.0, distance + 5.0,
 			"%s %d m ground pass must arrive about %d m out" % [who, distance, distance])

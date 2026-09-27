@@ -136,15 +136,15 @@ static func _row(ctx: SimContext, kind: int, distance: float) -> void:
 ## is the number that actually reaches a score rather than an arbitrary radius.
 static func _tolerance(kind: int, distance: float) -> float:
 	if kind == SimTelemetry.Touch.GROUND_PASS:
-		return SimDecision.pass_tolerance(distance)
-	return SimDecision.pass_tolerance(distance) * SimDecision.AERIAL_TOLERANCE
+		return SimPassModel.pass_tolerance(distance)
+	return SimPassModel.pass_tolerance(distance) * SimPassModel.AERIAL_TOLERANCE
 
 
 ## The real strike, through the real entry point. A bench that reimplemented the
 ## perturbation would agree with itself forever.
 static func _strike(ctx: SimContext, player: SimPlayer, kind: int, aim: Vector3, distance: float) -> void:
 	if kind == SimTelemetry.Touch.GROUND_PASS:
-		var pace := SimDecision.arrival_pace(ctx, distance, player.team)
+		var pace := SimPassModel.arrival_pace(ctx, distance, player.team)
 		SimTouch.ground_pass(ctx, player, aim, pace, -1, kind)
 		return
 	var flight: float = SimTouch.cross_flight(distance) if kind == SimTelemetry.Touch.CROSS \
@@ -172,7 +172,7 @@ const HEADABLE := 1.9
 
 static func _land(ctx: SimContext, kind: int, from: Vector3, distance: float) -> Vector3:
 	var ball := ctx.ball
-	var pace := SimDecision.arrival_pace(ctx, distance, SimConsts.TEAM_HOME)
+	var pace := SimPassModel.arrival_pace(ctx, distance, SimConsts.TEAM_HOME)
 	var falling := false
 	var t := 0.0
 	while t < 8.0:

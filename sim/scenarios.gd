@@ -139,7 +139,7 @@ static func plant_pass() -> SimScenario:
 			ctx.update_possession()
 			var c := {"action": SimDecision.Action.GROUND_PASS, "point": mate.pos,
 				"target": mate.id, "pace": 0.55, "first_time": false}
-			SimDecision.wind_up(ctx, passer, c, SimDecision.windup_of(ctx, passer, c)))
+			SimExecution.wind_up(ctx, passer, c, SimExecution.windup_of(ctx, passer, c)))
 
 
 # --- The one-on-one ---------------------------------------------------------
@@ -415,7 +415,7 @@ static func cross_open() -> SimScenario:
 			var crosser := _widest(ctx, team, 25.0, ball_at)
 			sc.settle(ctx, ball_at, crosser)
 			crosser.pos = at
-			# The ball, struck the way `SimDecision._add_crosses` would strike it:
+			# The ball, struck the way `SimPassOptions._add_crosses` would strike it:
 			# at one of the three points the cross is aimed at, hung up rather
 			# than whipped, with the bend a cross carries.
 			var targets := SimOffBall.box_targets(ctx, team, ball_at)
@@ -463,7 +463,7 @@ static func cross_open() -> SimScenario:
 
 
 ## `along` is how far up the pitch the crosser stands, `across` how wide. Both
-## have to clear `SimDecision._add_crosses`'s own gate -- past a third of the
+## have to clear `SimPassOptions._add_crosses`'s own gate -- past a third of the
 ## pitch and outside 45% of the half-width -- or the act is never a candidate and
 ## the row would be measuring a mechanic that cannot fire.
 ##

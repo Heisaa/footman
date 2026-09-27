@@ -164,8 +164,8 @@ func _execution_accuracy_falls_off_with_distance() -> void:
 	var p := ctx.players[9]
 	p.pos = Vector3.ZERO
 	p.vel = Vector3.ZERO
-	var near := SimTouch.execution_accuracy(ctx, p, p.attrs.passing, 10.0, 0.055, SimDecision.pass_tolerance(10.0))
-	var far := SimTouch.execution_accuracy(ctx, p, p.attrs.passing, 45.0, 0.055, SimDecision.pass_tolerance(45.0))
+	var near := SimTouch.execution_accuracy(ctx, p, p.attrs.passing, 10.0, 0.055, SimPassModel.pass_tolerance(10.0))
+	var far := SimTouch.execution_accuracy(ctx, p, p.attrs.passing, 45.0, 0.055, SimPassModel.pass_tolerance(45.0))
 	check_greater(near, 0.75, "a ten-metre pass is nearly always struck as intended")
 	check_less(far, near - 0.15, "a forty-five-metre pass is not")
 

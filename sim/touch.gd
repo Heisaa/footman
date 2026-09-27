@@ -29,7 +29,7 @@ extends RefCounted
 #     ball was known to be slow everywhere in the engine except at the feet of
 #     the man carrying it, where the same touch opened barely half the gap.
 #
-# Sharing the one value fixes both, and makes `SimDecision.carry_room` and
+# Sharing the one value fixes both, and makes `SimCarryModel.carry_room` and
 # `carry_travel` exact inverses of each other rather than nearly so.
 
 
@@ -302,7 +302,7 @@ static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, s
 		var line := SimConsts.horizontal(vel)
 		player.anim_sidefoot = kind in [SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.THROUGH_BALL]
 		# The strike's tick and the wind-up he swung before it, for the view's
-		# kick phase and the keeper. `SimDecision.fire` leaves `strike_act` set
+		# kick phase and the keeper. `SimExecution.fire` leaves `strike_act` set
 		# through the strike so the swing can be read here; an instant strike
 		# has none.
 		player.struck_tick = ctx.tick_index
@@ -429,8 +429,8 @@ static func _anim_for(player: SimPlayer, kind: int, speed: float, height: float)
 ## second for a long ball or a hard shot, a sixth for a ball rolled to feet.
 ## None for a first-time strike -- its backlift was the flight he watched,
 ## and `SimDecision.readiness` already counts it. The price
-## (`SimDecision._add_passes`, `expected_goals`) and the act
-## (`SimDecision.wind_up`) read this one function.
+## (`SimPassOptions._add_passes`, `expected_goals`) and the act
+## (`SimExecution.wind_up`) read this one function.
 const WINDUP_ROLLED := 0.15
 const WINDUP_DRIVEN := 0.3
 const WINDUP_LONG := 0.45
@@ -639,7 +639,7 @@ static func windup_ticks(seconds: float) -> int:
 ## the hips' rate at the pace he has now gets him over the wind-up. The run-up
 ## squares him onto the line, and a short wind-up barely turns him. One
 ## function for the price and the act: the decision prices the strike on the
-## body this leaves him with (`faced_line`) and `SimDecision.wind_up` turns him
+## body this leaves him with (`faced_line`) and `SimExecution.wind_up` turns him
 ## by exactly it, so the body priced and the body that strikes are the same.
 static func windup_turn(player: SimPlayer, dir: Vector3, seconds: float) -> float:
 	var d := SimConsts.horizontal(dir)
@@ -906,7 +906,7 @@ static func cross_flight(distance: float) -> float:
 ## A cross has two flights and the engine had one. The whipped one above beats
 ## the goalkeeper to the spot; this one buys a man time to get there, and it is
 ## the ball that goes over a defender's head onto somebody arriving at the far
-## post. Which of them is struck is not a taste -- `SimDecision._add_crosses`
+## post. Which of them is struck is not a taste -- `SimPassOptions._add_crosses`
 ## fits the flight to how long the man it is for actually needs, so the ball is
 ## aimed at where he is going to be in time as well as in space (owner,
 ## 2026-08-23: *they should be aimed at where team mates are going to end up*).
@@ -1180,7 +1180,7 @@ static func _perturb(ctx: SimContext, vel: Vector3, sigma_rad: float, weight_sig
 ## distance measured against the pitch: the ball ends up `ahead` metres from
 ## where it was struck, whoever struck it and however fast he was going.
 ##
-## Without this a hold was the one and the other at once. `SimDecision._add_hold`
+## Without this a hold was the one and the other at once. `SimHoldOptions._add_hold`
 ## reads its gain and its loss at the player's own position -- a pitch-frame
 ## claim, "the ball stays here" -- and the touch was then struck at his own speed
 ## plus the 2.3 m/s that opens a metre of daylight. Measured on seed 2 at
@@ -1583,7 +1583,7 @@ static func _log_shot(ctx: SimContext, player: SimPlayer, from: Vector3, aim_poi
 ## statics rather than returned, so the decision layer can ask the question
 ## without allocating and without a second copy of the model.
 ##
-## The decision layer has to ask it. `SimDecision._add_hold` scores a first touch
+## The decision layer has to ask it. `SimHoldOptions._add_hold` scores a first touch
 ## as keeping the ball, and where the ball ends up decides what that is worth --
 ## so the two layers have to agree about where that is. `docs/INVARIANTS.md` has
 ## the general case: the layer that scores an action and the layer that performs
@@ -1637,7 +1637,7 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 	# as well not have been read.
 	#
 	# It is also the disagreement `docs/INVARIANTS.md` warns about, in its clearest form
-	# yet: `SimDecision._shortlist` prices the same man's control of the same ball
+	# yet: `SimPassOptions._shortlist` prices the same man's control of the same ball
 	# at `lerpf(0.72, 0.99, first_touch)` when deciding whether to pass it to him,
 	# while this graded what he then did with it at 0.02. One of the two was
 	# wrong, and it was not the one calibrated against a footballer.
@@ -1696,7 +1696,7 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 ## 0.72 for the 1.0 receiver -- residual 0.20, the ball set in his stride at
 ## 1.8 m/s -- and 0.27 for the 0.5 one, which is still a scramble.
 ##
-## This is also the passing fix. `SimDecision.arrival_pace` was deliberately
+## This is also the passing fix. `SimPassModel.arrival_pace` was deliberately
 ## slowed because the first touch could not handle pace, and slow balls are what
 ## interceptions eat.
 const TOUCH_RESIST_BEST := 0.45
@@ -1864,7 +1864,7 @@ static func chest(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> vo
 ## first touch is the one act in the engine whose whole point is that it
 ## sometimes gets away from a man, and the spread around this is wide by design.
 ##
-## It exists because `SimDecision._add_hold` scores a first touch as *not moving
+## It exists because `SimHoldOptions._add_hold` scores a first touch as *not moving
 ## the ball*, which was true of nothing: measured on seed 7 at ten minutes, an
 ## ordinary one leaves 2.6 to 3.5 m/s on it, which is one to two and a half
 ## metres of grass. The same frame confusion the settling touch had, a quarter
@@ -2048,7 +2048,7 @@ static func _log_pass_attempt(ctx: SimContext, player: SimPlayer, kind: int, tar
 	# return if the man it is going to is the man it came from.
 	# Counted from the arrival, like the bias that produced it: a first-time
 	# return stamps its own arrival a few lines above, in `apply`.
-	var window := int(SimDecision.GIVE_AND_GO_WINDOW * float(SimConsts.TICK_HZ))
+	var window := int(SimPossessionValue.GIVE_AND_GO_WINDOW * float(SimConsts.TICK_HZ))
 	var give_and_go := target_id >= 0 and ctx.last_pass_to == player.id \
 		and ctx.last_pass_from == target_id \
 		and ctx.last_pass_arrival_tick >= ctx.last_pass_tick \

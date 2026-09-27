@@ -20,7 +20,7 @@ const INVITE_RANGE := 30.0
 
 ## How much of the carrier's body is between the challenger and the ball: 1 with
 ## the man square at his back, 0 with the man in his face. The shield is the
-## carrier's choice (`SimPlayer.shielding`, set by `SimDecision._play_hold`) and
+## carrier's choice (`SimPlayer.shielding`, set by `SimExecution._play_hold`) and
 ## this is how well it was made -- the hips turn at `turn_rate`, so a shield
 ## called with the man in front of him is not yet one.
 static func shielded(carrier: SimPlayer, challenger: SimPlayer) -> float:
@@ -147,7 +147,7 @@ static func _cynical(ctx: SimContext, p: SimPlayer, carrier: SimPlayer, frontnes
 ## was pointing, so a back line facing its own goal cut out the ball played
 ## behind it, and the lane model, pricing that ball by the turn he would need,
 ## had nothing to agree with (`docs/INVARIANTS.md`, two models of one event).
-## The same arc is what `SimDecision._facing_cost` charges the turn beyond.
+## The same arc is what `SimPassModel._facing_cost` charges the turn beyond.
 const REACH_ARC := 1.92
 
 
@@ -175,7 +175,7 @@ const AT_FEET := 0.35
 ## clock starts when the ball became news to him -- the strike, if he had the
 ## striker in his eyes (`SimPerception.saw_recently`, arc plus memory; his own
 ## side always did, it is their ball), otherwise the tick it came into his view.
-## The lane model charges the same reaction in `SimDecision._cut_chance` and
+## The lane model charges the same reaction in `SimPassModel._cut_chance` and
 ## `_facing_cost`, so the two say one thing about one ball.
 ##
 ## Not for the man whose ball it is, and not for anyone while it is at a
@@ -242,7 +242,7 @@ static func in_reach_arc(p: SimPlayer, ball_pos: Vector3) -> bool:
 ## has run (`_ready_for`), and he sticks a leg out like at any pass.
 const BLOCK_RANGE := 6.0
 ## The anticipation is the backlift itself: a defender in the striker's face
-## moves on the plant (`SimDecision.wind_up`), not on the strike. A shot at
+## moves on the plant (`SimExecution.wind_up`), not on the strike. A shot at
 ## 25 m/s is past a man four metres away in 0.16 s and no reaction reaches
 ## it; the wind-up he watched is his window, and a first-time strike gives
 ## him none.
@@ -338,7 +338,7 @@ static func block_survival(ctx: SimContext, shooter: SimPlayer, from: Vector3, a
 
 
 ## The bodies in front of a strike throw themselves at it, once. On the
-## shooter's plant (`SimDecision.wind_up`), with the wind-up as their window
+## shooter's plant (`SimExecution.wind_up`), with the wind-up as their window
 ## and the line the ball is forecast to leave on; at the strike, the men
 ## thrown on the plant are re-timed onto the ball's real line without a
 ## second roll, and anyone else in range gets no read at all -- a first-time
@@ -455,7 +455,7 @@ static func resolve_contacts(ctx: SimContext) -> void:
 	_resolve_blocks(ctx)
 	# The planted foot: a queued strike goes on its tick, and the ball it
 	# struck is nobody's to contest until it has moved.
-	if SimDecision.tick_windups(ctx):
+	if SimExecution.tick_windups(ctx):
 		return
 	var overhead := SimAerial.is_aerial(ctx)
 	for p in ctx.players:
@@ -607,7 +607,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		var w: float = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
 		w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder else 1.0
 		# A shielded ball is the shielder's to lose. His body is between the man
-		# and the ball -- `SimDecision._play_hold` set the flag and priced the
+		# and the ball -- `SimExecution._play_hold` set the flag and priced the
 		# same fact into the option -- so the contest is not two men over a loose
 		# ball, it is one man holding another off, and strength is what decides
 		# how well.
@@ -648,7 +648,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 	if loser != null:
 		# A strike he was winding up is not struck: the challenge landed
 		# inside the backlift and took the ball, or him.
-		SimDecision.cancel_windup(ctx, loser)
+		SimExecution.cancel_windup(ctx, loser)
 		loser.touch_cooldown = maxf(loser.touch_cooldown, ctx.rng.range_float(0.55, 1.1))
 		loser.recovery_ticks = maxi(loser.recovery_ticks, int(ctx.rng.range_float(0.1, 0.35) * SimConsts.TICK_HZ))
 		# And it shows: he went up and missed it, or he was knocked off it.
@@ -726,7 +726,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 	if winner.strike_at >= 0:
 		var ticks: int = maxi(int(winner.strike_act.get("ticks", 1)), 1)
 		var left: float = float(winner.strike_at - ctx.tick_index) / float(ticks)
-		SimDecision.fire(ctx, winner, clampf(left, 0.0, 1.0))
+		SimExecution.fire(ctx, winner, clampf(left, 0.0, 1.0))
 		return
 	if not winner.can_touch():
 		return

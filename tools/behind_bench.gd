@@ -136,8 +136,8 @@ static func _one(ctx: SimContext, back: float, pace: float) -> String:
 static func _refused(ctx: SimContext, committed: bool) -> String:
 	var parts := PackedStringArray()
 	for i in ctx.tallies.decision.behind_gate.size():
-		if ctx.tallies.decision.behind_gate[i] > 0.0 and i != SimDecision.BEHIND_OFFERED:
-			parts.append("%s x%d" % [SimDecision.BEHIND_GATES[i], int(ctx.tallies.decision.behind_gate[i])])
+		if ctx.tallies.decision.behind_gate[i] > 0.0 and i != SimPassOptions.BEHIND_OFFERED:
+			parts.append("%s x%d" % [SimPassOptions.BEHIND_GATES[i], int(ctx.tallies.decision.behind_gate[i])])
 	if not parts.is_empty():
 		return ", ".join(parts)
 	if committed:

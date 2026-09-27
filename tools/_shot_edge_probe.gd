@@ -63,7 +63,7 @@ func _init() -> void:
 					var target: Vector3 = from + dir * dist
 					var xg_t := SimShotOptions.expected_goals(ctx, p, target, aim)
 					print("     dir %d (fwd %.1f side %.1f) +%.0fm: xg %.4f  carry_shot_gain %.4f" % [i, dir.x * attack, dir.z, dist, xg_t,
-						SimDecision._carry_shot_gain(ctx, p, target)])
+						SimCarryOptions._carry_shot_gain(ctx, p, target)])
 			var cands := SimDecision.options_for(ctx, p)
 			var kinds := {}
 			for c in cands:

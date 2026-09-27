@@ -51,7 +51,7 @@ const CAUSE_NAMES := [
 
 ## How far the plan's tempo moves in each phase. At the default 0.65 that is
 ## 0.30 settling and 0.95 attacking; `SimTactics.discount_at` turns it into
-## 0.88 against 0.73 a second, and `SimDecision.arrival_pace` into a ball
+## 0.88 against 0.73 a second, and `SimPassModel.arrival_pace` into a ball
 ## struck 7% softer against 9% firmer.
 const SETTLE_DROP := 0.35
 const ATTACK_LIFT := 0.30
@@ -155,7 +155,7 @@ static func _next(ctx: SimContext, team: int, current: int) -> Dictionary:
 		if holder != null and not holder.is_keeper:
 			if pressure < FREE_PRESSURE and between_the_lines(ctx, holder):
 				return {"phase": ATTACK, "cause": Cause.FREE_BETWEEN}
-			if x > -third + MARGIN and SimDecision.regain_urgency(ctx, holder) > 0.0:
+			if x > -third + MARGIN and SimPossessionValue.regain_urgency(ctx, holder) > 0.0:
 				return {"phase": ATTACK, "cause": Cause.BREAK}
 	match current:
 		ATTACK:

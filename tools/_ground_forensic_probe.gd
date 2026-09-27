@@ -229,17 +229,17 @@ func _snapshot(ctx: SimContext, cl: Array) -> Dictionary:
 		var r := ctx.players[target]
 		var from := ctx.ball.pos
 		var dist := SimConsts.horizontal_length(point - from)
-		var pace := SimDecision.arrival_pace(ctx, dist, passer.team)
+		var pace := SimPassModel.arrival_pace(ctx, dist, passer.team)
 		var travel := ctx.ballistics.ground_travel_time(dist, ctx.ballistics.ground_pass_speed(dist, pace, ctx.env), ctx.env)
 		var bt := travel + SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, dist, 0.0, false)
 		m["margin"] = bt - SimValueField.time_to_arrive(r, point, r.reaction)
-		m["meet"] = SimDecision._in_time(m["margin"], SimConsts.horizontal_length(point - r.pos))
+		m["meet"] = SimPassModel._in_time(m["margin"], SimConsts.horizontal_length(point - r.pos))
 		var at := ctx.value.control_at_pass(ctx, point, passer.team, bt, r.id, passer.id, true)
 		m["at"] = at
 		var line := SimConsts.horizontal(point - from)
 		if line.length_squared() > 1e-6:
-			var past := SimDecision._keep_in_play(ctx, point + line.normalized() * pace * SimDecision.RUN_ON)
-			m["beyond"] = ctx.value.control_at_time(ctx, past, passer.team, bt + SimDecision.RUN_ON, passer.id)
+			var past := SimPassModel._keep_in_play(ctx, point + line.normalized() * pace * SimPassModel.RUN_ON)
+			m["beyond"] = ctx.value.control_at_time(ctx, past, passer.team, bt + SimPassModel.RUN_ON, passer.id)
 	return {
 		"m": m,
 		"tick": ctx.tick_index, "passer": passer.id, "target": target, "point": point,

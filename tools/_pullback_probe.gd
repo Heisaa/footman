@@ -105,7 +105,7 @@ func _init() -> void:
 ## an ordinary pass to the same man.
 func _pullback_point(ctx: SimContext, man: SimPlayer) -> float:
 	var goal := ctx.pitch.target_goal(man.team)
-	return goal.x - ctx.pitch.attack_dir(man.team) * SimDecision.PULLBACK_BACK
+	return goal.x - ctx.pitch.attack_dir(man.team) * SimPassOptions.PULLBACK_BACK
 
 
 func _is_pullback(c: Dictionary, mark: float) -> bool:
@@ -164,7 +164,7 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 	var distance := SimConsts.horizontal_length(to - from)
 	var travel := ctx.ballistics.ground_travel_time(distance,
 		ctx.ballistics.ground_pass_speed(distance, float(pull["pace"]), ctx.env), ctx.env)
-	var all := SimDecision._lane_survival(ctx, man, from, to, travel, SimDecision.LANE_TAIL)
+	var all := SimPassModel._lane_survival(ctx, man, from, to, travel, SimPassModel.LANE_TAIL)
 	print("")
 	print("  the pull-back lane: %.1f m, ball there in %.2f s, survival %.3f" % [
 		distance, travel, all])
@@ -172,8 +172,8 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 		var o: SimPlayer = ctx.players[oid]
 		if not o.on_pitch:
 			continue
-		var without := SimDecision._lane_survival(
-			ctx, man, from, to, travel, SimDecision.LANE_TAIL, o.id)
+		var without := SimPassModel._lane_survival(
+			ctx, man, from, to, travel, SimPassModel.LANE_TAIL, o.id)
 		if is_equal_approx(without, all):
 			continue
 		var rel := SimConsts.horizontal(o.pos - from)
@@ -193,8 +193,8 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 	if side == 0.0:
 		side = 1.0
 	var both := [
-		Vector3(goal.x - attack_dir * SimDecision.PULLBACK_BACK, 0.0, 0.0),
-		Vector3(goal.x - attack_dir * SimDecision.PULLBACK_BACK, 0.0,
+		Vector3(goal.x - attack_dir * SimPassOptions.PULLBACK_BACK, 0.0, 0.0),
+		Vector3(goal.x - attack_dir * SimPassOptions.PULLBACK_BACK, 0.0,
 			side * ctx.pitch.penalty_half_width * 0.45),
 	]
 	print("  both target points `_add_pullback` weighed:")
@@ -204,5 +204,5 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 			ctx.ballistics.ground_pass_speed(d, float(pull["pace"]), ctx.env), ctx.env)
 		print("    z %+6.1f  %5.1f m  lane %.3f%s" % [
 			pt.z, d,
-			SimDecision._lane_survival(ctx, man, from, pt, t, SimDecision.LANE_TAIL),
+			SimPassModel._lane_survival(ctx, man, from, pt, t, SimPassModel.LANE_TAIL),
 			"   <- the one offered" if is_equal_approx(pt.z, to.z) else ""])

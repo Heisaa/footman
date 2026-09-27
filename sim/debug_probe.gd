@@ -347,7 +347,7 @@ static func _label_option(label: String) -> Dictionary:
 ## completion. Drawn anyway, so the layer says the same thing about both.
 ##
 ## Both halves come from the engine's own functions -- `SimTouch.dribble_ahead`
-## for the touch, `SimDecision.carry_travel` for the roll -- so the mark on
+## for the touch, `SimCarryModel.carry_travel` for the roll -- so the mark on
 ## screen cannot disagree with the touch that gets played.
 static func _catch_point(ctx: SimContext, player: SimPlayer, c: Dictionary) -> Vector3:
 	if int(c.get("action", -1)) != SimDecision.Action.DRIBBLE:
@@ -361,8 +361,8 @@ static func _catch_point(ctx: SimContext, player: SimPlayer, c: Dictionary) -> V
 	# The burst runs to completion and every other touch is re-taken, which is
 	# the difference between the two functions. Drawn from the same pair the
 	# decision layer scores with, so the mark and the option cannot drift apart.
-	var travel: float = SimDecision.carry_travel(ctx, player, dir, ahead) \
-		if c.has("push") else SimDecision.touch_travel(ctx, player, dir, ahead)
+	var travel: float = SimCarryModel.carry_travel(ctx, player, dir, ahead) \
+		if c.has("push") else SimCarryModel.touch_travel(ctx, player, dir, ahead)
 	return ctx.pitch.clamp_to_pitch(ctx.ball.ground_pos() + dir * travel, 0.5)
 
 

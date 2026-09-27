@@ -1,6 +1,6 @@
 class_name TestWindup
 extends SimTestCase
-## The planted foot (`SimDecision.wind_up`): the mechanism, not the match.
+## The planted foot (`SimExecution.wind_up`): the mechanism, not the match.
 ##
 ## A struck long ball leaves `strike_at` ticks after the decision and from
 ## where the ball was forecast to be; a first-time strike leaves at once.
@@ -126,12 +126,12 @@ func _the_long_ball_waits_for_the_swing() -> void:
 			break
 	_place(ctx, holder, mate, 2.0)
 	var c := _lofted(ctx, mate, false)
-	var seconds := SimDecision.windup_of(ctx, holder, c)
+	var seconds := SimExecution.windup_of(ctx, holder, c)
 	check_between(seconds, 0.35, 0.46, "a thirty-metre lofted ball winds up for about four tenths")
 	var decided := ctx.tick_index
 	var struck_before := ctx.ball.last_touch_tick
 	var forecast := ctx.trajectory_now().position_at(seconds)
-	SimDecision._execute(ctx, holder, c, false)
+	SimExecution._execute(ctx, holder, c, false)
 	var ticks := int(ceil(seconds * float(SimConsts.TICK_HZ)))
 	check_equal(holder.strike_at, decided + ticks, "the strike is queued strike_at ticks after the decision")
 	check_equal(ctx.ball.last_touch_tick, struck_before, "and the ball has not been struck yet")
@@ -213,8 +213,8 @@ func _the_first_time_strike_goes_at_once() -> void:
 			break
 	_place(ctx, holder, mate, 2.0)
 	var c := _lofted(ctx, mate, true)
-	check_equal(SimDecision.windup_of(ctx, holder, c), 0.0, "a first-time strike has no wind-up")
-	SimDecision._execute(ctx, holder, c, true)
+	check_equal(SimExecution.windup_of(ctx, holder, c), 0.0, "a first-time strike has no wind-up")
+	SimExecution._execute(ctx, holder, c, true)
 	check_equal(ctx.ball.last_touch_tick, ctx.tick_index, "and the ball leaves at once")
 	check_equal(holder.strike_at, -1, "with nothing queued")
 	check_equal(holder.anim_plant_tick, -1, "a first-time strike carries no stale support-foot lock")
@@ -247,11 +247,11 @@ func _a_challenge_inside_it_rushes_the_strike() -> void:
 		* SimTouch.FIRST_TIME_HARD, 1e-4, "and the aim error of the hardest first-time ball")
 
 	var c := _lofted(ctx, mate, false)
-	SimDecision._execute(ctx, holder, c, false)
+	SimExecution._execute(ctx, holder, c, false)
 	var queued := holder.strike_at
 	check_greater(float(queued), float(ctx.tick_index), "the long ball is queued")
 	var seen := ctx.telemetry.events.size()
-	SimDecision.fire(ctx, holder, 0.5)
+	SimExecution.fire(ctx, holder, 0.5)
 	var rushed := -1.0
 	for i in range(seen, ctx.telemetry.events.size()):
 		var e: Dictionary = ctx.telemetry.events[i]
@@ -263,8 +263,8 @@ func _a_challenge_inside_it_rushes_the_strike() -> void:
 	check_equal(holder.rushed, 0.0, "the rush is the one strike's")
 
 	_place(ctx, holder, mate, 0.0)
-	SimDecision._execute(ctx, holder, c, false)
-	SimDecision.cancel_windup(ctx, holder)
+	SimExecution._execute(ctx, holder, c, false)
+	SimExecution.cancel_windup(ctx, holder)
 	check_equal(holder.strike_at, -1, "a challenge that takes the ball cancels the strike")
 	check_equal(holder.commit_ticks, 0, "and releases the body")
 	check_equal(holder.anim_plant_tick, -1, "cancellation releases the drawn supporting foot")
@@ -314,8 +314,8 @@ func _the_readers_read_the_backlift() -> void:
 	o.pos = from + dir * 6.0 + Vector3(0.0, 0.0, 1.6)
 	var to := from + dir * 20.0
 	var length := 20.0
-	var with_start := SimDecision._cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.3)
-	var without := SimDecision._cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.0)
+	var with_start := SimPassModel._cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.3)
+	var without := SimPassModel._cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.0)
 	check_greater(with_start, without, "the lane charges the wind-up as the defender's head start")
 
 
@@ -339,14 +339,14 @@ func _the_run_up_turns_the_hips_onto_the_line() -> void:
 	var line := SimConsts.horizontal(mate.pos - ctx.ball.pos)
 	holder.facing = atan2(line.z, line.x) + PI * 0.5
 	var c := _lofted(ctx, mate, false)
-	var seconds := SimDecision.windup_of(ctx, holder, c)
+	var seconds := SimExecution.windup_of(ctx, holder, c)
 	var turn := SimTouch.windup_turn(holder, line, seconds)
 	check_between(absf(turn), 0.5, PI * 0.5 + 1e-4, "four tenths of wind-up turns him a good part of the way round")
 	check_less(SimTouch.off_axis(holder, SimTouch.faced_line(holder, line, seconds)),
 		SimTouch.off_axis(holder, line) - 0.05, "and the price reads the body after the turn")
 	check_equal(SimTouch.windup_turn(holder, line, 0.0), 0.0, "a first-time strike turns nothing")
 	var before := holder.facing
-	SimDecision._execute(ctx, holder, c, false)
+	SimExecution._execute(ctx, holder, c, false)
 	check_near(holder.plant_face, before + turn, 1e-6, "the body is committed to land the turn on the strike")
 	var ticks := holder.strike_at - ctx.tick_index
 	for i in ticks / 2:

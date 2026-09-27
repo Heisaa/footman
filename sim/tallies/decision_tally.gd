@@ -53,7 +53,7 @@ var lists_capped := 0
 var dropped := 0
 
 ## Which test the feint failed, per decision it was asked on, indexed by
-## `SimDecision.FEINT_GATES`.
+## `SimCarryOptions.FEINT_GATES`.
 var feint_gate := PackedInt32Array()
 
 ## Tallies for the mechanics that leave no event of their own. One-way, reset
@@ -84,7 +84,7 @@ var exposure_sum := 0.0
 var exposure_line := 0.0
 var exposure_n := 0.0
 
-## The break after a regain, as the note above `SimDecision.BREAK_BUCKETS`
+## The break after a regain, as the note above `SimPassOptions.BREAK_BUCKETS`
 ## describes: decisions, those inside the window, the sums of the three terms,
 ## and a histogram over the buckets.
 var break_decisions := 0.0
@@ -95,7 +95,7 @@ var break_secure_sum := 0.0
 var break_hist := PackedInt32Array()
 
 ## Which gate refused a man running in behind, indexed by
-## `SimDecision.BEHIND_GATES`.
+## `SimPassOptions.BEHIND_GATES`.
 var behind_gate := PackedFloat32Array()
 
 ## The same tally again, committed runners only. The full population answers for
@@ -110,13 +110,13 @@ var behind_reach_n := 0
 
 
 func _init() -> void:
-	feint_gate.resize(SimDecision.FEINT_GATES.size())
+	feint_gate.resize(SimCarryOptions.FEINT_GATES.size())
 	rare_offered.resize(SimDecision.RARE_ACTS.size())
 	rare_played.resize(SimDecision.RARE_ACTS.size())
 	lost.resize(SimDecision.Action.size() * SimDecision.LOST_STRIDE)
-	break_hist.resize(SimDecision.BREAK_BUCKETS.size() + 1)
-	behind_gate.resize(SimDecision.BEHIND_GATES.size())
-	behind_gate_run.resize(SimDecision.BEHIND_GATES.size())
+	break_hist.resize(SimPassOptions.BREAK_BUCKETS.size() + 1)
+	behind_gate.resize(SimPassOptions.BEHIND_GATES.size())
+	behind_gate_run.resize(SimPassOptions.BEHIND_GATES.size())
 	calib.resize(SimDecision.Action.size() * (SimDecision.CALIB_BUCKETS.size() + 1) * SimDecision.CAL_SLOTS)
 	calib_parts.resize(SimDecision.Action.size() * SimDecision.CALIB_KIND_STRIDE)
 

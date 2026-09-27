@@ -223,7 +223,7 @@ var box_claims := [{}, {}]
 # --- Owned by the decision module --------------------------------------------
 
 ## How exposed each side is to a turnover, and the tick it was measured on. See
-## `SimDecision.turnover_exposure`.
+## `SimPossessionValue.turnover_exposure`.
 var exposure := PackedFloat32Array([1.0, 1.0])
 var exposure_tick := -1
 

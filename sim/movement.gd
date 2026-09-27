@@ -1260,7 +1260,7 @@ static func _carry_pace(ctx: SimContext, p: SimPlayer) -> float:
 ## can look down each probe as far as this will run him: a station that
 ## priced a four-metre carry for a man stood in front of fifteen metres of
 ## open lane was the decision layer not knowing what the movement layer was
-## about to do with it (`SimDecision._add_dribbles`).
+## about to do with it (`SimCarryOptions._add_dribbles`).
 static func carry_pace_for(ctx: SimContext, p: SimPlayer, heading: Vector3) -> float:
 	var open := ctx.pitch.run_room(p.pos, heading, 1.0)
 	for j in ctx.opponent_ids(p.team):

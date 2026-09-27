@@ -1,0 +1,1008 @@
+class_name SimPassModel
+extends RefCounted
+## How a pass is aimed and struck, and whether it arrives: the lead, the pace, success, the lane.
+
+
+## Pace a ground pass should arrive at, in m/s. A short ball is rolled in; a
+## long one has to be driven or the defence gets there first.
+##
+## The slope was 0.35 off a floor of 3.5, which puts an ordinary fourteen-metre
+## ball into a man's feet at 9.2 m/s. That is not a pass, it is a drive, and it
+## was the single biggest reason the ball read as running away from people:
+## measured over two seeds, every ground pass in the match arrived at 8.7 m/s,
+## and the `Taking it down` block then showed the ball arriving at 9.5 and
+## leaving at 4.2 -- a first touch failing at a ball nobody should have hit that
+## hard.
+##
+## It is also the one thing rolling resistance cannot reach.
+## `SimBallistics.ground_pass_speed` solves the launch speed *against*
+## `roll_decel` to hit the pace asked for here, so a grabbier pitch strikes the
+## ball harder and it still arrives at 8.7. Arrival pace is invariant to friction
+## by construction, and this function is the only place it is decided.
+##
+## The new curve is a footballer's: about 3.5 m/s at five metres, 4.7 at ten,
+## 5.6 at fourteen, 7 at twenty, and just under 10 at the length where a ground
+## pass stops being offered at all. The docstring's original point survives in
+## the slope -- a long ball is still driven -- it is the intercept that was
+## wrong.
+##
+## What it costs is on the books rather than hidden: a slower ball is longer in
+## flight, `_pass_success` prices interception off exactly that, and the softmax
+## will stop choosing the long ground passes that can now be cut out. A slow pass
+## being easier both to control and to intercept is the trade football makes.
+static func arrival_pace(ctx: SimContext, distance: float, team: int) -> float:
+	# The curve came down a tenth (2.2 + d*0.21 capped at 12) with the player
+	# speeds going up, one feel change in two halves: the owner watched the
+	# ball outrunning the men. The interception trade is priced as the comment
+	# above says, and the launch solver keeps arrival exact against any pitch.
+	#
+	# **And the intercept went back up, 2026-08-23, because it had taken the
+	# short pass with it** (owner: *slow short passes that are easy to intercept,
+	# and the receiver needs to turn and run back to the ball*). At 2.0 a
+	# ten-metre ball arrived at 4.3 m/s and spent **1.57 s** on the grass; at
+	# five metres it was 3.2 m/s and a second. That is a ball rolled, not passed,
+	# and a second and a half is time for anybody to step in front of it. The
+	# slope is what the earlier change was about -- a long ball outrunning the men
+	# -- so the slope stays where it was put and the floor under it moves:
+	# 4.2 + 0.19 d puts ten metres at 6.1 m/s and about a second, twenty at 8.0.
+	return clampf(4.2 + distance * 0.19, 4.2, 12.0) * lerpf(0.9, 1.2, SimTempo.tempo_of(ctx, team))
+
+
+## What share of the receiver's top speed a ball in behind should still be doing
+## when it reaches the spot it was aimed at.
+##
+## The old reasoning held this under 1.0 -- a ball arriving at his own pace is
+## one he draws level with and never catches -- and that is true of a ball he
+## chases from behind. It is not true since `_behind_aim` solves the meeting
+## point: ball and man arrive at the aim *together*, the catch is geometry, and
+## the arrival pace is only the character of the ball -- at 0.9 it spent its
+## last third barely outpacing a sprinting man and the owner read it as a
+## normal pass, not a through ball. At his full pace the strike is firmer and
+## the meeting point deeper, which is the ball hit through the line. Still the
+## eye's tuning constant -- `PLAN.md` §11.1.1.
+const BEHIND_ARRIVE := 1.0
+
+## The stride of slack past which the runner is judged to beat the ball to its
+## aim, and the strike stops being slowed for his chase.
+const BEHIND_EARLY := 3.0
+
+## How comfortably the ball in behind must beat the goalkeeper to its aim
+## before the aim stops retreating from him.
+const KEEPER_BEAT := 0.25
+
+
+## The length term the ball in behind did not have.
+##
+## The ground pass has carried `1/(1 + d·0.21)` since it was written, and its own
+## note says why: football's pass-length distribution is heavily short, and without
+## it the engine plays a Hollywood ball every time. The through ball carried no
+## length term at all, so a 12 m ball slipped between two centre backs and a 30 m
+## raking one were priced alike on length while `xt_at` paid the longer one more
+## for finishing further up the pitch. On bias alone it was worth about five times
+## a ground pass of the same length, and 8.5% of through balls were being played
+## over thirty metres.
+##
+## **It is not the ground pass's law reused.** That law starts falling at the boot,
+## and a ball in behind lives at fifteen to twenty-five metres — applied here it
+## would not shape the pass, it would delete it. So length costs nothing up to
+## `BEHIND_FREE`, the range the pass exists at, and falls away past it, where what
+## is being played is a raking sixty-yarder wearing a through ball's name.
+##
+## Three constants answering two questions, kept apart because they move different
+## things. `BEHIND_FREE` and `BEHIND_LENGTH` are the shape: where the term starts
+## biting and how hard. `BEHIND_WORTH` is the level -- what a ball in behind is
+## worth against a ball to feet of the same length -- and it is the one that would
+## change how *often* the pass is played rather than how long it is.
+##
+## **The level was tried below 1.0 and it bought nothing.** At 0.75, over three
+## ten-minute seeds, through balls fell from 207 to 161 and the through ball's
+## share of all passes went from 14.3% to 14.1% -- because the whole passing game
+## shrank with it, from 479 passes a run (both teams) to 383. It cost a fifth of
+## the football to buy two tenths of a percentage point. So the level stays at 1.0 and the
+## frequency, which is still high, is not a length problem.
+##
+## All three are tuning constants -- `PLAN.md` §11.1.1.
+const BEHIND_FREE := 24.0
+const BEHIND_LENGTH := 0.16
+const BEHIND_WORTH := 1.0
+
+## How far short of the last defender a ball can still be aimed and count as one
+## played in behind. A metre, because the line is not a wall: a ball rolled into
+## the channel level with the last man is played in behind by anybody's eye, and
+## the defender is turning while the runner is not.
+const BEHIND_BREAK := 1.0
+
+## What a pass to a man the passer can see is offside keeps of its success.
+## Not zero: the whistle is only certain if the flagged man plays the ball, and
+## a passer under pressure will still chance it.
+const OFFSIDE_DISCOUNT := 0.12
+
+## The layoff. What the *easiest* first-time ball keeps of
+## its success instead of the full `off_balance` rate -- a ball eased back up
+## its own line is barely a decision -- and the redirect share below which a
+## first-time ball to a man facing play is preferred at all. The bias is the
+## give-and-go's argument: a bounce to the man who can see the pitch is a ball
+## whose decision was made before it arrived.
+const LAYOFF_OFF_BALANCE := 0.88
+const LAYOFF_SHARE := 0.45
+const LAYOFF_BIAS := 1.35
+
+
+static func behind_length_bias(distance: float) -> float:
+	return BEHIND_WORTH / (1.0 + maxf(distance - BEHIND_FREE, 0.0) * BEHIND_LENGTH)
+
+
+## How firmly to strike a ball in behind.
+##
+## A ball in behind is the one pass that is not aimed at a man: he runs onto it,
+## so its weight is a fact about how fast *he* runs and not about how far it has
+## to go. `arrival_pace` answers the other question -- how hard to hit a ball at
+## somebody's feet, where longer means firmer so it is not cut out -- and asked
+## here it produced a 25 m ball arriving at 10.3 m/s at a striker who tops out at
+## 9.1. Measured over ten minutes of seed 7, 68% of through balls arrived faster
+## than the man they were for could travel, 41% went straight to an opponent, and
+## 35% reached the runner at all. That is not a ball being cut out; it is a ball
+## nobody was ever going to reach.
+##
+## What it costs is on the books rather than hidden, and it is the same trade
+## `arrival_pace` names: a slower ball is longer on the grass, `_pass_success`
+## prices interception off exactly that, and the softmax will stop choosing the
+## ones a covering defender can now get across to.
+static func behind_pace(ctx: SimContext, distance: float, mate: SimPlayer) -> float:
+	return minf(arrival_pace(ctx, distance, mate.team), mate.max_speed() * BEHIND_ARRIVE)
+
+
+## Where to aim a ball in behind: as far along the line he is going as he can get
+## while the ball travels, and no further.
+##
+## Both branches of the candidate needed this and only one had it. The committed
+## run measured the flight to the far end and cut the aim back to what that flight
+## buys; the projection went to a flat 7 to 16 m in front of him and asked nothing
+## at all. The projection is the branch that fires for the man who has *not*
+## committed -- a striker drifting onto the shoulder -- which is exactly the man
+## least able to chase a ball rolled past him, and measured it aimed 12.6 m ahead
+## whatever the distance was and whatever he was doing.
+##
+## One correction, the same one the ground pass makes in `_lead_point`: the flight
+## is measured to the far end, the aim is cut back to what that flight buys, and
+## the candidate's terms are then recomputed off the aim that came out -- so the
+## ball that is scored is the ball that is struck.
+static func _behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from: Vector3,
+		believed: Vector3, going: Vector3, tactics: SimTactics) -> Vector3:
+	var to_run := SimConsts.horizontal(going - believed)
+	var span := to_run.length()
+	if span < 0.5:
+		return _keep_in_play(ctx, going)
+	var dir := to_run / span
+	# The meeting point, not the destination. The lead was capped at `span` --
+	# where his run was going to *stop* -- and every ball whose flight outlasts
+	# the run was under-led by the difference: the bench read `ahead` 11.5-14.1 m
+	# against `he covers` 14.8-29.0, so the runner beat the ball to the spot by
+	# metres, stood on it, and was hit in the back by his own pass (owner,
+	# 2026-09-01). A man played in behind does not stop at his run point, he
+	# runs on. So the aim is where his flat-out run and the ball's flight meet:
+	# two rounds of the loop settle it, `reach_in` is the flat-out run because
+	# chasing a ball rolled past you is one, and `_pass_success` still prices
+	# everyone else who can get there.
+	var aim := going
+	for _i in 2:
+		var d := SimConsts.horizontal_length(aim - from)
+		var travel := ctx.ballistics.ground_travel_time(d,
+			ctx.ballistics.ground_pass_speed(d, behind_pace(ctx, d, mate), ctx.env), ctx.env)
+		aim = believed + dir * SimValueField.reach_in(mate, to_run, travel)
+	# And short of the goalkeeper's collect. The meeting point of a deep run
+	# lands happily where the keeper arrives first -- probed, the aim sat
+	# 12.3 m from goal with the keeper there in 1.97 s against the ball's 2.30,
+	# and `space` was right to halve the ball for it. The room a ball in behind
+	# has ends at the goalkeeper, not at the paint: the carry learned it in
+	# `keeper_room`, and this is the pass's copy of the same rule. Stepped back
+	# toward the runner until the ball beats him by a beat, bounded rounds.
+	var keeper: SimPlayer = ctx.teams[SimConsts.other_team(mate.team)].keeper()
+	if keeper != null and keeper.on_pitch:
+		for _k in 4:
+			var kd := SimConsts.horizontal_length(aim - from)
+			var kt := ctx.ballistics.ground_travel_time(kd,
+				ctx.ballistics.ground_pass_speed(kd, behind_pace(ctx, kd, mate), ctx.env), ctx.env)
+			if SimValueField.time_to_arrive(keeper, aim, SimValueField.reaction_of(keeper)) \
+					> kt + KEEPER_BEAT:
+				break
+			aim = believed + (aim - believed) * 0.8
+	# And no deeper than the passer can strike. A meeting point past his reach
+	# is not a reason to have no ball at all -- struck as deep as he can, the
+	# ball arrives first and rolls on ahead of the runner, which is a ball into
+	# the channel and not one into his back. Under the range gate's own cap so
+	# the clamped ball is still offered.
+	aim = SimTouch.clamp_to_reach(player, from, aim, (SimDecision.MAX_GROUND_PASS + 6.0) * 0.97)
+	return _keep_in_play(ctx, aim)
+
+
+## Pulls a target point far enough inside the pitch that a ball played to it has
+## somewhere to be received. Passes aimed at the touchline are how a match ends
+## up with twenty corners and forty throw-ins.
+static func _keep_in_play(ctx: SimContext, point: Vector3) -> Vector3:
+	return ctx.pitch.clamp_to_pitch(point, 3.0)
+
+
+## Where to aim a ball that will take `travel` seconds to reach a teammate.
+##
+## The old answer was `believed + vel * travel * 0.6`, dead reckoning on the
+## velocity he happens to have right now, and it fails in the one case that
+## matters. A player who has just committed to a run has not accelerated into it
+## yet, so his velocity is small and the ball is played to his feet -- which
+## means the through ball is mispriced precisely when it is worth playing,
+## because the runner is still turning at the moment it should be struck. The
+## `0.6` then under-leads even the runs it can see, so the ball arrives behind a
+## man who is still going.
+##
+## Both are fixed by asking the receiver where he is going instead of guessing
+## from where he is pointing. He is aimed at as far along his own committed run
+## as he can physically get in the time the ball is in flight, and no further --
+## `_pass_success` still has to be convinced he beats everyone else there, so an
+## optimistic lead is priced rather than believed.
+static func _lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
+	var dest := SimOffBall.destination_for(ctx, mate)
+	if is_inf(dest.x):
+		return believed + mate.vel * travel * 0.6
+	var to_dest := SimConsts.horizontal(dest - believed)
+	var span := to_dest.length()
+	if span < 0.5:
+		return believed + mate.vel * travel * 0.6
+	return believed + to_dest / span * minf(span, _run_reach(ctx, mate, to_dest, travel))
+
+
+## Where a long ball in the air is dropped for its man: at his feet, halfway
+## along his run, or as far along it as he can reach -- whichever grass is most
+## his when it lands. The run's full length is right for a ball in behind and
+## wrong for a switch: aimed there, a ball to a free winger 38 m away came down
+## 19.5 m in front of him with a defender 6.8 m nearer it, and was priced at
+## 0.15. A long ball goes where he wins it, not where he could get to.
+const LOFTED_LEADS := [0.0, 0.5, 1.0]
+
+
+static func _lofted_lead(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
+	var far := _lead_point(ctx, mate, believed, travel)
+	var best := Vector3.INF
+	var best_own := -1.0
+	for share in LOFTED_LEADS:
+		var at := _keep_in_play(ctx, believed.lerp(far, share))
+		at.y = 0.0
+		var own := ctx.value.control_at_pass(ctx, at, mate.team, travel, mate.id, -1, true)
+		if own > best_own + 1e-4:
+			best_own = own
+			best = at
+	return best
+
+
+## As far along a run as the receiver can actually be when the ball arrives.
+##
+## Two things, and the engine had neither. `reach_in` starts him from the pace he
+## is going rather than from his top speed, which is what a lead of `pace x
+## travel` assumed; and the pace he is aiming for is the one his intent is being
+## run at, which for a drift into a pocket is well under a sprint.
+static func _run_reach(ctx: SimContext, mate: SimPlayer, dir: Vector3, travel: float) -> float:
+	var capped: float = mate.max_speed() * maxf(SimOffBall.pace_for(ctx, mate), 0.2) * travel
+	return minf(SimValueField.reach_in(mate, dir, travel), capped)
+
+
+## What a teammate's committed offer is worth as a claim on the ball.
+static func _call_bias(ctx: SimContext, mate: SimPlayer) -> float:
+	var kind := SimOffBall.intent_of(ctx, mate)
+	if kind == SimOffBall.BOX:
+		return SimPossessionValue.CALL_BOX
+	if kind == SimOffBall.BEHIND:
+		return SimPossessionValue.CALL_BEHIND
+	if kind == SimOffBall.SHOW:
+		return SimPossessionValue.CALL_SHOW
+	if kind == SimOffBall.SPACE:
+		return SimPossessionValue.CALL_SPACE
+	return 1.0
+
+
+## The return ball, decaying across `GIVE_AND_GO_WINDOW` from the moment the ball
+## reached him. Not from the moment it was struck: `SimContext.last_pass_arrival_tick`
+## has what that cost, and it was most of the mechanic.
+static func _give_and_go_bias(ctx: SimContext, player: SimPlayer, mate_id: int) -> float:
+	if ctx.last_pass_to != player.id or ctx.last_pass_from != mate_id:
+		return 1.0
+	# Still on its way, so he is not the man deciding what to do with it.
+	if ctx.last_pass_arrival_tick < ctx.last_pass_tick:
+		return 1.0
+	var elapsed := float(ctx.tick_index - ctx.last_pass_arrival_tick) / float(SimConsts.TICK_HZ)
+	if elapsed < 0.0 or elapsed > SimPossessionValue.GIVE_AND_GO_WINDOW:
+		return 1.0
+	return lerpf(SimPossessionValue.GIVE_AND_GO_BIAS, 1.0, elapsed / SimPossessionValue.GIVE_AND_GO_WINDOW)
+
+
+## What the receiver does with the ball once it reaches him, as threat over and
+## above the grass it stops on. See `RECEIVER_CARRY_SECONDS`.
+##
+## Only a man arriving *towards* goal earns any of it, which is the distinction
+## expected threat cannot draw: the same ball to the same spot is worth one
+## thing to a striker running onto it and another to one checking back to feet
+## with his back to the play. Discounted by whether his side still holds the
+## ball where the carry ends, so a run into a crowd earns nothing.
+static func _arrival_gain(ctx: SimContext, team: int, point: Vector3, believed: Vector3,
+		receiver: SimPlayer, travel: float) -> float:
+	var goal := ctx.pitch.target_goal(team)
+	var to_goal := SimConsts.horizontal(goal - point)
+	var gl := to_goal.length()
+	if gl < 2.0:
+		return 0.0
+	to_goal /= gl
+	var run := SimConsts.horizontal(point - believed)
+	var onto := 0.0
+	if run.length() > 0.5:
+		onto = clampf(run.normalized().dot(to_goal), 0.0, 1.0)
+	else:
+		# The body he has opened while the ball travelled (`_orient_receiver`),
+		# not the way his last run left him.
+		onto = clampf(receiver.heading_dir().dot(to_goal), 0.0, 1.0)
+	if onto <= 0.01:
+		return 0.0
+	# How long he carries it on for, and it is not the same second for a man
+	# receiving in a crowd and a man arriving past the last defender. See
+	# `CLEAR_CARRY_SECONDS`.
+	var seconds: float = lerpf(SimPossessionValue.RECEIVER_CARRY_SECONDS, SimPossessionValue.CLEAR_CARRY_SECONDS,
+		_clear_ahead(ctx, team, point, goal))
+	var carry: float = minf(receiver.max_speed() * seconds * onto, gl - 1.0)
+	if carry <= 0.5:
+		return 0.0
+	var ahead := _keep_in_play(ctx, point + to_goal * carry)
+	var step := ctx.value.xt_at(team, ahead, ctx.pitch) - ctx.value.xt_at(team, point, ctx.pitch)
+	if step <= 0.0:
+		return 0.0
+	return step * ctx.value.control_at_time(ctx, ahead, team, travel + seconds)
+
+
+## How much of the way to goal is actually open from the point the ball is going
+## to, as 1 for nobody in front of him and falling away as bodies fill the lane.
+##
+## This is the half of `8b` that does not need a new value field. Expected threat
+## is a map of the grass: the same twenty-five metres out is worth the same
+## whether the back four is in front of him or behind him, so a ball played in
+## behind was priced as its landing spot and the ball into the crowded pocket
+## beside it scored the same. Counting who is between him and the goal is not the
+## defence's orientation — that is still not modelled — but it is the half of it
+## that decides what the man does next, and it is the half a viewer sees.
+static func _clear_ahead(ctx: SimContext, team: int, point: Vector3, goal: Vector3) -> float:
+	var in_the_way := 0
+	for oid in ctx.opponent_ids(team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		if SimExecution._near_segment(o.pos, point, goal, SimPossessionValue.CLEAR_LANE):
+			in_the_way += 1
+	return pow(SimPossessionValue.CLEAR_BODY, float(in_the_way))
+
+
+## Probability a ground pass reaches its target: the receiving side must win the
+## arrival point, and nobody may cut the line off on the way.
+## How much earlier than the ball a receiver has to reach the point for the pass
+## to be priced as one to feet. A stride: enough to have stopped and turned.
+const THERE_FIRST_MARGIN := 0.35
+
+
+## `windup` is the strike's wind-up (`SimTouch.windup_for`): the ball lands
+## that much later, and every man in the lane has it as a head start.
+static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0, runs_on: bool = true) -> float:
+	# Three separate questions, and conflating them is how an engine talks
+	# itself into forty-metre passes: who owns that space, can this particular
+	# receiver be there when the ball is, and does the ball survive the journey.
+	#
+	# The first question is asked of the moment the ball lands, not of now.
+	# Nobody owns the grass behind a defensive line at the moment a through
+	# ball is played -- that is what makes it space -- so a snapshot answers
+	# "the defence, always" and prices every ball forward as a giveaway. And
+	# it is asked as an *aimed* contest rather than a neutral race
+	# (`control_at_pass`): the receiver knew where the ball was going before
+	# it was struck and the defender is reacting to the flight, which is the
+	# asymmetry backlog 24 measured as the model saying 0.46 on contested
+	# balls that arrived 72% of the time. The snapshot the to-feet branch
+	# used to take conflated "is that grass contested now" with "who touches
+	# the arriving ball first", and the engine's own resolution rule
+	# (`SimDuel._act`) answers only the second.
+	var space := ctx.value.control_at_pass(
+		ctx, to, player.team, travel + windup, receiver.id, player.id, into_space)
+	# A ball into space has two contests in it and is only as good as the weaker.
+	#
+	# The line above asks whether he wins the race to the grass. It cannot ask
+	# whether he gets away to start running, because it is fought several metres
+	# beyond him -- and the man marking him is not at that point and never will
+	# be. Between the two, nobody priced the marker at all: `_lane_survival` hands
+	# the last `LANE_TAIL` metres to this function as the arrival's business, and
+	# this function is looking somewhere the marker is not.
+	#
+	# Measured, `./run.sh control` block D: a defender standing one metre from a
+	# receiver running onto the ball took it 100 times out of 100, and the model
+	# said 0.52. At two metres 100% and 0.54, at three 98% and 0.56. Crossing the
+	# line at pace rather than standing changed the shape and not the size, so it
+	# is the plain marker that was missing rather than the man on the move.
+	#
+	# So the same contest is asked a second time where he is standing now, and the
+	# ball takes the worse of the two. A ball to feet is unaffected: there the two
+	# points are the same point.
+	#
+	# On the *sharp* clock, whatever kind of ball this is. `AIMED_TAU` is earned by
+	# the receiver being on the spot already, and at this point he is -- it is the
+	# grass under his feet. The race for the space beyond him is the one that is
+	# graded, and it is asked on the line above.
+	#
+	# On the escape clock, not the ball's. `control_at_pass` floors the receiver's
+	# arrival at `ball_time` and floors no opponent at all, which is right where
+	# the ball is going -- nobody plays it before it lands -- and wrong at his own
+	# feet, where he is already standing. Handed the whole flight, the term asks
+	# "who owns this grass three seconds from now", and three seconds from now he
+	# is not on it: measured on `through-ball`, a runner with **5.3 m of grass
+	# around him** came back at 0.003 on a 28 m ball, and the same runner at the
+	# same distance from the same marker came back at 0.99 on a 12 m one. It was
+	# reading the length of the pass and calling it a marker. `./run.sh control`
+	# block D says the same from the other side: `space` sat at 0.99-1.00 down a
+	# block whose whole variable is how close the marker is, which by that bench's
+	# own legend is the signature of a factor that cannot see the geometry it owns.
+	#
+	# What bounds the marker is how long the receiver has to stay within his
+	# reach, and that is a stride or two whatever the ball is doing.
+	if into_space:
+		space = minf(space, ctx.value.control_at_pass(
+			ctx, receiver.pos, player.team, minf(travel + windup, ESCAPE_WINDOW),
+			receiver.id, player.id, false))
+		if runs_on:
+			space = _run_on(ctx, player, from, to, travel + windup, receiver, space)
+	# Whether the receiver is there when it is -- and only for a ball to feet.
+	#
+	# For a ball into space the two lines above and this one are the same question
+	# asked twice about the same man. `control_at_time` floors every arrival at the
+	# ball's journey and then weighs everyone who could be there against everyone
+	# else; the receiver is on the passing side, so his own race is already inside
+	# it, and a receiver who cannot get there is weighed at `exp(-(his time - the
+	# ball's) / 0.42)`, which is nothing. Multiplying `in_time` on top squares a
+	# term that is well under one for every ball worth playing in behind.
+	#
+	# It is the same mistake the through-ball branch found once before and fixed by
+	# deleting the *other* copy of it -- the note is still up there in
+	# `_add_passes` -- and this is the half that survived. Measured on the losing
+	# candidates: a through ball came back at 0.05 with `space` 0.47 and `in_time`
+	# 0.59, while the ones the engine did play completed two times in three.
+	#
+	# A ball to feet keeps it, at the margin of a man already at or beside the
+	# point, where the logistic reads near one. `space` now knows when the ball
+	# turns up for both branches, so most of what this term said is inside it;
+	# what it still owns is the receiver adjusting the last stride onto a lead
+	# point, which the share-of-weights form cannot state about him alone.
+	var in_time := 1.0
+	if not into_space:
+		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction)
+		in_time = _in_time(travel + windup + 0.3 - receiver_time,
+			SimConsts.horizontal_length(to - receiver.pos))
+	var lane := _lane_survival(ctx, player, from, to, travel,
+		LANE_TAIL if into_space else FEET_TAIL, -1, bow, windup)
+	# The driven ball is airborne over the middle of its journey, and that is the
+	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
+	# in the lane takes a rolled ball and misses a driven one, so the interception
+	# term is the one that has to know -- not the success as a whole, which is what
+	# a scale factor on the outside would have done.
+	#
+	# It is a share of the way to a clear lane rather than a clear lane, because
+	# the ball is only up for the middle of the flight: it leaves the floor and
+	# sits back down onto it, and a man standing right in front of the striker or
+	# right on the receiver can still take it.
+	if driven:
+		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE)
+	var distance := SimConsts.horizontal_length(to - from)
+	# The line is handed to the accuracy estimate, not just its length, so the ball
+	# the passer would have to hit blind off his back foot is priced as the harder
+	# ball it is. Without it the engine happily selects a pass it then scuffs, and
+	# the facing model shows up only as passes going astray -- never as a player
+	# choosing to turn, or to give it to the man he can see instead.
+	var tolerance := pass_tolerance(distance) * (SPACE_TOLERANCE if into_space else 1.0)
+	# A ball into space is aimed at grass and a ball to feet is aimed at a man, so
+	# only the first of them can be the wrong *length*. See `SimTouch.LONG_NONE`.
+	# On the body the wind-up leaves him with, not the one he has now
+	# (`SimTouch.faced_line`): the run-up turns him onto the line.
+	var struck := SimTouch.execution_accuracy(ctx, player, player.attrs.passing, distance,
+		SimTouch.GROUND_AIM_BASE, tolerance, SimTouch.faced_line(player, to - from, windup),
+		SimTouch.LONG_GROUND if into_space else SimTouch.LONG_NONE)
+	# A ball along the floor has no `control` term. See `receiver_touch`: whether
+	# the man takes it cleanly is not whether the ball reaches him, and it is
+	# priced on what the pass is worth instead.
+	# A ball into space that misses its mark is not a lost ball: it is a ball on
+	# other grass, and the lofted ball already prices it there (`_scattered`).
+	# Charged as lost, the through ball said 0.48 over six matches and arrived
+	# 64% of the time. To feet the miss is the ball running past a standing man,
+	# and the pass to feet was already calibrated, so it stays as it was.
+	var delivered := struck
+	if into_space and space > 1e-4:
+		var line := SimConsts.horizontal(to - from)
+		if line.length_squared() > 1e-6:
+			var off := line.normalized() * SimTouch.long_sigma(player, player.attrs.passing,
+				distance, SimTouch.LONG_GROUND)
+			var missed := 0.5 * (
+				ctx.value.control_at_pass(ctx, _keep_in_play(ctx, to + off), player.team,
+					travel + windup, receiver.id, player.id, true)
+				+ ctx.value.control_at_pass(ctx, _keep_in_play(ctx, to - off), player.team,
+					travel + windup, receiver.id, player.id, true))
+			delivered = clampf(lerpf(missed, space, struck) / space, 0.0, 1.0)
+	SimDecision._note_parts(space, in_time, lane, 1.0, delivered)
+	return clampf(space * in_time * lane * delivered, 0.0, 0.99)
+
+
+## The ball does not wait. A ball into space reaches its point rolling, and if
+## he is not there it runs on, and whoever reaches it further along has it.
+##
+## `control_at_pass` could not see that. It is a share between the sides, so a
+## man half a second late to grass nobody else is near still owned it -- his
+## weight was small and theirs smaller -- while the defender five metres past
+## the point, where the ball actually went, was pruned from the question as too
+## far from it. Measured over twenty matches (`tools/_ground_forensic_probe.gd`):
+## ground balls into space said 0.84 and arrived 73.5%, and a receiver late by
+## half a second or more lost 32% of them against 2% for one a second early, on
+## a `space` that moved 0.86 to 0.91 across the whole range. 377 of the 401
+## balls lost at the arrival were never within reach of the man they were for;
+## they were taken a median 40% of the pass's length beyond its point.
+##
+## So the arrival is two outcomes: he meets it at the point, priced as the race
+## `_in_time` already runs for a ball to feet, or it runs on for `RUN_ON`
+## seconds and whoever wins the grass it has got to by then has it. Nobody near
+## the extension and he catches it up, which is what a late runner on an empty
+## flank does; somebody there and it is his.
+##
+## That second contest is the neutral race (`control_at_time`), not the aimed
+## one. The aimed contest gives the receiver the ball's destination for free
+## because he knew it before it was struck; a ball that has beaten him to its
+## point is loose, and he is reacting to it like everyone else. Asked as aimed,
+## the grass past the point read 0.76 for the passing side on the balls he was
+## late to, which arrived 66% of the time.
+##
+## His race to the point pays his reaction, unlike the aimed contest: the ball
+## is led to where his run is going, and he adjusts to it once it is struck.
+## Without the reaction the lateness stopped ordering the price at all.
+##
+## Not for the through ball (`runs_on` false). It is struck at his own pace
+## along his line to a solved meeting point (`_behind_aim`), so a stride late to
+## its point is a ball he runs onto, which its aimed contest already prices.
+## With the run-on it said 0.45 on balls that arrived 61%, from 0.59 and 63%.
+static func _run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3,
+		ball_time: float, receiver: SimPlayer, at_point: float) -> float:
+	var meet := _in_time(ball_time - SimValueField.time_to_arrive(receiver, to, receiver.reaction),
+		SimConsts.horizontal_length(to - receiver.pos))
+	var line := SimConsts.horizontal(to - from)
+	if meet >= 0.999 or line.length_squared() < 1e-6:
+		return at_point
+	var rolling := arrival_pace(ctx, line.length(), player.team)
+	var past := _keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
+	var beyond := ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
+	return lerpf(beyond, at_point, meet)
+
+
+## How long past its point a ball into space is followed: about a reaction and
+## a stride, the lateness the arrival race is uncertain over.
+const RUN_ON := 0.5
+
+
+## How sure the receiver is of being where the ball is going. `margin` is the
+## ball's journey less his own; `run` is how far he has to travel for it.
+##
+## The width was a flat 0.45 s, and a flat width is what made this a constant. A
+## man standing on the spot the ball is rolled to has a margin of a second and a
+## half, and a logistic never reaches one, so he was charged four per cent for a
+## race he is not running -- on every pass in the match, in a term that could
+## therefore never explain one.
+##
+## Measured over 358 played balls that resolved, `in time` came back at 0.96 on
+## the ones that arrived and 0.99 on the ones that did not: a term that knew
+## nothing, and leaned very slightly the wrong way. That is the signature of a
+## constant, and `docs/DIAGNOSTICS.md` now names it as one.
+##
+## The width is the running instead. A race over no ground has no uncertainty in
+## it; a race over twenty metres has most of a second, because a slip, a marker
+## picking him up, or a stride misread is what the uncertainty in a race *is*, and
+## none of it happens to a man who is already standing there.
+static func _in_time(margin: float, run: float) -> float:
+	var width: float = IN_TIME_WIDTH_FLOOR + run * IN_TIME_WIDTH_PER_M
+	return clampf(1.0 / (1.0 + exp(-margin / width)), 0.0, 1.0)
+
+const IN_TIME_WIDTH_FLOOR := 0.12
+const IN_TIME_WIDTH_PER_M := 0.05
+
+## How long the receiver of a ball into space has to stay inside his marker's
+## reach before he is gone -- the clock the escape contest in `_pass_success` is
+## settled on. See the note there for why it is not the ball's flight.
+##
+## It binds on the long ball and on nothing else, which is the whole of the fix:
+## `./run.sh control` block D flies a 12 m pass, whose flight is inside the
+## window, so every row of the bench this contest was built against is untouched
+## by it. What changes is the ball the bench cannot reach -- the thirty-metre one
+## in behind, where the flight was three seconds and the term was reading it as a
+## marker.
+const ESCAPE_WINDOW := 1.8
+
+
+## How much of the far end of a lane belongs to the arrival rather than to the
+## journey, for a ball played to feet.
+##
+## `LANE_TAIL` says the last defender is charged twice when the two halves of the
+## pass model are divided exactly at the target -- he stands by it, so `space`
+## counts him, and the last stride of the lane runs past him, so `_lane_survival`
+## counts him again. That was found and fixed for the ball into space and left at
+## zero here, on the reasoning that nothing else had priced the man marking him.
+## `control_at` is what prices him, and always was.
+##
+## It is shorter than `LANE_TAIL` because it is the range over which `control_at`
+## actually has an opinion, and that is not the same range. A defender six metres
+## off a target the receiver is standing on arrives a second and a half behind him
+## and is weighed at `exp(-1.5 / 0.42)`, which is two per cent; at two metres he is
+## weighed at a fifth, which is a real charge. Two metres is where the double count
+## lives.
+const FEET_TAIL := 2.0
+
+
+## The shape of the interception along a lane: how sharp the line between a
+## defender who gets a leg to it and one who does not, and how late he can be and
+## still take it half the time.
+##
+## Read off `./run.sh control`, block B — one defender standing on the line,
+## halfway along a 12 m pass, `l` metres to the side of it. The engine takes the
+## ball 95% at half a metre, 82% at one, 55% at one and a half, 20% at two, 10%
+## at three and never past four and a half. All three constants come off those
+## rows, and they go stale when the engine's defender does: the previous fit
+## (0.29 late, 0.125 wide) was made against an engine that cut 98% at one and a
+## half and 82% at two, and once the engine stopped doing that the model was
+## calling every threaded ball a certainty the other way — probed on
+## `through-ball`, `lane` read 0.000-0.005 on every ball in behind, so the act
+## was generated, priced at succ 0.01, and never once won. Too harsh is the same
+## bug as too generous: the model saying something the engine does not do.
+##
+## `LANE_TAU` is the width the transition actually has. `LANE_LATE` is the
+## centre — a defender level with the ball no longer takes it far more often
+## than half the time, so the lateness credit is gone.
+##
+## Fitted 2026-08-25, the seven rows read 0.07, 0.18, 0.51, 0.72, 0.91, 0.98,
+## 0.99 against a ball kept 0.05, 0.18, 0.45, 0.80, 0.90, 1.00, 1.00.
+##
+## `AIMED_STEP_IN` in `SimValueField` is the same measurement one factor along,
+## and the two say opposite-looking things for one reason: at the *end* of a pass
+## the receiver is standing on the ball and a defender has to beat him to it,
+## while *along* it there is nobody in the way and a defender only has to reach
+## it. The same bench measures both, and it should be re-read when the defensive
+## pass lands.
+const LANE_TAU := 0.16
+const LANE_LATE := 0.0
+## And what being well placed is worth, as time rather than as odds: the gap
+## in effective arrival between a defender who reads it and one who does not.
+const LANE_POSITION := 0.08
+
+
+## What the receiver's first touch is worth, as a discount on the ball rather than
+## on its arrival.
+##
+## This was the `control` factor of `_pass_success`, `lerpf(0.72, 0.99, ...)`, and
+## it was in the wrong model. A pass in this engine completes when a teammate
+## reaches the ball, whatever he then does with it -- `SimDuel._resolve_pass_outcome`
+## is the whole rule -- so a first touch cannot decide whether the pass arrives,
+## and the term was a flat fourteen per cent charged against an event the match
+## never produces. The instrument said so plainly: 0.86 on the balls that arrived
+## and 0.85 on the ones that did not, a spread of one point.
+##
+## What it prices is real and stays, one model along. A man who cannot take it
+## cleanly is worth less to give it to, because less of the position he is put in
+## survives his first touch -- and *that* the engine does simulate, in
+## `SimTouch.first_touch`. So it is a bias on the value of the ball, where it
+## changes which man gets picked without claiming the pass will not get there.
+##
+## The aerial branch keeps its own version and should: `_lofted_success`'s
+## `aerial` term is whether he wins the header, and losing a header is the other
+## side heading it, which is exactly the pass failing to arrive.
+static func receiver_touch(receiver: SimPlayer) -> float:
+	return lerpf(0.72, 0.99, receiver.attrs.first_touch)
+
+
+## How far off a pass can land and still be a pass. A longer ball gives the
+## receiver more time to adjust to a poor one.
+static func pass_tolerance(distance: float) -> float:
+	return 2.0 + distance * 0.06
+
+
+## How much more room a ball played into space has to land in than one to feet.
+##
+## The same mistake `AERIAL_TOLERANCE` names, in the other branch of the same
+## function, and found the same way. `execution_accuracy` asks whether the ball
+## lands inside a tolerance, and the tolerance was a standing receiver's for
+## both. A ball played in behind is not aimed at a boot: it is aimed at grass a
+## man is already running onto at six or seven metres a second, and two metres
+## long is a better through ball rather than a failed one.
+##
+## Measured on the balls the engine actually played, seed 7 at ten minutes, the
+## through ball's `struck` came back at 0.72 against 0.90 for a pass to feet --
+## and the model priced those same balls at 0.29 while 65% of them arrived. Every
+## other kind sits at 1.3 to 1.5 times its own claim; the through ball sat at
+## 2.2. `said` against `completed` in the diagnose block is that measurement.
+##
+## The number is `AERIAL_TOLERANCE`'s, and for the same reason rather than by
+## borrowing it: a receiver at a sprint covers about three metres in the time he
+## has to adjust, which on a twenty-five metre ball is the 3.5 m tolerance again.
+const SPACE_TOLERANCE := 1.8
+
+
+## How much more room a ball in the air has to land in than one along the floor.
+##
+## `execution_accuracy` asks whether the ball lands inside a tolerance, and the
+## tolerance was a rolled ball's for both. It is not the same question. A ball
+## rolled at a man's feet either arrives at his feet or runs past him; a ball
+## dropped near him hangs long enough to be walked onto, and he can attack it from
+## a good deal further away than he can reach with a foot. Nobody heads a ball
+## from exactly where they were standing when it was struck.
+##
+## Measured, the model was pricing the difference the wrong way round. The `struck`
+## term for a lofted ball came back at 0.35 and for a cross at 0.34, against 0.82
+## for a ground pass -- and lofted balls were the best rejected option 403 times in
+## ten minutes while the ones that got played completed at 50 to 59%. The larger
+## aim error a lofted ball is struck with is real and stays; what was wrong was
+## measuring it against a target the size of a man's boot.
+const AERIAL_TOLERANCE := 1.8
+
+
+## `windup` is the strike's wind-up: the ball comes down that much later.
+static func _lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0) -> float:
+	# A ball in the air cannot be cut out along the ground, but it is harder to
+	# control and easier to attack in the air.
+	# The ball is aimed at a man, so the contest at the drop is the one an aimed
+	# ball is priced with: another body takes it only by getting in front of it
+	# (`control_at_pass`), not by drawing level in a neutral race to the grass.
+	# The race is what the ground pass stopped using and was calibrated by;
+	# kept for the air it read 0.62 on the lofted balls that arrived and 0.58 on
+	# the ones that did not, and 0.39 against 0.38 for the cross.
+	var arrival := ctx.value.control_at_pass(ctx, to, player.team, flight + windup,
+		receiver.id, player.id, true)
+	var aerial: float = lerpf(0.55, 0.95, (receiver.attrs.heading + receiver.attrs.jumping) * 0.5)
+	var distance := SimConsts.horizontal_length(to - ctx.ball.pos)
+	# The skill the ball is *struck* with. `SimTouch.lofted_pass` hits a cross with
+	# `crossing` and this priced every one of them with `passing`, so a winger who
+	# can cross and cannot pass was talked out of the ball he is in the side for,
+	# and a passer who cannot cross was talked into it. Link 1 of the chain: an
+	# attribute that never reaches the ball it belongs to.
+	var skill: float = player.attrs.crossing if kind == SimDecision.Action.CROSS else player.attrs.passing
+	# How flat this particular ball is, so a hung cross is not charged the whipped
+	# one's scatter. A lofted pass has one flight and asks for the default.
+	var whip := SimTouch.cross_whip_share(distance, flight) if kind == SimDecision.Action.CROSS else 1.0
+	var struck := SimTouch.execution_accuracy(ctx, player, skill, distance,
+		SimTouch.AIR_MODEL_AIM_BASE, pass_tolerance(distance) * AERIAL_TOLERANCE,
+		SimTouch.faced_line(player, to - ctx.ball.pos, windup),
+		SimTouch.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimTouch.LONG_AIR, whip)
+	# And where it goes when it does not go there, because a ball in the air that
+	# misses its spot is a loose ball and not a turnover.
+	#
+	# `struck` used to multiply straight through, which prices every ball that
+	# lands off the mark as the other side's. It is not. It drops twelve metres
+	# further on and somebody wins it there, and often enough that is us. Charging
+	# the full loss is the same mistake `receiver_touch` was: a factor claiming an
+	# outcome the match does not produce.
+	#
+	# So the miss is priced where it lands. `long_sigma` is how far off the ball
+	# goes and the engine now knows that honestly, which is what makes this
+	# answerable at all -- before `./run.sh strike` the model thought the scatter
+	# was a quarter of its real size, so there was nothing to scatter *to*.
+	var lands := lerpf(_scattered(ctx, player, to, flight + windup, distance, skill), arrival, struck)
+	# Reported as the share of the aim point's worth that survives the scatter, so
+	# the `struck` column still says how well the ball was hit and the five factors
+	# still multiply out to the number the softmax was handed.
+	var delivered: float = clampf(lands / maxf(arrival, 1e-4), 0.0, 1.0)
+	# `struck` carries the passer's own skill as well here, and the two terms a
+	# ground ball has and this one does not come back as 1.0 rather than as a gap.
+	# The receiver's head only matters where somebody else goes up with him:
+	# the share of the drop he does not already own. Charged on every ball it
+	# was a constant -- 0.77 on the lofted balls that arrived and 0.76 on the
+	# ones that did not, over six matches -- and with the passer's skill charged
+	# a second time on top of `execution_accuracy`, which already reads it, the
+	# model said 0.36 for balls that arrived 65% of the time.
+	var contested := aerial_contest(arrival, aerial)
+	SimDecision._note_parts(arrival, 1.0, 1.0, contested, delivered)
+	return clampf(arrival * contested * delivered, 0.0, 0.97)
+
+
+## The aerial ability's share of a lofted ball's success: nothing where the drop
+## is his, all of `aerial` where it is at best an even contest.
+static func aerial_contest(arrival: float, aerial: float) -> float:
+	return lerpf(1.0, aerial, clampf(2.0 * (1.0 - arrival), 0.0, 1.0))
+
+
+## Who owns the grass a mis-hit ball actually lands on, as the mean of the two
+## ways it misses.
+##
+## Both, rather than the long one, because they are not the same miss and taking
+## either alone leans the model. A ball hit short drops among the bodies it was
+## aimed at, one of whom is our man arriving on it; a ball hit long clears all of
+## them and runs on, which for a cross is the keeper's or the byline's. One is
+## kinder than the aim point and one is harsher.
+##
+## It is two more `control_at_time` queries per aerial candidate, which is the one
+## thing here nobody has measured -- `perf` is the owner's to run. They are pruned
+## the same way every other control query is, and the aerial candidates are a
+## handful per decision, so the expectation is that it does not show.
+static func _scattered(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float,
+		distance: float, skill: float) -> float:
+	var line := SimConsts.horizontal(to - ctx.ball.pos)
+	if line.length_squared() < 1e-6:
+		return 0.0
+	var off := line.normalized() * SimTouch.long_sigma(player, skill, distance, SimTouch.LONG_AIR)
+	var long_ball := _keep_in_play(ctx, to + off)
+	var short_ball := _keep_in_play(ctx, to - off)
+	return 0.5 * (ctx.value.control_at_time(ctx, long_ball, player.team, flight, player.id)
+		+ ctx.value.control_at_time(ctx, short_ball, player.team, flight, player.id))
+
+
+## How much of the far end of a lane belongs to the destination rather than to
+## the journey, for a ball played into space.
+##
+## The two halves of a pass model divide at the target: `control_at_time` prices
+## who owns the place it is going, `_lane_survival` prices getting there. Drawing
+## that line exactly at the target charges the last defender twice -- he is stood
+## by the target, so he counts in the first, and the last stride of the lane runs
+## past him, so he counts again in the second. Six metres is about what
+## `CONTROL_TAU` is already weighing at the far end.
+const LANE_TAIL := 6.0
+
+
+## Probability no opponent intercepts along the line. Only opponents actually
+## near the line are considered, which keeps this cheap.
+##
+## `tail` is how much of the far end to leave to the destination model:
+## `LANE_TAIL` for a ball into space, `FEET_TAIL` for one to feet. Neither is zero,
+## and the note that said a ball to feet had nothing else pricing the man marking
+## him was wrong -- `control_at` prices him, and always did.
+## `ignore_id` is the man the act is *about*, and there is exactly one caller
+## that has one: the knock past a defender. He is priced twice otherwise, once
+## as the race in `_escape_value` and once as a leg in the lane here, and the
+## two are the same man in the same act -- the whole point of a take-on is that
+## he is in the way. `control_at_time` already takes him as its `ignore_id` for
+## this reason; this term was the one that missed the convention.
+##
+## Measured before it did (`./run.sh replay --scenario take-on --seed 4001
+## --tick 1`): the knock up the line came back `succ 0.02` against a settling
+## touch's 0.40, with the full-back 2.2 m in front of the ball and 0.8 m off its
+## line -- charged at almost a certainty here, so the take-on could not be worth
+## anything however the rest of it was priced. 84% of trials ended `lost` and
+## none in a goal (`docs/THE_FOOTBALL.md` 45).
+## `bow` is the mid-chord offset of a curled ball's path in metres, signed
+## positive toward the passer's left -- `SimBallistics.curl_bow`'s convention.
+## Zero is the straight ball every caller priced before the bend existed.
+## `head_start` is the strike's wind-up: seconds every man in the lane has
+## before the ball leaves.
+static func _lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, head_start: float = 0.0) -> float:
+	var survival := 1.0
+	var seg := SimConsts.horizontal(to - from)
+	var length: float = maxf(seg.length(), 0.1)
+	var dir := seg / length
+	var journey: float = maxf(length - tail, length * 0.5)
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.id == ignore_id:
+			continue
+		survival *= 1.0 - _cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, head_start)
+	return clampf(survival, 0.0, 1.0)
+
+
+## One opponent's chance of cutting the ball out, standing at `at` -- which is
+## his position now for every caller but `_add_opening`, which asks about where
+## he will be after the carrier has moved him.
+## `head_start` is the wind-up before the strike: the same window the
+## contact rule gives him, since the ball is not struck until it ends.
+static func _cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
+		length: float, journey: float, travel: float, bow: float = 0.0, head_start: float = 0.0) -> float:
+	var rel := SimConsts.horizontal(at - from)
+	var along: float = rel.dot(dir)
+	if along <= 0.5 or along >= journey:
+		return 0.0
+	# A curled ball is priced where the ball actually goes: a bend of `bow` at
+	# mid-chord offsets the path by 4*bow*u*(1-u) at each station, positive
+	# toward the passer's left. The station stays the chord projection and the
+	# local direction stays the chord's -- both a few degrees off on a real
+	# bend, accepted here -- but the metres of offset are what move a leg in
+	# or out of reach, and those are real.
+	var side: float = rel.x * -dir.z + rel.z * dir.x
+	var u := along / length
+	# `side` is positive to the right of travel, so a left bow sits negative.
+	var path_side := -4.0 * bow * u * (1.0 - u)
+	var lateral: float = absf(side - path_side)
+	if lateral > 12.0:
+		return 0.0
+	var lat_dir := Vector3(-dir.z, 0.0, dir.x)
+	var point := from + dir * along + lat_dir * path_side
+	# A ball coming from behind him is not his until it is round to where his leg
+	# reaches -- `SimDuel.in_reach_arc`, the contact rule's own gate -- so the
+	# meeting is not at the foot of the perpendicular but further along the lane,
+	# where the bearing first enters the arc. Bisected along the remaining lane;
+	# no such point means he never gets a leg to it.
+	var face := SimConsts.horizontal(o.heading_dir())
+	if face.length_squared() > 1e-6 and not _bearing_in_arc(face, at, point):
+		var lo := 0.0
+		var hi: float = journey - along
+		if not _bearing_in_arc(face, at, from + dir * journey):
+			return 0.0
+		for _i in 6:
+			var mid := (lo + hi) * 0.5
+			if _bearing_in_arc(face, at, point + dir * mid):
+				hi = mid
+			else:
+				lo = mid
+		along += hi
+		u = along / length
+		path_side = -4.0 * bow * u * (1.0 - u)
+		point = from + dir * along + lat_dir * path_side
+	var ball_time := head_start + travel * (along / length)
+	# When does the ball get there, and when could they?
+	#
+	# "Could they" is not "could they stand on that spot". A defender a metre
+	# off the line does not run to it, he sticks a leg out, and the first
+	# CONTROL_RANGE of the gap between him and the ball's path costs him
+	# nothing but his reaction. Charging him the full locomotion cost for it
+	# is what made this model kind to a pass threaded straight past somebody:
+	# measured across three ten-minute seeds, a quarter of all passes were
+	# played with an opponent inside a metre and a half of the line, and they
+	# completed at about 40% -- the engine was choosing them, watching them
+	# get cut out, and choosing them again.
+	var toward := SimConsts.horizontal(at - point)
+	var gap := toward.length()
+	var meet := point
+	if gap > 1e-3:
+		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE, gap)
+	var opp_time := SimValueField.time_to_arrive_from(o, at, meet, SimValueField.reaction_of(o))
+	opp_time += _facing_cost(ctx, passer, o, at, meet)
+	# Positioning is a head start, not a discount on the chance. Read as a
+	# multiplier on `p_cut` it put a floor under every lane in the match --
+	# `1 - 0.97 * 0.75` at worst -- so a defender standing half a metre off
+	# the line came back at 0.17 survival while the engine took that ball
+	# 100 times out of 100. Read as time it says the same thing about the
+	# man without saying anything about a ball that has no chance.
+	var margin := ball_time - opp_time \
+		+ lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
+	if margin <= -0.9:
+		return 0.0
+	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), 0.0, 0.995)
+
+
+## `SimDuel.in_reach_arc` for a man stood at `at` facing `face`.
+static func _bearing_in_arc(face: Vector3, at: Vector3, p: Vector3) -> bool:
+	var to := SimConsts.horizontal(p - at)
+	if to.length_squared() < 0.04:
+		return true
+	return face.normalized().dot(to.normalized()) >= cos(SimDuel.REACH_ARC)
+
+
+## What it costs a man to play a ball that is behind him: the turn, and the look.
+##
+## The lane read bodies and not which way they were pointing, so a back line
+## facing its own goal was charged as interceptors for a ball cut back behind it
+## -- every cut-back on the floor priced at 0.15-0.21 against 1.00 for the same
+## ball in the air (`tools/_pullback_probe.gd`, 25 seeds). A defender's leg is
+## only in the lane once his body is, and both halves of that are already the
+## engine's own models:
+##
+## - **The turn.** Beyond `SimDuel.REACH_ARC`, which is what the contact rule
+##   gives a leg for nothing, his body swings at `turn_rate` capped by
+##   `TURN_GRIP` -- exactly what `SimPlayer.integrate` lets it do -- and that
+##   falls with speed, so a man running toward his own goal pays more, not less. It overlaps
+##   `time_to_arrive`'s momentum term for a man moving across the line; they are
+##   two views of one body and the overlap is accepted rather than fitted away.
+## - **The look.** A ball struck by a man he has not had in his eyes lately
+##   (`SimPerception.saw_recently`, arc plus memory) is news when it reaches
+##   him, not when it is hit, so he pays his reaction a second time. `SimDuel._has_seen_it` is the
+##   contact rule's half of the same fact: with the charge here alone,
+##   `./run.sh control` block B said 0.44 at 1 m against 82% cut out.
+static func _facing_cost(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, meet: Vector3) -> float:
+	var face := SimConsts.horizontal(o.heading_dir())
+	if face.length_squared() < 1e-6:
+		return 0.0
+	face = face.normalized()
+	var cost := 0.0
+	var to_meet := SimConsts.horizontal(meet - at)
+	if to_meet.length_squared() > 1e-6:
+		# Only the turn beyond what his leg reaches round: `SimDuel.REACH_ARC`
+		# is the arc the contact rule gives him for nothing.
+		var swing: float = maxf(acos(clampf(face.dot(to_meet.normalized()), -1.0, 1.0))
+			- SimDuel.REACH_ARC, 0.0)
+		var speed := o.speed()
+		var rate: float = minf(o.turn_rate(speed), SimPlayer.TURN_GRIP / maxf(speed, 0.35))
+		cost += swing / maxf(rate, 0.1)
+	if not SimPerception.saw_recently(ctx, o, passer):
+		cost += SimValueField.reaction_of(o)
+	return cost

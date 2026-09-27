@@ -31,7 +31,7 @@ func _init() -> void:
 		var up := SimConsts.horizontal(ctx.pitch.target_goal(man.team) - man.pos)
 		man.facing = atan2(up.z, up.x)
 		ctx.update_possession()
-		SimDecision.debug_parts = true
+		SimPassOptions.debug_parts = true
 		var options := SimDecision.options_for(ctx, man)
 		var order := []
 		for c in options.size():

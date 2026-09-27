@@ -305,7 +305,7 @@ static func _play_off_the_body(ctx: SimContext, player: SimPlayer) -> void:
 		_note(ctx, player, "hacked clear")
 		SimTouch.clearance(ctx, player)
 		return
-	var dir := SimDecision.safe_direction(ctx, player, CHEST_AHEAD)
+	var dir := SimExecution.safe_direction(ctx, player, CHEST_AHEAD)
 	_note(ctx, player, "taken down on the chest")
 	SimTouch.chest(ctx, player, dir)
 
@@ -380,13 +380,13 @@ static func head_clear(ctx: SimContext, player: SimPlayer) -> void:
 ## twenty-five metres away with an opponent nearest to it
 ## (`docs/THE_FOOTBALL.md` 42).
 ##
-## `SimDecision.safe_direction` is the same function the chest-down asks, and
+## `SimExecution.safe_direction` is the same function the chest-down asks, and
 ## the same question: not where the goal is, but where the ball is still his.
 ## The pace is `KNOCK_POWER` of his neck because the act is a cushion -- taking
 ## the pace off a dropping ball is the whole skill in it, and at full power the
 ## direction does not matter, it is a clearance either way.
 static func _head_down(ctx: SimContext, player: SimPlayer) -> void:
-	var dir := SimDecision.safe_direction(ctx, player, KNOCK_AHEAD)
+	var dir := SimExecution.safe_direction(ctx, player, KNOCK_AHEAD)
 	SimTouch.header(ctx, player, dir, KNOCK_ANGLE, DOWN_FOR_HIMSELF,
 		Vector3.INF, 0.0, KNOCK_POWER)
 
@@ -414,7 +414,7 @@ static func _header_target(ctx: SimContext, player: SimPlayer) -> SimPlayer:
 			continue
 		var control := ctx.value.control_at(ctx, arrival, player.team, player.id)
 		var threat := ctx.value.xt_at(player.team, arrival, ctx.pitch)
-		var score := control * (threat + SimDecision.possession_value(ctx, player.team, arrival))
+		var score := control * (threat + SimPossessionValue.possession_value(ctx, player.team, arrival))
 		if score > best_score:
 			best_score = score
 			best = p

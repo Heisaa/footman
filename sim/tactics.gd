@@ -215,7 +215,7 @@ static func high_press_direct() -> SimTactics:
 	t.counter = 0.8
 	# Wins it high and goes down the outside. It is the plan that gets bodies
 	# beyond the ball quickest, and the ball into the box is now an act the
-	# engine has -- `SimDecision._add_crosses`.
+	# engine has -- `SimPassOptions._add_crosses`.
 	t.set_focus(1.0)
 	t.install(SimPattern.Kind.PRESS_THE_GOAL_KICK, 0.9)
 	t.install(SimPattern.Kind.RUN_IN_BEHIND, 0.8)

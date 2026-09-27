@@ -25,7 +25,7 @@ extends RefCounted
 ##              offside if the pass comes late, which is what makes the timing
 ##              of the release matter to both players.
 ##   box     -- attack the cross. The three targets are the three points
-##              `SimDecision._add_crosses` aims at, and the trigger is that
+##              `SimPassOptions._add_crosses` aims at, and the trigger is that
 ##              function's own test on the ball, because a run to meet a ball
 ##              nobody is going to play is worse than holding shape.
 ##
@@ -518,7 +518,7 @@ const GIVE_AND_GO_RUN := 1.5
 
 ## The same idea for the break, and stronger, because it is the whole side
 ## rather than one man and because it lasts two seconds rather than a window.
-## `SimDecision.break_bias` is the pass half; this is the run half, and neither
+## `SimPossessionValue.break_bias` is the pass half; this is the run half, and neither
 ## does anything without the other -- lifting the pass alone moved through balls
 ## from 39 to 40 on seed 7, because a through ball is only generated for a mate
 ## already moving in behind and two seconds after a regain nobody was.
@@ -555,9 +555,9 @@ static func _just_passed(ctx: SimContext, p: SimPlayer) -> float:
 		# it was played to touches it, which is the ball being cut out.
 		return 1.0 if ctx.ball.last_touch_player == p.id else 0.0
 	var elapsed := float(ctx.tick_index - ctx.last_pass_arrival_tick) / float(SimConsts.TICK_HZ)
-	if elapsed < 0.0 or elapsed > SimDecision.GIVE_AND_GO_WINDOW:
+	if elapsed < 0.0 or elapsed > SimPossessionValue.GIVE_AND_GO_WINDOW:
 		return 0.0
-	return 1.0 - elapsed / SimDecision.GIVE_AND_GO_WINDOW
+	return 1.0 - elapsed / SimPossessionValue.GIVE_AND_GO_WINDOW
 
 
 # --- Assignment -------------------------------------------------------------
@@ -568,7 +568,7 @@ static func _assign(ctx: SimContext, team: int, carrier: int) -> void:
 	var urgency := ctx.pressure_on(ctx.players[carrier])
 	# The same window the pass half of the counter is priced in, read off the same
 	# function, so the two halves cannot disagree about when it is open.
-	var in_window := SimDecision.regain_urgency(ctx, ctx.players[carrier]) > 0.0
+	var in_window := SimPossessionValue.regain_urgency(ctx, ctx.players[carrier]) > 0.0
 	_sample_regain(ctx, team, carrier, ball, 1 if in_window else 0)
 	# One gather for the whole pass: every point considered below is within a
 	# few metres of somebody in this set, so the same handful of players decides
@@ -1166,7 +1166,7 @@ static func _space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3
 
 ## How much of a break is on for this side, read off the man who won the ball.
 ##
-## `SimDecision.break_on` is the one measurement, so the pass and the run cannot
+## `SimPossessionValue.break_on` is the one measurement, so the pass and the run cannot
 ## disagree about whether the counter is available: it is the regain window
 ## times how far up the pitch the side that just lost it had committed. Nobody
 ## exposed, no break, and the whole thing is a no-op.
@@ -1176,7 +1176,7 @@ static func _break_lift(ctx: SimContext, team: int, carrier: int) -> float:
 	var c := ctx.players[carrier]
 	if c.team != team:
 		return 0.0
-	return SimDecision.break_on(ctx, c, SimDecision.regain_urgency(ctx, c))
+	return SimPossessionValue.break_on(ctx, c, SimPossessionValue.regain_urgency(ctx, c))
 
 
 ## Setting off past the last defender.
@@ -1394,7 +1394,7 @@ const BOX_LATE := 1.2
 
 ## Where a man attacks a cross.
 ##
-## The other half of `SimDecision._add_crosses`, and neither is worth anything
+## The other half of `SimPassOptions._add_crosses`, and neither is worth anything
 ## without it. The cross was built to be aimed at the grass rather than at a
 ## shirt, precisely so it would not need a body standing in the area first --
 ## but a ball into an area with nobody arriving is still a ball to the
@@ -1538,7 +1538,7 @@ static func _wide_on_the_ball(ctx: SimContext, team: int) -> bool:
 		return false
 	if at.x * ctx.pitch.attack_dir(team) <= ctx.pitch.half_length / 3.0:
 		return false
-	return absf(at.z) > ctx.pitch.half_width * SimDecision.CROSS_WIDE
+	return absf(at.z) > ctx.pitch.half_width * SimPassOptions.CROSS_WIDE
 
 
 ## Where the near and far balls are put, as fractions of the six-yard box -- so
@@ -1799,7 +1799,7 @@ static func _pocket_point(ctx: SimContext, p: SimPlayer, team: int, base: Vector
 ##
 ## `retain` scales the value of simply keeping the ball, which is what stops
 ## every short option scoring zero next to anything played forward. It is the
-## same term, and the same reasoning, as `SimDecision.possession_value` -- and
+## same term, and the same reasoning, as `SimPossessionValue.possession_value` -- and
 ## since that stopped being flat it also says that a man offering ahead of the
 ## ball is worth more than the same man offering behind it. That is the receiver's
 ## half of the same complaint the decision layer had: expected threat is flat in
@@ -1831,7 +1831,7 @@ static func _pocket_point(ctx: SimContext, p: SimPlayer, team: int, base: Vector
 ## and whatever fixes it has to pay for the link players it takes away, which is
 ## 30's job and not a scoring knob's.
 static func _worth_at(ctx: SimContext, team: int, point: Vector3) -> float:
-	return ctx.value.xt_at(team, point, ctx.pitch) + SimDecision.possession_value(ctx, team, point)
+	return ctx.value.xt_at(team, point, ctx.pitch) + SimPossessionValue.possession_value(ctx, team, point)
 
 
 static func _value_of(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, point: Vector3, retain: float, lane_power: float = 1.0) -> float:
@@ -1870,7 +1870,7 @@ static func _value_of(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, p
 	# needed to be worth twice a two-metre shuffle before it was ever considered,
 	# which no patch of midfield grass is.
 	var promptness: float = 1.0 / (1.0 + arrival * PROMPTNESS_DECAY)
-	return control * lane * (threat + SimDecision.possession_value(ctx, team, point) * retain) * promptness
+	return control * lane * (threat + SimPossessionValue.possession_value(ctx, team, point) * retain) * promptness
 
 
 ## How open the line from the ball to a point is, as a fraction. Geometric and

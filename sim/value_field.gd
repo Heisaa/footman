@@ -353,7 +353,7 @@ static func time_to_arrive(p: SimPlayer, point: Vector3, reaction: float = 0.0) 
 
 
 ## The same, for a man starting somewhere other than where he stands -- his
-## legs and his momentum, another start. `SimDecision._add_opening` asks it
+## legs and his momentum, another start. `SimCarryOptions._add_opening` asks it
 ## about a challenger the carrier has moved.
 static func time_to_arrive_from(p: SimPlayer, at: Vector3, point: Vector3, reaction: float = 0.0) -> float:
 	var dx := point.x - at.x

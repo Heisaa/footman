@@ -30,7 +30,7 @@ enum Ev {
 	## these are ints in a hashed log, and renumbering the enum would move every
 	## digest for nothing.
 	POSSESSION_END,
-	## A body sold without the ball (`SimDecision._add_feint`). Appended, as above.
+	## A body sold without the ball (`SimCarryOptions._add_feint`). Appended, as above.
 	FEINT,
 	## A body thrown at a shot (`SimDuel.commit_blocks`), hit or miss. Appended.
 	BLOCK_LUNGE,
@@ -40,7 +40,7 @@ enum Ev {
 	TRAP,
 	## The possession changed phase (`SimTempo`): settle, probe or attack, and why.
 	TEMPO,
-	## The planted foot: a strike's wind-up began (`SimDecision.wind_up`), with
+	## The planted foot: a strike's wind-up began (`SimExecution.wind_up`), with
 	## the act it is for and the seconds it takes. The touch follows at the strike.
 	WINDUP,
 }

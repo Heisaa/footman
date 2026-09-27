@@ -155,7 +155,7 @@ var spell_start_tick := -1
 var spell_prep_seconds := 0.0
 ## Tick at which this player last won the ball back from the opposition. For a
 ## second or two afterwards his priority is to secure it rather than to advance
-## it; `SimDecision.regain_urgency` reads it and decays it.
+## it; `SimPossessionValue.regain_urgency` reads it and decays it.
 var regain_tick := -100000
 ## The tick the ball came into his view, or -1 while it is behind him. Stamped
 ## by `SimDuel.resolve_contacts`, which lets him play a ball he did not see
@@ -212,7 +212,7 @@ var plant_turn := 0.0
 ## The planted foot: the tick his queued strike goes (`-1` for none) and the
 ## act it will be, `{"c": candidate, "restart": bool, "seconds": float,
 ## "ticks": int}`. One state for every strike with a wind-up, open play and
-## restart alike; `SimDecision.tick_windups` fires it, `SimDuel` reads it as
+## restart alike; `SimExecution.tick_windups` fires it, `SimDuel` reads it as
 ## the backlift and `SimKeeper` sets on it. `docs/THE_FOOTBALL.md` 53.
 var strike_at := -1
 var strike_act := {}
@@ -222,7 +222,7 @@ var struck_tick := -100000
 var struck_windup := 0.0
 ## The share of the swing a challenge left unswung, for the one strike it
 ## rushed: `SimTouch.aim_sigma` and `strike_scale` read it while
-## `SimDecision.fire` holds it, and it is zero otherwise.
+## `SimExecution.fire` holds it, and it is zero otherwise.
 var rushed := 0.0
 ## On the floor: sliding, or down after a slide, a dive or a fall. The soft
 ## separation (`SimMatch._separate_players`) does not push him -- the men

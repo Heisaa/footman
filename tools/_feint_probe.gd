@@ -1,7 +1,7 @@
 extends SceneTree
 ## Which test the feint fails, per scenario.
 ##
-## The feint (`SimDecision._add_feint`) is a candidate only when the carrier
+## The feint (`SimCarryOptions._add_feint`) is a candidate only when the carrier
 ## stands, a man is inside `FEINT_RANGE`, that man is closing at 1.5 m/s, and
 ## there is a scored probe across him. A zero in the acts table cannot say
 ## which of those it was, so this runs the situations built for it and reads
@@ -19,7 +19,7 @@ func _init() -> void:
 	for name in ROWS:
 		var s := SimScenarios.by_name(name)
 		var gates := PackedInt32Array()
-		gates.resize(SimDecision.FEINT_GATES.size())
+		gates.resize(SimCarryOptions.FEINT_GATES.size())
 		var offered := 0
 		var played := 0
 		var feints := 0
@@ -38,13 +38,13 @@ func _init() -> void:
 			for slot in LOST_SLOTS:
 				lost[slot] += m.ctx.tallies.decision.lost_at(SimDecision.Action.FEINT, slot)
 			feints += r.feints
-			for g in SimDecision.FEINT_GATES.size():
+			for g in SimCarryOptions.FEINT_GATES.size():
 				gates[g] += m.ctx.tallies.decision.feint_gate[g]
 			offered += m.ctx.tallies.decision.rare_offered[SimDecision.RARE_FEINT]
 			played += m.ctx.tallies.decision.rare_played[SimDecision.RARE_FEINT]
 		var parts := PackedStringArray()
-		for g in SimDecision.FEINT_GATES.size():
-			parts.append("%s %d" % [SimDecision.FEINT_GATES[g], gates[g]])
+		for g in SimCarryOptions.FEINT_GATES.size():
+			parts.append("%s %d" % [SimCarryOptions.FEINT_GATES[g], gates[g]])
 		print("%-12s %s | offered %d, played %d, feints logged %d" % [
 			name, ",  ".join(parts), offered, played, feints])
 		var n: float = lost[SimDecision.LOST_N]

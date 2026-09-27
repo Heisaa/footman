@@ -72,8 +72,8 @@ func _run(seed_value: int) -> void:
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	SimDebug.enabled = true
-	SimDecision.debug_parts = true
-	SimDecision.debug_force_push = force_push
+	SimPassOptions.debug_parts = true
+	SimPassOptions.debug_force_push = force_push
 	var seen := -1
 	while not m.finished:
 		m.tick()
@@ -89,8 +89,8 @@ func _run(seed_value: int) -> void:
 			continue
 		_sample(ctx, p, rec)
 	SimDebug.enabled = false
-	SimDecision.debug_parts = false
-	SimDecision.debug_force_push = false
+	SimPassOptions.debug_parts = false
+	SimPassOptions.debug_force_push = false
 
 
 func _sample(ctx: SimContext, p: SimPlayer, rec: Dictionary) -> void:

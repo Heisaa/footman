@@ -176,7 +176,7 @@ const CARRY_OUT_SECONDS := 3.0
 ## to watch after anything that touches `_add_dribbles`, `safe_direction` or
 ## `_play_hold`. A pathology here does not have to be the scoring: three quarters
 ## of the carries in a match are settling touches, and those are aimed by
-## `SimDecision.safe_direction` rather than scored by anything.
+## `SimExecution.safe_direction` rather than scored by anything.
 static func _where_the_carry_went(ctx: SimContext, events: Array) -> void:
 	var trace := ctx.telemetry.trace
 	if trace.is_empty():
@@ -1220,7 +1220,7 @@ const CHAIN_BEHIND := [
 ]
 const CHAIN_GATE := 3
 ## What counts as wide enough to be looking for a cross, as a fraction of the half
-## width. The same 0.45 `SimDecision._add_passes` tests before calling a lofted ball
+## width. The same 0.45 `SimPassOptions._add_passes` tests before calling a lofted ball
 ## a cross, so the situation and the candidate are drawn on one line.
 const CROSS_WIDE := 0.45
 
@@ -1844,7 +1844,7 @@ static func _why_no_ball_in_behind(t: SimTallies) -> void:
 	print("\nA man could be played in behind  (%d men ahead of the ball while somebody decided)" % int(total))
 	var parts := PackedStringArray()
 	for i in t.decision.behind_gate.size():
-		parts.append("%s %.0f%%" % [SimDecision.BEHIND_GATES[i],
+		parts.append("%s %.0f%%" % [SimPassOptions.BEHIND_GATES[i],
 			100.0 * t.decision.behind_gate[i] / total])
 	print("    %s" % ",  ".join(parts))
 	print("    the first gate that refused him, in the order the gates are applied")
@@ -1855,7 +1855,7 @@ static func _why_no_ball_in_behind(t: SimTallies) -> void:
 		var rparts := PackedStringArray()
 		for i in t.decision.behind_gate_run.size():
 			if t.decision.behind_gate_run[i] > 0.0:
-				rparts.append("%s %.0f%%" % [SimDecision.BEHIND_GATES[i],
+				rparts.append("%s %.0f%%" % [SimPassOptions.BEHIND_GATES[i],
 					100.0 * t.decision.behind_gate_run[i] / run_total])
 		print("    of those on a committed run (%d):  %s" % [int(run_total), ",  ".join(rparts)])
 	if t.decision.behind_reach_n > 0:
@@ -2236,12 +2236,12 @@ static func _after_the_regain(t: SimTallies) -> void:
 		for i in t.decision.break_hist.size():
 			var label := ""
 			if i == 0:
-				label = "under %.2f" % float(SimDecision.BREAK_BUCKETS[0])
-			elif i == SimDecision.BREAK_BUCKETS.size():
-				label = "%.2f up" % float(SimDecision.BREAK_BUCKETS[i - 1])
+				label = "under %.2f" % float(SimPassOptions.BREAK_BUCKETS[0])
+			elif i == SimPassOptions.BREAK_BUCKETS.size():
+				label = "%.2f up" % float(SimPassOptions.BREAK_BUCKETS[i - 1])
 			else:
-				label = "%.2f-%.2f" % [float(SimDecision.BREAK_BUCKETS[i - 1]),
-					float(SimDecision.BREAK_BUCKETS[i])]
+				label = "%.2f-%.2f" % [float(SimPassOptions.BREAK_BUCKETS[i - 1]),
+					float(SimPassOptions.BREAK_BUCKETS[i])]
 			cells.append("%s %.0f%%" % [label, 100.0 * float(t.decision.break_hist[i]) / w])
 		print("    %s" % "   ".join(cells))
 
@@ -2393,7 +2393,7 @@ static func _safe_options(ctx: SimContext) -> void:
 ## `team + 1` for the side that has just won it back.
 ##
 ## Off the recovery events, so the window here is the same one
-## `SimDecision.regain_urgency` opens — a sample is in it when the side holding
+## `SimPossessionValue.regain_urgency` opens — a sample is in it when the side holding
 ## the ball won it back within `REGAIN_WINDOW`. A sample the other side holds is
 ## not in anybody's window, which is why the mask carries the team rather than a
 ## bit.
@@ -4368,7 +4368,7 @@ static func _shooting(ctx: SimContext, events: Array) -> void:
 	_in_the_box(ctx, events)
 
 
-## The planted foot (`SimDecision.wind_up`): wind-ups begun, the mean swing
+## The planted foot (`SimExecution.wind_up`): wind-ups begun, the mean swing
 ## by act, and how many were rushed by a challenge or never struck.
 static func _windups(events: Array, t: SimTallies) -> void:
 	var n := {}
@@ -5105,10 +5105,10 @@ static func _new_mechanics(events: Array, t: SimTallies) -> void:
 			parts.append("%s %d offered / %d played" % [SimDecision.RARE_ACTS[i],
 				t.decision.rare_offered[i], t.decision.rare_played[i]])
 		print("  and were they even on the list:  %s" % ",  ".join(parts))
-	if t.decision.feint_gate.size() == SimDecision.FEINT_GATES.size():
+	if t.decision.feint_gate.size() == SimCarryOptions.FEINT_GATES.size():
 		var gates := PackedStringArray()
-		for i in SimDecision.FEINT_GATES.size():
-			gates.append("%s %d" % [SimDecision.FEINT_GATES[i], t.decision.feint_gate[i]])
+		for i in SimCarryOptions.FEINT_GATES.size():
+			gates.append("%s %d" % [SimCarryOptions.FEINT_GATES[i], t.decision.feint_gate[i]])
 		print("  the feint, first test failed:  %s" % ",  ".join(gates))
 	if t.decision.shortlisted + t.decision.unseen > 0:
 		print("  teammates he could not see, and so never weighed:  %d of %d (%.0f%%)" % [

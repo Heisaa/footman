@@ -423,7 +423,7 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 	ctx.restart_hold = 0
 	ctx.restart_taker = -1
 	ctx.restart_spots.clear()
-	SimDecision.cancel_all(ctx)
+	SimExecution.cancel_all(ctx)
 	_clear_wall(ctx)
 	ctx.corner_target = Vector3.INF
 	ctx.corner_planted = false
@@ -691,7 +691,7 @@ static func update(ctx: SimContext) -> void:
 	if taker != null and taker.strike_at >= 0:
 		if ctx.restart_kind == Kind.CORNER and ctx.corner_planted:
 			_steer_corner_runners(ctx)
-		SimDecision.tick_windups(ctx)
+		SimExecution.tick_windups(ctx)
 		return
 	if taker == null or not taker.on_pitch:
 		taker = _nearest_of(ctx, ctx.restart_team, ctx.restart_pos, ctx.restart_kind != Kind.GOAL_KICK)
@@ -769,7 +769,7 @@ static func _steer_corner_runners(ctx: SimContext) -> void:
 
 ## The taker is at the ball: what he plays is decided now, and the kick is
 ## either struck at once (a throw, a knock-off) or wound up for
-## (`SimDecision.wind_up`), the ball dead until `release` strikes it.
+## (`SimExecution.wind_up`), the ball dead until `release` strikes it.
 static func _take(ctx: SimContext, taker: SimPlayer) -> void:
 	ctx.ball.reset(ctx.restart_pos)
 	ctx.restart_taker = taker.id
@@ -804,15 +804,15 @@ static func _take(ctx: SimContext, taker: SimPlayer) -> void:
 			act = _plan_free_kick(ctx, taker)
 	var seconds := 0.0
 	if act.has("action"):
-		seconds = SimDecision.windup_of(ctx, taker, act)
+		seconds = SimExecution.windup_of(ctx, taker, act)
 	if seconds > 0.0:
-		SimDecision.wind_up(ctx, taker, act, seconds, true)
+		SimExecution.wind_up(ctx, taker, act, seconds, true)
 		return
 	release(ctx, taker, act)
 
 
 ## The ball comes into play: struck as planned, the wall going up with a
-## shot, and the restart is over. Called by `SimDecision.fire` at the end of
+## shot, and the restart is over. Called by `SimExecution.fire` at the end of
 ## the taker's wind-up, or by `_take` at once for a kick with none.
 static func release(ctx: SimContext, taker: SimPlayer, act: Dictionary) -> void:
 	ctx.in_play = true
@@ -827,7 +827,7 @@ static func release(ctx: SimContext, taker: SimPlayer, act: Dictionary) -> void:
 	elif int(act.get("action", -1)) == SimDecision.Action.CLEAR:
 		SimTouch.clearance(ctx, taker)
 	else:
-		SimDecision.strike(ctx, taker, act)
+		SimExecution.strike(ctx, taker, act)
 		if int(act["action"]) == SimDecision.Action.SHOOT:
 			# The wall goes up with the strike. `SimDuel.block_chance` already
 			# judges it as a body that jumps; this is the body doing it.
@@ -867,7 +867,7 @@ static func throw_range(taker: SimPlayer) -> float:
 ## the team is worth with the ball there, times the chance of it arriving. Pitch
 ## control answers the second part and now counts the crowd, so a man with two
 ## opponents around him prices below a man with one. Retention is on the books
-## through `SimDecision.possession_value`, which is what keeps the short throw
+## through `SimPossessionValue.possession_value`, which is what keeps the short throw
 ## competitive with the hopeful one up the line -- and, since that term stopped
 ## being flat, what stops the safe throw back down the line being free.
 ##
@@ -895,7 +895,7 @@ static func _throw_target(ctx: SimContext, taker: SimPlayer) -> SimPlayer:
 		# defence has to close him down in. Longer throws are worth less than
 		# their landing point says they are.
 		var flight: float = 1.0 - clampf(d / reach, 0.0, 1.0) * 0.25
-		var score := control * (threat + SimDecision.possession_value(ctx, taker.team, arrival)) * flight
+		var score := control * (threat + SimPossessionValue.possession_value(ctx, taker.team, arrival)) * flight
 		if score > best_score:
 			best_score = score
 			best = p
@@ -1039,7 +1039,7 @@ static func _corner_plant(ctx: SimContext) -> void:
 ## stood at: `-signf(taker.pos.z)`, which reads the same for both ends of the
 ## pitch while the goal being attacked does not. `SimTouch.curl_for` asks the
 ## only question that decides it -- `docs/THE_FOOTBALL.md` 36 -- and a
-## right-footer at the left flag whips it in; `SimDecision.strike` draws it.
+## right-footer at the left flag whips it in; `SimExecution.strike` draws it.
 static func _plan_corner(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 	if is_inf(ctx.corner_target.x):
 		_corner_choose(ctx, taker.team, ctx.restart_pos)

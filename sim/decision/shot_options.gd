@@ -278,7 +278,7 @@ static func _shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 		# A shot `delay` from now has the corridor as wide as he can close in it.
 		var corridor := 1.1 + o.max_speed() * CORRIDOR_CLOSE * delay
 		if o.on_pitch and o.recovery_ticks == 0 \
-				and SimDecision._near_segment(o.pos, from, aim, corridor, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
+				and SimExecution._near_segment(o.pos, from, aim, corridor, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
 			blockers += 1
 	return blockers
 
@@ -355,7 +355,7 @@ static func _chip_quality(ctx: SimContext, player: SimPlayer, from: Vector3, goa
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if o.on_pitch and not o.is_keeper and o.dist_to(from) < 4.0 \
-				and o.dist_to(from) > 0.8 and SimDecision._near_segment(o.pos, from, goal, 1.1):
+				and o.dist_to(from) > 0.8 and SimExecution._near_segment(o.pos, from, goal, 1.1):
 			blockers += 1
 	base *= pow(0.72, float(blockers))
 	return clampf(base, 0.0, CHIP_CEILING)
