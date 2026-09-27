@@ -113,6 +113,13 @@ var stamina := 1.0
 ## `BURST_REFILL_SECONDS`. Simulated seconds, not the match clock: a sprint is
 ## seconds of play at any `clock_rate`. `burst_factor` is what it costs.
 var burst := 1.0
+## The scan (`SimPerception._consider_scan`): when he may next look over his
+## shoulder, which shoulder was last, and the last look's tick and direction
+## (an angle, like `facing`) for anything that wants to draw it.
+var next_scan_tick := 0
+var scan_side := 1.0
+var scan_tick := -1000
+var scan_dir := 0.0
 ## Set to the store behind a sprint (phosphocreatine), not to a match number:
 ## half spent in about six seconds flat out, half back in about thirty and
 ## nearly all in two minutes -- linear here, so empty in twelve seconds and

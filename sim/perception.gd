@@ -43,15 +43,14 @@ static func update(ctx: SimContext) -> void:
 		var observer := ctx.players[i]
 		if not observer.on_pitch:
 			continue
+		_consider_scan(ctx, observer)
 		# Awareness buys a faster scan. Each player refreshes one slice of their
 		# view per eligible tick, spread so no tick refreshes everything.
 		var cadence: int = int(round(lerpf(REFRESH_SLOW, REFRESH_FAST, observer.attrs.awareness))) * ctx.config.decision_stride()
 		if (ctx.tick_index + observer.id) % cadence != 0:
 			continue
 		var facing := observer.heading_dir()
-		# The plan's half of how much he is looking, read once for the whole scan.
-		var scan := 1.0 - SimTempo.tempo_of(ctx, observer.team)
-		var cos_half := cos(view_half(observer, scan))
+		var cos_half := cos(view_half(observer, 0.5))
 		# Half the field of view per scan, alternating. Beliefs are noisy and
 		# stale by design, so spreading the refresh over two passes costs
 		# nothing real and halves the most expensive loop in the module.
@@ -146,11 +145,6 @@ static func believed_pos(ctx: SimContext, observer: SimPlayer, target: SimPlayer
 ## delay costs: the position is stale by up to `SEEN_MEMORY` and extrapolated along
 ## a velocity that may have changed, which is exactly the blind ball this is for.
 const NEAR_ALWAYS := 9.0
-## Half-arc of vision either side of where he is facing, in radians: a poor
-## scanner sees not much past his shoulders, a good one has eyes in the back of
-## his head. 1.4 rad is about 80 degrees each way, 2.2 about 126.
-const VIEW_HALF_POOR := 1.4
-const VIEW_HALF_GOOD := 2.2
 ## How long a man stays findable after the last look that found him. A footballer
 ## scans every few seconds and plays off what the last scan told him; a poor one
 ## looks less often and forgets sooner, which is the second thing `awareness`
@@ -159,15 +153,79 @@ const SEEN_MEMORY_POOR := 1.2
 const SEEN_MEMORY_GOOD := 3.0
 
 
-## How much of the world he takes in at once: a plan quantity as much as an
-## attribute, since a side playing quick and direct plays with its head down and a
-## patient one scans before it receives. `scan` is the plan's half of it,
-## `awareness` the man's, and they average -- so a good scanner on a hurried plan
-## still sees more than a poor one, which is what makes it an attribute and not a
-## switch.
-static func view_half(observer: SimPlayer, scan: float) -> float:
-	return lerpf(VIEW_HALF_POOR, VIEW_HALF_GOOD,
-		(observer.attrs.awareness + clampf(scan, 0.0, 1.0)) * 0.5)
+## How much of the world his eyes take in at once, either side of where his
+## body faces: a man's field of view, the same for everyone. It used to widen
+## with `awareness` and the plan's patience to 126 degrees, eyes in the back of
+## his head, which stood in for the scan the engine did not have; the scan is
+## an act now (`_consider_scan`), and what `awareness` buys is how often he
+## makes it. `scan` is kept for the callers and read by the scan.
+const EYES_HALF := 1.75
+
+
+static func view_half(_observer: SimPlayer, _scan: float) -> float:
+	return EYES_HALF
+
+
+## The scan: a look over the shoulder, the act coaches drill into midfielders
+## before they receive -- the best make one about every second and a half.
+## Every look refreshes what he believes about everyone in the arc his head
+## turns to (`SCAN_TURN` off his hips, alternating shoulders) and stamps them
+## seen (`seen_ticks`), so the man behind him he just checked is a pass he can
+## play for `SEEN_MEMORY`, and the man he has not checked is not.
+##
+## How often is `awareness` and the plan's patience together (`SCAN_RATE_*`
+## looks a second, jittered). Not while a ball is arriving at him inside
+## `SCAN_WATCH` -- he watches it in -- nor while he has it with a man on him,
+## nor while he is winding up to strike: a look at the wrong moment is the
+## touch that gets away, and the engine does not model that cost, so the look
+## is not taken then.
+const SCAN_RATE_POOR := 0.2
+const SCAN_RATE_GOOD := 0.7
+const SCAN_TURN := 2.4
+const SCAN_WATCH := 0.5
+
+
+static func _consider_scan(ctx: SimContext, observer: SimPlayer) -> void:
+	if observer.is_keeper or ctx.tick_index < observer.next_scan_tick:
+		return
+	var ball := ctx.ball
+	if observer.strike_at >= 0:
+		return
+	if ball.last_touch_player == observer.id and ctx.challenge_on(observer) > 0.5:
+		return
+	if ball.intended_target == observer.id:
+		var speed: float = maxf(SimConsts.horizontal(ball.vel).length(), 1.0)
+		if observer.dist_to(ball.pos) / speed < SCAN_WATCH:
+			return
+	observer.scan_side = -observer.scan_side
+	var head := observer.facing + observer.scan_side * SCAN_TURN
+	_look(ctx, observer, Vector3(cos(head), 0.0, sin(head)))
+	observer.scan_tick = ctx.tick_index
+	observer.scan_dir = head
+	ctx.tallies.movement.scans += 1
+	var patience := 1.0 - SimTempo.tempo_of(ctx, observer.team)
+	var rate: float = lerpf(SCAN_RATE_POOR, SCAN_RATE_GOOD, (observer.attrs.awareness + clampf(patience, 0.0, 1.0)) * 0.5)
+	observer.next_scan_tick = ctx.tick_index + int(ctx.rng.range_float(0.7, 1.3) / rate * float(SimConsts.TICK_HZ))
+
+
+## One look along `dir`: everyone inside the eyes' arc of it is refreshed and
+## stamped seen.
+static func _look(ctx: SimContext, observer: SimPlayer, dir: Vector3) -> void:
+	var n := ctx.players.size()
+	var cos_half := cos(EYES_HALF)
+	for j in n:
+		var target := ctx.players[j]
+		if j == observer.id or not target.on_pitch:
+			continue
+		var to_target := target.pos - observer.pos
+		var dist: float = maxf(to_target.length(), 0.1)
+		if dist > 38.0 or (to_target / dist).dot(dir) < cos_half:
+			continue
+		var noise: float = NOISE_IN_VIEW * lerpf(1.6, 0.6, observer.attrs.awareness) * (1.0 + dist * 0.012)
+		ctx.beliefs[observer.id * n + j] = target.pos + Vector3(
+			ctx.rng.gauss_clamped(0.0, noise, 2.5), 0.0, ctx.rng.gauss_clamped(0.0, noise, 2.5))
+		ctx.belief_ticks[observer.id * n + j] = ctx.tick_index
+		ctx.seen_ticks[observer.id * n + j] = ctx.tick_index
 
 
 ## Whether the observer has had the target in his eyes lately: inside the arc

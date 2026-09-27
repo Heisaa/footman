@@ -279,7 +279,15 @@ much of the match they touch; each is a mechanism, not a tuning.
    the header won by a man a foot taller (PLAN §9.7) and the target man have
    no body behind them. An attribute, so it is cheapest before squads and
    saves carry data.
-4. **Scanning is not an act.** What a man knows is refreshed at 4-8 Hz
+4. ~~Scanning is not an act~~: `SimPerception._consider_scan`, a look over
+   alternate shoulders at 0.2-0.7 a second by `awareness` and the plan's
+   patience, never with a ball about to arrive, a man on him on the ball, or
+   a strike wound up; each look refreshes and stamps the arc behind him. The
+   eyes' arc is now 100 degrees each way for everyone (it had widened to 126
+   with awareness, standing in for the scan). Teammates a passer could not
+   see: 30-33% -> 19% (seeds 3, 7); about 0.35 looks a man a second. The
+   figure's head does not turn with it yet. Was:
+   **Scanning is not an act.** What a man knows is refreshed at 4-8 Hz
    whatever he looks at, gated by the arc his hips face
    (`SimPerception.can_see`); nobody checks a shoulder before the ball
    arrives, and nobody is caught not having. The first-time ball forward and

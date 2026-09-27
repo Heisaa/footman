@@ -147,7 +147,7 @@ header; between, the chest.
 | Believed positions, stale and noisy | built | `SimPerception`, `ctx.beliefs` |
 | Options gated by what he can see | built | `SimPerception.can_see` |
 | The body as its own state — side-step, backpedal | built | `SimPlayer.look_target` |
-| The head turning to scan | absent — the head turns with the hips | `SimMatchView3D.pose_gait` |
+| The scan — a look over the shoulder | built in the sim — refreshes and stamps the arc behind him, as often as `awareness` and the plan's patience say, never with the ball arriving; the drawn head still turns with the hips | `SimPerception._consider_scan`, `SimPlayer.scan_dir`; `SimMatchView3D.pose_gait` |
 | Morale | absent — written on a goal, read by nothing | `SimMatch` |
 | Reading the score and the clock | built — behind late, the plan's dials go more direct, riskier and higher, the shape squeezes up to 10 m and one more man goes in behind and into the box; ahead late, the reverse | `SimGameState` |
 

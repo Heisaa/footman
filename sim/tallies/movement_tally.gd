@@ -23,6 +23,8 @@ var escorts := 0
 
 ## Cadences a man spent stepping in. `diagnose` prints it beside the escorts.
 var step_ins := 0
+## Looks over the shoulder (`SimPerception._consider_scan`).
+var scans := 0
 
 ## How many times a cover was taken up, whole match. Read by `diagnose`.
 var covers_taken := 0

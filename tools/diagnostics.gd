@@ -5073,6 +5073,7 @@ static func _new_mechanics(events: Array, t: SimTallies) -> void:
 	print("  covers for a beaten man %4d" % t.movement.covers_taken)
 	print("  escorts of a dying ball %4d  (cadences)" % t.movement.escorts)
 	print("  step-ins on a carrier   %4d  (cadences)" % t.movement.step_ins)
+	print("  looks over the shoulder %4d  (outfield, both sides)" % t.movement.scans)
 	_traps(events, t)
 	print("  the link station: asked %d, no gap between their lines %d, pocket not ahead %d, applied %d moving the station %.1f m; the man stood %.1f m ahead of the shape's ball" % [
 		t.movement.link_asked, t.movement.link_no_gap, t.movement.link_no_ahead, t.movement.link_applied,
