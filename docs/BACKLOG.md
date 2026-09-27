@@ -233,6 +233,43 @@ Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and
 retry after those. `CORRELATED`, `LENGTH_COST_DIRECT` and `line_broken` on the
 lofted ball failed on mechanism and are closed.
 
+## Fundamentals not yet planned, 2026-09-27
+
+Found by probing the engine for football it has no model of. Ordered by how
+much of the match they touch; each is a mechanism, not a tuning.
+
+1. **A ball goes through a body it was not played by.** Contact exists only
+   for a man who chooses to play the ball (`SimDuel.resolve_contacts`: ready,
+   facing it, not letting it drop). A moving ball below head height passed
+   through an outfield body 17-28 times a match (seeds 3/7/11, 4-6% of
+   touches: passes, loose balls, dribbles, clearances), and through the keeper
+   4-10 times, shots struck straight at him among them
+   (`tools/_ghost_probe.gd`). In football that is the deflection, the ricochet,
+   the ball off a shin for a corner, the handball: much of the second ball and
+   of the corner count (50), and a random input every shot and pass model is
+   now tuned without.
+2. **A sprint costs nothing the next sprint can feel.** One stamina pool, and
+   `fatigue_factor` is 1.0 above 0.4; a five-second sprint drains about 2.5%.
+   A man repeats full-pace sprints until the match has worn him down, so a
+   press, a recovery run and a counter never meet legs that have just
+   sprinted. Wants a short-term (anaerobic) store beside the match one; it
+   decides whether a high press is a choice with a cost (§5).
+3. **No height.** Aerial duels read `jumping` and `heading`; keeper reach,
+   the header won by a man a foot taller (PLAN §9.7) and the target man have
+   no body behind them. An attribute, so it is cheapest before squads and
+   saves carry data.
+4. **Scanning is not an act.** What a man knows is refreshed at 4-8 Hz
+   whatever he looks at, gated by the arc his hips face
+   (`SimPerception.can_see`); nobody checks a shoulder before the ball
+   arrives, and nobody is caught not having. The first-time ball forward and
+   the receiver turned under pressure hang on it (28).
+5. **The back-pass law.** The keeper's gather has no rule for a ball his own
+   side kicked to him: one handled back-pass in three matches
+   (`tools/_backpass_probe.gd`). Rare now; a high press makes it common.
+
+Known absent and already listed elsewhere: advantage (PLAN §3.5 has it,
+`SimReferee` does not), substitutions and injuries, morale.
+
 ## Pass density
 
 The owner's call, by eye: 132-154 passes a team a match. A match is nine
