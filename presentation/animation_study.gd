@@ -1,7 +1,7 @@
 extends RefCounted
 ## Controlled snapshots for inspecting the match poser, not football outcomes.
 
-const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys"]
+const TITLES := ["Movement", "Ball control", "Player contact", "Landing and getting up", "Catches and volleys", "Cuts and curves", "Starts and chases", "Sole and chest control", "Pokes, lunges and slides", "Stumble recovery", "Scans", "Standing and tired", "Throw, punch, celebrate", "Protest, thigh, volleys", "Kicks"]
 const SECONDS := 8.0
 
 
@@ -38,6 +38,7 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_plant.fill(-1)
 	s.player_contact.fill(Vector3.INF)
 	s.player_sidefoot.fill(0)
+	s.player_strike_style.fill(SimTouch.StrikeStyle.LOFT)
 	s.player_touch_kind.fill(-1)
 	s.player_touch_tick.fill(-1)
 	s.player_touch_pos.fill(Vector3.INF)
@@ -58,6 +59,26 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	var age := u - 0.5
 	var at := int(round((float(clip) * 2.0 + 0.5) / SimConsts.DT))
 	match group:
+		14:
+			var styles := [SimTouch.StrikeStyle.DRIVE, SimTouch.StrikeStyle.LOFT, SimTouch.StrikeStyle.CROSS, SimTouch.StrikeStyle.CHIP]
+			var outs := [Vector3(22.0, 1.5, 0.0), Vector3(15.0, 9.0, 0.0), Vector3(14.0, 6.0, 5.0), Vector3(7.0, 9.0, 0.0)]
+			var outgoing: Vector3 = outs[clip]
+			s.player_strike_style[0] = styles[clip]
+			# He runs up to it at a jog and strikes it on the run.
+			var run := minf(age, 0.0) + maxf(age, 0.0) * 0.4
+			s.player_pos[0].x = 0.45 - 0.6 + 2.2 * run
+			s.player_vel[0].x = 2.2 if age < 0.0 else 0.9
+			s.ball_pos = contact if age < 0.0 else contact + outgoing * age + Vector3(0.0, -4.9, 0.0) * age * age
+			s.ball_pos.y = maxf(s.ball_pos.y, SimConsts.BALL_RADIUS)
+			s.player_strike[0] = at
+			s.player_contact[0] = contact
+			s.player_strike_line[0] = SimConsts.horizontal(outgoing).normalized()
+			s.player_anim[0] = SimConsts.Anim.RUN
+			if age >= 0.0:
+				_touch(s, at, SimTelemetry.Touch.SHOT, contact, Vector3.ZERO, outgoing)
+				if age < 0.4:
+					s.player_anim[0] = SimConsts.Anim.KICK_HARD
+			return ["Drive: over it, on the laces", "Lofted: under it and up", "Cross: wrapped across the body", "Chip: a short stab under it"][clip] + _foot_name(s)
 		12:
 			match clip:
 				0:

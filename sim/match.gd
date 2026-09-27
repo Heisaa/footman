@@ -714,6 +714,7 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_contact[i] = p.anim_contact
 		snap.player_strike_line[i] = p.anim_strike_line
 		snap.player_sidefoot[i] = 1 if p.anim_sidefoot else 0
+		snap.player_strike_style[i] = p.anim_strike_style
 		snap.player_touch_kind[i] = p.anim_touch_kind
 		snap.player_touch_tick[i] = p.anim_touch_tick
 		snap.player_touch_pos[i] = p.anim_touch_pos

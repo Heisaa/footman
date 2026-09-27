@@ -2434,7 +2434,7 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		elif _curr.player_sidefoot[index] == 1:
 			_pose_pass(node, kick.y, kick.z, foot, kick.x)
 		else:
-			_pose_kick(node, kick.y, kick.z, kick.w, foot, kick.x)
+			_pose_kick(node, kick.y, kick.z, kick.w, foot, kick.x, _curr.player_strike_style[index])
 	elif not kicking:
 		if anim == SimConsts.Anim.TACKLE:
 			# Latch reach at contact: moving away during recovery must not deepen it.
@@ -3847,20 +3847,43 @@ static func _pose_pass(node: Node3D, r: float, u: float, foot: int, w: float) ->
 ## turning on the hips toward the standing side, arms wide, easing out as he
 ## runs on. Mirrored onto the foot the sim struck it with. No squash and
 ## stretch.
-static func _pose_kick(node: Node3D, r: float, u: float, force: float, foot: int, w := 1.0) -> void:
+## The strike's shape by how the boot meets the ball (`SimTouch.StrikeStyle`):
+##   lean   the torso at contact, and through the follow-through, per force
+##   ankle  the kicking ankle at contact: pointed for the laces, cocked up to
+##          get under a chip
+##   draw   how far back the backswing goes
+##   follow how high the leg carries on after the ball
+##   across how far the leg swings across the body after it, and the torso
+##          turns with it
+## A drive is over the ball and through it low; a lofted ball leans back and
+## lifts; a cross wraps round across the body; a chip is a short stab that
+## stops; a clearance is all of it, as hard as he can.
+const KICK_STYLES := [
+	{"lean": 0.1, "lean_f": 0.12, "ankle": 0.55, "draw": 1.0, "follow": 0.85, "across": 0.35},
+	{"lean": -0.32, "lean_f": -0.32, "ankle": 0.2, "draw": 1.0, "follow": 1.15, "across": 0.35},
+	{"lean": -0.22, "lean_f": -0.18, "ankle": 0.15, "draw": 0.9, "follow": 1.0, "across": 1.0},
+	{"lean": -0.2, "lean_f": -0.15, "ankle": -0.35, "draw": 0.6, "follow": 0.55, "across": 0.2},
+	{"lean": -0.4, "lean_f": -0.42, "ankle": 0.3, "draw": 1.1, "follow": 1.35, "across": 0.5},
+]
+
+
+static func _pose_kick(node: Node3D, r: float, u: float, force: float, foot: int, w := 1.0,
+		style := SimTouch.StrikeStyle.LOFT) -> void:
 	var k := _side(foot)
 	var s := _side(SimAttributes.other_foot(foot))
 	var m := _out(foot)
+	var shape: Dictionary = KICK_STYLES[clampi(style, 0, KICK_STYLES.size() - 1)]
+	var ankle_c: float = shape["ankle"]
 	# The contact shape, the one frame both halves meet at.
-	var c_hip_k := -1.15 * force
+	var c_hip_k := -1.15 * force * lerpf(0.65, 1.0, float(shape["draw"]))
 	var c_knee_k := 0.12
 	var c_hip_s := 0.3 * force
 	var c_knee_s := 0.35 * force
 	var c_sh_s := -0.8 * force
 	var c_sh_k := 0.55 * force
-	var c_lean := -0.32 * force
+	var c_lean := float(shape["lean"]) * force
 	if r > 0.0:
-		var draw: float = 1.0 - smoothstep(KICK_TOP, KICK_DRAW, r)
+		var draw: float = (1.0 - smoothstep(KICK_TOP, KICK_DRAW, r)) * float(shape["draw"])
 		# The top of the backswing.
 		var hip_k := 0.9 * draw
 		var knee_k := 1.2 * draw
@@ -3875,7 +3898,7 @@ static func _pose_kick(node: Node3D, r: float, u: float, force: float, foot: int
 			var d: float = smoothstep(0.0, 1.0, 1.0 - r / KICK_TOP)
 			hip_k = lerpf(hip_k, c_hip_k, d)
 			knee_k = lerpf(knee_k, c_knee_k, d)
-			ankle_k = lerpf(ankle_k, 0.0, d)
+			ankle_k = lerpf(ankle_k, ankle_c, d)
 			hip_s = lerpf(hip_s, c_hip_s, d)
 			knee_s = lerpf(knee_s, c_knee_s, d)
 			sh_s = lerpf(sh_s, c_sh_s, d)
@@ -3896,14 +3919,16 @@ static func _pose_kick(node: Node3D, r: float, u: float, force: float, foot: int
 	# The follow-through: the leg carries on up past contact, then eases.
 	var rise: float = smoothstep(0.0, 0.25, u)
 	var ease: float = smoothstep(0.25, 1.0, u)
-	var swing: float = lerpf(lerpf(1.0, 1.15, rise), 0.25, ease) * force
+	var follow: float = shape["follow"]
+	var swing: float = lerpf(lerpf(1.0, follow, rise), 0.25, ease) * force
 	# The body opens after the ball is gone: quick to its widest, then eases.
 	var open: float = smoothstep(0.0, 0.3, u) * lerpf(1.0, 0.35, u) * force
+	var across: float = shape["across"]
 	# The kicking leg crosses the body on the way up; `_out` is the lateral's
 	# sign away from it.
-	_blend(node, "Hip" + k, -1.15 * swing, -m * 0.35 * open, w)
+	_blend(node, "Hip" + k, -1.15 * swing, -m * across * open, w)
 	_blend(node, "Knee" + k, 0.12 + 0.3 * ease, 0.0, w)
-	_blend(node, "Ankle" + k, 0.0, 0.0, w)
+	_blend(node, "Ankle" + k, ankle_c * (1.0 - ease), 0.0, w)
 	_blend(node, "Hip" + s, 0.3 * swing, 0.0, w)
 	_blend(node, "Knee" + s, 0.35 * swing, 0.0, w)
 	var wide: float = 0.9 * (1.0 - 0.6 * ease)
@@ -3911,10 +3936,11 @@ static func _pose_kick(node: Node3D, r: float, u: float, force: float, foot: int
 	_blend(node, "Shoulder" + k, 0.55 * swing, wide * m, w)
 	_blend(node, "ElbowL", -0.3, 0.0, w)
 	_blend(node, "ElbowR", -0.3, 0.0, w)
-	# Back and banked away from the ball; a right-footed swing opens him to
-	# his left: the figure faces +z and a positive yaw on the spine takes it
-	# toward +x, its left.
-	_blend_lean(node, -0.32 * swing, -0.2 * m * swing, m * 0.45 * open, w)
+	# Banked away from the ball; a right-footed swing opens him to his left:
+	# the figure faces +z and a positive yaw on the spine takes it toward +x,
+	# its left. A cross turns him furthest.
+	_blend_lean(node, float(shape["lean_f"]) * swing, -0.2 * m * swing,
+		m * (0.25 + 0.2 * across / 0.35) * open, w)
 
 
 ## A compact push laid over the running stride, sized by pace relative to the man.

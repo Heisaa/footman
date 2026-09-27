@@ -165,6 +165,26 @@ const REDIRECT_ARC := 1.75
 
 
 ## Kinds struck with a foot, which are the only ones a foot model applies to.
+## How the boot meets the ball, for the view (`SimSnapshot.player_strike_style`):
+## through it on the laces, under and up, wrapped across the body, stabbed
+## under it, or swung through it anyhow. An observation only; nothing in the
+## sim reads it.
+enum StrikeStyle { DRIVE, LOFT, CROSS, CHIP, CLEAR }
+
+
+static func strike_style(kind: int, c: Dictionary) -> int:
+	if bool(c.get("chip", false)):
+		return StrikeStyle.CHIP
+	match kind:
+		SimTelemetry.Touch.CROSS:
+			return StrikeStyle.CROSS
+		SimTelemetry.Touch.CLEARANCE:
+			return StrikeStyle.CLEAR
+		SimTelemetry.Touch.LOFTED_PASS:
+			return StrikeStyle.DRIVE if bool(c.get("driven", false)) else StrikeStyle.LOFT
+	return StrikeStyle.DRIVE
+
+
 static func is_footed(kind: int) -> bool:
 	return not is_thrown(kind) \
 		and kind != SimTelemetry.Touch.HEADER \
@@ -242,6 +262,7 @@ static func apply(ctx: SimContext, player: SimPlayer, kind: int, vel: Vector3, s
 	if is_footed(kind):
 		var line := SimConsts.horizontal(vel)
 		player.anim_sidefoot = kind in [SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.THROUGH_BALL]
+		player.anim_strike_style = strike_style(kind, player.strike_act.get("c", {}))
 		# The strike's tick and the wind-up he swung before it, for the view's
 		# kick phase and the keeper. `SimExecution.fire` leaves `strike_act` set
 		# through the strike so the swing can be read here; an instant strike

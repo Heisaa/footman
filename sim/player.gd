@@ -232,6 +232,8 @@ var anim_plant_tick := -1
 var anim_contact := Vector3.INF
 var anim_strike_line := Vector3.ZERO
 var anim_sidefoot := false
+## `SimTouch.StrikeStyle` of the queued or last strike, for the view.
+var anim_strike_style := 0
 ## Observations for animation only; every touch, including chest and hands.
 var anim_touch_kind := -1
 var anim_touch_tick := -1

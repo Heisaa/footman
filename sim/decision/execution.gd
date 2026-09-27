@@ -236,6 +236,7 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	var kind := _strike_kind(c)
 	player.anim_sidefoot = kind in [SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.THROUGH_BALL] \
 		and not bool(c.get("trivela", false))
+	player.anim_strike_style = SimTouch.strike_style(kind, c)
 	var distance := SimConsts.horizontal_length(strike_target(c) - at)
 	if kind == SimTelemetry.Touch.SHOT:
 		# The bodies in front of the strike read the backlift and throw
