@@ -4,7 +4,7 @@ extends SceneTree
 ## `space` x `in time` against balls lost at the arrival. Observed rates
 ## against the model's mean for each.
 func _initialize() -> void:
-	ctx.tallies.decision.calib_logging = true
+	SimDecision.calib_logging = true
 	var n := 0
 	var cut := 0
 	var at_arrival := 0
