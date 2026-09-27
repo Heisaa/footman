@@ -56,6 +56,10 @@ func _initialize() -> void:
 			_cmd_tactics(flags)
 		"diagnose":
 			_cmd_diagnose(flags)
+		"act-audit":
+			var opts := _options(flags)
+			var replay := "--clock-rate %s" % opts.clock_rate
+			ActAudit.run(SimRunner.build(opts), opts.seed_value, replay, flags.has("bookmarks"))
 		"chains":
 			_cmd_chains(flags)
 		"aggregate":

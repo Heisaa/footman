@@ -79,6 +79,11 @@ usage: ./run.sh <command> [args]
   strike [--seed N]         where a struck ball actually lands, against where
                             execution_accuracy told the decision layer it would.
                             The two share one error model or they do not. Instant
+  act-audit [--seed N]      every act checked against the body that played it:
+      [--minutes M]         reach, direction off his facing, turn rate, top
+      [--bookmarks]         speed. Counts, distributions and the worst case of
+                            each; --bookmarks writes those for view3d.
+                            --scenario NAME audits one set situation.
   replay --tick T           every decision around one tick of one seed, in
       [--scenario NAME]     --scenario opens a named situation instead of a
                             kick-off, so the candidate list behind a scenario row
@@ -492,7 +497,7 @@ case "$cmd" in
 		done
 		parallel_tactics "$per_arm" "$workers" ${rest+"${rest[@]}"}
 		;;
-	match|diagnose|chains|batch|perf|determinism|aggregate|compare|replay|behind|box|strike|control|scenario|world)
+	match|diagnose|act-audit|chains|batch|perf|determinism|aggregate|compare|replay|behind|box|strike|control|scenario|world)
 	               exec "$GODOT" --headless --script res://tools/headless_main.gd -- "$cmd" "$@" ;;
 	""|-h|--help)  usage ;;
 	*)             echo "unknown command: $cmd" >&2; usage; exit 2 ;;

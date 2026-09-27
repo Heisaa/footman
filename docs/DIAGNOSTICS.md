@@ -41,6 +41,14 @@ tier strides the layer being measured.
   joints, and a footed strike with no boot near the ball. Measured off the drawn
   meshes, not the pose code's own numbers. Writes a bookmark for the worst moment
   of each failing category.
+- **`./run.sh act-audit [--seed N] [--scenario NAME] [--bookmarks]`** (~17 s
+  a match): every act against the body that played it (`tools/act_audit.gd`).
+  Reach from the ball at the touch, per kind, flagged past the kind's own
+  reach; the angle between where the ball went and where he faced, per kind
+  and per header intent, flagged past 120 degrees; the body turning faster
+  than his turn rate, split by what caused it; and top speed. The worst case
+  of each, bookmarked for `view3d`. The replay names men by shirt, and so
+  does this.
 - **`diagnose` ends with "Moments to watch"** (`tools/clip_finder.gd`): a loose
   ball nobody goes for, the pitch crowded round the ball, a ball running away
   from its carrier, a station outrunning a sprinter, two teammates on one spot.

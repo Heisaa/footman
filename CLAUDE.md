@@ -17,7 +17,8 @@ what is next. Read `docs/INVARIANTS.md` before changing `sim/`.
 - After a behaviour change, run `./run.sh record-golden` and say so.
 - Behaviour regressions: `./run.sh scenario --checks` (~50 s); `--save FILE`
   before a change and `--against FILE` after it. Pose changes:
-  `./run.sh pose-audit` (~25 s). Both need no eye.
+  `./run.sh pose-audit` (~25 s). Acts against the body: `./run.sh act-audit`
+  (~17 s). All need no eye.
 - Debugging: a value knob cannot create an option that was never generated.
   Check where the chain broke first (`docs/DIAGNOSTICS.md`).
 - Tests assert the mechanism, not a number downstream of it.

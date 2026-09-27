@@ -198,6 +198,23 @@ check or an audit category; watch its bookmark before building on it.
   the ball goes out. No backlog entry owns it.
 - **The counter-press drill wins it back 1 time in 8**; the two nearest close
   (75%). In matches it wins it back 46%.
+### Found by the act audit, 2026-09-27
+
+`./run.sh act-audit --seed 3`, one match. Acts sent off the man's facing
+(the tick before), and turns faster than his turn rate:
+
+- **The foot clearance ignores the body**: median 114 degrees off his facing,
+  6 of 15 past 120. `SimTouch.clearance`; the clearing header's fix
+  (`SimAerial.NECK_ARC`) is the model.
+- **Headers other than the clear are not bounded**: to a man median 101
+  degrees, 4 of 11 past 120; at goal 1 of 7 past 120.
+- **A first-time strike can go straight behind him**: a shot 176 degrees off
+  his facing (tick 25335, the only candidate on his list), a ground pass 178,
+  a lofted pass 169. `facing_penalty` prices the body; nothing refuses it.
+- **Touches snap the body**: a first touch turns him up to 30x his turn rate
+  in a tick (by design, "the hips swing toward where the ball is set", but
+  unbounded by time), a clearance 45x, a throw-in 35x.
+
 ### Reverted, to retry later
 
 Left in the code with their numbers. `_worth_at`, `QUOTA` show 1→2 and
