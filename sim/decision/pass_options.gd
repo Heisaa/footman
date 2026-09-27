@@ -25,7 +25,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 	var on := SimPossessionValue.break_on(ctx, player, regain)
 	var secure: float = lerpf(1.0, 1.7, regain * (1.0 - on))
 	var brk: float = lerpf(1.0, SimPossessionValue.BREAK_BIAS, on)
-	SimPossessionValue.note_break(ctx, on, SimPossessionValue.turnover_exposure(ctx, SimConsts.other_team(player.team)), secure, regain)
+	ctx.tallies.decision.note_break(on, SimPossessionValue.turnover_exposure(ctx, SimConsts.other_team(player.team)), secure, regain)
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	# Nobody plays a measured pass off a ball that is still bouncing. This is
@@ -34,7 +34,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 	if uncontrolled:
 		off_balance = lerpf(0.3, 0.7, player.attrs.first_touch * player.attrs.technique)
 	SimHoldOptions.set_worth = 0.0
-	_open_behind_gates(ctx, player)
+	ctx.tallies.decision.open_behind_gates(ctx, player)
 
 	for mate_id in shortlist(ctx, player, from):
 		var mate := ctx.players[mate_id]
@@ -382,10 +382,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			and (going_to.x - mate.pos.x) * attack_dir > 3.0
 		var moving_on := running_on > 1.2 or committed_on \
 			or SimOffBall.is_running_in_behind(ctx, mate)
-		_note_behind_gate(mate_id, BEHIND_FAR if not near_enough
-			else BEHIND_STILL if not moving_on
-			else BEHIND_ROLE if not runner
-			else BEHIND_REACH)
+		ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_FAR if not near_enough
+			else SimDecisionTally.BEHIND_STILL if not moving_on
+			else SimDecisionTally.BEHIND_ROLE if not runner
+			else SimDecisionTally.BEHIND_REACH)
 		if not mate.is_keeper and near_enough and moving_on and runner:
 			# Where he is going, and a projection down the pitch only as the guess
 			# made in its absence. Aiming at the guess is how a through ball gets
@@ -412,7 +412,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var line := SimReferee.believed_offside_line(ctx, player) * attack_dir
 			var t_distance := SimConsts.horizontal_length(target - from)
 			if target.x * attack_dir < line - SimPassModel.BEHIND_BREAK:
-				_note_behind_gate(mate_id, BEHIND_SHORT)
+				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)
 			elif t_distance <= 4.0 or t_distance > SimTouch.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0):
 				# Refused on range, and the distance is filed: the lofted ball
 				# over the top serves 24-55 m, so a refusal inside that band is
@@ -420,14 +420,14 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				ctx.tallies.decision.behind_reach_sum += t_distance
 				ctx.tallies.decision.behind_reach_n += 1
 			else:
-				_note_behind_gate(mate_id, BEHIND_OFFERED)
+				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_OFFERED)
 				var t_pace := SimPassModel.behind_pace(ctx, t_distance, mate)
 				var t_speed := ctx.ballistics.ground_pass_speed(t_distance, t_pace, ctx.env)
 				var t_travel := ctx.ballistics.ground_travel_time(t_distance, t_speed, ctx.env)
 				var t_windup := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
 					0.0, uncontrolled)
 				# A ball the runner beats to the spot is not a ball he chases.
-				# `BEHIND_ARRIVE` slows the strike so a chasing man can close on
+				# `SimDecisionTally.BEHIND_ARRIVE` slows the strike so a chasing man can close on
 				# it, and on an aim clamped inside the meeting point that
 				# slowness is the ball that crawls into his back (owner,
 				# 2026-09-01). When he is there first by a stride it is struck
@@ -570,7 +570,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			})
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
-	_close_behind_gates(ctx)
+	ctx.tallies.decision.close_behind_gates()
 
 
 ## How wide he has to be before he is looking to cross, as a fraction of the half
@@ -1090,104 +1090,11 @@ static func shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pack
 	return kept
 
 
-## What `break_on` and the two multipliers hanging off it actually came out at,
-## over the decisions where a pass was generated at all.
-##
-## `--ablate` reports `break_bias` applying to 5% of decisions and flipping none
-## of them, and that is a statement about the whole match: it cannot say whether
-## the counter is judged to be off because the window is closed or because the
-## side that lost it was never up the pitch. So the population here is the
-## decision, split at the window, and the distribution is of the number the two
-## constants are multiplied through — not of the constants, which are known.
-##
-## The same one-way contract as every other tally in this file: written as the
-## engine passes, never read back by it.
-const BREAK_BUCKETS := [0.05, 0.25, 0.50, 0.75]
-
-
-## Which gate refused a ball in behind to a man who was actually making the run.
-##
-## Link 4 of the chain, asked of the one act the whole counter is built around.
-## `Chains` says a runner in behind exists in 449 decisions over five seeds and a
-## through ball is offered in 214 of them, and no instrument could say what
-## happened to the other 235. A gate upstream of every value knob is the thing
-## this project has been caught by twice — the cross that was never a candidate,
-## and the run that was scored and never committed — so it is counted before
-## anything downstream of it is touched.
-##
-## The order is the order the gates are applied in, and each runner is filed under
-## the first one he fails. `not on his list` is `shortlist`, which keeps six of
-## ten; the rest are the conditions on the candidate itself.
-enum { BEHIND_UNSEEN, BEHIND_FAR, BEHIND_STILL, BEHIND_ROLE, BEHIND_SHORT, BEHIND_REACH, BEHIND_OFFERED }
-const BEHIND_GATES := [
-	"not on his list", "over 45 m away", "not moving forward yet", "not a runner",
-	"not in behind anybody", "out of striking range", "offered",
-]
 ## Probe switch: when true, a dribble candidate carries a "parts" dictionary of
 ## its success factors. Off in play -- the dictionary is allocation per probe --
 ## and turned on only by the factor probes in tools/.
 static var debug_parts := false
 ## Probe-only: the softmax plays the knock past a man whenever it is listed.
 static var debug_force_push := false
-## Per player, for the decision being built. -1 is a man who is not making the run
-## and is therefore not part of the population at all.
-static var _behind_state := PackedInt32Array()
-static var _behind_running := PackedInt32Array()
 
 
-## Opens the population for one decision: every teammate who could be played in
-## behind, filed as unseen until the pass loop reaches him.
-##
-## **The population has to be wider than the gates it measures, and it was not.**
-## It opened on `is_running_in_behind`, which is a *committed* run — and a
-## committed man passes `moving_on` by construction, so `not moving forward yet`
-## could never fire, and the whole projected branch of the candidate was invisible
-## to the one instrument built to explain a missing ball in behind. That branch is
-## the one this thread found aiming a flat 12.6 m ahead of a man whatever he was
-## doing: broken, and unmeasurable, in the same place.
-##
-## So it opens on football instead of on a flag: an outfield teammate ahead of the
-## ball is a man who could be played in behind, whatever the off-ball layer has
-## decided about him. A committed runner joins whatever his position, because a run
-## can begin from level with the ball. `not a runner` is the big bucket that
-## results and that is the honest answer for most of them — a full-back ahead of
-## the ball is not who a through ball is for, and the gates are ordered so the
-## interesting ones still read underneath it.
-static func _open_behind_gates(ctx: SimContext, player: SimPlayer) -> void:
-	if _behind_state.size() != ctx.players.size():
-		_behind_state.resize(ctx.players.size())
-		_behind_running.resize(ctx.players.size())
-	if ctx.tallies.decision.behind_gate.size() != BEHIND_GATES.size():
-		ctx.tallies.decision.behind_gate.resize(BEHIND_GATES.size())
-	if ctx.tallies.decision.behind_gate_run.size() != BEHIND_GATES.size():
-		ctx.tallies.decision.behind_gate_run.resize(BEHIND_GATES.size())
-	for i in _behind_state.size():
-		_behind_state[i] = -1
-		_behind_running[i] = 0
-	var dir := ctx.pitch.attack_dir(player.team)
-	for mate_id in ctx.teammate_ids(player.team):
-		if mate_id == player.id:
-			continue
-		var mate := ctx.players[mate_id]
-		if mate.is_keeper:
-			continue
-		var ahead := (mate.pos.x - ctx.ball.pos.x) * dir > 0.0
-		if ahead or SimOffBall.is_running_in_behind(ctx, mate):
-			_behind_state[mate_id] = BEHIND_UNSEEN
-			if SimOffBall.is_running_in_behind(ctx, mate):
-				_behind_running[mate_id] = 1
-
-
-static func _note_behind_gate(mate_id: int, gate: int) -> void:
-	if mate_id >= 0 and mate_id < _behind_state.size() and _behind_state[mate_id] >= 0:
-		_behind_state[mate_id] = gate
-
-
-## And files them, once the whole shortlist has been walked.
-static func _close_behind_gates(ctx: SimContext) -> void:
-	for i in _behind_state.size():
-		if _behind_state[i] >= 0:
-			ctx.tallies.decision.behind_gate[_behind_state[i]] += 1.0
-			if i < _behind_running.size() and _behind_running[i] == 1:
-				ctx.tallies.decision.behind_gate_run[_behind_state[i]] += 1.0
-			_behind_state[i] = -1

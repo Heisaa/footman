@@ -2,6 +2,39 @@ class_name SimDecisionTally
 extends RefCounted
 ## Whole-match tallies of the decision module. See `SimTallies`.
 
+## Which gate refused a ball in behind to a man who was actually making the run.
+##
+## Link 4 of the chain, asked of the one act the whole counter is built around.
+## `Chains` says a runner in behind exists in 449 decisions over five seeds and a
+## through ball is offered in 214 of them, and no instrument could say what
+## happened to the other 235. A gate upstream of every value knob is the thing
+## this project has been caught by twice — the cross that was never a candidate,
+## and the run that was scored and never committed — so it is counted before
+## anything downstream of it is touched.
+##
+## The order is the order the gates are applied in, and each runner is filed under
+## the first one he fails. `not on his list` is `shortlist`, which keeps six of
+## ten; the rest are the conditions on the candidate itself.
+enum { BEHIND_UNSEEN, BEHIND_FAR, BEHIND_STILL, BEHIND_ROLE, BEHIND_SHORT, BEHIND_REACH, BEHIND_OFFERED }
+const BEHIND_GATES := [
+	"not on his list", "over 45 m away", "not moving forward yet", "not a runner",
+	"not in behind anybody", "out of striking range", "offered",
+]
+
+## What `break_on` and the two multipliers hanging off it actually came out at,
+## over the decisions where a pass was generated at all.
+##
+## `--ablate` reports `break_bias` applying to 5% of decisions and flipping none
+## of them, and that is a statement about the whole match: it cannot say whether
+## the counter is judged to be off because the window is closed or because the
+## side that lost it was never up the pitch. So the population here is the
+## decision, split at the window, and the distribution is of the number the two
+## constants are multiplied through — not of the constants, which are known.
+##
+## The same one-way contract as every other tally in this file: written as the
+## engine passes, never read back by it.
+const BREAK_BUCKETS := [0.05, 0.25, 0.50, 0.75]
+
 ## Which term an option that was on the list lost on.
 ##
 ## `received` in the off-ball table says a run was not found. It cannot say
@@ -169,7 +202,7 @@ var exposure_sum := 0.0
 var exposure_line := 0.0
 var exposure_n := 0.0
 
-## The break after a regain, as the note above `SimPassOptions.BREAK_BUCKETS`
+## The break after a regain, as the note above `BREAK_BUCKETS`
 ## describes: decisions, those inside the window, the sums of the three terms,
 ## and a histogram over the buckets.
 var break_decisions := 0.0
@@ -180,7 +213,7 @@ var break_secure_sum := 0.0
 var break_hist := PackedInt32Array()
 
 ## Which gate refused a man running in behind, indexed by
-## `SimPassOptions.BEHIND_GATES`.
+## `BEHIND_GATES`.
 var behind_gate := PackedFloat32Array()
 
 ## The same tally again, committed runners only. The full population answers for
@@ -199,9 +232,9 @@ func _init() -> void:
 	rare_offered.resize(RARE_ACTS.size())
 	rare_played.resize(RARE_ACTS.size())
 	lost.resize(SimDecision.Action.size() * LOST_STRIDE)
-	break_hist.resize(SimPassOptions.BREAK_BUCKETS.size() + 1)
-	behind_gate.resize(SimPassOptions.BEHIND_GATES.size())
-	behind_gate_run.resize(SimPassOptions.BEHIND_GATES.size())
+	break_hist.resize(BREAK_BUCKETS.size() + 1)
+	behind_gate.resize(BEHIND_GATES.size())
+	behind_gate_run.resize(BEHIND_GATES.size())
 	calib.resize(SimDecision.Action.size() * (CALIB_BUCKETS.size() + 1) * CAL_SLOTS)
 	calib_parts.resize(SimDecision.Action.size() * CALIB_KIND_STRIDE)
 
@@ -387,3 +420,83 @@ func note_rare(which: int, played: bool) -> void:
 	rare_offered[which] += 1
 	if played:
 		rare_played[which] += 1
+
+
+## Per player, for the decision being built. -1 is a man who is not making the run
+## and is therefore not part of the population at all.
+var _behind_state := PackedInt32Array()
+var _behind_running := PackedInt32Array()
+
+
+## Opens the population for one decision: every teammate who could be played in
+## behind, filed as unseen until the pass loop reaches him.
+##
+## **The population has to be wider than the gates it measures, and it was not.**
+## It opened on `is_running_in_behind`, which is a *committed* run — and a
+## committed man passes `moving_on` by construction, so `not moving forward yet`
+## could never fire, and the whole projected branch of the candidate was invisible
+## to the one instrument built to explain a missing ball in behind. That branch is
+## the one this thread found aiming a flat 12.6 m ahead of a man whatever he was
+## doing: broken, and unmeasurable, in the same place.
+##
+## So it opens on football instead of on a flag: an outfield teammate ahead of the
+## ball is a man who could be played in behind, whatever the off-ball layer has
+## decided about him. A committed runner joins whatever his position, because a run
+## can begin from level with the ball. `not a runner` is the big bucket that
+## results and that is the honest answer for most of them — a full-back ahead of
+## the ball is not who a through ball is for, and the gates are ordered so the
+## interesting ones still read underneath it.
+func open_behind_gates(ctx: SimContext, player: SimPlayer) -> void:
+	if _behind_state.size() != ctx.players.size():
+		_behind_state.resize(ctx.players.size())
+		_behind_running.resize(ctx.players.size())
+	if behind_gate.size() != BEHIND_GATES.size():
+		behind_gate.resize(BEHIND_GATES.size())
+	if behind_gate_run.size() != BEHIND_GATES.size():
+		behind_gate_run.resize(BEHIND_GATES.size())
+	for i in _behind_state.size():
+		_behind_state[i] = -1
+		_behind_running[i] = 0
+	var dir := ctx.pitch.attack_dir(player.team)
+	for mate_id in ctx.teammate_ids(player.team):
+		if mate_id == player.id:
+			continue
+		var mate := ctx.players[mate_id]
+		if mate.is_keeper:
+			continue
+		var ahead := (mate.pos.x - ctx.ball.pos.x) * dir > 0.0
+		if ahead or SimOffBall.is_running_in_behind(ctx, mate):
+			_behind_state[mate_id] = BEHIND_UNSEEN
+			if SimOffBall.is_running_in_behind(ctx, mate):
+				_behind_running[mate_id] = 1
+
+
+func note_behind_gate(mate_id: int, gate: int) -> void:
+	if mate_id >= 0 and mate_id < _behind_state.size() and _behind_state[mate_id] >= 0:
+		_behind_state[mate_id] = gate
+
+
+## And files them, once the whole shortlist has been walked.
+func close_behind_gates() -> void:
+	for i in _behind_state.size():
+		if _behind_state[i] >= 0:
+			behind_gate[_behind_state[i]] += 1.0
+			if i < _behind_running.size() and _behind_running[i] == 1:
+				behind_gate_run[_behind_state[i]] += 1.0
+			_behind_state[i] = -1
+
+
+func note_break(on: float, exposed: float, secure: float, regain: float) -> void:
+	break_decisions += 1.0
+	if regain <= 0.0:
+		return
+	if break_hist.size() != BREAK_BUCKETS.size() + 1:
+		break_hist.resize(BREAK_BUCKETS.size() + 1)
+	break_in_window += 1.0
+	break_on_sum += on
+	break_exposed_sum += exposed
+	break_secure_sum += secure
+	var b := 0
+	while b < BREAK_BUCKETS.size() and on >= float(BREAK_BUCKETS[b]):
+		b += 1
+	break_hist[b] += 1

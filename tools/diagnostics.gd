@@ -1712,7 +1712,7 @@ static func _offering(ctx: SimContext) -> void:
 		# What the ball to a man on each kind of run was priced at, averaged over
 		# every candidate aimed at one. `gap` is how far below the winning score
 		# it sat; the four columns before it say which half of the score did it.
-		var cols := SimOffBall.PRICED_COLS
+		var cols := SimOffBallTally.PRICED_COLS
 		if ctx.tallies.off_ball.priced.size() >= SimOffBall.KIND_NAMES.size() * cols:
 			print("    and what the ball to him was priced at  (mean over the candidates aimed at him)")
 			print("    %-10s %8s %7s %7s %7s %6s %9s   %6s %7s %5s %6s   %5s %6s" % [
@@ -1844,7 +1844,7 @@ static func _why_no_ball_in_behind(t: SimTallies) -> void:
 	print("\nA man could be played in behind  (%d men ahead of the ball while somebody decided)" % int(total))
 	var parts := PackedStringArray()
 	for i in t.decision.behind_gate.size():
-		parts.append("%s %.0f%%" % [SimPassOptions.BEHIND_GATES[i],
+		parts.append("%s %.0f%%" % [SimDecisionTally.BEHIND_GATES[i],
 			100.0 * t.decision.behind_gate[i] / total])
 	print("    %s" % ",  ".join(parts))
 	print("    the first gate that refused him, in the order the gates are applied")
@@ -1855,7 +1855,7 @@ static func _why_no_ball_in_behind(t: SimTallies) -> void:
 		var rparts := PackedStringArray()
 		for i in t.decision.behind_gate_run.size():
 			if t.decision.behind_gate_run[i] > 0.0:
-				rparts.append("%s %.0f%%" % [SimPassOptions.BEHIND_GATES[i],
+				rparts.append("%s %.0f%%" % [SimDecisionTally.BEHIND_GATES[i],
 					100.0 * t.decision.behind_gate_run[i] / run_total])
 		print("    of those on a committed run (%d):  %s" % [int(run_total), ",  ".join(rparts)])
 	if t.decision.behind_reach_n > 0:
@@ -2236,12 +2236,12 @@ static func _after_the_regain(t: SimTallies) -> void:
 		for i in t.decision.break_hist.size():
 			var label := ""
 			if i == 0:
-				label = "under %.2f" % float(SimPassOptions.BREAK_BUCKETS[0])
-			elif i == SimPassOptions.BREAK_BUCKETS.size():
-				label = "%.2f up" % float(SimPassOptions.BREAK_BUCKETS[i - 1])
+				label = "under %.2f" % float(SimDecisionTally.BREAK_BUCKETS[0])
+			elif i == SimDecisionTally.BREAK_BUCKETS.size():
+				label = "%.2f up" % float(SimDecisionTally.BREAK_BUCKETS[i - 1])
 			else:
-				label = "%.2f-%.2f" % [float(SimPassOptions.BREAK_BUCKETS[i - 1]),
-					float(SimPassOptions.BREAK_BUCKETS[i])]
+				label = "%.2f-%.2f" % [float(SimDecisionTally.BREAK_BUCKETS[i - 1]),
+					float(SimDecisionTally.BREAK_BUCKETS[i])]
 			cells.append("%s %.0f%%" % [label, 100.0 * float(t.decision.break_hist[i]) / w])
 		print("    %s" % "   ".join(cells))
 

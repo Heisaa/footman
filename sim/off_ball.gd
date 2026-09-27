@@ -293,17 +293,6 @@ const BOX_EASE_NAMES := ["holding", "attacking the cross"]
 const MEET_EASE_NAMES := ["holding", "meeting the ball"]
 
 
-static func _note_choice(ctx: SimContext, kind: int, total: float) -> void:
-	ctx.tallies.off_ball.chose_men += 1
-	for i in KIND_NAMES.size():
-		if _weights[i] <= 0.0:
-			continue
-		ctx.tallies.off_ball.chose_seen[i] += 1
-		ctx.tallies.off_ball.chose_share[i] += _weights[i] / total
-	if kind >= 0:
-		ctx.tallies.off_ball.chose_won[kind] += 1
-
-
 ## Scratch for one assignment pass, reused so the path allocates nothing.
 static var _pick_ids := PackedInt32Array()
 static var _pick_kinds := PackedInt32Array()
@@ -871,7 +860,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	for i in KIND_NAMES.size():
 		total += _weights[i]
 	if total > 0.0:
-		_note_choice(ctx, kind, total)
+		ctx.tallies.off_ball.note_choice(kind, total, _weights)
 	if kind == NONE:
 		return
 	# What a man already drifting is allowed to change his mind to. Anything else
@@ -892,45 +881,6 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	_pick_kinds.insert(at, kind)
 	_pick_gains.insert(at, gain)
 	_pick_points.insert(at, _points[kind])
-
-
-## What the man on the ball made of this offer, written from `SimDecision` as it
-## weighs its candidates: `share` is this ball's share of the softmax.
-##
-## One-way, like the rest of the tallies. Nothing in `sim/` reads it back and it
-## never touches `ctx.rng`, so a match runs identically whether or not anyone is
-## looking at it.
-static func note_offer(ctx: SimContext, mate_id: int, share: float, succ := 0.0, gain := 0.0,
-		loss := 0.0, bias := 0.0, gap := 0.0, space := 0.0, in_time := 0.0,
-		lane := 0.0, struck := 0.0, run := 0.0, marker := 0.0) -> void:
-	if mate_id < 0 or mate_id >= ctx.offer_intent.size() or ctx.offer_intent[mate_id] == NONE:
-		return
-	ctx.tallies.off_ball.live_offered[mate_id] = 1
-	ctx.tallies.off_ball.live_best_weight[mate_id] = maxf(ctx.tallies.off_ball.live_best_weight[mate_id], share)
-	# And what the ball to him was priced at, so a run that is offered and never
-	# played can be read for the term that beat it rather than argued about.
-	var kind: int = ctx.offer_intent[mate_id]
-	if ctx.tallies.off_ball.priced.size() < KIND_NAMES.size() * PRICED_COLS:
-		ctx.tallies.off_ball.priced.resize(KIND_NAMES.size() * PRICED_COLS)
-	var base := kind * PRICED_COLS
-	ctx.tallies.off_ball.priced[base] += 1.0
-	ctx.tallies.off_ball.priced[base + 1] += succ
-	ctx.tallies.off_ball.priced[base + 2] += gain
-	ctx.tallies.off_ball.priced[base + 3] += loss
-	ctx.tallies.off_ball.priced[base + 4] += bias
-	ctx.tallies.off_ball.priced[base + 5] += gap
-	ctx.tallies.off_ball.priced[base + 6] += space
-	ctx.tallies.off_ball.priced[base + 7] += in_time
-	ctx.tallies.off_ball.priced[base + 8] += lane
-	ctx.tallies.off_ball.priced[base + 9] += struck
-	ctx.tallies.off_ball.priced[base + 10] += run
-	ctx.tallies.off_ball.priced[base + 11] += marker
-
-
-## Per kind: n, success, gain, loss, bias, the gap to the winning score, the four
-## parts of success, how far the receiver was from the point, and how near his
-## closest opponent stood.
-const PRICED_COLS := 12
 
 
 ## A run authored from outside the assignment loop: `SimScenarios` planting a
@@ -1227,7 +1177,7 @@ static func _behind_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector
 	ctx.tallies.off_ball.behind_why[8] += 1
 	var point := Vector3(depth * dir, 0.0, _channel_z(ctx, p, team, line, dir))
 	point = ctx.pitch.clamp_to_pitch(point, 2.0)
-	_note_channel(ctx, team, point, line, dir)
+	ctx.tallies.off_ball.note_channel(ctx, team, point, line, dir)
 	return point
 
 
@@ -1278,20 +1228,6 @@ static func _channel_z(ctx: SimContext, p: SimPlayer, team: int, line: float, di
 	if best > BEHIND_CHANNEL_DRIFT:
 		return fallback
 	return best_z
-
-
-static func _note_channel(ctx: SimContext, team: int, point: Vector3, line: float, dir: float) -> void:
-	var nearest := INF
-	for oid in ctx.opponent_ids(team):
-		var o := ctx.players[oid]
-		if not o.on_pitch or o.is_keeper:
-			continue
-		if absf(o.pos.x * dir - line) > BEHIND_LINE_BAND:
-			continue
-		nearest = minf(nearest, absf(o.pos.z - point.z))
-	if not is_inf(nearest):
-		ctx.tallies.off_ball.behind_gap_sum += nearest
-		ctx.tallies.off_ball.behind_gap_n += 1
 
 
 ## How far a man will run to attack a cross -- a late run from midfield

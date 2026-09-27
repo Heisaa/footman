@@ -360,22 +360,6 @@ static func break_on(ctx: SimContext, player: SimPlayer, regain: float) -> float
 	return regain * clampf((exposed - 1.0) / maxf(EXPOSURE_MAX - 1.0, 0.01), 0.0, 1.0)
 
 
-static func note_break(ctx: SimContext, on: float, exposed: float, secure: float, regain: float) -> void:
-	ctx.tallies.decision.break_decisions += 1.0
-	if regain <= 0.0:
-		return
-	if ctx.tallies.decision.break_hist.size() != SimPassOptions.BREAK_BUCKETS.size() + 1:
-		ctx.tallies.decision.break_hist.resize(SimPassOptions.BREAK_BUCKETS.size() + 1)
-	ctx.tallies.decision.break_in_window += 1.0
-	ctx.tallies.decision.break_on_sum += on
-	ctx.tallies.decision.break_exposed_sum += exposed
-	ctx.tallies.decision.break_secure_sum += secure
-	var b := 0
-	while b < SimPassOptions.BREAK_BUCKETS.size() and on >= float(SimPassOptions.BREAK_BUCKETS[b]):
-		b += 1
-	ctx.tallies.decision.break_hist[b] += 1
-
-
 ## What a ball played forward on the break is multiplied by. Applied to the
 ## through ball and to a lofted ball that actually goes somewhere, never to the
 ## square one, which is what `secure` is for.

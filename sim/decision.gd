@@ -1070,7 +1070,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	for i in n:
 		total += _weights[i]
 	# What each man offering for it was worth, back to the layer that sent him.
-	# A tally and nothing else -- see `SimOffBall.note_offer`.
+	# A tally and nothing else -- see `SimOffBallTally.note_offer`.
 	if total > 0.0:
 		var best := -INF
 		for i in n:
@@ -1080,7 +1080,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 			if offer >= 0:
 				var at := i * PARTS
 				var has_parts := cand_parts.size() >= at + PARTS
-				SimOffBall.note_offer(ctx, offer, _weights[i] / total,
+				ctx.tallies.off_ball.note_offer(ctx, offer, _weights[i] / total,
 					float(candidates[i]["success"]), float(candidates[i]["gain"]),
 					float(candidates[i]["loss"]), float(candidates[i].get("bias", 1.0)),
 					_scores[i] - best,

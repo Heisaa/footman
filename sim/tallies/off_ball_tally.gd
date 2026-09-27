@@ -2,6 +2,11 @@ class_name SimOffBallTally
 extends RefCounted
 ## Whole-match tallies of the off-ball module. See `SimTallies`.
 
+## Per kind: n, success, gain, loss, bias, the gap to the winning score, the four
+## parts of success, how far the receiver was from the point, and how near his
+## closest opponent stood.
+const PRICED_COLS := 12
+
 ## Per-match tallies by kind: how many of each were made, how many ended with
 ## the ball at that player's feet, and how far he ran to offer.
 ##
@@ -141,7 +146,7 @@ var live_best_weight := PackedFloat32Array()
 var rest_kind := PackedInt32Array()
 var live_born := PackedInt32Array()
 
-## What the ball to each kind of offer was priced at, `SimOffBall.PRICED_COLS`
+## What the ball to each kind of offer was priced at, `PRICED_COLS`
 ## columns a kind, filled by `SimOffBall.note_offer`.
 var priced := PackedFloat32Array()
 
@@ -235,7 +240,7 @@ func start(n: int) -> void:
 	chose_won.resize(SimOffBall.KIND_NAMES.size())
 	chose_blocked.resize(SimOffBall.KIND_NAMES.size())
 	chose_men = 0
-	priced.resize(SimOffBall.KIND_NAMES.size() * SimOffBall.PRICED_COLS)
+	priced.resize(SimOffBall.KIND_NAMES.size() * PRICED_COLS)
 	for i in priced.size():
 		priced[i] = 0.0
 	for i in SimOffBall.KIND_NAMES.size():
@@ -251,3 +256,61 @@ func start(n: int) -> void:
 		chose_share[i] = 0.0
 		chose_won[i] = 0
 		chose_blocked[i] = 0
+
+
+func note_choice(kind: int, total: float, weights: PackedFloat32Array) -> void:
+	chose_men += 1
+	for i in SimOffBall.KIND_NAMES.size():
+		if weights[i] <= 0.0:
+			continue
+		chose_seen[i] += 1
+		chose_share[i] += weights[i] / total
+	if kind >= 0:
+		chose_won[kind] += 1
+
+
+## What the man on the ball made of this offer, written from `SimDecision` as it
+## weighs its candidates: `share` is this ball's share of the softmax.
+##
+## One-way, like the rest of the tallies. Nothing in `sim/` reads it back and it
+## never touches `ctx.rng`, so a match runs identically whether or not anyone is
+## looking at it.
+func note_offer(ctx: SimContext, mate_id: int, share: float, succ := 0.0, gain := 0.0,
+		loss := 0.0, bias := 0.0, gap := 0.0, space := 0.0, in_time := 0.0,
+		lane := 0.0, struck := 0.0, run := 0.0, marker := 0.0) -> void:
+	if mate_id < 0 or mate_id >= ctx.offer_intent.size() or ctx.offer_intent[mate_id] == SimOffBall.NONE:
+		return
+	live_offered[mate_id] = 1
+	live_best_weight[mate_id] = maxf(live_best_weight[mate_id], share)
+	# And what the ball to him was priced at, so a run that is offered and never
+	# played can be read for the term that beat it rather than argued about.
+	var kind: int = ctx.offer_intent[mate_id]
+	if priced.size() < SimOffBall.KIND_NAMES.size() * PRICED_COLS:
+		priced.resize(SimOffBall.KIND_NAMES.size() * PRICED_COLS)
+	var base := kind * PRICED_COLS
+	priced[base] += 1.0
+	priced[base + 1] += succ
+	priced[base + 2] += gain
+	priced[base + 3] += loss
+	priced[base + 4] += bias
+	priced[base + 5] += gap
+	priced[base + 6] += space
+	priced[base + 7] += in_time
+	priced[base + 8] += lane
+	priced[base + 9] += struck
+	priced[base + 10] += run
+	priced[base + 11] += marker
+
+
+func note_channel(ctx: SimContext, team: int, point: Vector3, line: float, dir: float) -> void:
+	var nearest := INF
+	for oid in ctx.opponent_ids(team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		if absf(o.pos.x * dir - line) > SimOffBall.BEHIND_LINE_BAND:
+			continue
+		nearest = minf(nearest, absf(o.pos.z - point.z))
+	if not is_inf(nearest):
+		behind_gap_sum += nearest
+		behind_gap_n += 1
