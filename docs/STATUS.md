@@ -21,10 +21,10 @@ matters.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh
-  animation-study` loops the groups in `presentation/animation_study.gd`. What
-  needs work and what is not built is `docs/BACKLOG.md`, *The animation pass*.
-  The scan is drawn: the sim's look over the shoulder turns the neck and chest
-  (`pose_scan`, group 11).
+  animation-study` loops the groups in `presentation/animation_study.gd` and
+  `./run.sh clip` records them for the owner to watch away from a screen.
+  What is built, what needs work and what is not built is `docs/BACKLOG.md`,
+  *The animation pass*.
 
 ## Known rough
 

@@ -318,85 +318,42 @@ Every pose is procedural: one function per `SimConsts.Anim` state in
 `presentation/match_view_3d.gd`, laid over the gait, with the leg contact
 solver for boots on the ball and the turf. The `.glb` carries the sixteen
 joints and no clips; Blender (`art/`) builds the figure, not the motion.
-`./run.sh animation-study` loops eleven groups; `pose-audit` is clean on seed
-1 (2026-09-27). Order within the pass: how often it is on screen, then how
-wrong it looks.
+`./run.sh animation-study` loops eighteen groups and `./run.sh clip` records
+any of them, or a bookmark, to an `.mp4`.
 
-### Built and needing work
+The sim publishes observations for the poses and reads none of them back:
+the scan, the strike's style, a ball in the air about to reach a man, body
+contacts, the keeper's dive point and each man's gesture
+(`SimSnapshot.player_scan_*`, `_strike_style`, `_aerial_*`, `_bump_*`,
+`_dive_at`, `_gesture`). Built on them and waiting on the owner's eye in a
+match: heads on the ball and the scan, the jog's flight, tiredness in the
+run, a man standing, kicks by style, take-off before a header, directional
+falls and get-ups, the brace and the knock in a contest, the block, the
+keeper's set, dive, diving catch and get-up, the keeper's overarm throw,
+gestures and reactions, celebrations per man.
 
-1. **The head never looks at the ball.** It faces the hips except during a
-   scan, so twenty-two men stand watching nothing. The one change that
-   touches every frame.
-2. **The jog looks tiptoed** (owner, 2026-09-27, from the group 11 clip).
-   Likely the ankle push and lift (`GAIT_ANKLE_PUSH`, `GAIT_ANKLE_LIFT`) or
-   the bob at jogging pace; unmeasured.
-3. **The kick is one shape** (`_pose_kick`), scaled by force: shot, cross,
-   clearance, lofted pass and chip swing the same leg. Missing: the laces
-   over the ball for a drive, the wrap across the body for a cross, the
-   scoop under it for a chip, the boot surface matched to the strike.
-4. **Header and jump start at the top of the leap** (`_pose_header`,
-   `_pose_jump`): contact is the first frame, so the figure is lifted to the
-   apex in one frame and falls from there. Needs a take-off before contact,
-   which needs an intended-header observation from the sim, like
-   `player_receive_*` for the ground ball. A header also nods forward
-   whichever way the ball went off his head, and a standing nod, a flick-on
-   and a diving header are one pose.
-5. **The fall is always forward onto his face** (`_pose_fall`), and the
-   get-up is always from the front. A trip, a shove from the side and a man
-   hauled back all fall the same way. `STUMBLE` follows his own travel
-   because the sim gives no contact direction; a fall needs one.
-6. **The tackle does not show its outcome** (`_pose_tackle`): won, missed and
-   beaten look the same. The slide keeps no hand or hip on the turf.
-7. **The keeper's dive** (`_pose_dive`) rolls the whole figure a fixed 1.35
-   rad about the feet with a sine hop. No push off the near foot, no hands
-   to the ball's point, no low collapse against a high stretch, no landing or
-   get-up, and a save and a miss look alike. The catch (`_pose_catch`) sets
-   arm angles by height and does not put the hands on the ball.
-8. **The punch is always the right fist** (`_pose_punch`).
-9. **The keeper's throw is the throw-in** (`THROW`): two hands over the head.
-   Distribution wants an overarm throw on one arm and a roll.
-10. **Celebrate and dejected are one pose each, in step**: every man on the
-   side starts it the same tick, so the team hops in unison.
-11. **Protest's head wobbles**: `_pose_protest` swings the neck's roll, the
-    same mistake the hold's fake scan made. A shake is the yaw.
-12. **The keeper's hold sways his head on a clock** (`_pose_keeper_hold`):
-    the sim does not scan for a keeper, so the view makes it up.
-13. **The volley** (`_pose_volley`) raises the leg to a fixed height whatever
-    the ball's, and writes the joints outright, so it snaps in from the run.
-14. **The chest has no preparation**: it starts at contact, for the same
-    reason as the header.
-15. **Touches snap the body and some balls go behind him** -- the act audit's
-    entries above. Presentation draws what the sim publishes; the fix is
-    there, and a back-heel is not a pose until the sim chooses one.
+### Needing work
+
+1. **Touches snap the body and some balls go behind him** -- the act audit's
+   entries above. The view draws what the sim publishes; the fix is there,
+   and a back-heel or a drag-back is not a pose until the sim chooses one.
+2. **The standing catch** (`_pose_catch`) sets arm angles by height and does
+   not put the hands on the ball.
+3. **The slide** keeps no hand or hip on the turf.
+4. **The keeper's hold** sways his head on a clock of the view's own: the
+   sim does not scan for a keeper.
+5. **The runner's raised arm** is always the R arm, whichever side the
+   camera sees.
 
 ### Not built
 
-In rough order of how much of the match they would change:
-
-1. **Attention**: the head on the ball, turned by the neck within its range,
-   the chest past it; a scan breaks it and comes back (1 above).
-2. **Fatigue in the gait.** §9.5 wants tiredness in the body; stamina only
-   reaches the face (`face_for_anim`) and the hands-on-knees `EXHAUSTED`.
-   A tired run is heavier and more upright, the arms lower.
-3. **A standing man.** Weight shifts, a ready stance before a ball comes, hands
-   on hips at a stoppage. Standing now is a statue.
-4. **The keeper set**: crouched, hands out, weight forward, settled before
-   the shot, and the side-shuffle along his line. He uses the outfield gait.
-5. **Shot blocks**: the turned back, the leg thrown out, the spread lunge
-   (`Touch.BLOCK`, `BLOCK_LUNGE` exist; there is no pose for them).
-6. **The paired challenge**: two men shoulder to shoulder, braced at the
-   same tick, and the one who loses it knocked off his line.
-7. **Keeper parry and tip-over** (`Touch.KEEPER_PARRY`): the hand to the
-   ball and the ball away off it.
-8. **Calls and gestures**: an arm up for the ball, a point to the space, the
-   offside-trap arm, the keeper organising his wall. Legibility (§9.5).
-9. **Reactions**: hands on head after a miss, an appeal for a foul or
-   offside, applause of a pass, a keeper's shout at his defence.
-10. **Set pieces**: the corner taker's arm raised, the wall covering up, the
-    throw-in picked up and walked to, the run-up placed behind a free kick.
-11. **Getting up from a keeper's dive, from the back and the side.**
-12. **Control variants**: thigh control of a dropping ball; the outside of
-    the foot and the drag-back in the dribble.
+1. **The throw-in's approach**: picked up and walked to the line. The sim
+   starts the wind-up at the pick-up.
+2. **Applause, a shout at the defence, the keeper's parry hand** placed on
+   the ball rather than reaching along the dive.
+3. **Hands on the head.** This figure's arms are about as long as its head is
+   wide and cannot reach it; dejection crouches or puts the hands on the hips
+   instead.
 
 ## Pass density
 
