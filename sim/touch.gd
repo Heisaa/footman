@@ -429,7 +429,7 @@ static func _anim_for(player: SimPlayer, kind: int, speed: float, height: float)
 ## second for a long ball or a hard shot, a sixth for a ball rolled to feet.
 ## None for a first-time strike -- its backlift was the flight he watched,
 ## and `SimDecision.readiness` already counts it. The price
-## (`SimPassOptions._add_passes`, `expected_goals`) and the act
+## (`SimPassOptions.add_passes`, `expected_goals`) and the act
 ## (`SimExecution.wind_up`) read this one function.
 const WINDUP_ROLLED := 0.15
 const WINDUP_DRIVEN := 0.3
@@ -722,7 +722,7 @@ const CROSS_CURL_SIGMA := 9.0
 const SHOT_CURL := 1.9
 const SHOT_CURL_SIGMA := 1.3
 ## And the bend a shot *means*, when the decision layer has found a blocker the
-## curl takes out of the corridor (`SimShotOptions._add_shot`). `SHOT_CURL` is
+## curl takes out of the corridor (`SimShotOptions.add_shot`). `SHOT_CURL` is
 ## shape -- the small bend every strike carries; this is intent, a footballer's
 ## whip, and it bows a 20 m shot about half a metre (`SimBallistics.curl_bow`)
 ## -- a ball around a body. Technique scales it before it gets here. Starting
@@ -906,7 +906,7 @@ static func cross_flight(distance: float) -> float:
 ## A cross has two flights and the engine had one. The whipped one above beats
 ## the goalkeeper to the spot; this one buys a man time to get there, and it is
 ## the ball that goes over a defender's head onto somebody arriving at the far
-## post. Which of them is struck is not a taste -- `SimPassOptions._add_crosses`
+## post. Which of them is struck is not a taste -- `SimPassOptions.add_crosses`
 ## fits the flight to how long the man it is for actually needs, so the ball is
 ## aimed at where he is going to be in time as well as in space (owner,
 ## 2026-08-23: *they should be aimed at where team mates are going to end up*).
@@ -1180,7 +1180,7 @@ static func _perturb(ctx: SimContext, vel: Vector3, sigma_rad: float, weight_sig
 ## distance measured against the pitch: the ball ends up `ahead` metres from
 ## where it was struck, whoever struck it and however fast he was going.
 ##
-## Without this a hold was the one and the other at once. `SimHoldOptions._add_hold`
+## Without this a hold was the one and the other at once. `SimHoldOptions.add_hold`
 ## reads its gain and its loss at the player's own position -- a pitch-frame
 ## claim, "the ball stays here" -- and the touch was then struck at his own speed
 ## plus the 2.3 m/s that opens a metre of daylight. Measured on seed 2 at
@@ -1583,7 +1583,7 @@ static func _log_shot(ctx: SimContext, player: SimPlayer, from: Vector3, aim_poi
 ## statics rather than returned, so the decision layer can ask the question
 ## without allocating and without a second copy of the model.
 ##
-## The decision layer has to ask it. `SimHoldOptions._add_hold` scores a first touch
+## The decision layer has to ask it. `SimHoldOptions.add_hold` scores a first touch
 ## as keeping the ball, and where the ball ends up decides what that is worth --
 ## so the two layers have to agree about where that is. `docs/INVARIANTS.md` has
 ## the general case: the layer that scores an action and the layer that performs
@@ -1637,7 +1637,7 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 	# as well not have been read.
 	#
 	# It is also the disagreement `docs/INVARIANTS.md` warns about, in its clearest form
-	# yet: `SimPassOptions._shortlist` prices the same man's control of the same ball
+	# yet: `SimPassOptions.shortlist` prices the same man's control of the same ball
 	# at `lerpf(0.72, 0.99, first_touch)` when deciding whether to pass it to him,
 	# while this graded what he then did with it at 0.02. One of the two was
 	# wrong, and it was not the one calibrated against a footballer.
@@ -1864,7 +1864,7 @@ static func chest(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> vo
 ## first touch is the one act in the engine whose whole point is that it
 ## sometimes gets away from a man, and the spread around this is wide by design.
 ##
-## It exists because `SimHoldOptions._add_hold` scores a first touch as *not moving
+## It exists because `SimHoldOptions.add_hold` scores a first touch as *not moving
 ## the ball*, which was true of nothing: measured on seed 7 at ten minutes, an
 ## ordinary one leaves 2.6 to 3.5 m/s on it, which is one to two and a half
 ## metres of grass. The same frame confusion the settling touch had, a quarter

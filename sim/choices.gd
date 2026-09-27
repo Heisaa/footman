@@ -56,8 +56,8 @@ const R_PLAYED := 5
 ##
 ## The distinction a chain lives on. A cross that was never a candidate and a cross
 ## that was scored and beaten are the same absence in every count in the project,
-## and the fixes are in different functions -- the first is `_add_passes` not
-## offering it, the second is what it is worth once offered. `SimDecision.lost`
+## and the fixes are in different functions -- the first is `SimPassOptions.add_passes` not
+## offering it, the second is what it is worth once offered. `SimDecisionTally.lost`
 ## draws that line already but only in aggregate over a match, so it cannot say
 ## which *situations* went unserved.
 const R_KINDS := 6

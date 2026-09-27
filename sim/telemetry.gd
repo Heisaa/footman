@@ -30,7 +30,7 @@ enum Ev {
 	## these are ints in a hashed log, and renumbering the enum would move every
 	## digest for nothing.
 	POSSESSION_END,
-	## A body sold without the ball (`SimCarryOptions._add_feint`). Appended, as above.
+	## A body sold without the ball (`SimCarryOptions.add_feint`). Appended, as above.
 	FEINT,
 	## A body thrown at a shot (`SimDuel.commit_blocks`), hit or miss. Appended.
 	BLOCK_LUNGE,

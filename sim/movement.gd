@@ -809,7 +809,7 @@ static func _recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 				and SimDuel.ball_news_age(ctx, p) < p.reaction:
 			var going := SimConsts.horizontal_length(p.vel)
 			p.move_speed_cap = minf(p.move_speed_cap, maxf(p.max_speed() * UNSEEN_PACE, going))
-		# A shield is a body between the man and the ball. `_play_hold` chose
+		# A shield is a body between the man and the ball. `SimExecution.play_hold` chose
 		# it; this is where it is made: the hips turned away from the
 		# challenger, and the pace held under the strafe cap so they stay
 		# there. `SimDuel.shielded` reads the body it actually got.
@@ -1260,7 +1260,7 @@ static func _carry_pace(ctx: SimContext, p: SimPlayer) -> float:
 ## can look down each probe as far as this will run him: a station that
 ## priced a four-metre carry for a man stood in front of fifteen metres of
 ## open lane was the decision layer not knowing what the movement layer was
-## about to do with it (`SimCarryOptions._add_dribbles`).
+## about to do with it (`SimCarryOptions.add_dribbles`).
 static func carry_pace_for(ctx: SimContext, p: SimPlayer, heading: Vector3) -> float:
 	var open := ctx.pitch.run_room(p.pos, heading, 1.0)
 	for j in ctx.opponent_ids(p.team):

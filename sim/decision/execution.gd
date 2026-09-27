@@ -6,7 +6,7 @@ extends RefCounted
 # --- Execution --------------------------------------------------------------
 
 
-static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrolled: bool) -> void:
+static func execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrolled: bool) -> void:
 	var action: int = c["action"]
 	match action:
 		SimDecision.Action.SHOOT, SimDecision.Action.GROUND_PASS, SimDecision.Action.THROUGH_BALL, SimDecision.Action.LOFTED_PASS, SimDecision.Action.CROSS:
@@ -19,8 +19,8 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 				strike(ctx, player, c)
 		SimDecision.Action.DRIBBLE:
 			if c.has("opening"):
-				SimDecision._note_rare(ctx, SimDecision.RARE_OPENING, true)
-			if SimCarryOptions._try_beat(ctx, player, c["dir"]):
+				SimDecision.note_rare(ctx, SimDecision.RARE_OPENING, true)
+			if SimCarryOptions.try_beat(ctx, player, c["dir"]):
 				return  # The cut drew the foul; play is stopping.
 			SimTouch.dribble(ctx, player, c["dir"], c["space"], float(c.get("push", 0.0)), float(c.get("away", 0.0)), float(c.get("max_ahead", INF)))
 			player.move_target = c["point"]
@@ -30,7 +30,7 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 			# the man rolled for now: he has committed, and what he has
 			# committed to is settled here. The knock past him is the next
 			# decision's, with the man in recovery and the body to turn back.
-			SimDecision._note_rare(ctx, SimDecision.RARE_FEINT, true)
+			SimDecision.note_rare(ctx, SimDecision.RARE_FEINT, true)
 			var sell: Vector3 = c["sell"]
 			player.look_target = player.pos + sell * 2.0
 			player.touch_cooldown = maxf(player.touch_cooldown, SimDecision.FEINT_HOLD)
@@ -43,7 +43,7 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 				if gap > 1e-3:
 					var closing: float = challenger.vel.dot(
 						SimConsts.horizontal(player.pos - challenger.pos) / gap)
-					SimCarryOptions._beat_roll(ctx, player, challenger, closing, true)
+					SimCarryOptions.beat_roll(ctx, player, challenger, closing, true)
 		SimDecision.Action.CLEAR:
 			SimTouch.clearance(ctx, player, c.get("out", Vector3.INF))
 		SimDecision.Action.SET:
@@ -58,13 +58,13 @@ static func _execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontro
 			ctx.tallies.decision.tally_dummy += 1
 			player.touch_cooldown = maxf(player.touch_cooldown, float(c.get("wait", 0.4)))
 		SimDecision.Action.HOLD:
-			_play_hold(ctx, player, uncontrolled, c.get("dir", Vector3.ZERO))
+			play_hold(ctx, player, uncontrolled, c.get("dir", Vector3.ZERO))
 		_:
-			_play_hold(ctx, player, uncontrolled)
+			play_hold(ctx, player, uncontrolled)
 
 
 ## The strike itself, the moment the ball leaves: the five footed acts of
-## `_execute`, from the ball where it is now. Called by `_execute` for a
+## `execute`, from the ball where it is now. Called by `execute` for a
 ## first-time strike and by `fire` at the end of a wind-up.
 static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 	var xv: float = float(c.get("score", 0.0))
@@ -73,7 +73,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 		SimDecision.Action.SHOOT:
 			# The candidate's signed bend executes, as the pass's does.
 			if c.has("curl"):
-				SimDecision._note_rare(ctx, SimDecision.RARE_TRIVELA if c.get("trivela", false) else SimDecision.RARE_BEND, true)
+				SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA if c.get("trivela", false) else SimDecision.RARE_BEND, true)
 			SimTouch.shot(ctx, player, c["aim"], c["power"], c["first_time"], c["success"],
 				bool(c.get("chip", false)), float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
@@ -81,7 +81,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 			# The candidate's signed bend executes -- never `curl_for` re-read
 			# here, where the foot could disagree with the one that was priced.
 			if c.has("curl"):
-				SimDecision._note_rare(ctx, SimDecision.RARE_TRIVELA if c.get("trivela", false) else SimDecision.RARE_BEND, true)
+				SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA if c.get("trivela", false) else SimDecision.RARE_BEND, true)
 			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"],
 				SimTelemetry.Touch.GROUND_PASS, xv, ft, float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
@@ -161,7 +161,7 @@ static func _strike_kind(c: Dictionary) -> int:
 
 
 ## Where a candidate's strike is going, for the line the body is set on.
-static func _strike_target(c: Dictionary) -> Vector3:
+static func strike_target(c: Dictionary) -> Vector3:
 	return c["aim"] if int(c["action"]) == SimDecision.Action.SHOOT else c["point"]
 
 
@@ -181,7 +181,7 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		"planted": ctx.tick_index}
 	var forecast := ctx.trajectory_now()
 	var at := forecast.position_at(seconds) if forecast.count > 0 else ctx.ball.pos
-	var line := SimConsts.horizontal(_strike_target(c) - at)
+	var line := SimConsts.horizontal(strike_target(c) - at)
 	if line.length_squared() < 1e-6:
 		line = SimConsts.horizontal(player.heading_dir())
 	var line_dir := line.normalized()
@@ -224,12 +224,12 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	var kind := _strike_kind(c)
 	player.anim_sidefoot = kind in [SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.THROUGH_BALL] \
 		and not bool(c.get("trivela", false))
-	var distance := SimConsts.horizontal_length(_strike_target(c) - at)
+	var distance := SimConsts.horizontal_length(strike_target(c) - at)
 	if kind == SimTelemetry.Touch.SHOT:
 		# The bodies in front of the strike read the backlift and throw
 		# themselves now, on the line the ball is forecast to leave on.
 		SimDuel.commit_blocks(ctx, player, at, line.normalized(),
-			SimTouch.shot_speed(player, float(c.get("power", 0.5)), _strike_target(c) - at),
+			SimTouch.shot_speed(player, float(c.get("power", 0.5)), strike_target(c) - at),
 			at.y, 0.0, seconds)
 	elif kind == SimTelemetry.Touch.CROSS:
 		# And the man closing a crosser reads his backlift the same way. The
@@ -355,7 +355,7 @@ static func tick_windups(ctx: SimContext) -> bool:
 ## Plays the hold: a settling touch that leaves the ball where it is.
 ##
 ## The size is the whole of this function, and it used to be `space` 0.15, which
-## is a 2.2 m knock. A hold is scored as the ball *not moving* -- `_add_hold`
+## is a 2.2 m knock. A hold is scored as the ball *not moving* -- `SimHoldOptions.add_hold`
 ## reads its gain and its loss at the player's own feet, and calls itself "safe
 ## but goes nowhere" -- and it was then executed as two metres of ground covered
 ## in a direction no candidate had been scored for. Measured on seed 7, three
@@ -365,7 +365,7 @@ static func tick_windups(ctx: SimContext) -> bool:
 ## Both halves of "he runs into people and off the side of the pitch" are that
 ## number. Nothing on this path asks what is in front of him, nothing asks where
 ## the touchline is, and nothing shortens the touch in the penalty area, because
-## all three of those live in `_add_dribbles` and this is not `_add_dribbles`.
+## all three of those live in `SimCarryOptions.add_dribbles` and this is not `SimCarryOptions.add_dribbles`.
 ## Split by which path played them, the carries that went out of play near a line
 ## were *all* holds, and holds were three times as likely as a scored dribble to
 ## be knocked into a body four to fifteen metres up the lane -- which lost the
@@ -373,12 +373,12 @@ static func tick_windups(ctx: SimContext) -> bool:
 ##
 ## So the hold is a hold: the smallest touch the engine has, which is what makes
 ## the scored option and the played one the same option again. Covering ground is
-## `_add_dribbles`' job, it is offered on every decision, and it is priced.
+## `SimCarryOptions.add_dribbles`' job, it is offered on every decision, and it is priced.
 ## `close_control` is not consulted because it could not bite -- a hold is
 ## already shorter than the touch it would shorten to -- but `carry_room` is,
 ## because a metre played at a line the man is standing on is still a metre too
 ## far.
-static func _play_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
+static func play_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		recv_dir := Vector3.ZERO) -> void:
 	if uncontrolled:
 		# The direction the candidate was scored on (`receive_direction`), so
@@ -405,7 +405,7 @@ static func _play_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 ## the whole of this function's difficulty. A hold is scored as keeping the ball
 ## where it is and then *executed* as a real touch, so whatever direction comes
 ## back here the ball actually travels along it -- a metre now, and two before
-## `_play_hold` made the touch the size the score assumed. Read literally, "away
+## `play_hold` made the touch the size the score assumed. Read literally, "away
 ## from the nearest man" points at one's own goal for as long as he is goal-side
 ## -- which, since the recovery run went in, is most of the time a carrier is
 ## under pressure. Ten holds in a row is then a twenty-metre retreat to one's own
@@ -451,7 +451,7 @@ static func safe_direction(ctx: SimContext, player: SimPlayer, ahead: float) -> 
 
 ## Whether a settling touch this way has the grass to be played at all.
 ##
-## The same question `_add_dribbles` asks of each of its eight probes, and the
+## The same question `SimCarryOptions.add_dribbles` asks of each of its eight probes, and the
 ## same gate: a direction with no room for even the smallest touch is not a
 ## direction the ball can go. Nothing on the hold path asked it, which is why
 ## every carry that went out of play beside a line was one -- the forward branch
@@ -513,8 +513,8 @@ static func _hold_obstacle(ctx: SimContext, player: SimPlayer, forward: Vector3,
 ## given a `bow`, of the curled path over the same chord: offset by
 ## 4*bow*t*(1-t) at each station, positive toward the striker's left
 ## (`SimBallistics.curl_bow`'s sign). The station stays the chord projection,
-## the same approximation `_cut_chance` accepts and says why.
-static func _near_segment(point: Vector3, a: Vector3, b: Vector3, radius: float, bow: float = 0.0) -> bool:
+## the same approximation `SimPassModel.cut_chance` accepts and says why.
+static func near_segment(point: Vector3, a: Vector3, b: Vector3, radius: float, bow: float = 0.0) -> bool:
 	var ab := SimConsts.horizontal(b - a)
 	var length_sq: float = ab.length_squared()
 	if length_sq < 1e-6:
@@ -536,7 +536,7 @@ const ONE_TWO_RETURN := 0.6
 const ONE_TWO_TIME := 1.6
 
 
-static func _one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, tactics: SimTactics) -> float:
+static func one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, tactics: SimTactics) -> float:
 	if not tactics.has_pattern(SimPattern.Kind.ONE_TWO):
 		return 0.0
 	var dir := ctx.pitch.attack_dir(player.team)
@@ -570,7 +570,7 @@ const SHOT_PASS_LENGTH := 0.8
 const CARRY_RUN_SPEED := 2.0
 
 
-static func _carry_facing(player: SimPlayer, dir: Vector3) -> float:
+static func carry_facing(player: SimPlayer, dir: Vector3) -> float:
 	var hips := SimTouch.facing_control(player, dir)
 	var run := SimConsts.horizontal(player.vel)
 	if run.length() < CARRY_RUN_SPEED:

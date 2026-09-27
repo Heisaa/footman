@@ -54,8 +54,8 @@ func _init() -> void:
 		var bow := SimBallistics.curl_bow(meant, d_speed, dist, SimBallistics.BEND_BOW_SHARE)
 		# The plain driven ball is priced on its shape bend now, not the chord.
 		var shape := SimBallistics.curl_bow(meant, d_speed, dist, SimBallistics.DRIVEN_BOW_SHARE)
-		var ls := SimPassModel._lane_survival(ctx, man, from, lead, travel, SimPassModel.FEET_TAIL, -1, shape)
-		var lb := SimPassModel._lane_survival(ctx, man, from, lead, travel, SimPassModel.FEET_TAIL, -1, bow)
+		var ls := SimPassModel.lane_survival(ctx, man, from, lead, travel, SimPassModel.FEET_TAIL, -1, shape)
+		var lb := SimPassModel.lane_survival(ctx, man, from, lead, travel, SimPassModel.FEET_TAIL, -1, bow)
 		lane_s_sum += ls
 		lane_b_sum += lb
 		bow_sum += bow

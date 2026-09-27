@@ -38,14 +38,14 @@ const OPENING_MIN := 0.05
 ## (`reaction_of`), sheds momentum before he can turn (`time_to_arrive`), and
 ## the carrier re-decides every touch cooldown, 0.17 to 0.27 s. What was missing
 ## was a candidate that could see two touches ahead.
-static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer) -> void:
+static func add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer) -> void:
 	if uncontrolled or challenger == null or challenger.recovery_ticks > 0:
 		return
 	if challenger.dist_to(player.pos) > OPENING_RANGE:
 		return
 	# The balls he is blocked from playing, as already scored from here.
 	var blocked: Array[Dictionary] = []
-	for c in SimDecision._candidates:
+	for c in SimDecision.candidates:
 		if int(c["action"]) == SimDecision.Action.THROUGH_BALL or c.get("pullback", false):
 			blocked.append(c)
 	if blocked.is_empty():
@@ -64,7 +64,7 @@ static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# the touch that gets played is the one that was scored.
 		var probe := {}
 		var best := 0.5
-		for c in SimDecision._candidates:
+		for c in SimDecision.candidates:
 			if int(c["action"]) != SimDecision.Action.DRIBBLE or c.has("push") or c.has("opening"):
 				continue
 			var d: float = Vector3(c["dir"]).dot(want)
@@ -90,20 +90,20 @@ static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 			var receiver: SimPlayer = ctx.players[int(c["target"])]
 			var travel := ctx.ballistics.ground_travel_time(distance,
 				ctx.ballistics.ground_pass_speed(distance, float(c["pace"]), ctx.env), ctx.env)
-			var success := SimPassModel._pass_success(ctx, player, landing, point, travel, receiver, true)
+			var success := SimPassModel.pass_success(ctx, player, landing, point, travel, receiver, true)
 			# The lane priced him where he stands. Swap that charge for the one
 			# where he will be.
 			var seg := SimConsts.horizontal(point - landing)
 			var lane_dir := seg / maxf(seg.length(), 0.1)
 			var journey: float = maxf(distance - SimPassModel.LANE_TAIL, distance * 0.5)
-			var now_cut := SimPassModel._cut_chance(ctx, player, challenger, challenger.pos, landing, lane_dir, distance, journey, travel)
-			var then_cut := SimPassModel._cut_chance(ctx, player, challenger, then, landing, lane_dir, distance, journey, travel)
+			var now_cut := SimPassModel.cut_chance(ctx, player, challenger, challenger.pos, landing, lane_dir, distance, journey, travel)
+			var then_cut := SimPassModel.cut_chance(ctx, player, challenger, then, landing, lane_dir, distance, journey, travel)
 			if now_cut < 0.995:
 				success *= (1.0 - then_cut) / (1.0 - now_cut)
 			success = clampf(success, 0.0, 0.99)
 			if success < float(c["success"]) + OPENING_MIN:
 				continue
-			SimDecision._candidates.append({
+			SimDecision.candidates.append({
 				"action": SimDecision.Action.DRIBBLE,
 				"point": landing,
 				# Possession settles where the pass does; that is what the
@@ -125,16 +125,16 @@ static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 				"opening": int(c["action"]),
 				"target": c["target"],
 			})
-			SimDecision._keep_parts()
-			SimDecision._keep_factors()
+			SimDecision.keep_parts()
+			SimDecision.keep_factors()
 			offered = true
 	if offered:
-		SimDecision._note_rare(ctx, SimDecision.RARE_OPENING, false)
+		SimDecision.note_rare(ctx, SimDecision.RARE_OPENING, false)
 
 
 ## The feint: a body turned without the ball, and the knock the other way.
 ##
-## `_try_beat` already rolls a feint from a standstill *inside* a scored touch,
+## `try_beat` already rolls a feint from a standstill *inside* a scored touch,
 ## which is a cut priced as the touch it rides on. This is the act on its own:
 ## the carrier stands, the man is closing on him, and he sells a step at the
 ## man for `FEINT_HOLD`, then knocks it past him on the scored probe across
@@ -145,7 +145,7 @@ static func _add_opening(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 ## quarter of a second later. Offered on both sides, whichever has a probe;
 ## `RARE_FEINT` counts whether it was on the list at all, which is the first
 ## thing to know about it (CLAUDE.md, "a value knob cannot create an option").
-static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer) -> void:
+static func add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer) -> void:
 	if ctx.tallies.decision.feint_gate.size() != FEINT_GATES.size():
 		ctx.tallies.decision.feint_gate.resize(FEINT_GATES.size())
 	if uncontrolled or challenger == null or challenger.recovery_ticks > 0:
@@ -170,7 +170,7 @@ static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, c
 		var want := Vector3(-to_man.z * side, 0.0, to_man.x * side)
 		var probe := {}
 		var best := 0.5
-		for c in SimDecision._candidates:
+		for c in SimDecision.candidates:
 			if int(c["action"]) != SimDecision.Action.DRIBBLE or c.has("push") or c.has("opening"):
 				continue
 			var d: float = Vector3(c["dir"]).dot(want)
@@ -182,7 +182,7 @@ static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, c
 			continue
 		var stood: float = float(probe["success"])
 		var left: float = clampf(stood / maxf(float(probe.get("escape", 1.0)), 0.05), stood, 0.98)
-		SimDecision._candidates.append({
+		SimDecision.candidates.append({
 			"action": SimDecision.Action.FEINT,
 			"point": probe["point"],
 			"end": probe["end"],
@@ -199,12 +199,12 @@ static func _add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, c
 			"seconds": float(probe.get("seconds", SimDecision.DISCOUNT_SECONDS)) + SimDecision.FEINT_HOLD,
 			"odds": odds,
 		})
-		SimDecision._keep_parts()
-		SimDecision._keep_factors()
+		SimDecision.keep_parts()
+		SimDecision.keep_factors()
 		offered = true
 	if offered:
 		ctx.tallies.decision.feint_gate[5] += 1
-		SimDecision._note_rare(ctx, SimDecision.RARE_FEINT, false)
+		SimDecision.note_rare(ctx, SimDecision.RARE_FEINT, false)
 
 
 ## Which test the feint failed, per decision it was asked on. The off-ball
@@ -316,7 +316,7 @@ static func _carry_delivery_gain(ctx: SimContext, player: SimPlayer, target: Vec
 const CARRY_SHOT_BEAT := 0.25
 
 
-static func _carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3) -> float:
+static func carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3) -> float:
 	var goal := ctx.pitch.target_goal(player.team)
 	if SimConsts.horizontal_length(goal - target) > CARRY_SHOT_RANGE:
 		return 0.0
@@ -334,8 +334,8 @@ static func _carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3
 
 ## Whether a knock past the man in front is a finish round the keeper: he is
 ## out, he is close, the knock goes at goal, and nobody else covers. The other
-## two answers to the one-on-one are `_add_chip` and the square ball in
-## `_add_passes`; this one needs no candidate of its own, only the gates that
+## two answers to the one-on-one are `SimShotOptions.add_chip` and the square ball in
+## `SimPassOptions.add_passes`; this one needs no candidate of its own, only the gates that
 ## were refusing the burst inside the box.
 static func _round_the_keeper(ctx: SimContext, player: SimPlayer, dir: Vector3) -> bool:
 	var goal := ctx.pitch.target_goal(player.team)
@@ -356,15 +356,15 @@ static func _round_the_keeper(ctx: SimContext, player: SimPlayer, dir: Vector3) 
 		var o := ctx.players[oid]
 		if o.is_keeper or not o.on_pitch:
 			continue
-		if SimExecution._near_segment(o.pos, player.pos, goal, 3.0):
+		if SimExecution.near_segment(o.pos, player.pos, goal, 3.0):
 			return false
-	SimDecision._note_rare(ctx, SimDecision.RARE_ROUND, false)
+	SimDecision.note_rare(ctx, SimDecision.RARE_ROUND, false)
 	return true
 
 
 ## Rolls the cut against the man closing. Returns true when the roll ended in a
 ## foul, which stops play -- the touch that was about to be played is not.
-static func _try_beat(ctx: SimContext, player: SimPlayer, dir: Vector3) -> bool:
+static func try_beat(ctx: SimContext, player: SimPlayer, dir: Vector3) -> bool:
 	var challenger := ctx.nearest_challenger(player)
 	if challenger == null or challenger.recovery_ticks > 0:
 		return false
@@ -410,11 +410,11 @@ static func _try_beat(ctx: SimContext, player: SimPlayer, dir: Vector3) -> bool:
 	var closing: float = challenger.vel.dot(to_me / gap)
 	if closing < 1.5:
 		return false
-	return _beat_roll(ctx, player, challenger, closing, standing)
+	return beat_roll(ctx, player, challenger, closing, standing)
 
 
 ## The odds the man is left. One model, so the candidate that prices a feint
-## (`_add_feint`) and the roll that settles one read the same number.
+## (`add_feint`) and the roll that settles one read the same number.
 static func beat_odds(player: SimPlayer, challenger: SimPlayer, closing: float, standing: bool) -> float:
 	var edge: float = (player.attrs.dribbling * 0.6 + player.attrs.agility * 0.4) \
 		- (challenger.attrs.tackling * 0.5 + challenger.attrs.agility * 0.5)
@@ -426,7 +426,7 @@ static func beat_odds(player: SimPlayer, challenger: SimPlayer, closing: float, 
 
 ## The roll, and what follows it: the man left for `BEAT_RECOVERY`, or the foul.
 ## True when the foul stopped play.
-static func _beat_roll(ctx: SimContext, player: SimPlayer, challenger: SimPlayer, closing: float, standing: bool) -> bool:
+static func beat_roll(ctx: SimContext, player: SimPlayer, challenger: SimPlayer, closing: float, standing: bool) -> bool:
 	ctx.tallies.decision.tally_feint += 1
 	if ctx.rng.chance(beat_odds(player, challenger, closing, standing)):
 		ctx.tallies.decision.tally_beat += 1
@@ -441,7 +441,7 @@ static func _beat_roll(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	return false
 
 
-static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
+static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
 	if uncontrolled:
 		return
 	var tactics := ctx.tactics(player.team)
@@ -553,7 +553,7 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 		# keeper owned the far end, so the man could never price carrying toward
 		# him and struck it from where he stood instead.
 		#
-		# What survives here unchanged is `_lane_survival` below -- the ball's
+		# What survives here unchanged is `SimPassModel.lane_survival` below -- the ball's
 		# own journey is this short, so the lane is this short -- and the gain
 		# and the loss, which are read at the horizon because that is the
 		# question they answer.
@@ -584,7 +584,7 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 		# that as a *choice*. The race in `_escape_value` already charges him for
 		# the momentum he has to shed to get there; this is the separate question
 		# of whether the ball goes where he meant it to.
-		success *= open_skill * press * escape * SimExecution._carry_facing(player, dir)
+		success *= open_skill * press * escape * SimExecution.carry_facing(player, dir)
 		# And it is only a carry if the ball is still on the field afterwards.
 		#
 		# Priced on what he *wanted* to do, not on what the touchline has already
@@ -601,7 +601,7 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 		# Asked of the full-sized carry he would like to play, the direction beside
 		# the line is priced as the riskier act it is even though the touch he gets
 		# is short, and the softmax turns him infield on its own.
-		success *= SimCarryModel._in_play_odds(ctx, player, dir, wanted)
+		success *= SimCarryModel.in_play_odds(ctx, player, dir, wanted)
 		# And whether it survives the journey, which is the term a carry never had.
 		#
 		# A ball knocked past a man rolls through everything between here and
@@ -613,26 +613,26 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 		# whoever happens to be standing in it.
 		#
 		# It costs nothing on the carry that stays under his sole: the lane is two
-		# metres long, and `_lane_survival` only counts opponents between the ends
+		# metres long, and `SimPassModel.lane_survival` only counts opponents between the ends
 		# of it.
-		success *= SimPassModel._lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id)
+		success *= SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id)
 		var c_xt := ctx.value.xt_at(player.team, target, ctx.pitch)
 		var c_focus := tactics.focus_at(target.z, ctx.pitch)
 		# Near goal the carry is worth the shot it carries toward, not the
-		# grass. See `_carry_shot_gain`.
-		var c_gain: float = maxf(c_xt * c_focus, _carry_shot_gain(ctx, player, target))
+		# grass. See `carry_shot_gain`.
+		var c_gain: float = maxf(c_xt * c_focus, carry_shot_gain(ctx, player, target))
 		# And the delivery the direction carries toward, which is the wide
 		# ground's version of the same idea.
 		c_gain = maxf(c_gain, _carry_delivery_gain(ctx, player, target))
-		SimDecision._note_factor(SimAblation.F_FOCUS, c_xt * c_focus - c_xt)
-		SimDecision._note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
-		SimDecision._candidates.append({
+		SimDecision.note_factor(SimAblation.F_FOCUS, c_xt * c_focus - c_xt)
+		SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
+		SimDecision.candidates.append({
 			"action": SimDecision.Action.DRIBBLE,
 			"point": target,
 			"end": target,
 			"dir": dir,
 			"escape": escape,
-			"away": SimCarryModel._awayness(challenger, player, dir),
+			"away": SimCarryModel.awayness(challenger, player, dir),
 			"success": clampf(success, 0.0, 0.98),
 			"gain": c_gain,
 			# Charged where the ball would be lost, which is where the touch was
@@ -656,15 +656,15 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 			"bias": tactics.retention_bias() * lerpf(0.85, 1.1, 0.5 + forwardness * 0.5) * settle,
 		})
 		if SimPassOptions.debug_parts:
-			SimDecision._candidates[SimDecision._candidates.size() - 1]["parts"] = {
+			SimDecision.candidates[SimDecision.candidates.size() - 1]["parts"] = {
 				"ctrl": ctx.value.control_at_pass(ctx, landing, player.team, when, player.id, chal_id),
 				"escape": escape,
 				"skill_press": open_skill * press,
-				"face": SimExecution._carry_facing(player, dir),
-				"in_play": SimCarryModel._in_play_odds(ctx, player, dir, wanted),
-				"lane": SimPassModel._lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id),
+				"face": SimExecution.carry_facing(player, dir),
+				"in_play": SimCarryModel.in_play_odds(ctx, player, dir, wanted),
+				"lane": SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id),
 			}
-		SimDecision._keep_factors()
+		SimDecision.keep_factors()
 
 	# --- Knock it past him and run -------------------------------------------
 	# A carrier with a man on his shoulder and grass ahead does not take another
@@ -708,7 +708,7 @@ static func _add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 
 
 ## The knock past a man (or into space) down one line, priced and listed.
-## Split out of `_add_dribbles` so it can be asked once per direction.
+## Split out of `add_dribbles` so it can be asked once per direction.
 static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer, burst_dir: Vector3,
 		skill: float, settle: float, tactics: SimTactics) -> void:
 	# Round the keeper. `close_control` exists to stop the box knock giving the
@@ -724,7 +724,7 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	# scores a point clamped back inside the touchline. Knocking it into space you
 	# do not have is a throw-in, and unchecked it produced them by the dozen.
 	var wanted_burst: float = SimDecision.BURST_DISTANCE * 0.7 if round_keeper else SimCarryModel.close_control(ctx, player, SimDecision.BURST_DISTANCE)
-	var push := minf(wanted_burst, SimCarryModel._room_ahead(ctx, player, burst_dir, round_keeper))
+	var push := minf(wanted_burst, SimCarryModel.room_ahead(ctx, player, burst_dir, round_keeper))
 	# Beyond his stride, but still off it: the knock a man at full pace can run
 	# onto is not the one a man who has just got going can -- and a man who
 	# has just got going is accelerating, which `stride_run` knows and
@@ -770,7 +770,7 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	# re-touching *is* the act -- so it is the only candidate whose ball really
 	# travels the whole distance, and scoring it at `push` asked who owned the
 	# grass, who won the race and what it was worth a third of the way there.
-	# The touchline half of this was already converted, in `_room_ahead`; these
+	# The touchline half of this was already converted, in `SimCarryModel.room_ahead`; these
 	# four terms sat four lines below it and were not.
 	#
 	# `carry_travel` is where the ball has slowed to his pace, which is the
@@ -812,20 +812,20 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		ctx, arrival, player.team, burst_seconds, player.id,
 		beat_man.id if beat_man != null else -1, true)
 	burst_success *= skill * burst_escape
-	# The same question the carry above is asked. `_room_ahead` shortens the knock
+	# The same question the carry above is asked. `SimCarryModel.room_ahead` shortens the knock
 	# to fit the grass, which stops him aiming it off the pitch, and says nothing
 	# about his aiming it *near* the line and mishitting it -- and this is the
 	# touch with the longest travel in the game, so the aim error has the furthest
 	# to spread. Left unpriced while the carry was priced, the softmax simply
 	# moved the problem: carries out of play fell by a fifth and bursts out of
 	# play rose by a fifth.
-	burst_success *= SimCarryModel._in_play_odds(ctx, player, burst_dir, push, true)
+	burst_success *= SimCarryModel.in_play_odds(ctx, player, burst_dir, push, true)
 	# The longest lane in the game, and the one most likely to have somebody
 	# standing in it. Same term as the carry above and as every pass.
 	# ...and the man it is being knocked past is not charged here as well. See
-	# `_lane_survival`'s `ignore_id`: `burst_escape` above is his race and it is
+	# `SimPassModel.lane_survival`'s `ignore_id`: `burst_escape` above is his race and it is
 	# the same man and the same act.
-	burst_success *= SimPassModel._lane_survival(ctx, player, ctx.ball.ground_pos(), arrival, burst_seconds,
+	burst_success *= SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), arrival, burst_seconds,
 		0.0, beat_man.id if beat_man != null else -1)
 	# Pace, acceleration and the room already won decide whether it comes off,
 	# and all three are in the race above.
@@ -841,19 +841,19 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	var b_focus := tactics.focus_at(arrival.z, ctx.pitch)
 	# The knock round the keeper arrives at an empty net, and only the shot
 	# value can say so. Same rule as the probes above.
-	var b_gain: float = maxf(b_xt * b_focus, _carry_shot_gain(ctx, player, arrival))
-	SimDecision._note_factor(SimAblation.F_FOCUS, b_xt * b_focus - b_xt)
-	SimDecision._note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
-	SimDecision._candidates.append({
+	var b_gain: float = maxf(b_xt * b_focus, carry_shot_gain(ctx, player, arrival))
+	SimDecision.note_factor(SimAblation.F_FOCUS, b_xt * b_focus - b_xt)
+	SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.DRIBBLE,
-		# Where he runs, too. `_execute` hands this to the movement layer, and a
+		# Where he runs, too. `SimExecution.execute` hands this to the movement layer, and a
 		# man who has knocked it twenty-five metres past a defender should not be
 		# setting off toward the nine-metre mark.
 		"point": arrival,
 		"end": arrival,
 		"dir": burst_dir,
 		"escape": burst_escape,
-		"away": SimCarryModel._awayness(challenger, player, burst_dir),
+		"away": SimCarryModel.awayness(challenger, player, burst_dir),
 		"success": clampf(burst_success, 0.0, 0.98),
 		"gain": b_gain,
 		"loss": ctx.value.xt_at(SimConsts.other_team(player.team), arrival, ctx.pitch),
@@ -869,15 +869,15 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	})
 	if SimPassOptions.debug_parts:
 		var beat_id: int = beat_man.id if beat_man != null else -1
-		SimDecision._candidates[SimDecision._candidates.size() - 1]["parts"] = {
+		SimDecision.candidates[SimDecision.candidates.size() - 1]["parts"] = {
 			"ctrl": ctx.value.control_at_pass(ctx, arrival, player.team, burst_seconds, player.id, beat_id, true),
 			"escape": burst_escape,
 			"skill_press": skill,
 			"face": 1.0,
-			"in_play": SimCarryModel._in_play_odds(ctx, player, burst_dir, push, true),
-			"lane": SimPassModel._lane_survival(ctx, player, ctx.ball.ground_pos(), arrival, burst_seconds, 0.0, beat_id),
+			"in_play": SimCarryModel.in_play_odds(ctx, player, burst_dir, push, true),
+			"lane": SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), arrival, burst_seconds, 0.0, beat_id),
 			"seconds": burst_seconds,
 			"travel": SimConsts.horizontal_length(arrival - ctx.ball.ground_pos()),
 			"push": push,
 		}
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()

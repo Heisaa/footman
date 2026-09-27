@@ -63,7 +63,7 @@ const HEADER_SHOT_RANGE := 18.0
 const HEADER_XG_WORST := 0.25
 const HEADER_XG_BEST := 0.75
 ## Below this there is no attempt worth making and he plays it as a ball rather
-## than as a chance. Lower than the shot floor in `SimShotOptions._add_shot`,
+## than as a chance. Lower than the shot floor in `SimShotOptions.add_shot`,
 ## because a header at goal costs nothing and keeps the ball in a dangerous
 ## place even when it misses.
 const HEADER_SHOT_FLOOR := 0.015
@@ -224,7 +224,7 @@ static func duel_skill(p: SimPlayer) -> float:
 ## The chance a ball at chest height has to be worth before a man strikes it as
 ## it comes rather than taking it down.
 ##
-## Twice the floor `SimShotOptions._add_shot` puts under a shot on the floor, and
+## Twice the floor `SimShotOptions.add_shot` puts under a shot on the floor, and
 ## that gap is the whole of the rule. Hitting a dropping ball first time is the
 ## hardest thing on this list and a footballer only does it when the chance is
 ## actually there; anywhere else he kills it and shoots off the deck a moment

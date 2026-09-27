@@ -4,7 +4,7 @@ extends RefCounted
 
 
 ## A ball to feet is aimed a step off the marker, to the receiver's free side.
-## The passer leads a run (`_lead_point`) and the receiver's first touch buys a
+## The passer leads a run (`SimPassModel.lead_point`) and the receiver's first touch buys a
 ## better spot after it arrives; nothing put the ball itself on the safe side of
 ## a tight marker, so a marked man was served on the marker's toes. A stride, so
 ## it stays a ball to feet -- and it is priced from the shifted point, so
@@ -14,7 +14,7 @@ const FREE_SIDE_STEP := 1.1
 const FREE_SIDE_RANGE := 4.5
 
 
-static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
+static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
 	var tactics := ctx.tactics(player.team)
 	# Straight after a regain the simple ball is worth more than it looks. Only
 	# the ground pass is lifted: securing possession means finding a man, not
@@ -25,7 +25,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 	var on := SimPossessionValue.break_on(ctx, player, regain)
 	var secure: float = lerpf(1.0, 1.7, regain * (1.0 - on))
 	var brk: float = lerpf(1.0, SimPossessionValue.BREAK_BIAS, on)
-	SimPossessionValue._note_break(ctx, on, SimPossessionValue.turnover_exposure(ctx, SimConsts.other_team(player.team)), secure, regain)
+	SimPossessionValue.note_break(ctx, on, SimPossessionValue.turnover_exposure(ctx, SimConsts.other_team(player.team)), secure, regain)
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	# Nobody plays a measured pass off a ball that is still bouncing. This is
@@ -33,10 +33,10 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 	var off_balance: float = 1.0
 	if uncontrolled:
 		off_balance = lerpf(0.3, 0.7, player.attrs.first_touch * player.attrs.technique)
-	SimHoldOptions._set_worth = 0.0
+	SimHoldOptions.set_worth = 0.0
 	_open_behind_gates(ctx, player)
 
-	for mate_id in _shortlist(ctx, player, from):
+	for mate_id in shortlist(ctx, player, from):
 		var mate := ctx.players[mate_id]
 		var believed := SimPerception.believed_pos(ctx, player, mate)
 		# A man stood beyond the line is seen before he is priced. Only the
@@ -58,13 +58,13 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 
 		# A ball he cannot hit only because of where his body points is not
 		# refused, it is deferred: the setting touch is the act that buys it.
-		# Remember the best of them for `_add_set_touch`.
+		# Remember the best of them for `SimHoldOptions.add_set_touch`.
 		if (raw_distance > ground_reach and raw_distance <= SimDecision.MAX_GROUND_PASS) \
 				or (raw_distance > air_reach and raw_distance <= SimDecision.MAX_LOFTED_PASS):
 			var deferred := ctx.value.xt_at(player.team, believed, ctx.pitch)
-			if deferred > SimHoldOptions._set_worth:
-				SimHoldOptions._set_worth = deferred
-				SimHoldOptions._set_point = believed
+			if deferred > SimHoldOptions.set_worth:
+				SimHoldOptions.set_worth = deferred
+				SimHoldOptions.set_point = believed
 
 		# --- Ground pass to feet -------------------------------------------
 		if raw_distance <= ground_reach:
@@ -75,8 +75,8 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# later, so the receiver is led by it and the lane charges it.
 			var windup := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance,
 				0.0, uncontrolled)
-			var lead := SimPassModel._keep_in_play(ctx, SimPassModel._lead_point(ctx, mate, believed, travel + windup))
-			# A ground pass does not go in behind. `_lead_point` follows a
+			var lead := SimPassModel.keep_in_play(ctx, SimPassModel.lead_point(ctx, mate, believed, travel + windup))
+			# A ground pass does not go in behind. `SimPassModel.lead_point` follows a
 			# committed run wherever it goes, and a run in behind took the
 			# ordinary pass past the line with it: the same ball as the through
 			# ball beside it, struck at pass-to-feet weight -- the slow ball
@@ -92,7 +92,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			var lead_stop: float = maxf(behind_line - SimPassModel.BEHIND_BREAK, believed.x * attack_dir)
 			if lead.x * attack_dir > lead_stop:
 				lead.x = lead_stop * attack_dir
-				lead = SimPassModel._keep_in_play(ctx, lead)
+				lead = SimPassModel.keep_in_play(ctx, lead)
 			# Aiming ahead of a man lengthens the pass, so the flight time it was
 			# aimed with is not the flight time it has. One correction is enough,
 			# and without it a ball played into a run is judged against a shorter
@@ -123,11 +123,11 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				if marker != null and not marker.is_keeper and marker.dist_to(lead) < FREE_SIDE_RANGE:
 					var free := SimConsts.horizontal(lead - SimPerception.believed_pos(ctx, player, marker))
 					if free.length_squared() > 1e-6:
-						lead = SimPassModel._keep_in_play(ctx, lead + free.normalized() * FREE_SIDE_STEP)
+						lead = SimPassModel.keep_in_play(ctx, lead + free.normalized() * FREE_SIDE_STEP)
 						lead_distance = SimConsts.horizontal_length(lead - from)
 						travel = ctx.ballistics.ground_travel_time(
 							lead_distance, ctx.ballistics.ground_pass_speed(lead_distance, pace, ctx.env), ctx.env)
-			var success := SimPassModel._pass_success(ctx, player, from, lead, travel, mate, into_space,
+			var success := SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
 				false, 0.0, windup)
 			if flagged:
 				success *= SimPassModel.OFFSIDE_DISCOUNT
@@ -150,7 +150,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			var xt := ctx.value.xt_at(player.team, lead, ctx.pitch)
 			var focus := tactics.focus_at(lead.z, ctx.pitch)
 			var gain := xt * focus
-			var arrival := SimPassModel._arrival_gain(ctx, player.team, lead, believed, mate, travel)
+			var arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, travel)
 			gain += arrival
 			# The square ball across the face, and the cutback. A pass to a man
 			# in the box is worth what *his* shot is, and the map cannot say so:
@@ -161,7 +161,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# chain's focus column is approximate for these rare candidates.)
 			var for_a_shot := false
 			if ctx.pitch.in_opponent_penalty_area(player.team, lead):
-				# Carries the appetite for the same reason `_carry_shot_gain`
+				# Carries the appetite for the same reason `SimCarryOptions.carry_shot_gain`
 				# does: the shot this ball buys competes with the shot the
 				# passer would take himself, and only one of them was being
 				# multiplied by the fit.
@@ -175,7 +175,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# him, is worth the return behind the marker as well as the ball to
 			# feet -- the one-two is one act, and priced as its first half the
 			# ball into the wall lost to a carry every time (`wall-pass`).
-			gain = maxf(gain, SimExecution._one_two_gain(ctx, player, mate, tactics))
+			gain = maxf(gain, SimExecution.one_two_gain(ctx, player, mate, tactics))
 			var length_bias := 1.0 / (1.0 + raw_distance * 0.21) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			# The prior is football's pass-length distribution, which is about
@@ -185,19 +185,19 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# every time the winger reached the line (51).
 			if for_a_shot:
 				length_bias = maxf(length_bias, SimExecution.SHOT_PASS_LENGTH)
-			var call := SimPassModel._call_bias(ctx, mate)
-			var give_go := SimPassModel._give_and_go_bias(ctx, player, mate_id)
+			var call := SimPassModel.call_bias(ctx, mate)
+			var give_go := SimPassModel.give_and_go_bias(ctx, player, mate_id)
 			var touch := SimPassModel.receiver_touch(mate)
-			SimDecision._note_factor(SimAblation.F_FOCUS, gain - arrival - xt)
-			SimDecision._note_factor(SimAblation.F_ARRIVAL, arrival)
-			SimDecision._note_factor(SimAblation.F_OFF_BALANCE, ob)
-			SimDecision._note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
-			SimDecision._note_factor(SimAblation.F_LENGTH, length_bias)
-			SimDecision._note_factor(SimAblation.F_SECURE, secure)
-			SimDecision._note_factor(SimAblation.F_CALL, call)
-			SimDecision._note_factor(SimAblation.F_GIVE_GO, give_go)
-			SimDecision._note_factor(SimAblation.F_TOUCH, touch)
-			SimDecision._candidates.append({
+			SimDecision.note_factor(SimAblation.F_FOCUS, gain - arrival - xt)
+			SimDecision.note_factor(SimAblation.F_ARRIVAL, arrival)
+			SimDecision.note_factor(SimAblation.F_OFF_BALANCE, ob)
+			SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
+			SimDecision.note_factor(SimAblation.F_LENGTH, length_bias)
+			SimDecision.note_factor(SimAblation.F_SECURE, secure)
+			SimDecision.note_factor(SimAblation.F_CALL, call)
+			SimDecision.note_factor(SimAblation.F_GIVE_GO, give_go)
+			SimDecision.note_factor(SimAblation.F_TOUCH, touch)
+			SimDecision.candidates.append({
 				"action": SimDecision.Action.GROUND_PASS,
 				"target": mate_id,
 				"point": lead,
@@ -216,8 +216,8 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				# this the engine plays a Hollywood ball every time.
 				"bias": tactics.retention_bias() * length_bias * secure * call * give_go * touch * layoff,
 			})
-			SimDecision._keep_parts()
-			SimDecision._keep_factors()
+			SimDecision.keep_parts()
+			SimDecision.keep_factors()
 
 			# --- The same ball, driven -------------------------------------
 			#
@@ -264,56 +264,56 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 						SimBallistics.DRIVEN_BOW_SHARE)
 					var b := SimBallistics.curl_bow(meant, d_speed, lead_distance,
 						SimBallistics.BEND_BOW_SHARE)
-					var lane_straight := SimPassModel._lane_survival(ctx, player, from, lead, d_travel,
+					var lane_straight := SimPassModel.lane_survival(ctx, player, from, lead, d_travel,
 						lane_tail, -1, bow, d_windup)
-					var lane_bent := SimPassModel._lane_survival(ctx, player, from, lead, d_travel, lane_tail, -1, b,
+					var lane_bent := SimPassModel.lane_survival(ctx, player, from, lead, d_travel, lane_tail, -1, b,
 						d_windup)
 					var straight_buy := maxf(lerpf(lane_straight, 1.0, SimDecision.DRIVEN_LANE), 0.001)
 					if lane_bent >= lane_straight + SimDecision.CURL_MIN:
 						curl = meant
 						bow = b
-						SimDecision._note_rare(ctx, SimDecision.RARE_BEND, false)
+						SimDecision.note_rare(ctx, SimDecision.RARE_BEND, false)
 						# What the bend is worth to `success`: the exact
 						# multiplier the lane term gains from it, after the
 						# `DRIVEN_LANE` buy-back both lanes get, so `--ablate`
 						# can take the bend back out.
-						SimDecision._note_factor(SimAblation.F_CURL,
+						SimDecision.note_factor(SimAblation.F_CURL,
 							lerpf(lane_bent, 1.0, SimDecision.DRIVEN_LANE) / straight_buy)
 					else:
 						# The trivela: when the game is closed on the side his
 						# foot bends and open on the other, the outside of the
 						# boot is the fallback -- flipped sign, control taxed.
-						var lane_flip := SimPassModel._lane_survival(ctx, player, from, lead, d_travel,
+						var lane_flip := SimPassModel.lane_survival(ctx, player, from, lead, d_travel,
 							lane_tail, -1, -b, d_windup)
 						if lane_flip >= lane_straight + SimDecision.CURL_MIN:
 							curl = -meant
 							bow = -b
 							trivela = true
-							SimDecision._note_rare(ctx, SimDecision.RARE_TRIVELA, false)
-							SimDecision._note_factor(SimAblation.F_CURL,
+							SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA, false)
+							SimDecision.note_factor(SimAblation.F_CURL,
 								lerpf(lane_flip, 1.0, SimDecision.DRIVEN_LANE) / straight_buy
 								* SimDecision.TRIVELA_CONTROL)
-				var d_success := SimPassModel._pass_success(ctx, player, from, lead, d_travel, mate,
+				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
 					into_space, true, bow, d_windup)
 				if trivela:
 					d_success *= SimDecision.TRIVELA_CONTROL
 				if flagged:
 					d_success *= SimPassModel.OFFSIDE_DISCOUNT
-				var d_arrival := SimPassModel._arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
+				var d_arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
 				var d_gain: float = xt * focus + d_arrival
 				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
 					var d_xg := SimShotOptions.expected_goals(ctx, mate, lead,
 						ctx.pitch.target_goal(player.team))
 					d_gain = maxf(d_gain, d_xg * SimShotOptions.SQUARE_CONVERT
 						* ctx.config.shot_appetite_at(d_xg))
-				SimDecision._note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
-				SimDecision._note_factor(SimAblation.F_ARRIVAL, d_arrival)
-				SimDecision._note_factor(SimAblation.F_OFF_BALANCE, ob)
-				SimDecision._note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
-				SimDecision._note_factor(SimAblation.F_LENGTH, length_bias)
-				SimDecision._note_factor(SimAblation.F_SECURE, secure)
-				SimDecision._note_factor(SimAblation.F_CALL, call)
-				SimDecision._note_factor(SimAblation.F_TOUCH, touch * SimDecision.DRIVEN_TOUCH)
+				SimDecision.note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
+				SimDecision.note_factor(SimAblation.F_ARRIVAL, d_arrival)
+				SimDecision.note_factor(SimAblation.F_OFF_BALANCE, ob)
+				SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
+				SimDecision.note_factor(SimAblation.F_LENGTH, length_bias)
+				SimDecision.note_factor(SimAblation.F_SECURE, secure)
+				SimDecision.note_factor(SimAblation.F_CALL, call)
+				SimDecision.note_factor(SimAblation.F_TOUCH, touch * SimDecision.DRIVEN_TOUCH)
 				var driven_ball := {
 					"action": SimDecision.Action.GROUND_PASS,
 					"target": mate_id,
@@ -335,9 +335,9 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 					driven_ball["curl"] = curl
 					if trivela:
 						driven_ball["trivela"] = true
-				SimDecision._candidates.append(driven_ball)
-				SimDecision._keep_parts()
-				SimDecision._keep_factors()
+				SimDecision.candidates.append(driven_ball)
+				SimDecision.keep_parts()
+				SimDecision.keep_factors()
 
 		# --- Through ball in behind ----------------------------------------
 		# Only worth considering for someone actually running in behind. A
@@ -394,7 +394,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			if not SimOffBall.is_running_in_behind(ctx, mate) or is_inf(going.x):
 				going = believed + mate.vel * 0.4 \
 					+ Vector3(attack_dir, 0.0, 0.0) * lerpf(7.0, 16.0, tactics.directness)
-			var target := SimPassModel._behind_aim(ctx, player, mate, from, believed, going, tactics)
+			var target := SimPassModel.behind_aim(ctx, player, mate, from, believed, going, tactics)
 			# A ball in behind has to go in behind somebody, and nothing here ever
 			# asked. The gates in front of this are all about the receiver -- is he
 			# a runner, is he moving, is he close enough -- and none of them looks
@@ -446,7 +446,7 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				# playing in behind, and no through ball was ever chosen in a
 				# match: 274 of them generated on one ten-minute seed, the best
 				# at a 0.39 chance of arriving, and not one selected.
-				var t_success := SimPassModel._pass_success(ctx, player, from, target, t_travel, mate, true,
+				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
 					false, 0.0, t_windup, false)
 				# Offside is judged where the *receiver* stands when the ball is
 				# struck, not where it is going -- that is the entire point of a
@@ -461,20 +461,20 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				var t_xt := ctx.value.xt_at(player.team, target, ctx.pitch) \
 					* SimValueField.line_broken(ctx, player.team, target, ctx.pitch)
 				var t_focus := tactics.focus_at(target.z, ctx.pitch)
-				var t_arrival := SimPassModel._arrival_gain(ctx, player.team, target, believed, mate, t_travel)
-				var t_call := SimPassModel._call_bias(ctx, mate)
+				var t_arrival := SimPassModel.arrival_gain(ctx, player.team, target, believed, mate, t_travel)
+				var t_call := SimPassModel.call_bias(ctx, mate)
 				var t_length := SimPassModel.behind_length_bias(t_distance) \
 					* SimTempo.length_scale(ctx, player.team, t_distance)
 				var t_touch := SimPassModel.receiver_touch(mate)
-				SimDecision._note_factor(SimAblation.F_FOCUS, t_xt * t_focus - t_xt)
-				SimDecision._note_factor(SimAblation.F_ARRIVAL, t_arrival)
-				SimDecision._note_factor(SimAblation.F_OFF_BALANCE, off_balance)
-				SimDecision._note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
-				SimDecision._note_factor(SimAblation.F_LENGTH, t_length)
-				SimDecision._note_factor(SimAblation.F_CALL, t_call)
-				SimDecision._note_factor(SimAblation.F_BREAK, brk)
-				SimDecision._note_factor(SimAblation.F_TOUCH, t_touch)
-				SimDecision._candidates.append({
+				SimDecision.note_factor(SimAblation.F_FOCUS, t_xt * t_focus - t_xt)
+				SimDecision.note_factor(SimAblation.F_ARRIVAL, t_arrival)
+				SimDecision.note_factor(SimAblation.F_OFF_BALANCE, off_balance)
+				SimDecision.note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
+				SimDecision.note_factor(SimAblation.F_LENGTH, t_length)
+				SimDecision.note_factor(SimAblation.F_CALL, t_call)
+				SimDecision.note_factor(SimAblation.F_BREAK, brk)
+				SimDecision.note_factor(SimAblation.F_TOUCH, t_touch)
+				SimDecision.candidates.append({
 					"action": SimDecision.Action.THROUGH_BALL,
 					"target": mate_id,
 					"point": target,
@@ -492,8 +492,8 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 					"pace": t_pace,
 					"bias": tactics.direct_bias() * t_length * t_call * brk * t_touch,
 				})
-				SimDecision._keep_parts()
-				SimDecision._keep_factors()
+				SimDecision.keep_parts()
+				SimDecision.keep_factors()
 
 		# --- Lofted pass or cross ------------------------------------------
 		# A ball in the air is a choice, not a default: only over a distance
@@ -504,12 +504,12 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# for a long one and the solver lobs it, ask for a short one and it
 			# drives it. `SimTouch.lofted_flight` owns the rule and its own note
 			# has the knee it sits on -- it was a second copy here and a third in
-			# `_add_crosses`, and the accuracy model now needs the same number to
+			# `add_crosses`, and the accuracy model now needs the same number to
 			# work out the angle the ball leaves at.
 			var flight: float = SimTouch.lofted_flight(raw_distance)
 			# Where he is going, not where he is pointing. This was
 			# `believed + mate.vel * flight * 0.55` -- dead reckoning on the
-			# velocity he happens to have, which is the exact defect `_lead_point`
+			# velocity he happens to have, which is the exact defect `SimPassModel.lead_point`
 			# was written for and which the ground pass and the through ball have
 			# both been fixed of. It fails in the case a ball over the top exists
 			# for: a man who has committed to a run has not accelerated into it
@@ -518,13 +518,13 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			# against 3.1 m for a square pass to feet -- a ball over the top that
 			# was not over anything.
 			#
-			# `_lead_point` falls back to the same dead reckoning when he has no
+			# `SimPassModel.lead_point` falls back to the same dead reckoning when he has no
 			# destination, so the man who has committed to nothing is unaffected
 			# and this only moves the ball that was worth moving.
 			var l_windup := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance,
 				0.0, uncontrolled)
-			var lofted_target := SimPassModel._lofted_lead(ctx, mate, believed, flight + l_windup)
-			var lofted_success := SimPassModel._lofted_success(ctx, player, lofted_target, flight, mate,
+			var lofted_target := SimPassModel.lofted_lead(ctx, mate, believed, flight + l_windup)
+			var lofted_success := SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
 				SimDecision.Action.LOFTED_PASS, l_windup)
 			if flagged:
 				lofted_success *= SimPassModel.OFFSIDE_DISCOUNT
@@ -536,24 +536,24 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 			var l_length := 1.0 / (1.0 + raw_distance * 0.055) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			var l_pattern := SimPatterns.pass_bias(ctx, player, mate_id, lofted_target)
-			var l_call := SimPassModel._call_bias(ctx, mate)
+			var l_call := SimPassModel.call_bias(ctx, mate)
 			var l_break: float = brk if (lofted_target - from).x * attack_dir > 4.0 else 1.0
-			var l_switch := SimDecision._switch_lift(ctx, player, mate, believed, from)
+			var l_switch := SimDecision.switch_lift(ctx, player, mate, believed, from)
 			# The map value the focus actually added, not the multiplier.
-			SimDecision._note_factor(SimAblation.F_FOCUS, l_xt * l_focus - l_xt)
-			SimDecision._note_factor(SimAblation.F_OFF_BALANCE, off_balance)
-			SimDecision._note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
-			SimDecision._note_factor(SimAblation.F_LOFTED, SimDecision.LOFTED_BIAS * l_switch)
-			SimDecision._note_factor(SimAblation.F_LENGTH, l_length)
-			SimDecision._note_factor(SimAblation.F_PATTERN, l_pattern)
-			SimDecision._note_factor(SimAblation.F_CALL, l_call)
-			SimDecision._note_factor(SimAblation.F_BREAK, l_break)
+			SimDecision.note_factor(SimAblation.F_FOCUS, l_xt * l_focus - l_xt)
+			SimDecision.note_factor(SimAblation.F_OFF_BALANCE, off_balance)
+			SimDecision.note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
+			SimDecision.note_factor(SimAblation.F_LOFTED, SimDecision.LOFTED_BIAS * l_switch)
+			SimDecision.note_factor(SimAblation.F_LENGTH, l_length)
+			SimDecision.note_factor(SimAblation.F_PATTERN, l_pattern)
+			SimDecision.note_factor(SimAblation.F_CALL, l_call)
+			SimDecision.note_factor(SimAblation.F_BREAK, l_break)
 			# Not a cross, however deep it lands. The ball into the area is
-			# `_add_crosses` and only that: one act generated in one place, priced
+			# `add_crosses` and only that: one act generated in one place, priced
 			# with one prior. This branch used to re-label itself a cross when its
 			# target happened to be in the box, so the same act existed twice with
 			# different biases depending on which function had built it.
-			SimDecision._candidates.append({
+			SimDecision.candidates.append({
 				"action": SimDecision.Action.LOFTED_PASS,
 				"target": mate_id,
 				"point": lofted_target,
@@ -568,8 +568,8 @@ static func _add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, 
 				"bias": tactics.direct_bias() * SimDecision.LOFTED_BIAS * l_switch * l_length
 					* l_pattern * l_call * l_break,
 			})
-			SimDecision._keep_parts()
-			SimDecision._keep_factors()
+			SimDecision.keep_parts()
+			SimDecision.keep_factors()
 	_close_behind_gates(ctx)
 
 
@@ -619,7 +619,7 @@ const CROSS_BIAS := 1.15
 ## The ball into the box, aimed at the grass rather than at a shirt.
 ##
 ## The one candidate in the engine that is not generated from a teammate, and it
-## has to be. `_add_passes` builds every ball by walking the shortlist and asking
+## has to be. `add_passes` builds every ball by walking the shortlist and asking
 ## what could be played to that man, so a cross could only exist where somebody
 ## was already standing in the penalty area -- and the chain measured what that
 ## costs: of 313 wide moments in the opponent's half across three seeds, **11%
@@ -630,7 +630,7 @@ const CROSS_BIAS := 1.15
 ## Football does it the other way round. The near post, the penalty spot and the
 ## far post are the ball, and who attacks it is settled after it is in the air.
 ## So the targets here are fixed points off the goal, the receiver named on each
-## is whoever can be there when it lands, and `_lofted_success` prices the
+## is whoever can be there when it lands, and `SimPassModel.lofted_success` prices the
 ## arrival exactly as it does for any other ball in the air -- which is what says
 ## whether crossing into three defenders is worth anything.
 ## How deep the carrier has to be for the ball into the box to be a pull-back
@@ -650,7 +650,7 @@ const PULLBACK_LATE := 1.1
 ## The pull-back: the ball cut back along the floor from the byline.
 ##
 ## `docs/THE_FOOTBALL.md` 29, and it is a different act from the three balls
-## `_add_crosses` offers rather than a fourth target for them. Those are lofted
+## `add_crosses` offers rather than a fourth target for them. Those are lofted
 ## into the six-yard area and contested in the air, and the whole reason a
 ## footballer goes to the byline instead is to take the keeper and the back line
 ## out of the picture entirely: the ball goes *backwards* to a man arriving at the
@@ -658,12 +658,12 @@ const PULLBACK_LATE := 1.1
 ## nobody able to attack the ball because it is rolling away from them.
 ##
 ## Three things follow from that and none of them is true of a cross. It is struck
-## along the ground, so `_lofted_success` is the wrong model and the ordinary pass
+## along the ground, so `SimPassModel.lofted_success` is the wrong model and the ordinary pass
 ## one is right. Its target is behind the ball, so the `xt` of the point
-## understates it badly — the same blindness the square ball in `_add_passes`
+## understates it badly — the same blindness the square ball in `add_passes`
 ## already corrects with `SQUARE_CONVERT`, and it is corrected the same way here.
 ## And the man it is for has longer to arrive, because a ball on the grass waits.
-static func _add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	var goal := ctx.pitch.target_goal(player.team)
@@ -677,7 +677,7 @@ static func _add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	var tactics := ctx.tactics(player.team)
 	# Cut back to the edge of the area, on the ball's own side and through the
 	# middle. Two points rather than three: the far corner of the area is a
-	# different pass and `_add_passes` already offers it.
+	# different pass and `add_passes` already offers it.
 	var side: float = signf(from.z)
 	if side == 0.0:
 		side = 1.0
@@ -689,7 +689,7 @@ static func _add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	# to weigh them on `expected_goals` alone and append only the winner, which
 	# reads as a value judgement and is not one: the central point is worth more
 	# from anywhere, so it won every time, and whether the ball could actually get
-	# there was then asked by `_pass_success` of the only option left. Measured on
+	# there was then asked by `SimPassModel.pass_success` of the only option left. Measured on
 	# `cross-pullback` seed 1, which is the scenario written for this act: the
 	# point it offered was 21.4 m with a lane of **0.190** -- one defender 0.8 m
 	# off the line of it -- and the point it threw away was 14.6 m with a lane of
@@ -697,7 +697,7 @@ static func _add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	# and no tuning of the lane could reach it. `docs/DIAGNOSTICS.md`: a value knob
 	# cannot create an option that was never generated.
 	#
-	# Offering both is not offering more pull-backs. `_pass_success` prices the
+	# Offering both is not offering more pull-backs. `SimPassModel.pass_success` prices the
 	# blocked one at what it is worth and the softmax spends its weight on
 	# whichever is open, which is the choice the footballer is making.
 	var offered := false
@@ -739,19 +739,19 @@ static func _add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	# was on the list at all, and counting the same moment twice would move it
 	# without anything about the football changing.
 	if offered:
-		SimDecision._note_rare(ctx, SimDecision.RARE_PULLBACK, false)
+		SimDecision.note_rare(ctx, SimDecision.RARE_PULLBACK, false)
 
 
 ## Whether a pull-back to this man is already on the list, by the mark
 ## `_emit_pullback` leaves.
 static func _has_pullback_to(mate: int) -> bool:
-	for c in SimDecision._candidates:
+	for c in SimDecision.candidates:
 		if c.get("pullback", false) and int(c.get("target", -1)) == mate:
 			return true
 	return false
 
 
-## One pull-back, priced and appended. Split out of `_add_pullback` when the two
+## One pull-back, priced and appended. Split out of `add_pullback` when the two
 ## target points stopped being a choice made before the scoring and became two
 ## candidates the scoring chooses between.
 static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
@@ -765,7 +765,7 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	var off_balance: float = 1.0
 	if uncontrolled:
 		off_balance = lerpf(0.3, 0.7, player.attrs.first_touch * player.attrs.technique)
-	var success := SimPassModel._pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
+	var success := SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
 		SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
 			SimConsts.horizontal_length(point - from), 0.0, uncontrolled))
 	if flagged:
@@ -774,12 +774,12 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	# thirteen metres out reads much like any other patch of the D on the map, and
 	# the difference — that he is facing goal and nobody is — is the whole act.
 	var gain: float = best_worth * SimShotOptions.SQUARE_CONVERT * ctx.config.shot_appetite_at(best_worth)
-	var call := SimPassModel._call_bias(ctx, mate)
+	var call := SimPassModel.call_bias(ctx, mate)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, point)
-	SimDecision._note_factor(SimAblation.F_OFF_BALANCE, off_balance)
-	SimDecision._note_factor(SimAblation.F_CALL, call)
-	SimDecision._note_factor(SimAblation.F_PATTERN, pattern)
-	SimDecision._candidates.append({
+	SimDecision.note_factor(SimAblation.F_OFF_BALANCE, off_balance)
+	SimDecision.note_factor(SimAblation.F_CALL, call)
+	SimDecision.note_factor(SimAblation.F_PATTERN, pattern)
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.GROUND_PASS,
 		"target": best_mate,
 		"point": point,
@@ -791,12 +791,12 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		"pace": pace,
 		"bias": call * pattern,
 		# So `_has_pullback_to` can tell this candidate from the ordinary pass to
-		# the same man that `_add_passes` may also have offered.
+		# the same man that `add_passes` may also have offered.
 		"pullback": true,
 	})
-	SimDecision._keep_parts()
-	SimDecision._keep_factors()
-static func _add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+	SimDecision.keep_parts()
+	SimDecision.keep_factors()
+static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	# In the final third, and wide. Both are about the man on the ball rather
@@ -933,18 +933,18 @@ static func _add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 
 	var mate: SimPlayer = ctx.players[best_mate]
 	var distance := SimConsts.horizontal_length(best_point - from)
-	var success := SimPassModel._lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
+	var success := SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
 		SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled))
 	var best_xt := ctx.value.xt_at(player.team, best_point, ctx.pitch)
 	var focus := tactics.focus_at(best_point.z, ctx.pitch)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, best_point)
-	var call := SimPassModel._call_bias(ctx, mate)
-	SimDecision._note_factor(SimAblation.F_FOCUS, (best_xt * focus - best_xt) * CROSS_BIAS)
-	SimDecision._note_factor(SimAblation.F_OFF_BALANCE, off_balance)
-	SimDecision._note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
-	SimDecision._note_factor(SimAblation.F_PATTERN, pattern)
-	SimDecision._note_factor(SimAblation.F_CALL, call)
-	SimDecision._candidates.append({
+	var call := SimPassModel.call_bias(ctx, mate)
+	SimDecision.note_factor(SimAblation.F_FOCUS, (best_xt * focus - best_xt) * CROSS_BIAS)
+	SimDecision.note_factor(SimAblation.F_OFF_BALANCE, off_balance)
+	SimDecision.note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
+	SimDecision.note_factor(SimAblation.F_PATTERN, pattern)
+	SimDecision.note_factor(SimAblation.F_CALL, call)
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.CROSS,
 		"target": best_mate,
 		"point": best_point,
@@ -956,8 +956,8 @@ static func _add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 		"flight": best_flight,
 		"bias": tactics.direct_bias() * pattern * call,
 	})
-	SimDecision._keep_parts()
-	SimDecision._keep_factors()
+	SimDecision.keep_parts()
+	SimDecision.keep_factors()
 
 
 ## How far along his run to `point` a man actually gets in `flight` seconds.
@@ -992,7 +992,7 @@ static var _short_ids := PackedInt32Array()
 static var _short_scores := PackedFloat32Array()
 
 
-static func _shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> PackedInt32Array:
+static func shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> PackedInt32Array:
 	_short_ids.clear()
 	_short_scores.clear()
 	for mate_id in ctx.teammate_ids(player.team):
@@ -1006,7 +1006,7 @@ static func _shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pac
 		# perception should never be generated at all -- scoring it and then
 		# discarding it would leave it in every tally as a ball he turned down.
 		if not SimPerception.can_see(ctx, player, mate, 1.0 - SimTempo.tempo_of(ctx, player.team)):
-			SimDecision._note_shortlist_unseen(ctx)
+			SimDecision.note_shortlist_unseen(ctx)
 			continue
 		var dx := mate.pos.x - from.x
 		var dz := mate.pos.z - from.z
@@ -1116,7 +1116,7 @@ const BREAK_BUCKETS := [0.05, 0.25, 0.50, 0.75]
 ## anything downstream of it is touched.
 ##
 ## The order is the order the gates are applied in, and each runner is filed under
-## the first one he fails. `not on his list` is `_shortlist`, which keeps six of
+## the first one he fails. `not on his list` is `shortlist`, which keeps six of
 ## ten; the rest are the conditions on the candidate itself.
 enum { BEHIND_UNSEEN, BEHIND_FAR, BEHIND_STILL, BEHIND_ROLE, BEHIND_SHORT, BEHIND_REACH, BEHIND_OFFERED }
 const BEHIND_GATES := [

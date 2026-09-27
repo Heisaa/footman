@@ -173,8 +173,8 @@ const CARRY_OUT_SECONDS := 3.0
 ## top half, the paint in the bottom. Read the `lost` column against the
 ## bottom row of the top half, which is the same engine carrying into space --
 ## that difference is the price of carrying into somebody, and it is the number
-## to watch after anything that touches `_add_dribbles`, `safe_direction` or
-## `_play_hold`. A pathology here does not have to be the scoring: three quarters
+## to watch after anything that touches `SimCarryOptions.add_dribbles`, `safe_direction` or
+## `SimExecution.play_hold`. A pathology here does not have to be the scoring: three quarters
 ## of the carries in a match are settling touches, and those are aimed by
 ## `SimExecution.safe_direction` rather than scored by anything.
 static func _where_the_carry_went(ctx: SimContext, events: Array) -> void:
@@ -1197,7 +1197,7 @@ const CHAIN_REGAIN := [
 ## Their first three links are invisible to every other instrument here. A cross
 ## that was never a candidate and a cross that was scored and beaten are the same
 ## absence in every count in the project, and they are different jobs: the first is
-## `_add_passes` not offering it in a situation that called for it, the second is
+## `SimPassOptions.add_passes` not offering it in a situation that called for it, the second is
 ## what it is worth once offered. A crossable moment that produced nothing leaves no
 ## event in the log at all, so nothing reading the log can find it.
 ##
@@ -1220,7 +1220,7 @@ const CHAIN_BEHIND := [
 ]
 const CHAIN_GATE := 3
 ## What counts as wide enough to be looking for a cross, as a fraction of the half
-## width. The same 0.45 `SimPassOptions._add_passes` tests before calling a lofted ball
+## width. The same 0.45 `SimPassOptions.add_passes` tests before calling a lofted ball
 ## a cross, so the situation and the candidate are drawn on one line.
 const CROSS_WIDE := 0.45
 
@@ -1833,7 +1833,7 @@ static func _offering(ctx: SimContext) -> void:
 ## behind at the moment somebody decides, filed under the first gate that refused
 ## him. `Chains` says the run exists three times more often than the pass is
 ## offered and cannot say why, and the answer decides which layer the work is in —
-## `_shortlist` keeping six of ten is a different job from a body-orientation
+## `SimPassOptions.shortlist` keeping six of ten is a different job from a body-orientation
 ## range clamp, and both are upstream of everything `xt_at` is worth.
 static func _why_no_ball_in_behind(t: SimTallies) -> void:
 	var total := 0.0

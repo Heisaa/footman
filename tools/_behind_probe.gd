@@ -29,7 +29,7 @@ func _init() -> void:
 		var ctx := m.ctx
 		var man: SimPlayer = ctx.players[ctx.ball.last_touch_player]
 		var options := SimDecision.options_for(ctx, man)
-		var parts := SimDecision._cand_parts
+		var parts := SimDecision.cand_parts
 
 		var pick := -1
 		for c in options.size():

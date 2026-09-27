@@ -9,7 +9,7 @@ extends RefCounted
 ## what `SimTouch.settle` is for -- so his own feet are the right place to read
 ## it, to within a stride.
 ##
-## A ball arriving with pace on it is not that act at all. `_play_hold` sends it
+## A ball arriving with pace on it is not that act at all. `SimExecution.play_hold` sends it
 ## to `SimTouch.first_touch`, which is a cushion and not a stop: an ordinary one
 ## leaves 2.6 to 3.5 m/s on the ball, one to two and a half metres of it, in a
 ## direction the receiver only partly chooses. Scored at his feet, that was the
@@ -17,7 +17,7 @@ extends RefCounted
 ## the engine then moved it. `SimTouch.first_touch_drift` is the execution's own
 ## model asked in advance, so the two layers cannot drift apart again.
 ##
-## Since `_hold_score` went in this feeds the loss term alone -- where the ball
+## Since `SimDecision.hold_score` went in this feeds the loss term alone -- where the ball
 ## would be handed over, which for a first touch is a metre or two from where it
 ## was received. The gain half of the question is no longer asked here, because a
 ## hold is not worth the grass it sits on. It is worth what he does next.
@@ -44,7 +44,7 @@ static func _hold_rest_point(ctx: SimContext, player: SimPlayer, uncontrolled: b
 ## how he buys the better position (owner, 2026-08-25: receive and, under
 ## control, move the ball to a better angle, away from opponents), and nothing
 ## chose it: the direction was decided by a rule no candidate had scored, the
-## same shape as `_play_hold`'s own history.
+## same shape as `SimExecution.play_hold`'s own history.
 ##
 ## Probes the compass through the touch model's own forecast
 ## (`first_touch_drift`, so the spot scored is where the compromised half-turn
@@ -103,7 +103,7 @@ static func _receive_worth(ctx: SimContext, player: SimPlayer, dir: Vector3) -> 
 	return ctx.value.xt_at(player.team, spot, ctx.pitch) + space * RECEIVE_SPACE_WORTH
 
 
-static func _add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
+static func add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
 	var tactics := ctx.tactics(player.team)
 	var recv_dir := Vector3.ZERO
 	if uncontrolled:
@@ -150,8 +150,8 @@ static func _add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, re
 		var pull_up: float = SimConsts.horizontal(player.vel).length_squared() \
 			/ (2.0 * maxf(player.max_decel(), 0.1))
 		success *= clampf(SimDecision.HOLD_AHEAD / maxf(pull_up, SimDecision.HOLD_AHEAD), 0.15, 1.0)
-	SimDecision._note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
-	SimDecision._candidates.append({
+	SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.HOLD,
 		# The receiving touch's chosen direction; ZERO for a settled ball, whose
 		# hold direction stays `safe_direction`'s call at execution.
@@ -160,7 +160,7 @@ static func _add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, re
 		# draws no arrow for it. It is where the ball would be handed over.
 		"end": rest,
 		"success": clampf(success, 0.05, 0.98),
-		# Filled in by `_hold_score`, which is the only place a hold's value can
+		# Filled in by `SimDecision.hold_score`, which is the only place a hold's value can
 		# be worked out: it is the best of the other candidates, and they do not
 		# exist yet. Written back so the debug overlay reports the number that
 		# was used rather than one nothing reads.
@@ -176,7 +176,7 @@ static func _add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, re
 		"bias": tactics.retention_bias() * (_take_down_bias(ctx, player) if uncontrolled else 1.0)
 			* lerpf(1.0, 0.5, regain),
 	})
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()
 
 
 ## The setting touch: a metre out of the feet, onto the
@@ -193,12 +193,12 @@ const SET_FACING := 0.7
 const SET_SECONDS := 0.7
 const SET_PASS_SUCCESS := 0.62
 
-## The best long ball refused for facing this decision, filed by `_add_passes`.
-static var _set_worth := 0.0
-static var _set_point := Vector3.ZERO
+## The best long ball refused for facing this decision, filed by `SimPassOptions.add_passes`.
+static var set_worth := 0.0
+static var set_point := Vector3.ZERO
 
 
-static func _add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+static func add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
 	if uncontrolled:
 		return  # A moving ball is settled by the first touch; that act exists.
 	var from := ctx.ball.pos
@@ -218,11 +218,11 @@ static func _add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 				best_gain = q_set
 				best_dir = SimConsts.horizontal(goal - from).normalized()
 	# The long ball he cannot hit facing this way.
-	if _set_worth > 0.0:
-		var pass_gain: float = _set_worth * SET_PASS_SUCCESS
+	if set_worth > 0.0:
+		var pass_gain: float = set_worth * SET_PASS_SUCCESS
 		if pass_gain > best_gain:
 			best_gain = pass_gain
-			best_dir = SimConsts.horizontal(_set_point - from).normalized()
+			best_dir = SimConsts.horizontal(set_point - from).normalized()
 	if best_gain <= 0.0 or best_dir == Vector3.ZERO:
 		return
 	if SimCarryModel.settle_room(ctx, player, best_dir, SET_AHEAD) < SimTouch.DRIBBLE_AHEAD_FLOOR:
@@ -235,7 +235,7 @@ static func _add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	if success <= 0.1:
 		return
 	var rest := ctx.pitch.clamp_to_pitch(from + best_dir * SET_AHEAD, 1.0)
-	SimDecision._candidates.append({
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.SET,
 		"dir": best_dir,
 		"point": ctx.pitch.clamp_to_pitch(from + best_dir * 3.0, 1.0),
@@ -248,7 +248,7 @@ static func _add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		"loss": ctx.value.xt_at(SimConsts.other_team(player.team), rest, ctx.pitch),
 		"bias": 1.0,
 	})
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()
 
 
 ## The dummy: a ball arriving with pace that is better let run. The receiver
@@ -260,7 +260,7 @@ const DUMMY_RANGE := 16.0
 const DUMMY_REACH := 2.8
 
 
-static func _add_dummy(ctx: SimContext, player: SimPlayer) -> void:
+static func add_dummy(ctx: SimContext, player: SimPlayer) -> void:
 	var vel := SimConsts.horizontal(ctx.ball.vel)
 	var pace := vel.length()
 	if pace < DUMMY_MIN_PACE:
@@ -293,11 +293,11 @@ static func _add_dummy(ctx: SimContext, player: SimPlayer) -> void:
 	var spot := from + dir * mate_along
 	var when: float = clampf(mate_along / pace, 0.2, 2.0)
 	# An opponent between the two cuts a dummied ball like any pass.
-	var lane := SimPassModel._lane_survival(ctx, player, from, spot, when, SimPassModel.FEET_TAIL)
+	var lane := SimPassModel.lane_survival(ctx, player, from, spot, when, SimPassModel.FEET_TAIL)
 	var success: float = lane * lerpf(0.7, 0.92, mate.attrs.first_touch)
 	var xt := ctx.value.xt_at(player.team, spot, ctx.pitch)
-	SimDecision._note_rare(ctx, SimDecision.RARE_DUMMY, false)
-	SimDecision._candidates.append({
+	SimDecision.note_rare(ctx, SimDecision.RARE_DUMMY, false)
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.DUMMY,
 		"target": mate_id,
 		"point": spot,
@@ -309,10 +309,10 @@ static func _add_dummy(ctx: SimContext, player: SimPlayer) -> void:
 		"wait": clampf(2.5 / maxf(pace, 1.0) + 0.15, 0.25, 0.6),
 		"bias": 1.0,
 	})
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()
 
 
-static func _add_clear(ctx: SimContext, player: SimPlayer) -> void:
+static func add_clear(ctx: SimContext, player: SimPlayer) -> void:
 	# Only a real option when deep and under pressure; it is a panic action.
 	var own_goal := ctx.pitch.own_goal(player.team)
 	var depth := absf(player.pos.x - own_goal.x)
@@ -335,7 +335,7 @@ static func _add_clear(ctx: SimContext, player: SimPlayer) -> void:
 	if depth > 18.0 and ctx.pressure_on(player) < 0.8 and chal < 0.8:
 		return
 	var landing := ctx.pitch.orient(player.team, Vector3(minf(player.pos.x * ctx.pitch.attack_dir(player.team) + 40.0, ctx.pitch.half_length - 5.0), 0.0, 0.0))
-	SimDecision._candidates.append({
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.CLEAR,
 		"end": landing,
 		# A hack made with a man coming through you is not the same stroke as one
@@ -357,7 +357,7 @@ static func _add_clear(ctx: SimContext, player: SimPlayer) -> void:
 		# With the lift on, clearances ran at three times their previous rate.
 		"bias": 0.6 + clampf(ctx.pressure_on(player), 0.0, 2.0) * 0.55,
 	})
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()
 	_add_put_out(ctx, player, depth, chal)
 
 
@@ -391,7 +391,7 @@ static func _add_put_out(ctx: SimContext, player: SimPlayer, depth: float, chal:
 		out = Vector3(at.x, 0.0, side * (ctx.pitch.half_width + 3.0))
 		worth = ctx.value.xt_at(SimConsts.other_team(player.team),
 			Vector3(at.x, 0.0, side * ctx.pitch.half_width), ctx.pitch) * 0.3
-	SimDecision._candidates.append({
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.CLEAR,
 		"out": out,
 		"end": out,
@@ -400,4 +400,4 @@ static func _add_put_out(ctx: SimContext, player: SimPlayer, depth: float, chal:
 		"loss": worth,
 		"bias": 0.6 + clampf(ctx.pressure_on(player), 0.0, 2.0) * 0.55,
 	})
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()

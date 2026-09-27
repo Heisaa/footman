@@ -25,7 +25,7 @@ extends RefCounted
 ##              offside if the pass comes late, which is what makes the timing
 ##              of the release matter to both players.
 ##   box     -- attack the cross. The three targets are the three points
-##              `SimPassOptions._add_crosses` aims at, and the trigger is that
+##              `SimPassOptions.add_crosses` aims at, and the trigger is that
 ##              function's own test on the ball, because a run to meet a ball
 ##              nobody is going to play is worse than holding shape.
 ##
@@ -461,7 +461,7 @@ static func destination_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	# A man a pattern is running is a man with a destination, and this did not
 	# know it. `_assign` skips anyone `SimPatterns.movement_override` has an
 	# opinion about, so his intent stays `NONE`, so this returned `INF`, so
-	# `_shortlist` ranked him on the grass he was leaving and `_lead_point` aimed
+	# `SimPassOptions.shortlist` ranked him on the grass he was leaving and `SimPassModel.lead_point` aimed
 	# at dead reckoning off the velocity he happened to have. The pattern sent him
 	# somewhere and then hid where from the only man who could find him.
 	#
@@ -755,7 +755,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	# That is the wrong question about the act. Nobody arrives at a cross first;
 	# a cross is a contested ball in the air, and what decides it is being there
 	# when it lands and being able to attack it when you are. Which is the same
-	# pair `_lofted_success` prices from the other side -- arrival, then aerial
+	# pair `SimPassModel.lofted_success` prices from the other side -- arrival, then aerial
 	# ability -- rather than a foot race nobody wins.
 	var box := _box_point(ctx, p, team, ball)
 	if box != Vector3.INF:
@@ -1394,7 +1394,7 @@ const BOX_LATE := 1.2
 
 ## Where a man attacks a cross.
 ##
-## The other half of `SimPassOptions._add_crosses`, and neither is worth anything
+## The other half of `SimPassOptions.add_crosses`, and neither is worth anything
 ## without it. The cross was built to be aimed at the grass rather than at a
 ## shirt, precisely so it would not need a body standing in the area first --
 ## but a ball into an area with nobody arriving is still a ball to the
@@ -1436,7 +1436,7 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 	var dir := ctx.pitch.attack_dir(team)
 	# The ball in the final third, and that is the whole trigger.
 	#
-	# It used to be `_add_crosses`'s own test — final third *and* wide — on the
+	# It used to be `SimPassOptions.add_crosses`'s own test — final third *and* wide — on the
 	# argument that a run to meet a ball nobody is going to play is worse than
 	# holding shape. Measured, that argument was being made twice. `and which idea
 	# he was allowed to have` says the box run was a candidate on 0.1% of the
@@ -1494,7 +1494,7 @@ static func _box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 ## What the run into the box is worth when there is a man wide with the ball,
 ## about to cross it, against when there is not.
 ##
-## This is the trigger the box run used to carry as a *gate* -- `_add_crosses`'s
+## This is the trigger the box run used to carry as a *gate* -- `SimPassOptions.add_crosses`'s
 ## own test, a teammate on it, wide, in the final third -- and removing it was
 ## right: it refused every man whose job it was, and a cross is not the only ball
 ## that finds the six-yard box. Removing it also disconnected the two, and the
@@ -1523,7 +1523,7 @@ static func _cross_coming(ctx: SimContext, team: int) -> bool:
 
 ## A man of this side on the ball, wide, in the final third.
 ##
-## The gates are `_add_crosses`'s own and are asked of the ball rather than of
+## The gates are `SimPassOptions.add_crosses`'s own and are asked of the ball rather than of
 ## the man, for the reason they are there: the cross is generated from where the
 ## ball is.
 static func _wide_on_the_ball(ctx: SimContext, team: int) -> bool:
@@ -1575,7 +1575,7 @@ static func box_targets(ctx: SimContext, team: int, ball: Vector3) -> Array:
 
 ## Who is attacking a given one of the three points, or -1 if nobody is.
 ##
-## The cross asks this. Before it did, `_add_crosses` picked its target on which
+## The cross asks this. Before it did, `SimPassOptions.add_crosses` picked its target on which
 ## teammate *could* reach each point -- a race the man had not agreed to run --
 ## and the man was meanwhile running to a different one of the three, so the ball
 ## and the run went to different places: measured over three matches, nobody was

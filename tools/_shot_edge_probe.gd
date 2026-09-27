@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ## Measured 2026-09-02, seeds 4001-4003, asked whether pricing the sideways
 ## carry by the shot it opens would move the pick. It already is priced that
-## way -- `_carry_shot_gain` reads `expected_goals` at the horizon, lunge model
+## way -- `SimCarryOptions.carry_shot_gain` reads `expected_goals` at the horizon, lunge model
 ## included -- and the answer is no:
 ## - The shot from the spot is 0.031 at t0 and never on the list: gated by the
 ##   orientation beat (`ready` 0.00 < 0.25), and by t14 the near centre-back has
@@ -42,10 +42,10 @@ func _init() -> void:
 				break
 			var goal := ctx.pitch.target_goal(p.team)
 			var from := ctx.ball.pos
-			var aim := SimShotOptions._pick_shot_aim(ctx, p, goal)
+			var aim := SimShotOptions.pick_shot_aim(ctx, p, goal)
 			var xg := SimShotOptions.expected_goals(ctx, p, from, aim)
 			var surv := SimDuel.block_survival(ctx, p, from, aim, SimShotOptions.SHOT_PRICED_SPEED)
-			var nb := SimShotOptions._shot_blockers(ctx, p, from, aim)
+			var nb := SimShotOptions.shot_blockers(ctx, p, from, aim)
 			print("  t%d #%d at (%.1f, %.1f) vel %.1f  ready %.2f  press %.2f  xg %.4f  surv %.2f  blockers %d  dist %.1f" % [
 				t, p.id, from.x, from.z, SimConsts.horizontal_length(p.vel),
 				SimDecision.readiness(ctx, p), ctx.pressure_on(p), xg, surv, nb,
@@ -63,7 +63,7 @@ func _init() -> void:
 					var target: Vector3 = from + dir * dist
 					var xg_t := SimShotOptions.expected_goals(ctx, p, target, aim)
 					print("     dir %d (fwd %.1f side %.1f) +%.0fm: xg %.4f  carry_shot_gain %.4f" % [i, dir.x * attack, dir.z, dist, xg_t,
-						SimCarryOptions._carry_shot_gain(ctx, p, target)])
+						SimCarryOptions.carry_shot_gain(ctx, p, target)])
 			var cands := SimDecision.options_for(ctx, p)
 			var kinds := {}
 			for c in cands:

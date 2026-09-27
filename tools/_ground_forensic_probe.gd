@@ -238,7 +238,7 @@ func _snapshot(ctx: SimContext, cl: Array) -> Dictionary:
 		m["at"] = at
 		var line := SimConsts.horizontal(point - from)
 		if line.length_squared() > 1e-6:
-			var past := SimPassModel._keep_in_play(ctx, point + line.normalized() * pace * SimPassModel.RUN_ON)
+			var past := SimPassModel.keep_in_play(ctx, point + line.normalized() * pace * SimPassModel.RUN_ON)
 			m["beyond"] = ctx.value.control_at_time(ctx, past, passer.team, bt + SimPassModel.RUN_ON, passer.id)
 	return {
 		"m": m,

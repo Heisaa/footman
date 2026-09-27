@@ -56,11 +56,11 @@ Most of the list comes from four causes, so they go first:
    out rather than passing (still out 67-71%); its short-pass check is wanted.
 6. **The switch** was generated all along (the passer's memory already sees
    the far side); it was aimed 19.5 m in front of a standing winger. Lofted
-   balls now drop where he wins it (`_lofted_lead`): arrival 0.19 -> 0.39.
+   balls now drop where he wins it (`SimPassModel.lofted_lead`): arrival 0.19 -> 0.39.
    It still loses: a 38 m ball lands in tolerance 47% of the time and the
    aerial term charges a header on a ball he would chest down -- the pass
    model's calibration, 24. The one-two is now priced as one act
-   (`_one_two_gain`), and `wall-pass` did not move (25%): the ball into the
+   (`SimExecution.one_two_gain`), and `wall-pass` did not move (25%): the ball into the
    wall is priced at 0.06 with the marker 1.6 m off the lane four metres
    away. That lane cut is 24 again -- or the drill's geometry; check it first.
 
@@ -100,7 +100,7 @@ past a nearby marker still reads far below what arrives (proposal 6).
    the ground ball into space. The ball into space was over-confident because
    the ball does not wait: a receiver late to its point let it roll on to
    whoever was past it, and `control_at_pass`, a share between the sides, read
-   a late man with nobody near as owning the grass. `SimDecision._run_on` prices
+   a late man with nobody near as owning the grass. `SimPassModel.run_on` prices
    the arrival as his race to the point, or the neutral contest where the ball
    has rolled to. Twenty full matches (`tools/_ground_forensic_probe.gd`,
    `godot --headless --script` it with `--seeds`), said/arrived: ground
@@ -112,7 +112,7 @@ past a nearby marker still reads far below what arrives (proposal 6).
    Left: the ground pass rated risky, under 0.55 said about 0.42 and about 57%
    arrive. It is the lane (a defender near the line) and no factor separates
    arrived from lost there. `CORRELATED` failed on it, and so did letting a
-   defender facing away turn into the lane (`_bearing_in_arc` in `_cut_chance`).
+   defender facing away turn into the lane (`_bearing_in_arc` in `SimPassModel.cut_chance`).
    Also seen and not fixed: to feet, about 9% of balls rated safe are lost at
    the arrival whatever the receiver's timing, mostly never within his reach;
    and on 15% of ground passes the receiver is not his side's chaser for most
@@ -152,9 +152,9 @@ wanted.
 
 ### Faults found and not fixed
 
-- `SimDecision._lead_point` caps the lead at the destination of a committed run,
+- `SimPassModel.lead_point` caps the lead at the destination of a committed run,
   so a lofted ball over the top whose flight outlasts the run is under-led. Same
-  fix as `_behind_aim`'s meeting-point loop; keep the cap for the ball to feet.
+  fix as `SimPassModel.behind_aim`'s meeting-point loop; keep the cap for the ball to feet.
 - `SET_PASS_SUCCESS` is a flat 0.62 estimate, not the scored pass.
 - A first-time lofted ball is charged twice, in `off_balance` and in strike sigma.
 - `line_broken` corrects the through ball only; the lofted ball measured worse

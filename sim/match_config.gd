@@ -110,7 +110,7 @@ var urgency_override := -1.0
 # behaves, so the football between the shots is the football that was built.
 
 ## What a shot is worth over and above the goal it might be, multiplied. The
-## engine's own comment beside `_add_shot`'s bias says this is not the knob for
+## engine's own comment beside `SimShotOptions.add_shot`'s bias says this is not the knob for
 ## how often it shoots. In a football-first engine that is right. This is the
 ## format admitting it is using it as one anyway.
 ##

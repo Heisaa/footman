@@ -195,7 +195,7 @@ game in itself.
 carrier, closing every lane. The direction is the reverse of five earlier failed
 experiments, which pulled support *in*; this holds the shape *out*.
 `BALL_PULL_Z_BUILD`, `BUILD_UP_WIDTH_MID`, a man showing into a blocked lane
-stepping off it, and `_switch_lift` guaranteeing the widest free man a shortlist
+stepping off it, and `SimDecision.switch_lift` guaranteeing the widest free man a shortlist
 slot with the anti-hoof prior refunded for a genuine switch.
 
 **Goals and draws are stated against a different reference from the rest of the

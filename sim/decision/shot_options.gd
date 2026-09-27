@@ -3,18 +3,18 @@ extends RefCounted
 ## The shot and the chip as candidates, and what a shot is worth.
 
 
-static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> void:
+static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	var from := ctx.ball.pos
 	var distance := SimConsts.horizontal_length(goal - from)
 	if distance > 38.0:
 		return
 	# The beat, as a gate. See `SET_STRIKE_FLOOR`; `_apply_set_damp` is the price
-	# either side of it, and this is before `_add_chip` because a chip at goal is
+	# either side of it, and this is before `add_chip` because a chip at goal is
 	# a strike and earns the same beat.
 	if not first_time and SimDecision.readiness(ctx, player) < SimDecision.SET_STRIKE_FLOOR:
 		return
-	var aim := _pick_shot_aim(ctx, player, goal)
+	var aim := pick_shot_aim(ctx, player, goal)
 	var quality := expected_goals(ctx, player, from, aim, first_time)
 	# Not every sight of goal is a shot, and the floor is here to keep a hopeless
 	# attempt out of the softmax rather than to decide anything: a candidate
@@ -39,7 +39,7 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 	var loss := ctx.value.xt_at(SimConsts.other_team(player.team), restart, ctx.pitch)
 	# The chip is generated whether or not the driven shot clears its floor: the
 	# moment it exists for is exactly the one where the straight shot is poor.
-	_add_chip(ctx, player, from, goal, distance, first_time, tactics, restart, loss)
+	add_chip(ctx, player, from, goal, distance, first_time, tactics, restart, loss)
 	# The bend. When bodies sit on the straight corridor, a technician curls it
 	# round them -- the foot picks the side (`curl_for`'s sign), so the choice
 	# is whether, never which way. A variant *inside* the shot candidate, the
@@ -48,7 +48,7 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 	var power := shot_power(distance)
 	var curl := 0.0
 	var trivela := false
-	var straight_blockers := _shot_blockers(ctx, player, from, aim)
+	var straight_blockers := shot_blockers(ctx, player, from, aim)
 	if straight_blockers > 0:
 		var foot_sign: float = 1.0 if SimTouch.striking_foot(player, aim - from) \
 			== SimAttributes.FOOT_RIGHT else -1.0
@@ -57,7 +57,7 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 		var speed: float = lerpf(SimConsts.SHOT_SPEED_MIN, SimConsts.SHOT_SPEED_MAX,
 			clampf(power * lerpf(0.65, 1.0, player.attrs.power), 0.0, 1.0))
 		var bow := SimBallistics.curl_bow(meant, speed, SimConsts.horizontal_length(aim - from))
-		var bent_blockers := _shot_blockers(ctx, player, from, aim, bow)
+		var bent_blockers := shot_blockers(ctx, player, from, aim, bow)
 		if bent_blockers < straight_blockers:
 			curl = meant
 			# What the bend buys, as the exact multiplier `expected_goals`
@@ -65,23 +65,23 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 			# bend back out.
 			var bought := pow(0.72, float(bent_blockers - straight_blockers))
 			quality = minf(quality * bought, 0.92)
-			SimDecision._note_rare(ctx, SimDecision.RARE_BEND, false)
-			SimDecision._note_factor(SimAblation.F_CURL, bought)
+			SimDecision.note_rare(ctx, SimDecision.RARE_BEND, false)
+			SimDecision.note_factor(SimAblation.F_CURL, bought)
 		else:
 			# The trivela, same fallback as the driven ball's: the natural bend
 			# curls into a body, the other side is open.
-			var flip_blockers := _shot_blockers(ctx, player, from, aim, -bow)
+			var flip_blockers := shot_blockers(ctx, player, from, aim, -bow)
 			if flip_blockers < straight_blockers:
 				curl = -meant
 				trivela = true
 				var bought := pow(0.72, float(flip_blockers - straight_blockers)) \
 					* SimDecision.TRIVELA_CONTROL
 				quality = minf(quality * bought, 0.92)
-				SimDecision._note_rare(ctx, SimDecision.RARE_TRIVELA, false)
-				SimDecision._note_factor(SimAblation.F_CURL, bought)
+				SimDecision.note_rare(ctx, SimDecision.RARE_TRIVELA, false)
+				SimDecision.note_factor(SimAblation.F_CURL, bought)
 	if quality < 0.025:
 		return
-	SimDecision._candidates.append({
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.SHOOT,
 		"aim": aim,
 		# Not `point`: the debug overlay draws the arrow at that key, and a shot's
@@ -112,10 +112,10 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 		"power": power,
 	})
 	if curl != 0.0:
-		SimDecision._candidates[-1]["curl"] = curl
+		SimDecision.candidates[-1]["curl"] = curl
 		if trivela:
-			SimDecision._candidates[-1]["trivela"] = true
-	SimDecision._keep_factors()
+			SimDecision.candidates[-1]["trivela"] = true
+	SimDecision.keep_factors()
 
 
 ## Picks where in the goal to aim.
@@ -125,7 +125,7 @@ static func _add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> v
 ## that stays on target is an unsaveable one, and the conversion rate ends up
 ## three times what football produces. Composure and finishing sharpen the
 ## choice; a hurried player often just hits it down the middle.
-static func _pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> Vector3:
+static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> Vector3:
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var half := ctx.pitch.goal_half_width - 0.5
 	var options := [
@@ -137,8 +137,8 @@ static func _pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) ->
 		Vector3(goal.x, 0.6, half * 0.35),
 		Vector3(goal.x, 0.5, 0.0),
 	]
-	if SimDecision._aim_weights.size() != options.size():
-		SimDecision._aim_weights.resize(options.size())
+	if SimDecision.aim_weights.size() != options.size():
+		SimDecision.aim_weights.resize(options.size())
 	var scores := PackedFloat32Array()
 	scores.resize(options.size())
 	var best := -INF
@@ -155,8 +155,8 @@ static func _pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) ->
 	var temperature: float = lerpf(4.0, 0.7, (player.attrs.composure + player.attrs.finishing) * 0.5)
 	temperature /= maxf(1.0 + ctx.pressure_on(player) * 0.6, 1.0)
 	for i in options.size():
-		SimDecision._aim_weights[i] = exp((scores[i] - best) / maxf(temperature, 0.05))
-	var idx: int = ctx.rng.weighted_index(SimDecision._aim_weights)
+		SimDecision.aim_weights[i] = exp((scores[i] - best) / maxf(temperature, 0.05))
+	var idx: int = ctx.rng.weighted_index(SimDecision.aim_weights)
 	return options[maxi(idx, 0)]
 
 
@@ -231,7 +231,7 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	# (`block_chance`, one function for the price and the block); beyond it a
 	# body in the corridor sticks a leg out after his reaction, the old count.
 	base *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
-	base *= pow(0.72, float(_shot_blockers(ctx, player, from, aim, 0.0, delay)))
+	base *= pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
 	return clampf(base, 0.002, 0.92)
 
 
@@ -269,7 +269,7 @@ const CORRIDOR_CLOSE := 0.4
 ## Bodies on a shot's corridor, the count `expected_goals` charges -- and, with
 ## a `bow`, the same count on the bent corridor, which is what the curled shot
 ## is priced by. Split out so the two paths cannot drift apart.
-static func _shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3, bow: float = 0.0,
+static func shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3, bow: float = 0.0,
 		delay := 0.0) -> int:
 	var blockers := 0
 	for oid in ctx.opponent_ids(player.team):
@@ -278,7 +278,7 @@ static func _shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 		# A shot `delay` from now has the corridor as wide as he can close in it.
 		var corridor := 1.1 + o.max_speed() * CORRIDOR_CLOSE * delay
 		if o.on_pitch and o.recovery_ticks == 0 \
-				and SimExecution._near_segment(o.pos, from, aim, corridor, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
+				and SimExecution.near_segment(o.pos, from, aim, corridor, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
 			blockers += 1
 	return blockers
 
@@ -287,7 +287,7 @@ static func _shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 ## him over, or to knock the ball round.
 const CHIP_KEEPER_OUT := 3.5
 ## What a pass into the box keeps of the receiver's own shot: he still has to
-## take it and hit it. See the square-ball note in `_add_passes`.
+## take it and hit it. See the square-ball note in `SimPassOptions.add_passes`.
 const SQUARE_CONVERT := 0.6
 ## What a chip is worth at most. It is a finish that trades power for placement
 ## over a stranded man, not a better way to shoot.
@@ -298,7 +298,7 @@ const CHIP_CEILING := 0.6
 ## off his line is a goal with a man standing in front of it, and the answer is
 ## over him. Generated beside the driven shot, never instead of it; the softmax
 ## takes whichever the situation pays.
-static func _add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Vector3,
+static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Vector3,
 		distance: float, first_time: bool, tactics: SimTactics, restart: Vector3, loss: float) -> void:
 	if distance < 7.0 or distance > 26.0:
 		return
@@ -311,8 +311,8 @@ static func _add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: V
 	var quality := _chip_quality(ctx, player, from, goal, off_line)
 	if quality < 0.02:
 		return
-	SimDecision._note_rare(ctx, SimDecision.RARE_CHIP, false)
-	SimDecision._candidates.append({
+	SimDecision.note_rare(ctx, SimDecision.RARE_CHIP, false)
+	SimDecision.candidates.append({
 		"action": SimDecision.Action.SHOOT,
 		# Solved as a dropping arc: the aim is the grass just over the line, and
 		# `SimTouch.shot` lofts it there. The keeper's save model still gets its
@@ -328,7 +328,7 @@ static func _add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: V
 			* ctx.config.shot_appetite_at(quality),
 		"power": 0.4,
 	})
-	SimDecision._keep_factors()
+	SimDecision.keep_factors()
 
 
 ## The chance a chip from here beats a keeper standing `off_line` metres out.
@@ -355,7 +355,7 @@ static func _chip_quality(ctx: SimContext, player: SimPlayer, from: Vector3, goa
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if o.on_pitch and not o.is_keeper and o.dist_to(from) < 4.0 \
-				and o.dist_to(from) > 0.8 and SimExecution._near_segment(o.pos, from, goal, 1.1):
+				and o.dist_to(from) > 0.8 and SimExecution.near_segment(o.pos, from, goal, 1.1):
 			blockers += 1
 	base *= pow(0.72, float(blockers))
 	return clampf(base, 0.0, CHIP_CEILING)

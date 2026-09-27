@@ -27,7 +27,7 @@ extends RefCounted
 ## wrong.
 ##
 ## What it costs is on the books rather than hidden: a slower ball is longer in
-## flight, `_pass_success` prices interception off exactly that, and the softmax
+## flight, `pass_success` prices interception off exactly that, and the softmax
 ## will stop choosing the long ground passes that can now be cut out. A slow pass
 ## being easier both to control and to intercept is the trade football makes.
 static func arrival_pace(ctx: SimContext, distance: float, team: int) -> float:
@@ -53,7 +53,7 @@ static func arrival_pace(ctx: SimContext, distance: float, team: int) -> float:
 ##
 ## The old reasoning held this under 1.0 -- a ball arriving at his own pace is
 ## one he draws level with and never catches -- and that is true of a ball he
-## chases from behind. It is not true since `_behind_aim` solves the meeting
+## chases from behind. It is not true since `behind_aim` solves the meeting
 ## point: ball and man arrive at the aim *together*, the catch is geometry, and
 ## the arrival pace is only the character of the ball -- at 0.9 it spent its
 ## last third barely outpacing a sprinting man and the owner read it as a
@@ -145,7 +145,7 @@ static func behind_length_bias(distance: float) -> float:
 ## nobody was ever going to reach.
 ##
 ## What it costs is on the books rather than hidden, and it is the same trade
-## `arrival_pace` names: a slower ball is longer on the grass, `_pass_success`
+## `arrival_pace` names: a slower ball is longer on the grass, `pass_success`
 ## prices interception off exactly that, and the softmax will stop choosing the
 ## ones a covering defender can now get across to.
 static func behind_pace(ctx: SimContext, distance: float, mate: SimPlayer) -> float:
@@ -163,16 +163,16 @@ static func behind_pace(ctx: SimContext, distance: float, mate: SimPlayer) -> fl
 ## least able to chase a ball rolled past him, and measured it aimed 12.6 m ahead
 ## whatever the distance was and whatever he was doing.
 ##
-## One correction, the same one the ground pass makes in `_lead_point`: the flight
+## One correction, the same one the ground pass makes in `lead_point`: the flight
 ## is measured to the far end, the aim is cut back to what that flight buys, and
 ## the candidate's terms are then recomputed off the aim that came out -- so the
 ## ball that is scored is the ball that is struck.
-static func _behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from: Vector3,
+static func behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from: Vector3,
 		believed: Vector3, going: Vector3, tactics: SimTactics) -> Vector3:
 	var to_run := SimConsts.horizontal(going - believed)
 	var span := to_run.length()
 	if span < 0.5:
-		return _keep_in_play(ctx, going)
+		return keep_in_play(ctx, going)
 	var dir := to_run / span
 	# The meeting point, not the destination. The lead was capped at `span` --
 	# where his run was going to *stop* -- and every ball whose flight outlasts
@@ -182,7 +182,7 @@ static func _behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, fro
 	# 2026-09-01). A man played in behind does not stop at his run point, he
 	# runs on. So the aim is where his flat-out run and the ball's flight meet:
 	# two rounds of the loop settle it, `reach_in` is the flat-out run because
-	# chasing a ball rolled past you is one, and `_pass_success` still prices
+	# chasing a ball rolled past you is one, and `pass_success` still prices
 	# everyone else who can get there.
 	var aim := going
 	for _i in 2:
@@ -213,13 +213,13 @@ static func _behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, fro
 	# the channel and not one into his back. Under the range gate's own cap so
 	# the clamped ball is still offered.
 	aim = SimTouch.clamp_to_reach(player, from, aim, (SimDecision.MAX_GROUND_PASS + 6.0) * 0.97)
-	return _keep_in_play(ctx, aim)
+	return keep_in_play(ctx, aim)
 
 
 ## Pulls a target point far enough inside the pitch that a ball played to it has
 ## somewhere to be received. Passes aimed at the touchline are how a match ends
 ## up with twenty corners and forty throw-ins.
-static func _keep_in_play(ctx: SimContext, point: Vector3) -> Vector3:
+static func keep_in_play(ctx: SimContext, point: Vector3) -> Vector3:
 	return ctx.pitch.clamp_to_pitch(point, 3.0)
 
 
@@ -237,9 +237,9 @@ static func _keep_in_play(ctx: SimContext, point: Vector3) -> Vector3:
 ## Both are fixed by asking the receiver where he is going instead of guessing
 ## from where he is pointing. He is aimed at as far along his own committed run
 ## as he can physically get in the time the ball is in flight, and no further --
-## `_pass_success` still has to be convinced he beats everyone else there, so an
+## `pass_success` still has to be convinced he beats everyone else there, so an
 ## optimistic lead is priced rather than believed.
-static func _lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
+static func lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
 	var dest := SimOffBall.destination_for(ctx, mate)
 	if is_inf(dest.x):
 		return believed + mate.vel * travel * 0.6
@@ -259,12 +259,12 @@ static func _lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, tra
 const LOFTED_LEADS := [0.0, 0.5, 1.0]
 
 
-static func _lofted_lead(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
-	var far := _lead_point(ctx, mate, believed, travel)
+static func lofted_lead(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
+	var far := lead_point(ctx, mate, believed, travel)
 	var best := Vector3.INF
 	var best_own := -1.0
 	for share in LOFTED_LEADS:
-		var at := _keep_in_play(ctx, believed.lerp(far, share))
+		var at := keep_in_play(ctx, believed.lerp(far, share))
 		at.y = 0.0
 		var own := ctx.value.control_at_pass(ctx, at, mate.team, travel, mate.id, -1, true)
 		if own > best_own + 1e-4:
@@ -285,7 +285,7 @@ static func _run_reach(ctx: SimContext, mate: SimPlayer, dir: Vector3, travel: f
 
 
 ## What a teammate's committed offer is worth as a claim on the ball.
-static func _call_bias(ctx: SimContext, mate: SimPlayer) -> float:
+static func call_bias(ctx: SimContext, mate: SimPlayer) -> float:
 	var kind := SimOffBall.intent_of(ctx, mate)
 	if kind == SimOffBall.BOX:
 		return SimPossessionValue.CALL_BOX
@@ -301,7 +301,7 @@ static func _call_bias(ctx: SimContext, mate: SimPlayer) -> float:
 ## The return ball, decaying across `GIVE_AND_GO_WINDOW` from the moment the ball
 ## reached him. Not from the moment it was struck: `SimContext.last_pass_arrival_tick`
 ## has what that cost, and it was most of the mechanic.
-static func _give_and_go_bias(ctx: SimContext, player: SimPlayer, mate_id: int) -> float:
+static func give_and_go_bias(ctx: SimContext, player: SimPlayer, mate_id: int) -> float:
 	if ctx.last_pass_to != player.id or ctx.last_pass_from != mate_id:
 		return 1.0
 	# Still on its way, so he is not the man deciding what to do with it.
@@ -321,7 +321,7 @@ static func _give_and_go_bias(ctx: SimContext, player: SimPlayer, mate_id: int) 
 ## thing to a striker running onto it and another to one checking back to feet
 ## with his back to the play. Discounted by whether his side still holds the
 ## ball where the carry ends, so a run into a crowd earns nothing.
-static func _arrival_gain(ctx: SimContext, team: int, point: Vector3, believed: Vector3,
+static func arrival_gain(ctx: SimContext, team: int, point: Vector3, believed: Vector3,
 		receiver: SimPlayer, travel: float) -> float:
 	var goal := ctx.pitch.target_goal(team)
 	var to_goal := SimConsts.horizontal(goal - point)
@@ -347,7 +347,7 @@ static func _arrival_gain(ctx: SimContext, team: int, point: Vector3, believed: 
 	var carry: float = minf(receiver.max_speed() * seconds * onto, gl - 1.0)
 	if carry <= 0.5:
 		return 0.0
-	var ahead := _keep_in_play(ctx, point + to_goal * carry)
+	var ahead := keep_in_play(ctx, point + to_goal * carry)
 	var step := ctx.value.xt_at(team, ahead, ctx.pitch) - ctx.value.xt_at(team, point, ctx.pitch)
 	if step <= 0.0:
 		return 0.0
@@ -370,7 +370,7 @@ static func _clear_ahead(ctx: SimContext, team: int, point: Vector3, goal: Vecto
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.is_keeper:
 			continue
-		if SimExecution._near_segment(o.pos, point, goal, SimPossessionValue.CLEAR_LANE):
+		if SimExecution.near_segment(o.pos, point, goal, SimPossessionValue.CLEAR_LANE):
 			in_the_way += 1
 	return pow(SimPossessionValue.CLEAR_BODY, float(in_the_way))
 
@@ -384,7 +384,7 @@ const THERE_FIRST_MARGIN := 0.35
 
 ## `windup` is the strike's wind-up (`SimTouch.windup_for`): the ball lands
 ## that much later, and every man in the lane has it as a head start.
-static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0, runs_on: bool = true) -> float:
+static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0, runs_on: bool = true) -> float:
 	# Three separate questions, and conflating them is how an engine talks
 	# itself into forty-metre passes: who owns that space, can this particular
 	# receiver be there when the ball is, and does the ball survive the journey.
@@ -408,7 +408,7 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 	# The line above asks whether he wins the race to the grass. It cannot ask
 	# whether he gets away to start running, because it is fought several metres
 	# beyond him -- and the man marking him is not at that point and never will
-	# be. Between the two, nobody priced the marker at all: `_lane_survival` hands
+	# be. Between the two, nobody priced the marker at all: `lane_survival` hands
 	# the last `LANE_TAIL` metres to this function as the arrival's business, and
 	# this function is looking somewhere the marker is not.
 	#
@@ -447,7 +447,7 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 			ctx, receiver.pos, player.team, minf(travel + windup, ESCAPE_WINDOW),
 			receiver.id, player.id, false))
 		if runs_on:
-			space = _run_on(ctx, player, from, to, travel + windup, receiver, space)
+			space = run_on(ctx, player, from, to, travel + windup, receiver, space)
 	# Whether the receiver is there when it is -- and only for a ball to feet.
 	#
 	# For a ball into space the two lines above and this one are the same question
@@ -460,7 +460,7 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 	#
 	# It is the same mistake the through-ball branch found once before and fixed by
 	# deleting the *other* copy of it -- the note is still up there in
-	# `_add_passes` -- and this is the half that survived. Measured on the losing
+	# `SimPassOptions.add_passes` -- and this is the half that survived. Measured on the losing
 	# candidates: a through ball came back at 0.05 with `space` 0.47 and `in_time`
 	# 0.59, while the ones the engine did play completed two times in three.
 	#
@@ -474,7 +474,7 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction)
 		in_time = _in_time(travel + windup + 0.3 - receiver_time,
 			SimConsts.horizontal_length(to - receiver.pos))
-	var lane := _lane_survival(ctx, player, from, to, travel,
+	var lane := lane_survival(ctx, player, from, to, travel,
 		LANE_TAIL if into_space else FEET_TAIL, -1, bow, windup)
 	# The driven ball is airborne over the middle of its journey, and that is the
 	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
@@ -517,12 +517,12 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 			var off := line.normalized() * SimTouch.long_sigma(player, player.attrs.passing,
 				distance, SimTouch.LONG_GROUND)
 			var missed := 0.5 * (
-				ctx.value.control_at_pass(ctx, _keep_in_play(ctx, to + off), player.team,
+				ctx.value.control_at_pass(ctx, keep_in_play(ctx, to + off), player.team,
 					travel + windup, receiver.id, player.id, true)
-				+ ctx.value.control_at_pass(ctx, _keep_in_play(ctx, to - off), player.team,
+				+ ctx.value.control_at_pass(ctx, keep_in_play(ctx, to - off), player.team,
 					travel + windup, receiver.id, player.id, true))
 			delivered = clampf(lerpf(missed, space, struck) / space, 0.0, 1.0)
-	SimDecision._note_parts(space, in_time, lane, 1.0, delivered)
+	SimDecision.note_parts(space, in_time, lane, 1.0, delivered)
 	return clampf(space * in_time * lane * delivered, 0.0, 0.99)
 
 
@@ -558,10 +558,10 @@ static func _pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 ## Without the reaction the lateness stopped ordering the price at all.
 ##
 ## Not for the through ball (`runs_on` false). It is struck at his own pace
-## along his line to a solved meeting point (`_behind_aim`), so a stride late to
+## along his line to a solved meeting point (`behind_aim`), so a stride late to
 ## its point is a ball he runs onto, which its aimed contest already prices.
 ## With the run-on it said 0.45 on balls that arrived 61%, from 0.59 and 63%.
-static func _run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3,
+static func run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3,
 		ball_time: float, receiver: SimPlayer, at_point: float) -> float:
 	var meet := _in_time(ball_time - SimValueField.time_to_arrive(receiver, to, receiver.reaction),
 		SimConsts.horizontal_length(to - receiver.pos))
@@ -569,7 +569,7 @@ static func _run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vecto
 	if meet >= 0.999 or line.length_squared() < 1e-6:
 		return at_point
 	var rolling := arrival_pace(ctx, line.length(), player.team)
-	var past := _keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
+	var past := keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
 	var beyond := ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
 	return lerpf(beyond, at_point, meet)
 
@@ -605,7 +605,7 @@ const IN_TIME_WIDTH_FLOOR := 0.12
 const IN_TIME_WIDTH_PER_M := 0.05
 
 ## How long the receiver of a ball into space has to stay inside his marker's
-## reach before he is gone -- the clock the escape contest in `_pass_success` is
+## reach before he is gone -- the clock the escape contest in `pass_success` is
 ## settled on. See the note there for why it is not the ball's flight.
 ##
 ## It binds on the long ball and on nothing else, which is the whole of the fix:
@@ -622,7 +622,7 @@ const ESCAPE_WINDOW := 1.8
 ##
 ## `LANE_TAIL` says the last defender is charged twice when the two halves of the
 ## pass model are divided exactly at the target -- he stands by it, so `space`
-## counts him, and the last stride of the lane runs past him, so `_lane_survival`
+## counts him, and the last stride of the lane runs past him, so `lane_survival`
 ## counts him again. That was found and fixed for the ball into space and left at
 ## zero here, on the reasoning that nothing else had priced the man marking him.
 ## `control_at` is what prices him, and always was.
@@ -675,7 +675,7 @@ const LANE_POSITION := 0.08
 ## What the receiver's first touch is worth, as a discount on the ball rather than
 ## on its arrival.
 ##
-## This was the `control` factor of `_pass_success`, `lerpf(0.72, 0.99, ...)`, and
+## This was the `control` factor of `pass_success`, `lerpf(0.72, 0.99, ...)`, and
 ## it was in the wrong model. A pass in this engine completes when a teammate
 ## reaches the ball, whatever he then does with it -- `SimDuel._resolve_pass_outcome`
 ## is the whole rule -- so a first touch cannot decide whether the pass arrives,
@@ -689,7 +689,7 @@ const LANE_POSITION := 0.08
 ## `SimTouch.first_touch`. So it is a bias on the value of the ball, where it
 ## changes which man gets picked without claiming the pass will not get there.
 ##
-## The aerial branch keeps its own version and should: `_lofted_success`'s
+## The aerial branch keeps its own version and should: `lofted_success`'s
 ## `aerial` term is whether he wins the header, and losing a header is the other
 ## side heading it, which is exactly the pass failing to arrive.
 static func receiver_touch(receiver: SimPlayer) -> float:
@@ -742,7 +742,7 @@ const AERIAL_TOLERANCE := 1.8
 
 
 ## `windup` is the strike's wind-up: the ball comes down that much later.
-static func _lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0) -> float:
+static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0) -> float:
 	# A ball in the air cannot be cut out along the ground, but it is harder to
 	# control and easier to attack in the air.
 	# The ball is aimed at a man, so the contest at the drop is the one an aimed
@@ -795,7 +795,7 @@ static func _lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, fli
 	# a second time on top of `execution_accuracy`, which already reads it, the
 	# model said 0.36 for balls that arrived 65% of the time.
 	var contested := aerial_contest(arrival, aerial)
-	SimDecision._note_parts(arrival, 1.0, 1.0, contested, delivered)
+	SimDecision.note_parts(arrival, 1.0, 1.0, contested, delivered)
 	return clampf(arrival * contested * delivered, 0.0, 0.97)
 
 
@@ -824,8 +824,8 @@ static func _scattered(ctx: SimContext, player: SimPlayer, to: Vector3, flight: 
 	if line.length_squared() < 1e-6:
 		return 0.0
 	var off := line.normalized() * SimTouch.long_sigma(player, skill, distance, SimTouch.LONG_AIR)
-	var long_ball := _keep_in_play(ctx, to + off)
-	var short_ball := _keep_in_play(ctx, to - off)
+	var long_ball := keep_in_play(ctx, to + off)
+	var short_ball := keep_in_play(ctx, to - off)
 	return 0.5 * (ctx.value.control_at_time(ctx, long_ball, player.team, flight, player.id)
 		+ ctx.value.control_at_time(ctx, short_ball, player.team, flight, player.id))
 
@@ -834,7 +834,7 @@ static func _scattered(ctx: SimContext, player: SimPlayer, to: Vector3, flight: 
 ## the journey, for a ball played into space.
 ##
 ## The two halves of a pass model divide at the target: `control_at_time` prices
-## who owns the place it is going, `_lane_survival` prices getting there. Drawing
+## who owns the place it is going, `lane_survival` prices getting there. Drawing
 ## that line exactly at the target charges the last defender twice -- he is stood
 ## by the target, so he counts in the first, and the last stride of the lane runs
 ## past him, so he counts again in the second. Six metres is about what
@@ -867,7 +867,7 @@ const LANE_TAIL := 6.0
 ## Zero is the straight ball every caller priced before the bend existed.
 ## `head_start` is the strike's wind-up: seconds every man in the lane has
 ## before the ball leaves.
-static func _lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, head_start: float = 0.0) -> float:
+static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, head_start: float = 0.0) -> float:
 	var survival := 1.0
 	var seg := SimConsts.horizontal(to - from)
 	var length: float = maxf(seg.length(), 0.1)
@@ -877,16 +877,16 @@ static func _lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		survival *= 1.0 - _cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, head_start)
+		survival *= 1.0 - cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, head_start)
 	return clampf(survival, 0.0, 1.0)
 
 
 ## One opponent's chance of cutting the ball out, standing at `at` -- which is
-## his position now for every caller but `_add_opening`, which asks about where
+## his position now for every caller but `SimCarryOptions.add_opening`, which asks about where
 ## he will be after the carrier has moved him.
 ## `head_start` is the wind-up before the strike: the same window the
 ## contact rule gives him, since the ball is not struck until it ends.
-static func _cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
+static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
 		length: float, journey: float, travel: float, bow: float = 0.0, head_start: float = 0.0) -> float:
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
@@ -946,7 +946,7 @@ static func _cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Ve
 	if gap > 1e-3:
 		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE, gap)
 	var opp_time := SimValueField.time_to_arrive_from(o, at, meet, SimValueField.reaction_of(o))
-	opp_time += _facing_cost(ctx, passer, o, at, meet)
+	opp_time += facing_cost(ctx, passer, o, at, meet)
 	# Positioning is a head start, not a discount on the chance. Read as a
 	# multiplier on `p_cut` it put a floor under every lane in the match --
 	# `1 - 0.97 * 0.75` at worst -- so a defender standing half a metre off
@@ -988,7 +988,7 @@ static func _bearing_in_arc(face: Vector3, at: Vector3, p: Vector3) -> bool:
 ##   him, not when it is hit, so he pays his reaction a second time. `SimDuel._has_seen_it` is the
 ##   contact rule's half of the same fact: with the charge here alone,
 ##   `./run.sh control` block B said 0.44 at 1 m against 82% cut out.
-static func _facing_cost(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, meet: Vector3) -> float:
+static func facing_cost(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, meet: Vector3) -> float:
 	var face := SimConsts.horizontal(o.heading_dir())
 	if face.length_squared() < 1e-6:
 		return 0.0

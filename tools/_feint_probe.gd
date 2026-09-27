@@ -1,7 +1,7 @@
 extends SceneTree
 ## Which test the feint fails, per scenario.
 ##
-## The feint (`SimCarryOptions._add_feint`) is a candidate only when the carrier
+## The feint (`SimCarryOptions.add_feint`) is a candidate only when the carrier
 ## stands, a man is inside `FEINT_RANGE`, that man is closing at 1.5 m/s, and
 ## there is a scored probe across him. A zero in the acts table cannot say
 ## which of those it was, so this runs the situations built for it and reads

@@ -158,7 +158,7 @@ static func one_v_one_clear() -> SimScenario:
 
 ## The keeper has committed and is closing the space down. The chip and going
 ## round him are the football answers, and both are built acts
-## (`SimShotOptions._add_chip`, `_round_the_keeper`).
+## (`SimShotOptions.add_chip`, `_round_the_keeper`).
 static func one_v_one_onrushing() -> SimScenario:
 	return _one_v_one("1v1-onrushing", "through, and the keeper has left his line",
 		"Chips him or goes round him. A shot into his body is the failure.",
@@ -415,7 +415,7 @@ static func cross_open() -> SimScenario:
 			var crosser := _widest(ctx, team, 25.0, ball_at)
 			sc.settle(ctx, ball_at, crosser)
 			crosser.pos = at
-			# The ball, struck the way `SimPassOptions._add_crosses` would strike it:
+			# The ball, struck the way `SimPassOptions.add_crosses` would strike it:
 			# at one of the three points the cross is aimed at, hung up rather
 			# than whipped, with the bend a cross carries.
 			var targets := SimOffBall.box_targets(ctx, team, ball_at)
@@ -463,7 +463,7 @@ static func cross_open() -> SimScenario:
 
 
 ## `along` is how far up the pitch the crosser stands, `across` how wide. Both
-## have to clear `SimPassOptions._add_crosses`'s own gate -- past a third of the
+## have to clear `SimPassOptions.add_crosses`'s own gate -- past a third of the
 ## pitch and outside 45% of the half-width -- or the act is never a candidate and
 ## the row would be measuring a mechanic that cannot fire.
 ##
@@ -579,7 +579,7 @@ static func _widest(ctx: SimContext, team: int, across: float, ball_at: Vector3)
 ## does, where the passer's natural bend -- a right foot forced onto him, so
 ## the ball turns infield -- buys the quarter-second that beats him. The
 ## margin is the point. A set man with the ball's whole journey in hand covers
-## the half-metre a bend buys every time (`_cut_chance` gives a leg its first
+## the half-metre a bend buys every time (`SimPassModel.cut_chance` gives a leg its first
 ## `CONTROL_RANGE` free, and the first cut of these rows proved it at 0/25);
 ## the man a bend beats is the man arriving *just* in time, which is the
 ## football too -- the window closing is what the whipped ball is for. The
@@ -1183,7 +1183,7 @@ static func aerial_duel() -> SimScenario:
 
 ## A striker with his back to goal, a centre-back tight, and midfield arriving.
 ##
-## Shielding is built and `_play_hold` sets it. What has never been looked at is
+## Shielding is built and `SimExecution.play_hold` sets it. What has never been looked at is
 ## whether the ball can be *held* until help arrives, which is the whole point of
 ## the act.
 static func hold_up() -> SimScenario:
@@ -1213,7 +1213,7 @@ static func hold_up() -> SimScenario:
 ## A wide man facing a full-back in the final third, one against one, with the
 ## touchline on one side and the box on the other.
 ##
-## `_try_beat` exists and the last line of the watching list says a carrier
+## `SimCarryOptions.try_beat` exists and the last line of the watching list says a carrier
 ## running into a defender is the softmax declining it. This row is where that
 ## claim can be checked rather than repeated.
 static func take_on() -> SimScenario:

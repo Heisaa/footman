@@ -611,7 +611,7 @@ func _start_match(seed_value: int) -> void:
 		for p in _match.ctx.players:
 			if p.strike_at >= 0:
 				var c: Dictionary = p.strike_act["c"]
-				_study_aim = p.pos.lerp(SimDecision._strike_target(c), 0.5)
+				_study_aim = p.pos.lerp(SimExecution.strike_target(c), 0.5)
 				break
 		_study_aim.y = 0.65
 	if _animation_study:

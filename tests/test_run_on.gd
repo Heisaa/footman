@@ -1,6 +1,6 @@
 class_name TestRunOn
 extends SimTestCase
-## A ball into space that the receiver is late to runs on (`SimPassModel._run_on`):
+## A ball into space that the receiver is late to runs on (`SimPassModel.run_on`):
 ## the mechanism, not the calibration it was built for.
 ##
 ## On time, the arrival is the contest at the point and nothing else. Late, it
@@ -82,12 +82,12 @@ func _late_ball_is_priced_where_it_runs_to() -> void:
 	var ball_time := 1.0
 
 	var to := _place(ctx, passer, receiver, defender, 0.0, 4.0)
-	var on_time := SimPassModel._run_on(ctx, passer, from, to, ball_time, receiver, at_point)
+	var on_time := SimPassModel.run_on(ctx, passer, from, to, ball_time, receiver, at_point)
 	check_near(on_time, at_point, 0.02, "a man on the point meets it, whoever is past it")
 
 	to = _place(ctx, passer, receiver, defender, 12.0, -1.0)
-	var late_clear := SimPassModel._run_on(ctx, passer, from, to, ball_time, receiver, at_point)
+	var late_clear := SimPassModel.run_on(ctx, passer, from, to, ball_time, receiver, at_point)
 	to = _place(ctx, passer, receiver, defender, 12.0, 4.0)
-	var late_met := SimPassModel._run_on(ctx, passer, from, to, ball_time, receiver, at_point)
+	var late_met := SimPassModel.run_on(ctx, passer, from, to, ball_time, receiver, at_point)
 	check_less(late_met, late_clear - 0.1, "a defender where a late ball runs to takes it")
 	check_less(late_met, at_point - 0.1, "a late ball is not priced at the point it never stopped at")

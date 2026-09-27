@@ -84,7 +84,7 @@ static func _one(ctx: SimContext, from_goal: float, keeper_out: float, trail: fl
 			best_other_i = i
 	for i in cands.size():
 		if int(cands[i]["action"]) == SimDecision.Action.HOLD:
-			scores[i] = SimDecision._hold_score(ctx, striker, cands[i], best_other_i)
+			scores[i] = SimDecision.hold_score(ctx, striker, cands[i], best_other_i)
 	var best_kind := "-"
 	var best_score := -INF
 	var drive := -INF

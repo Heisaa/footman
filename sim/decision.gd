@@ -13,6 +13,12 @@ extends RefCounted
 ## All values are in goal-probability units, so expected threat, expected goals
 ## and the counter-attacking threat conceded on a turnover are directly
 ## comparable.
+##
+## This class is the core: the actions, generation, scoring and selection. The
+## candidates and the models they are priced with live beside it in
+## `sim/decision/`: `SimShotOptions`, `SimPassOptions`, `SimPassModel`,
+## `SimCarryOptions`, `SimCarryModel`, `SimHoldOptions`, `SimPossessionValue`,
+## and `SimExecution`, which carries the chosen action out.
 
 ## `FEINT` is appended: the enum's numbers index the lost/calib tallies and
 ## the probes' name tables.
@@ -102,13 +108,13 @@ const PARTS := 5
 ## each one is appended so index i means candidate i. Both are scratch, reused
 ## every decision.
 static var _parts := PackedFloat32Array()
-static var _cand_parts := PackedFloat32Array()
+static var cand_parts := PackedFloat32Array()
 
 
 ## Files the factors of the success just computed. Called by the two success
-## models; picked up by `_keep_parts` when the candidate they belong to is
+## models; picked up by `keep_parts` when the candidate they belong to is
 ## appended.
-static func _note_parts(space: float, in_time: float, lane: float, control: float, struck: float) -> void:
+static func note_parts(space: float, in_time: float, lane: float, control: float, struck: float) -> void:
 	if _parts.size() != PARTS:
 		_parts.resize(PARTS)
 	_parts[PART_SPACE] = space
@@ -119,15 +125,15 @@ static func _note_parts(space: float, in_time: float, lane: float, control: floa
 
 
 ## Attaches them to the candidate that has just gone on the list.
-static func _keep_parts() -> void:
-	var at := (_candidates.size() - 1) * PARTS
-	if _cand_parts.size() < at + PARTS:
-		_cand_parts.resize(at + PARTS)
+static func keep_parts() -> void:
+	var at := (candidates.size() - 1) * PARTS
+	if cand_parts.size() < at + PARTS:
+		cand_parts.resize(at + PARTS)
 	for k in PARTS:
-		_cand_parts[at + k] = _parts[k] if _parts.size() == PARTS else 1.0
+		cand_parts[at + k] = _parts[k] if _parts.size() == PARTS else 1.0
 
 ## The named factors that went into the candidate being built, and the same per
-## candidate, on the pattern `_parts` and `_cand_parts` set above.
+## candidate, on the pattern `_parts` and `cand_parts` set above.
 ##
 ## `SimAblation` takes a term back out of a score rather than rebuilding the
 ## candidate without it, which it could not do: candidate generation draws from
@@ -144,7 +150,7 @@ static var _cand_factors := PackedFloat32Array()
 ## recorded as themselves; a factor that scales only part of a term is recorded
 ## as the amount it contributed, because dividing the whole term by it would take
 ## out everything else added alongside.
-static func _note_factor(slot: int, v: float) -> void:
+static func note_factor(slot: int, v: float) -> void:
 	if not SimAblation.enabled:
 		return
 	if _factors.size() != SimAblation.FACTORS:
@@ -155,12 +161,12 @@ static func _note_factor(slot: int, v: float) -> void:
 ## Attaches them to the candidate that has just gone on the list, and blanks the
 ## scratch so the next candidate starts from a term it does not have rather than
 ## from the last one's.
-static func _keep_factors() -> void:
+static func keep_factors() -> void:
 	if not SimAblation.enabled:
 		return
 	if _factors.size() != SimAblation.FACTORS:
 		_clear_factors()
-	var at := (_candidates.size() - 1) * SimAblation.FACTORS
+	var at := (candidates.size() - 1) * SimAblation.FACTORS
 	if _cand_factors.size() < at + SimAblation.FACTORS:
 		_cand_factors.resize(at + SimAblation.FACTORS)
 	for k in SimAblation.FACTORS:
@@ -224,33 +230,33 @@ static func _note_rejections(ctx: SimContext, passer: int, chosen: int) -> void:
 		_best_of_kind.resize(Action.size())
 	for k in Action.size():
 		_best_of_kind[k] = -1
-	for i in _candidates.size():
-		var kind := int(_candidates[i]["action"])
+	for i in candidates.size():
+		var kind := int(candidates[i]["action"])
 		var at: int = _best_of_kind[kind]
-		if at < 0 or float(_candidates[i]["score"]) > float(_candidates[at]["score"]):
+		if at < 0 or float(candidates[i]["score"]) > float(candidates[at]["score"]):
 			_best_of_kind[kind] = i
-	var won: Dictionary = _candidates[chosen]
+	var won: Dictionary = candidates[chosen]
 	var won_kind := int(won["action"])
 	_note_in_flight(ctx, passer, won_kind, chosen)
 	if is_pass(won_kind):
 		var won_at := chosen * PARTS
-		if won_at + PARTS <= _cand_parts.size():
+		if won_at + PARTS <= cand_parts.size():
 			var model := 1.0
 			for k in PARTS:
-				model *= _cand_parts[won_at + k]
+				model *= cand_parts[won_at + k]
 			var won_base := won_kind * LOST_STRIDE
 			ctx.tallies.decision.lost[won_base + PLAYED_N] += 1.0
 			ctx.tallies.decision.lost[won_base + PLAYED_MODEL] += model
-			ctx.tallies.decision.lost[won_base + PLAYED_SPACE] += _cand_parts[won_at + PART_SPACE]
-			ctx.tallies.decision.lost[won_base + PLAYED_IN_TIME] += _cand_parts[won_at + PART_IN_TIME]
-			ctx.tallies.decision.lost[won_base + PLAYED_LANE] += _cand_parts[won_at + PART_LANE]
-			ctx.tallies.decision.lost[won_base + PLAYED_CONTROL] += _cand_parts[won_at + PART_CONTROL]
-			ctx.tallies.decision.lost[won_base + PLAYED_STRUCK] += _cand_parts[won_at + PART_STRUCK]
+			ctx.tallies.decision.lost[won_base + PLAYED_SPACE] += cand_parts[won_at + PART_SPACE]
+			ctx.tallies.decision.lost[won_base + PLAYED_IN_TIME] += cand_parts[won_at + PART_IN_TIME]
+			ctx.tallies.decision.lost[won_base + PLAYED_LANE] += cand_parts[won_at + PART_LANE]
+			ctx.tallies.decision.lost[won_base + PLAYED_CONTROL] += cand_parts[won_at + PART_CONTROL]
+			ctx.tallies.decision.lost[won_base + PLAYED_STRUCK] += cand_parts[won_at + PART_STRUCK]
 	for k in Action.size():
 		var i: int = _best_of_kind[k]
 		if i < 0 or i == chosen:
 			continue
-		var c: Dictionary = _candidates[i]
+		var c: Dictionary = candidates[i]
 		var base := k * LOST_STRIDE
 		ctx.tallies.decision.lost[base + LOST_N] += 1.0
 		ctx.tallies.decision.lost[base + LOST_SUCCESS] += float(c.get("success", 0.0))
@@ -265,12 +271,12 @@ static func _note_rejections(ctx: SimContext, passer: int, chosen: int) -> void:
 		ctx.tallies.decision.lost[base + WON_SCORE] += float(won.get("score", 0.0))
 		if is_pass(k):
 			var at := i * PARTS
-			if at + PARTS <= _cand_parts.size():
-				ctx.tallies.decision.lost[base + LOST_SPACE] += _cand_parts[at + PART_SPACE]
-				ctx.tallies.decision.lost[base + LOST_IN_TIME] += _cand_parts[at + PART_IN_TIME]
-				ctx.tallies.decision.lost[base + LOST_LANE] += _cand_parts[at + PART_LANE]
-				ctx.tallies.decision.lost[base + LOST_CONTROL] += _cand_parts[at + PART_CONTROL]
-				ctx.tallies.decision.lost[base + LOST_STRUCK] += _cand_parts[at + PART_STRUCK]
+			if at + PARTS <= cand_parts.size():
+				ctx.tallies.decision.lost[base + LOST_SPACE] += cand_parts[at + PART_SPACE]
+				ctx.tallies.decision.lost[base + LOST_IN_TIME] += cand_parts[at + PART_IN_TIME]
+				ctx.tallies.decision.lost[base + LOST_LANE] += cand_parts[at + PART_LANE]
+				ctx.tallies.decision.lost[base + LOST_CONTROL] += cand_parts[at + PART_CONTROL]
+				ctx.tallies.decision.lost[base + LOST_STRUCK] += cand_parts[at + PART_STRUCK]
 
 
 ## The touch each pass action is struck as, so a claim made about a candidate can
@@ -294,16 +300,16 @@ static func _note_in_flight(ctx: SimContext, passer: int, action: int, chosen: i
 		ctx.tallies.decision.in_flight_action.resize(passer + 1)
 		ctx.tallies.decision.in_flight.resize((passer + 1) * PARTS)
 	var at := chosen * PARTS
-	if not is_pass(action) or at + PARTS > _cand_parts.size():
+	if not is_pass(action) or at + PARTS > cand_parts.size():
 		ctx.tallies.decision.in_flight_kind[passer] = -1
 		return
 	ctx.tallies.decision.in_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
 	ctx.tallies.decision.in_flight_action[passer] = action
 	if calib_logging:
-		ctx.tallies.decision.calib_claims.append([passer, action, int(_candidates[chosen].get("target", -1)),
-			_candidates[chosen].get("point", Vector3.ZERO)])
+		ctx.tallies.decision.calib_claims.append([passer, action, int(candidates[chosen].get("target", -1)),
+			candidates[chosen].get("point", Vector3.ZERO)])
 	for k in PARTS:
-		ctx.tallies.decision.in_flight[passer * PARTS + k] = _cand_parts[at + k]
+		ctx.tallies.decision.in_flight[passer * PARTS + k] = cand_parts[at + k]
 
 
 ## And what became of it, from wherever the pass resolves. `touch` is checked
@@ -415,7 +421,7 @@ const TOUCH_SECONDS := 0.55
 const BURST_SECONDS := 1.2
 const BURST_PACE := 3.5
 ## How far off the line to the man the knock past him is aimed, in radians:
-## past his shoulder, either side. See `_add_dribbles`.
+## past his shoulder, either side. See `SimCarryOptions.add_dribbles`.
 const BURST_SHOULDER := 0.7
 ## How far past the man the ball has to finish for the knock to be a foot race
 ## rather than a touch he can stick a boot on -- his reach and a stride.
@@ -437,7 +443,7 @@ const BURST_PAST_MAX := 8.0
 ## floor, a ball kept inside the width of his own stride.
 ##
 ## It is the size that makes the hold the option it was scored as. See
-## `_play_hold` -- and note that it is a *rate* only for the carry, deliberately
+## `SimExecution.play_hold` -- and note that it is a *rate* only for the carry, deliberately
 ## not here. A hold does not grow with his pace, because a man who wants the ball
 ## to stay where it is does not push it further for running faster.
 ##
@@ -445,7 +451,7 @@ const BURST_PAST_MAX := 8.0
 ## hold went out through `SimTouch.dribble`, which adds the carrier's own speed
 ## to every touch because a carry is a distance measured against a moving man.
 ## `SimTouch.settle` is the same distance measured against the grass, which is
-## the frame `_add_hold` scores in.
+## the frame `SimHoldOptions.add_hold` scores in.
 const HOLD_AHEAD := SimTouch.DRIBBLE_AHEAD_FLOOR
 ## Where a touch stops being a way of covering ground and starts being a way of
 ## setting yourself: the distance from the goal at which touches begin to shorten,
@@ -462,7 +468,7 @@ const HOLD_AHEAD := SimTouch.DRIBBLE_AHEAD_FLOOR
 ## it again, which is eight to twenty times the journey he plays. Correcting that
 ## to `touch_travel` collapsed the horizon with it: at twenty-one metres from
 ## goal the forward probe came back priced **two metres in front of his own
-## feet**, which is exactly the short-sightedness `_add_dribbles`' own comment was
+## feet**, which is exactly the short-sightedness `SimCarryOptions.add_dribbles`' own comment was
 ## written to prevent, and it is why a striker through on goal could never price
 ## running the ball into the box and shot from wherever he stood instead (owner,
 ## watching the one-on-one).
@@ -472,7 +478,7 @@ const HOLD_AHEAD := SimTouch.DRIBBLE_AHEAD_FLOOR
 ## probe distance so a walking carrier still looks further than his own boot.
 const CARRY_HORIZON_SECONDS := 1.2
 ## The share of the dribbling tax a carry pays with nobody near. See
-## `_add_dribbles`.
+## `SimCarryOptions.add_dribbles`.
 const CARRY_SKILL_FLOOR := 0.25
 const CLOSE_CONTROL_FAR := 22.0
 const CLOSE_CONTROL_NEAR := 6.0
@@ -496,7 +502,7 @@ const REGAIN_WINDOW := 2.0
 ##
 ## Thirty-two metres is already a driven ball rather than a pass, and the ground
 ## limit sat at thirty-eight, which is a ball nobody hits along the floor. Past
-## the lofted limit it is not a pass at all, it is a clearance, and `_add_clear`
+## the lofted limit it is not a pass at all, it is a clearance, and `SimHoldOptions.add_clear`
 ## is where those live.
 ## The driven ball: how much of the lane it buys back by being in the air over the
 ## middle of its journey, how much firmer it is struck than the roller beside it,
@@ -523,11 +529,11 @@ const REGAIN_WINDOW := 2.0
 const RARE_ACTS := ["chip", "round him", "dummy", "cut back", "open it", "bend it", "trivela", "feint"]
 
 
-static func _note_shortlist_unseen(ctx: SimContext) -> void:
+static func note_shortlist_unseen(ctx: SimContext) -> void:
 	ctx.tallies.decision.unseen += 1
 
 
-static func _note_rare(ctx: SimContext, which: int, played: bool) -> void:
+static func note_rare(ctx: SimContext, which: int, played: bool) -> void:
 	if ctx.tallies.decision.rare_offered.size() != RARE_ACTS.size():
 		ctx.tallies.decision.rare_offered.resize(RARE_ACTS.size())
 		ctx.tallies.decision.rare_played.resize(RARE_ACTS.size())
@@ -608,10 +614,10 @@ static func _joint(a: float, b: float, c: float) -> float:
 ## with one candidate answer now struck off it.
 ## The feint from a standstill: how close the man has to be for there to be
 ## anything to feint at, and what starting from nothing costs against cutting at
-## pace. See `_try_beat`.
+## pace. See `SimCarryOptions.try_beat`.
 const FEINT_RANGE := 3.2
 const FEINT_COST := 0.55
-## The feint as a candidate (`_add_feint`): how long the body is sold before
+## The feint as a candidate (`SimCarryOptions.add_feint`): how long the body is sold before
 ## the ball moves. A quarter of a second is a dropped shoulder, and it is what
 ## the act costs against knocking it past him at once.
 const FEINT_HOLD := 0.25
@@ -693,7 +699,7 @@ const SWITCH_LIFT := 2.0
 ## measured on `switch`, the 42 m ball to a free winger 14 m into the attacking
 ## half sat on the candidate list every tick at `bias 0.10` and never won one,
 ## and the row it is named for lost the ball in 88% of trials.
-static func _switch_lift(ctx: SimContext, player: SimPlayer, mate: SimPlayer,
+static func switch_lift(ctx: SimContext, player: SimPlayer, mate: SimPlayer,
 		believed: Vector3, from: Vector3) -> float:
 	if absf(believed.z - from.z) < SWITCH_ACROSS:
 		return 1.0
@@ -704,10 +710,10 @@ static func _switch_lift(ctx: SimContext, player: SimPlayer, mate: SimPlayer,
 
 ## Scratch candidate list, reused so the decision path allocates as little as
 ## possible. Candidates are dictionaries; there are rarely more than 30.
-static var _candidates: Array[Dictionary] = []
+static var candidates: Array[Dictionary] = []
 static var _scores := PackedFloat32Array()
 static var _weights := PackedFloat32Array()
-static var _aim_weights := PackedFloat32Array()
+static var aim_weights := PackedFloat32Array()
 
 ## What the last softmax did, for the debug sink alone. Three stores per
 ## decision, read by nothing in the simulation: `SimDebug` is a one-way tap and
@@ -723,39 +729,39 @@ static func choose_and_execute(ctx: SimContext, player: SimPlayer) -> void:
 		SimKeeper.decide_with_ball(ctx, player)
 		return
 
-	# Cleared on every decision and set again by `_play_hold`, so it describes the
+	# Cleared on every decision and set again by `SimExecution.play_hold`, so it describes the
 	# touch just played rather than any earlier one. Shielding likewise.
 	player.settling = false
 	player.shielding = false
 
 	var regain := _generate(ctx, player)
 
-	if _candidates.is_empty():
+	if candidates.is_empty():
 		SimTouch.first_touch(ctx, player, ctx.pitch.target_goal(player.team) - player.pos)
 		return
 
 	var chosen := _softmax_pick(ctx, player)
 	if SimDebug.enabled:
 		SimDebug.capture_decision(
-			ctx, player, _candidates, _last_pick, _weights, _last_temp, _last_spread, regain
+			ctx, player, candidates, _last_pick, _weights, _last_temp, _last_spread, regain
 		)
 	if SimAblation.enabled:
 		_ablation_pass(ctx, player)
-	SimExecution._execute(ctx, player, chosen, _uncontrolled)
+	SimExecution.execute(ctx, player, chosen, _uncontrolled)
 
 
-## Set beside `_candidates` by `_generate`. Both `_execute` and the debug capture
+## Set beside `candidates` by `_generate`. Both `SimExecution.execute` and the debug capture
 ## need it and neither builds the list, so it travels with the list rather than
 ## being worked out twice.
 static var _uncontrolled := false
 
 
-## Fill `_candidates` for this player and hand back his regain urgency, without
+## Fill `candidates` for this player and hand back his regain urgency, without
 ## anything being played. Split out of `choose_and_execute` so a drill can ask
 ## what a man is offered in a geometry it set up; `options_for` is the only other
 ## caller, and nothing in `sim/` uses it.
 static func _generate(ctx: SimContext, player: SimPlayer) -> float:
-	_candidates.clear()
+	candidates.clear()
 	var incoming := ctx.ball.vel.length()
 	_uncontrolled = incoming > 5.0 and ctx.ball.last_touch_player != player.id
 	# Both are situational facts about this moment rather than about any one
@@ -764,18 +770,18 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	var challenger := ctx.nearest_challenger(player)
 	var regain := SimPossessionValue.regain_urgency(ctx, player)
 
-	SimShotOptions._add_shot(ctx, player, _uncontrolled)
-	SimPassOptions._add_passes(ctx, player, _uncontrolled, regain)
-	SimPassOptions._add_crosses(ctx, player, _uncontrolled)
-	SimPassOptions._add_pullback(ctx, player, _uncontrolled)
-	SimCarryOptions._add_dribbles(ctx, player, _uncontrolled, challenger, regain)
-	SimCarryOptions._add_opening(ctx, player, _uncontrolled, challenger)
-	SimCarryOptions._add_feint(ctx, player, _uncontrolled, challenger)
-	SimHoldOptions._add_hold(ctx, player, _uncontrolled, regain)
-	SimHoldOptions._add_set_touch(ctx, player, _uncontrolled)
+	SimShotOptions.add_shot(ctx, player, _uncontrolled)
+	SimPassOptions.add_passes(ctx, player, _uncontrolled, regain)
+	SimPassOptions.add_crosses(ctx, player, _uncontrolled)
+	SimPassOptions.add_pullback(ctx, player, _uncontrolled)
+	SimCarryOptions.add_dribbles(ctx, player, _uncontrolled, challenger, regain)
+	SimCarryOptions.add_opening(ctx, player, _uncontrolled, challenger)
+	SimCarryOptions.add_feint(ctx, player, _uncontrolled, challenger)
+	SimHoldOptions.add_hold(ctx, player, _uncontrolled, regain)
+	SimHoldOptions.add_set_touch(ctx, player, _uncontrolled)
 	if _uncontrolled:
-		SimHoldOptions._add_dummy(ctx, player)
-	SimHoldOptions._add_clear(ctx, player)
+		SimHoldOptions.add_dummy(ctx, player)
+	SimHoldOptions.add_clear(ctx, player)
 	_apply_set_damp(ctx, player)
 	_file_develop(ctx, player)
 	return regain
@@ -788,7 +794,7 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 ## reached from.
 static func options_for(ctx: SimContext, player: SimPlayer) -> Array[Dictionary]:
 	_generate(ctx, player)
-	return _candidates.duplicate()
+	return candidates.duplicate()
 
 
 ## `delay` is one further step of waiting, and only the hold passes anything but
@@ -853,7 +859,7 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
-	loss *= exposure * SimPossessionValue._stretch_applied(ctx, player.team, settles, ablate)
+	loss *= exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate)
 	return success * gain - (1.0 - success) * risk * loss
 
 
@@ -981,8 +987,8 @@ static func _apply_set_damp(ctx: SimContext, player: SimPlayer) -> void:
 	if ready >= 1.0:
 		return
 	var damp := lerpf(SET_SUCCESS_FLOOR, 1.0, ready)
-	for i in _candidates.size():
-		var c: Dictionary = _candidates[i]
+	for i in candidates.size():
+		var c: Dictionary = candidates[i]
 		match int(c["action"]):
 			Action.GROUND_PASS, Action.LOFTED_PASS, Action.THROUGH_BALL, \
 			Action.CROSS, Action.SHOOT:
@@ -998,7 +1004,7 @@ static func _apply_set_damp(ctx: SimContext, player: SimPlayer) -> void:
 ## The owner watched real football and named what the engine lacks: a free man
 ## lets the ball roll beside him while he looks, and the pass comes a second or
 ## two later than this engine plays it. The engine's reason to release at once
-## is structural -- waiting can never improve the board, because `_hold_score`
+## is structural -- waiting can never improve the board, because `hold_score`
 ## prices the continuation off the board he sees now. But his board is not the
 ## board: `SimPerception` keeps his view of his teammates stale by design, and
 ## time on the ball is how a footballer buys the refresh. So a free man's
@@ -1027,7 +1033,7 @@ const SCAN_STALE_SECONDS := 0.7
 ## The run worth waiting for: the hold's continuation, priced off the board a
 ## live run is about to make rather than only the one he sees now.
 ##
-## `_hold_score` prices deferring as the best current option discounted, so a
+## `hold_score` prices deferring as the best current option discounted, so a
 ## future better than the present is invisible by construction -- and the
 ## through ball measured exactly that (`docs/THE_FOOTBALL.md` 33): on the list,
 ## the largest `gain` of any candidate, refused at `lane 0.000` because a
@@ -1035,7 +1041,7 @@ const SCAN_STALE_SECONDS := 0.7
 ## rather than declines, and nothing here could wait for it.
 ##
 ## For each floor pass aimed at a man mid-run, the same ball is asked again at
-## the point the run is taking him -- `_pass_success` reused with the future
+## the point the run is taking him -- `SimPassModel.pass_success` reused with the future
 ## geometry, never copied (the two-models rule) -- and the candidate's own
 ## success is scaled by the ratio, so every factor the run cannot change (the
 ## off-balance, the set damp, offside) rides along unchanged. The best of those
@@ -1053,7 +1059,7 @@ const DEVELOP_HORIZON := 1.2
 const DEVELOP_REMAINING_MIN := 1.0
 
 ## Best deferred ball a live run buys this decision, in score units, and the
-## wait it needs. Reset every generation, like `_set_worth`.
+## wait it needs. Reset every generation, like `SimHoldOptions.set_worth`.
 static var _develop_value := -INF
 
 
@@ -1063,8 +1069,8 @@ static func _file_develop(ctx: SimContext, player: SimPlayer) -> void:
 	if freedom <= 0.0:
 		return
 	var from := ctx.ball.pos
-	for i in _candidates.size():
-		var c: Dictionary = _candidates[i]
+	for i in candidates.size():
+		var c: Dictionary = candidates[i]
 		var action := int(c["action"])
 		if action != Action.GROUND_PASS and action != Action.THROUGH_BALL:
 			continue
@@ -1096,10 +1102,10 @@ static func _file_develop(ctx: SimContext, player: SimPlayer) -> void:
 			continue
 		var into_space := action == Action.THROUGH_BALL \
 			or SimConsts.horizontal_length(aim - mate.pos) > 2.0
-		var succ_now: float = maxf(SimPassModel._pass_success(ctx, player, from, aim,
+		var succ_now: float = maxf(SimPassModel.pass_success(ctx, player, from, aim,
 			_pass_travel(ctx, SimConsts.horizontal_length(aim - from), player.team),
 			mate, into_space), 0.01)
-		var succ_fut := SimPassModel._pass_success(ctx, player, from, to,
+		var succ_fut := SimPassModel.pass_success(ctx, player, from, to,
 			_pass_travel(ctx, SimConsts.horizontal_length(to - from), player.team),
 			mate, into_space)
 		var patched := c.duplicate()
@@ -1114,7 +1120,7 @@ static func _file_develop(ctx: SimContext, player: SimPlayer) -> void:
 			_develop_value = worth
 
 
-## The floor ball's flight, the way `_add_passes` computes it.
+## The floor ball's flight, the way `SimPassOptions.add_passes` computes it.
 static func _pass_travel(ctx: SimContext, distance: float, team: int) -> float:
 	var pace := SimPassModel.arrival_pace(ctx, distance, team)
 	return ctx.ballistics.ground_travel_time(
@@ -1140,7 +1146,7 @@ static func scan_gain(ctx: SimContext, player: SimPlayer) -> float:
 
 
 ## Whether an option's value depends on where this player's teammates are, which
-## is the only thing a look up buys him. See the dwell in `_hold_score`.
+## is the only thing a look up buys him. See the dwell in `hold_score`.
 static func _reads_teammates(action: int) -> bool:
 	match action:
 		Action.GROUND_PASS, Action.LOFTED_PASS, Action.THROUGH_BALL, Action.CROSS:
@@ -1183,7 +1189,7 @@ static func _reads_teammates(action: int) -> bool:
 ## per-*possession* problem: nothing here counts how long he has already held it,
 ## because the engine has no representation of a possession as a thing with a
 ## history. `docs/THE_FOOTBALL.md` is where that belongs.
-static func _hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_index: int,
+static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_index: int,
 		ablate: int = -1, undo: float = 1.0, best_undo: float = 1.0) -> float:
 	var tactics := ctx.tactics(player.team)
 	var success: float = c["success"]
@@ -1200,10 +1206,10 @@ static func _hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_
 					SimAblation.T_RISK_HALF: risk = 0.0
 	var loss: float = (float(c["loss"]) + SimPossessionValue.possession_value(
 		ctx, SimConsts.other_team(player.team), c["end"], ablate)) * exposure \
-		* SimPossessionValue._stretch_applied(ctx, player.team, c["end"], ablate)
+		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
 	var continuation := 0.0
 	if best_index >= 0:
-		continuation = score_of(ctx, player, _candidates[best_index],
+		continuation = score_of(ctx, player, candidates[best_index],
 			_wait_discount(ctx, player, ablate), ablate, best_undo)
 	# A prior has to move the option the same way whatever the sign of what it is
 	# applied to, and multiplying does not: a bias of 1.5 on a negative
@@ -1244,7 +1250,7 @@ static func _hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_
 	var scan := scan_gain(ctx, player)
 	if ablate == SimAblation.T_SCAN:
 		scan = 0.0
-	if best_index >= 0 and not _reads_teammates(int(_candidates[best_index]["action"])):
+	if best_index >= 0 and not _reads_teammates(int(candidates[best_index]["action"])):
 		scan = 0.0
 	if scan > 0.0:
 		var look := 1.0 + scan
@@ -1283,13 +1289,13 @@ static func _marker_gap(ctx: SimContext, mate: SimPlayer) -> float:
 
 
 static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
-	var n := _candidates.size()
+	var n := candidates.size()
 	if _weights.size() != n:
 		_weights.resize(n)
 
 	_score_all(ctx, player, _scores, -1)
 	for i in n:
-		_candidates[i]["score"] = _scores[i]
+		candidates[i]["score"] = _scores[i]
 	var shape := _softmax_weights(player, _scores, _weights)
 	var temp := shape.x
 	var spread := shape.y
@@ -1300,8 +1306,8 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	for i in n:
 		# `_softmax_weights` puts the best at exactly 1, so a weight is its
 		# share of the best.
-		if _floored_kind(_candidates[i]) \
-				and (_weights[i] < share or float(_candidates[i]["success"]) < floor):
+		if _floored_kind(candidates[i]) \
+				and (_weights[i] < share or float(candidates[i]["success"]) < floor):
 			_weights[i] = 0.0
 		elif _weights[i] > 0.0:
 			kept += 1
@@ -1318,19 +1324,19 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 		for i in n:
 			best = maxf(best, _scores[i])
 		for i in n:
-			var offer := int(_candidates[i].get("target", -1))
+			var offer := int(candidates[i].get("target", -1))
 			if offer >= 0:
 				var at := i * PARTS
-				var has_parts := _cand_parts.size() >= at + PARTS
+				var has_parts := cand_parts.size() >= at + PARTS
 				SimOffBall.note_offer(ctx, offer, _weights[i] / total,
-					float(_candidates[i]["success"]), float(_candidates[i]["gain"]),
-					float(_candidates[i]["loss"]), float(_candidates[i].get("bias", 1.0)),
+					float(candidates[i]["success"]), float(candidates[i]["gain"]),
+					float(candidates[i]["loss"]), float(candidates[i].get("bias", 1.0)),
 					_scores[i] - best,
-					_cand_parts[at + PART_SPACE] if has_parts else 0.0,
-					_cand_parts[at + PART_IN_TIME] if has_parts else 0.0,
-					_cand_parts[at + PART_LANE] if has_parts else 0.0,
-					_cand_parts[at + PART_STRUCK] if has_parts else 0.0,
-					SimConsts.horizontal_length(_candidates[i].get("point", ctx.players[offer].pos) - ctx.players[offer].pos),
+					cand_parts[at + PART_SPACE] if has_parts else 0.0,
+					cand_parts[at + PART_IN_TIME] if has_parts else 0.0,
+					cand_parts[at + PART_LANE] if has_parts else 0.0,
+					cand_parts[at + PART_STRUCK] if has_parts else 0.0,
+					SimConsts.horizontal_length(candidates[i].get("point", ctx.players[offer].pos) - ctx.players[offer].pos),
 					_marker_gap(ctx, ctx.players[offer]))
 	var idx: int = ctx.rng.weighted_index(_weights)
 	if idx < 0:
@@ -1341,7 +1347,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 		# it does. `tools/_pressure_probe.gd`.
 		var best_push := -1
 		for i in n:
-			if _candidates[i].has("push") and (best_push < 0 or _scores[i] > _scores[best_push]):
+			if candidates[i].has("push") and (best_push < 0 or _scores[i] > _scores[best_push]):
 				best_push = i
 		if best_push >= 0:
 			idx = best_push
@@ -1351,7 +1357,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	_last_pick = idx
 	_last_temp = temp
 	_last_spread = spread
-	return _candidates[idx]
+	return candidates[idx]
 
 
 ## Files this decision as a two-way coin between the best kind of act on the list
@@ -1379,28 +1385,28 @@ static func _floored_kind(c: Dictionary) -> bool:
 
 
 static func _note_choice(ctx: SimContext, player: SimPlayer, picked: int) -> void:
-	var n := _candidates.size()
+	var n := candidates.size()
 	var best := -1
 	for i in n:
 		if best < 0 or _scores[i] > _scores[best]:
 			best = i
 	if best < 0:
 		return
-	var kind_a := int(_candidates[best]["action"])
+	var kind_a := int(candidates[best]["action"])
 	var other := -1
 	for i in n:
-		if int(_candidates[i]["action"]) == kind_a:
+		if int(candidates[i]["action"]) == kind_a:
 			continue
 		if other < 0 or _scores[i] > _scores[other]:
 			other = i
 	if other < 0:
 		return
-	var kind_b := int(_candidates[other]["action"])
+	var kind_b := int(candidates[other]["action"])
 	var wa := 0.0
 	var wb := 0.0
 	var kinds := 0
 	for i in n:
-		var k := int(_candidates[i]["action"])
+		var k := int(candidates[i]["action"])
 		kinds |= 1 << k
 		if k == kind_a:
 			wa += _weights[i]
@@ -1418,7 +1424,7 @@ static func _note_choice(ctx: SimContext, player: SimPlayer, picked: int) -> voi
 			flags |= SimChoices.F_RUNNER_BEHIND
 			break
 	SimChoices.note(ctx.tick_index, ctx.possession_id, player.team,
-		kind_a, kind_b, int(_candidates[picked]["action"]), wa / total,
+		kind_a, kind_b, int(candidates[picked]["action"]), wa / total,
 		ctx.ball.pos.x * ctx.pitch.attack_dir(player.team), absf(ctx.ball.pos.z),
 		kinds, flags)
 
@@ -1426,29 +1432,29 @@ static func _note_choice(ctx: SimContext, player: SimPlayer, picked: int) -> voi
 ## Every candidate scored, with one term optionally neutralised.
 ##
 ## Two passes, because a hold is not an action in the sense the others are and
-## cannot be scored beside them. See `_hold_score`.
+## cannot be scored beside them. See `hold_score`.
 ##
 ## Shared by the pick and by `SimAblation`'s counterfactual, so the instrument
 ## cannot end up measuring a formula the engine does not play with.
 static func _score_all(ctx: SimContext, player: SimPlayer, into: PackedFloat32Array,
 		ablate: int) -> void:
-	var n := _candidates.size()
+	var n := candidates.size()
 	if into.size() != n:
 		into.resize(n)
 	var best_other := -INF
 	var best_index := -1
 	for i in n:
-		if int(_candidates[i]["action"]) == Action.HOLD:
+		if int(candidates[i]["action"]) == Action.HOLD:
 			continue
-		var s := score_of(ctx, player, _candidates[i], 1.0, ablate, _undo(i, ablate))
+		var s := score_of(ctx, player, candidates[i], 1.0, ablate, _undo(i, ablate))
 		into[i] = s
 		if s > best_other:
 			best_other = s
 			best_index = i
 	var best_undo := _undo(best_index, ablate)
 	for i in n:
-		if int(_candidates[i]["action"]) == Action.HOLD:
-			into[i] = _hold_score(ctx, player, _candidates[i], best_index,
+		if int(candidates[i]["action"]) == Action.HOLD:
+			into[i] = hold_score(ctx, player, candidates[i], best_index,
 				ablate, _undo(i, ablate), best_undo)
 
 
@@ -1503,18 +1509,18 @@ static var _ab_shares_now := PackedFloat32Array()
 ## compared on the best option rather than on a second sample, because a second
 ## sample would consume the stream and the match would no longer be the seed's.
 static func _ablation_pass(ctx: SimContext, player: SimPlayer) -> void:
-	var n := _candidates.size()
+	var n := candidates.size()
 	if n == 0:
 		return
-	# `_hold_score` writes its continuation back into the candidate, so every
+	# `hold_score` writes its continuation back into the candidate, so every
 	# ablated re-score would leave behind a `gain` belonging to a match nobody
 	# played -- and the overlay reads that field. Saved here, put back at the end.
 	if _ab_gain.size() != n:
 		_ab_gain.resize(n)
 		_ab_real.resize(n)
 	for i in n:
-		_ab_gain[i] = float(_candidates[i].get("gain", 0.0))
-		_ab_real[i] = float(_candidates[i]["score"])
+		_ab_gain[i] = float(candidates[i].get("gain", 0.0))
+		_ab_real[i] = float(candidates[i]["score"])
 	_action_shares(_weights, _ab_shares)
 	var real_best := _best_of(_ab_real)
 
@@ -1543,12 +1549,12 @@ static func _ablation_pass(ctx: SimContext, player: SimPlayer) -> void:
 		var from_action := -1
 		var to_action := -1
 		if best != real_best and real_best >= 0 and best >= 0:
-			from_action = int(_candidates[real_best]["action"])
-			to_action = int(_candidates[best]["action"])
+			from_action = int(candidates[real_best]["action"])
+			to_action = int(candidates[best]["action"])
 		SimAblation.note(term, moved / float(moved_n), tvd * 0.5, from_action, to_action)
 
 	for i in n:
-		_candidates[i]["gain"] = _ab_gain[i]
+		candidates[i]["gain"] = _ab_gain[i]
 
 
 ## What the term itself came out at on this decision, for the range column.
@@ -1586,8 +1592,8 @@ static func _note_term_values(ctx: SimContext, player: SimPlayer, term: int) -> 
 			if scan > 0.0:
 				SimAblation.note_value(term, 1.0 + scan)
 			return
-	for i in _candidates.size():
-		var c: Dictionary = _candidates[i]
+	for i in candidates.size():
+		var c: Dictionary = candidates[i]
 		match term:
 			SimAblation.T_BIAS:
 				SimAblation.note_value(term, float(c.get("bias", 1.0)))
@@ -1621,19 +1627,19 @@ static func _action_shares(weights: PackedFloat32Array, into: PackedFloat32Array
 	for a in SimAblation.ACTIONS:
 		into[a] = 0.0
 	var total := 0.0
-	for i in mini(weights.size(), _candidates.size()):
+	for i in mini(weights.size(), candidates.size()):
 		total += weights[i]
 	if total <= 0.0:
 		return
-	for i in mini(weights.size(), _candidates.size()):
-		var a := int(_candidates[i]["action"])
+	for i in mini(weights.size(), candidates.size()):
+		var a := int(candidates[i]["action"])
 		if a >= 0 and a < SimAblation.ACTIONS:
 			into[a] += weights[i] / total
 
 
 static func _best_of(scores: PackedFloat32Array) -> int:
 	var best := -1
-	for i in mini(scores.size(), _candidates.size()):
+	for i in mini(scores.size(), candidates.size()):
 		if best < 0 or scores[i] > scores[best]:
 			best = i
 	return best

@@ -144,7 +144,7 @@ func _driven_range(h_speed: float, arrive_pace: float, env: SimEnv, curl: float 
 # opposite sign. It knew nothing of the skim, so it under-struck every driven
 # ball and then, at its own under-struck speed, overstated the journey by 5-17%
 # over 15-40 m; and it assumed a spinless slide, so the backspun roller the
-# engine actually plays ran 8-11% longer than it said. `_pass_success` prices
+# engine actually plays ran 8-11% longer than it said. `SimPassModel.pass_success` prices
 # every interception in the match off the travel time, and the ball it priced
 # was not the ball that was struck. Measured 2026-09-01.
 #

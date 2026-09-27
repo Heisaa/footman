@@ -276,7 +276,7 @@ static func _try_run_in_behind(ctx: SimContext, team: int, pattern: SimPattern) 
 ##
 ## `docs/THE_FOOTBALL.md` 31. Half of it was already here and the half that was
 ## missing is the half that makes it a move rather than a prior:
-## `SimDecision.give_and_go` prices the return ball and `SimOffBall._just_passed`
+## `SimPassModel.give_and_go_bias` prices the return ball and `SimOffBall._just_passed`
 ## lifts the passer's own run score, so the engine *valued* a one-two and never
 ## *made* one. Nothing committed the passer to going, nothing named the move, and
 ## §5.3 wants a small number of recognisable things a player can count.

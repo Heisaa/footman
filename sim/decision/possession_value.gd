@@ -26,13 +26,13 @@ const POSSESSION_VALUE := 0.013
 ## at the halfway line, against the 0.013 the engine adds for merely having the
 ## ball. Thirty-five metres of ground gained -- the whole of your own half --
 ## moved a candidate's score by under a third of what having the ball at all is
-## worth, and `_add_passes` then multiplied that positional difference by a
+## worth, and `SimPassOptions.add_passes` then multiplied that positional difference by a
 ## length bias of about a fifth while `POSSESSION_VALUE` went in untouched.
 ##
 ## What was left deciding between a pass forward and a pass back was `success`.
 ## The ball rolled back to a man with nobody near him is the highest success on
 ## the list by construction, so that is the ball that got played -- the same
-## shape as the hold's, in `_hold_score`, from the same cause.
+## shape as the hold's, in `SimDecision.hold_score`, from the same cause.
 ##
 ## Lifting the map instead does not work, and the reason is worth keeping. The
 ## map is read twice, once as `gain` where the ball is going and once as `loss`
@@ -193,7 +193,7 @@ static func turnover_stretch(ctx: SimContext, team: int, point: Vector3) -> floa
 
 ## The applied value goes through here so the instrument counts the football and
 ## not the ablation pass's re-scores.
-static func _stretch_applied(ctx: SimContext, team: int, point: Vector3, ablate: int) -> float:
+static func stretch_applied(ctx: SimContext, team: int, point: Vector3, ablate: int) -> float:
 	if ablate == SimAblation.T_STRETCH:
 		return 1.0
 	var out := turnover_stretch(ctx, team, point)
@@ -286,7 +286,7 @@ const GIVE_AND_GO_BIAS := 1.45
 ## with it. Those differ most for exactly the pass worth playing -- a ball in
 ## behind is priced as a patch of turf near the corner of the box when what it
 ## actually is is a striker running at an unset defence with the goal in front
-## of him. `_arrival_gain` gives him this long to carry it before anyone gets
+## of him. `SimPassModel.arrival_gain` gives him this long to carry it before anyone gets
 ## near, and credits the pass with the threat he builds, discounted by whether
 ## his side will still own the ball when he gets there.
 ##
@@ -339,7 +339,7 @@ static func regain_urgency(ctx: SimContext, player: SimPlayer) -> float:
 
 ## How much the ball forward is worth in the seconds after winning it back.
 ##
-## `secure` in `_add_passes` is the settled answer and it is the right one when
+## `secure` in `SimPassOptions.add_passes` is the settled answer and it is the right one when
 ## the side that lost the ball is behind it: securing possession means finding a
 ## man. It is exactly wrong when they are not. A regain with their back line on
 ## the halfway line is the most dangerous ball in football, and the engine was
@@ -360,7 +360,7 @@ static func break_on(ctx: SimContext, player: SimPlayer, regain: float) -> float
 	return regain * clampf((exposed - 1.0) / maxf(EXPOSURE_MAX - 1.0, 0.01), 0.0, 1.0)
 
 
-static func _note_break(ctx: SimContext, on: float, exposed: float, secure: float, regain: float) -> void:
+static func note_break(ctx: SimContext, on: float, exposed: float, secure: float, regain: float) -> void:
 	ctx.tallies.decision.break_decisions += 1.0
 	if regain <= 0.0:
 		return

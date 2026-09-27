@@ -140,7 +140,7 @@ func _sample(ctx: SimContext, p: SimPlayer, rec: Dictionary) -> void:
 		lone_stand[bucket][1] += press
 		lone_stand[bucket][2] += float(rec["challenge"])
 	if kind == "carry":
-		var opts: Array = SimDecision._candidates
+		var opts: Array = SimDecision.candidates
 		var c: Dictionary = opts[_picked_index(rec)] if _picked_index(rec) >= 0 else {}
 		if not c.is_empty() and c.has("push"):
 			var beat := ctx.nearest_challenger(p)
@@ -162,8 +162,8 @@ func _picked_index(rec: Dictionary) -> int:
 	# The record keeps the top few options; find the chosen one on the full list by score.
 	var chosen: Dictionary = rec["options"][int(rec["chosen"])]
 	var want: float = chosen["score"]
-	for i in SimDecision._candidates.size():
-		if is_equal_approx(float(SimDecision._candidates[i].get("score", NAN)), want):
+	for i in SimDecision.candidates.size():
+		if is_equal_approx(float(SimDecision.candidates[i].get("score", NAN)), want):
 			return i
 	return -1
 
@@ -212,7 +212,7 @@ func _with_a_challenger(rec: Dictionary, kind: String) -> void:
 	var burst := {}
 	var burst_score := -INF
 	var feint := false
-	for c in SimDecision._candidates:
+	for c in SimDecision.candidates:
 		var sc: float = float(c.get("score", -INF))
 		if sc > win_score:
 			win_score = sc
@@ -261,12 +261,12 @@ func _open_ahead(ctx: SimContext, p: SimPlayer, heading: Vector3 = Vector3.ZERO)
 
 
 func _carry_against_winner(ctx: SimContext, p: SimPlayer, rec: Dictionary) -> void:
-	# The full list is still on `SimDecision._candidates` with its parts.
+	# The full list is still on `SimDecision.candidates` with its parts.
 	var best_carry := {}
 	var best_score := -INF
 	var winner := {}
 	var win_score := -INF
-	for c in SimDecision._candidates:
+	for c in SimDecision.candidates:
 		var sc: float = float(c.get("score", -INF))
 		if sc > win_score:
 			win_score = sc

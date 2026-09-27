@@ -4,20 +4,20 @@ extends SceneTree
 ## `cross-pullback` ends 78% lost and the acts table shows no cross and no
 ## pull-back ever played. The replay says why it is not chosen -- succ 0.05 on
 ## the highest gain on the board -- and cannot say which term of the success
-## model that 0.05 is. `_pass_success` files its factors in
-## `SimDecision._cand_parts` and nothing prints them per candidate.
+## model that 0.05 is. `SimPassModel.pass_success` files its factors in
+## `SimDecision.cand_parts` and nothing prints them per candidate.
 ##
 ## So: place the scenario, ask the decision layer for the list without ticking
 ## the clock, and print the factors beside each option.
 ##     godot --headless --script res://tools/_pullback_probe.gd
 ##
 ## The pull-back is picked out by its point, which is the only exact handle:
-## `_add_pullback` aims at `goal.x - dir * PULLBACK_BACK` and nothing else does.
+## `SimPassOptions.add_pullback` aims at `goal.x - dir * PULLBACK_BACK` and nothing else does.
 ##
 ## Measured 2026-08-28, 25 seeds, offered in all of them:
 ##     succ 0.051 = space 0.757 x lane 0.200 x struck 0.667 x set 0.500
 ## `lane` is the answer. `space` says he wins the grass and `struck` says the
-## ball is hittable; `_lane_survival` prices the defence between the byline and
+## ball is hittable; `SimPassModel.lane_survival` prices the defence between the byline and
 ## the D as interceptors, and a cut-back goes behind a back line that is facing
 ## its own goal. Every ball on the floor from there comes back at 0.15-0.21 and
 ## every ball in the air at 1.000, which is the shape of a term reading bodies
@@ -28,7 +28,7 @@ extends SceneTree
 ## the line of the pass, 5 m from the ball, and is charged p_cut 0.797 -- which
 ## is the lane term working, not failing.
 ##
-## The fault is a point above it. `_add_pullback` weighs its two target points on
+## The fault is a point above it. `SimPassOptions.add_pullback` weighs its two target points on
 ## `worth` alone, never on whether the ball can get there, and appends only the
 ## winner. On seed 1:
 ##     z  +0.0   21.4 m  lane 0.190   <- the one offered
@@ -57,7 +57,7 @@ func _init() -> void:
 		var ctx := m.ctx
 		var man: SimPlayer = ctx.players[ctx.ball.last_touch_player]
 		var options := SimDecision.options_for(ctx, man)
-		var parts := SimDecision._cand_parts
+		var parts := SimDecision.cand_parts
 		var mark := _pullback_point(ctx, man)
 
 		if i == 0:
@@ -101,7 +101,7 @@ func _init() -> void:
 	quit()
 
 
-## Where `_add_pullback` aims, which is the handle that tells its candidate from
+## Where `SimPassOptions.add_pullback` aims, which is the handle that tells its candidate from
 ## an ordinary pass to the same man.
 func _pullback_point(ctx: SimContext, man: SimPlayer) -> float:
 	var goal := ctx.pitch.target_goal(man.team)
@@ -164,7 +164,7 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 	var distance := SimConsts.horizontal_length(to - from)
 	var travel := ctx.ballistics.ground_travel_time(distance,
 		ctx.ballistics.ground_pass_speed(distance, float(pull["pace"]), ctx.env), ctx.env)
-	var all := SimPassModel._lane_survival(ctx, man, from, to, travel, SimPassModel.LANE_TAIL)
+	var all := SimPassModel.lane_survival(ctx, man, from, to, travel, SimPassModel.LANE_TAIL)
 	print("")
 	print("  the pull-back lane: %.1f m, ball there in %.2f s, survival %.3f" % [
 		distance, travel, all])
@@ -172,7 +172,7 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 		var o: SimPlayer = ctx.players[oid]
 		if not o.on_pitch:
 			continue
-		var without := SimPassModel._lane_survival(
+		var without := SimPassModel.lane_survival(
 			ctx, man, from, to, travel, SimPassModel.LANE_TAIL, o.id)
 		if is_equal_approx(without, all):
 			continue
@@ -184,7 +184,7 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 			absf(rel.x * -dir.z + rel.z * dir.x),
 			1.0 - all / without if without > 0.0 else 1.0,
 			"   <- keeper" if o.is_keeper else ""])
-	# `_add_pullback` weighs its two target points on `worth` alone and appends
+	# `SimPassOptions.add_pullback` weighs its two target points on `worth` alone and appends
 	# only the winner, so if the one it threw away has the clear lane the open
 	# pull-back was never a candidate at all.
 	var goal := ctx.pitch.target_goal(man.team)
@@ -197,12 +197,12 @@ func _lane_breakdown(ctx: SimContext, man: SimPlayer, options: Array, mark: floa
 		Vector3(goal.x - attack_dir * SimPassOptions.PULLBACK_BACK, 0.0,
 			side * ctx.pitch.penalty_half_width * 0.45),
 	]
-	print("  both target points `_add_pullback` weighed:")
+	print("  both target points `SimPassOptions.add_pullback` weighed:")
 	for pt in both:
 		var d := SimConsts.horizontal_length(pt - from)
 		var t := ctx.ballistics.ground_travel_time(d,
 			ctx.ballistics.ground_pass_speed(d, float(pull["pace"]), ctx.env), ctx.env)
 		print("    z %+6.1f  %5.1f m  lane %.3f%s" % [
 			pt.z, d,
-			SimPassModel._lane_survival(ctx, man, from, pt, t, SimPassModel.LANE_TAIL),
+			SimPassModel.lane_survival(ctx, man, from, pt, t, SimPassModel.LANE_TAIL),
 			"   <- the one offered" if is_equal_approx(pt.z, to.z) else ""])

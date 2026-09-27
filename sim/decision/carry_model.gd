@@ -12,7 +12,7 @@ extends RefCounted
 ## then wait for him. Asking whether there is room for the *gap* rather than for
 ## the ball is how a carrier ends up knocking it into touch and calling it a
 ## run in behind.
-static func _room_ahead(ctx: SimContext, player: SimPlayer, dir: Vector3,
+static func room_ahead(ctx: SimContext, player: SimPlayer, dir: Vector3,
 		round_keeper: bool = false) -> float:
 	var along: float = maxf(player.vel.dot(dir), 0.0)
 	var room := ctx.pitch.run_room(player.pos, dir, 1.0)
@@ -63,7 +63,7 @@ static func _room_ahead(ctx: SimContext, player: SimPlayer, dir: Vector3,
 ## a run at goal. A ball knocked that way comes to rest in the keeper's hands
 ## twenty metres before it reaches the line, and every metre between him and the
 ## line is grass the touch may not spend. Nothing else in the engine said so:
-## `carry_room` and `_room_ahead` both invert the ball's travel against
+## `carry_room` and `room_ahead` both invert the ball's travel against
 ## `SimPitch.run_room`, and `close_control` shrinks the touch by where the ball
 ## is *now*, which on a run from thirty metres is nowhere near where this one
 ## ends up.
@@ -123,7 +123,7 @@ static func keeper_room(ctx: SimContext, from: Vector3, dir: Vector3, team: int,
 	# thirty metres from the middle is "inside the box" the moment it passes the
 	# eighteen-yard line, and the race below then cut a winger's knock up the line
 	# from seven metres to under five, which is under the size that makes it a
-	# foot race, so `_add_dribbles` stopped offering the take-on at all. A ball at
+	# foot race, so `SimCarryOptions.add_dribbles` stopped offering the take-on at all. A ball at
 	# rest on the touchline is not a goalkeeper's whatever its x.
 	var attack: float = ctx.pitch.attack_dir(team)
 	var edge_x: float = ctx.pitch.target_goal(team).x - attack * ctx.pitch.penalty_depth
@@ -210,7 +210,7 @@ static func carry_room(ctx: SimContext, player: SimPlayer, dir: Vector3, wanted:
 	# knock would run to and he does not stop a man taking a one-metre touch in
 	# front of him, so this shortens the touch and never removes the direction.
 	#
-	# Floored for a specific reason. `_add_dribbles` drops a probe whose horizon
+	# Floored for a specific reason. `SimCarryOptions.add_dribbles` drops a probe whose horizon
 	# is under `DRIBBLE_AHEAD_FLOOR`, and unfloored this drove the forward probe
 	# under it everywhere inside about sixteen metres -- so a man through on goal
 	# had no goal-ward carry on his list at all and nothing to do but strike it
@@ -273,7 +273,7 @@ static func stride_run(player: SimPlayer, dir: Vector3, seconds: float) -> float
 ##
 ## Applied to the long knock past a challenger as well, where it has a second
 ## effect worth naming: shortened below the size that made it a foot race, the
-## burst fails its own gate in `_add_dribbles` and is not offered at all. That is
+## burst fails its own gate in `SimCarryOptions.add_dribbles` and is not offered at all. That is
 ## the intention. Knocking it nine metres past a man and running is football at
 ## twenty metres from goal and is a ball given to the keeper at eight.
 static func close_control(ctx: SimContext, player: SimPlayer, wanted: float) -> float:
@@ -395,7 +395,7 @@ static func carry_push_for(ctx: SimContext, player: SimPlayer, dir: Vector3, tra
 ## out, and it was the point every carry probe was scored at.
 ##
 ## Near goal that is the whole of "he shoots from too far out" (owner, watching
-## the one-on-one). The probe sat past the goal line, so `_in_play_odds` charged
+## the one-on-one). The probe sat past the goal line, so `in_play_odds` charged
 ## an unpressured striker for putting the ball out and `control_at_time` handed
 ## the grass to the keeper: a four-metre touch with nobody within twenty metres
 ## came back at `success` 0.28, nothing could beat the shot, and the shot was
@@ -483,7 +483,7 @@ static func carry_time(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead: 
 ## Measured at eleven metres from goal with nobody recovering, that alone was
 ## the difference between `success` 0.19 and a carry a striker would actually
 ## play. See `touch_travel`.
-static func _in_play_odds(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead: float,
+static func in_play_odds(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead: float,
 		commits: bool = false) -> float:
 	var travel: float = carry_travel(ctx, player, dir, ahead) if commits \
 		else touch_travel(ctx, player, dir, ahead)
@@ -529,7 +529,7 @@ static func _line_odds(clearance: float, closing: float, travel: float, yaw: flo
 ## the softmax would ever pick, so bucketing on it says nothing. Whether the
 ## carrier turned away from his man is a fact about the geometry, and it is the
 ## fact the complaint was about.
-static func _awayness(challenger: SimPlayer, player: SimPlayer, dir: Vector3) -> float:
+static func awayness(challenger: SimPlayer, player: SimPlayer, dir: Vector3) -> float:
 	if challenger == null:
 		return 0.0
 	var from_him := SimConsts.horizontal(player.pos - challenger.pos)

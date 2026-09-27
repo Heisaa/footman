@@ -353,7 +353,7 @@ static func time_to_arrive(p: SimPlayer, point: Vector3, reaction: float = 0.0) 
 
 
 ## The same, for a man starting somewhere other than where he stands -- his
-## legs and his momentum, another start. `SimCarryOptions._add_opening` asks it
+## legs and his momentum, another start. `SimCarryOptions.add_opening` asks it
 ## about a challenger the carrier has moved.
 static func time_to_arrive_from(p: SimPlayer, at: Vector3, point: Vector3, reaction: float = 0.0) -> float:
 	var dx := point.x - at.x
@@ -416,7 +416,7 @@ static func ground_in(v0: float, vmax: float, a0: float, t: float) -> float:
 
 ## `time_to_arrive` to the edge of his reach rather than to the spot.
 ##
-## A man a metre off a point does not run to it, he reaches -- `_lane_survival`
+## A man a metre off a point does not run to it, he reaches -- `SimPassModel.lane_survival`
 ## has said so about a leg in the lane since it was written, and this side never
 ## did. Measured on a bookmarked through ball (`cross-pullback` seed 12, tick
 ## 28): the keeper stood 1.0 m from the point, drifting away at 2.8 m/s, and

@@ -5,7 +5,7 @@ extends RefCounted
 ## Off by default, written by two call sites, and read by nothing inside the
 ## simulation. It is a one-way tap.
 ##
-## It exists because the candidate list is scratch. `SimDecision._candidates` is
+## It exists because the candidate list is scratch. `SimDecision.candidates` is
 ## cleared at the start of the next decision, so by the time anything outside the
 ## sim could ask what a player was choosing between, the answer has been
 ## overwritten. Everything else the overlay wants -- pressure, intents, chase
@@ -28,7 +28,7 @@ static var enabled := false
 ## few hundred records is half a minute of football.
 const PER_PLAYER := 8
 const RECENT := 600
-## Options kept per decision, best first. `_add_passes` alone can offer six
+## Options kept per decision, best first. `SimPassOptions.add_passes` alone can offer six
 ## targets in three flavours; nothing beyond the first handful was ever in
 ## contention.
 const MAX_OPTIONS := 8

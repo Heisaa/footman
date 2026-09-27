@@ -131,7 +131,7 @@ know.
 **The scoring fit is deliberately one object.** `SimMatchConfig.urgency` is a
 single scalar, 0 at real time and 1 at 30x, and exactly six constants read it:
 `SHOT_APPETITE_URGENT`, `SHOT_APPETITE_KNEE`, `SHOT_SIGMA_URGENT`,
-`KEEPER_SAVE_URGENT`, `KEEPER_REACH_URGENT`, `SimDecision.TERRITORY_URGENT`. A
+`KEEPER_SAVE_URGENT`, `KEEPER_REACH_URGENT`, `SimPossessionValue.TERRITORY_URGENT`. A
 seventh goes in that list and in `SimMatchConfig`'s own block, never beside the
 mechanic it scales.
 
@@ -240,14 +240,14 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   the event and moved nothing.
 
 - **The contact rule and the lane model read the same body.** `SimDuel.REACH_ARC`
-  and `_ready_for` decide who can play an arriving ball; `SimDecision._cut_chance`
-  and `_facing_cost` price the same arc and the same reaction. A charge added to
+  and `_ready_for` decide who can play an arriving ball; `SimPassModel.cut_chance`
+  and `SimPassModel.facing_cost` price the same arc and the same reaction. A charge added to
   one without the other is the drift below, and it was measured the day the
   facing charge went in alone: 0.44 said against 82% cut out.
 
 - **The strike has a tick, and the readers read it.** A shot, a lofted
   ball, a cross, a pass to feet and every kicked restart are two-phase since
-  2026-09-02: the decision plants him (`SimDecision.wind_up`) and the ball
+  2026-09-02: the decision plants him (`SimExecution.wind_up`) and the ball
   leaves at `SimPlayer.strike_at`, `SimTouch.windup_for` seconds later. That
   is one state on the body -- `strike_at` and `strike_act`, fired by
   `tick_windups`, held through `commit_move`'s planted mode, which runs a
@@ -268,15 +268,15 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   block's window is the wind-up plus the flight (`block_chance`, thrown on
   the plant and re-timed at the strike, never rolled twice), the keeper's
   clock runs through it (`SimKeeper.REACTION_SET`), and the lane charges it
-  as the head start every defender gets (`_cut_chance`'s `head_start`,
-  `_pass_success`'s `windup`). The price and the act read one function: a
+  as the head start every defender gets (`SimPassModel.cut_chance`'s `head_start`,
+  `SimPassModel.pass_success`'s `windup`). The price and the act read one function: a
   window priced from a wind-up the strike does not take, or taken from one
   the price did not charge, is the drift above over again. A first-time
   strike has no wind-up, on purpose: its backlift was the flight, which
   `readiness` already counts.
 
 - **The bent lane is the chord plus an offset, and nothing tighter.**
-  `_cut_chance` and `_near_segment` price a curled ball by shifting the path
+  `SimPassModel.cut_chance` and `SimExecution.near_segment` price a curled ball by shifting the path
   `4*bow*u*(1-u)` sideways at each defender's station; the station and the local
   direction stay the chord's, a few degrees off on a real bend. The metres of
   offset are what move a leg in or out of reach and those are real; anything
@@ -295,7 +295,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   for a through ball, where the race is decided as it lands — and that levelled a
   full-back seven metres from the touchline, marker seven metres off, with any
   defender who could reach the spot by the time the ball did: `space` 0.46 for a
-  ball football completes nine times in ten. `there_first` in `_add_passes` hands
+  ball football completes nine times in ten. `there_first` in `SimPassOptions.add_passes` hands
   that ball to the aimed model, where the defender pays `AIMED_STEP_IN`. The bench
   saw it first and nobody read it: `./run.sh control` row C had a sprinting
   receiver at 0.39 while 90% arrived.
@@ -315,7 +315,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   the test.
 
 - **Price the man an act is *about* once.** The knock past a defender charged
-  him in `_escape_value` as the race and again in `_lane_survival` as a leg in
+  him in `_escape_value` as the race and again in `SimPassModel.lane_survival` as a leg in
   the lane. `control_at_time` had always taken him as its `ignore_id`; the third
   term missed the convention, and the double charge was `succ` 0.02 where one
   charge is 0.44. When a candidate names an opponent, check every term that
@@ -338,11 +338,11 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   lapses and the ball is inside `CONTROL_RANGE`. Run against each other for the
   first time: `carry_travel` claims 11 m for a 1.08 m touch at a sprint, and
   `diagnose`'s own count of the ball at consecutive dribble touches in the same
-  match says **0.55 m**. `touch_travel` is the honest one; `_in_play_odds` and
+  match says **0.55 m**. `touch_travel` is the honest one; `SimCarryModel.in_play_odds` and
   the probe horizon were both charging the long journey.
 
 - **A touch size is a gap and a horizon is a distance over the grass**, and
-  `_add_dribbles` had one expression standing for both. It only survived because
+  `SimCarryOptions.add_dribbles` had one expression standing for both. It only survived because
   the term that dominated it was the overstated `carry_travel`; corrected, the
   forward probe collapsed to two metres in front of the carrier's own feet.
   `CARRY_HORIZON_SECONDS` is the horizon, in his own running.
@@ -359,7 +359,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   as the touch: a jogging carrier asks about the grass 1.5 m ahead, where there is
   never a defender and never a touchline. `carry_room` and `close_control` say how
   far a direction can be pursued; that is the horizon, and the touch is a step
-  along it. Related: ask `_in_play_odds` about the carry he *wanted*, not the one
+  along it. Related: ask `SimCarryModel.in_play_odds` about the carry he *wanted*, not the one
   the touchline already cut down, or the protection collapses to the shortening.
 
 ## The touch and the ball
@@ -387,7 +387,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   ball knocked that way comes to rest in his hands twenty metres early. Measured,
   that was `1v1-clear` played as a single 6.4 m knock from thirty metres out —
   the ball ran 24 m untouched, the keeper collected it, and it was the carrier's
-  only touch of the situation. `SimDecision.keeper_room` is the race for the
+  only touch of the situation. `SimCarryModel.keeper_room` is the race for the
   ball's resting place, and it is confined to the area his hands work in: outside
   the box a ball at rest is nobody's in particular, and a rule that forgot to say
   so would ban the forward carry.
@@ -469,7 +469,7 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   The ground pass was priced off a slide-then-roll formula for a spinless flat
   ball, and the touch strikes a backspun roller or a skimming drive. Measured
   2026-09-01, the priced journey was 5-17% long over 15-40 m and 8-11% short
-  on a slow roller, and `_pass_success` prices every interception off it.
+  on a slow roller, and `SimPassModel.pass_success` prices every interception off it.
   `SimBallistics` now reads the four ground predictors off a table of the
   engine's own strike, integrated once per surface; change `drive_loft`,
   `drive_backspin` or the integrator and the table follows. Add a predictor of
@@ -601,7 +601,7 @@ roll. What made it hard to see is that the carefully modelled keeper sits right
 beside it and is bypassed.
 
 **A factor with no spread is a constant, whatever it is named.**
-`_pass_success` charged a 14% discount for the receiver's first touch. It reads
+`SimPassModel.pass_success` charged a 14% discount for the receiver's first touch. It reads
 like a probability — attribute-driven, varies by receiver, real football meaning —
 and it could not decide a single ball, because a pass here completes when a
 teammate *reaches* it. Neither the mean nor the calibration can see this. What

@@ -4,7 +4,7 @@ extends RefCounted
 ## the engine then does with it.
 ##
 ## `control_at_pass` is the `space` factor, and it is the largest single term in
-## `_pass_success`. A match cannot calibrate it: which balls get played is chosen
+## `SimPassModel.pass_success`. A match cannot calibrate it: which balls get played is chosen
 ## by the softmax on the strength of this very number, so the completion rate
 ## beside it is as much a fact about selection as about the model. `diagnose`'s
 ## `is it ordered?` has that problem and says so.
@@ -66,8 +66,8 @@ const RUN_FROM := 10.0
 ## across.
 const RUN_MARKER_AT := 15.0
 ## Block D: a defender beside the *receiver* rather than out on the line, on a
-## ball played into the space ahead of him. This is the seam. `_pass_success`
-## splits at the target — `_lane_survival` prices the journey and
+## ball played into the space ahead of him. This is the seam. `SimPassModel.pass_success`
+## splits at the target — `SimPassModel.lane_survival` prices the journey and
 ## `control_at_pass` the arrival — and `LANE_TAIL` hands the last six metres of
 ## the journey to the arrival so the last defender is not charged twice. A body
 ## inside that six metres who is *not* contesting the arrival is charged by
@@ -258,7 +258,7 @@ static func _stage(d: float, mode: int = MODE_FEET) -> void:
 			_marker.pos = Vector3(PASS_LEN * 0.5, 0.0, d)
 		MODE_RUN:
 			# Already at a sprint when it is struck, and facing the way he is
-			# going: `_lead_point` reads his velocity and `time_to_arrive`
+			# going: `SimPassModel.lead_point` reads his velocity and `time_to_arrive`
 			# charges him for any of it he has to shed.
 			_receiver.pos = Vector3(RUN_FROM, 0.0, 0.0)
 			_receiver.vel = Vector3(RUN_PACE, 0.0, 0.0)

@@ -20,7 +20,7 @@ const INVITE_RANGE := 30.0
 
 ## How much of the carrier's body is between the challenger and the ball: 1 with
 ## the man square at his back, 0 with the man in his face. The shield is the
-## carrier's choice (`SimPlayer.shielding`, set by `SimExecution._play_hold`) and
+## carrier's choice (`SimPlayer.shielding`, set by `SimExecution.play_hold`) and
 ## this is how well it was made -- the hips turn at `turn_rate`, so a shield
 ## called with the man in front of him is not yet one.
 static func shielded(carrier: SimPlayer, challenger: SimPlayer) -> float:
@@ -147,7 +147,7 @@ static func _cynical(ctx: SimContext, p: SimPlayer, carrier: SimPlayer, frontnes
 ## was pointing, so a back line facing its own goal cut out the ball played
 ## behind it, and the lane model, pricing that ball by the turn he would need,
 ## had nothing to agree with (`docs/INVARIANTS.md`, two models of one event).
-## The same arc is what `SimPassModel._facing_cost` charges the turn beyond.
+## The same arc is what `SimPassModel.facing_cost` charges the turn beyond.
 const REACH_ARC := 1.92
 
 
@@ -175,8 +175,8 @@ const AT_FEET := 0.35
 ## clock starts when the ball became news to him -- the strike, if he had the
 ## striker in his eyes (`SimPerception.saw_recently`, arc plus memory; his own
 ## side always did, it is their ball), otherwise the tick it came into his view.
-## The lane model charges the same reaction in `SimPassModel._cut_chance` and
-## `_facing_cost`, so the two say one thing about one ball.
+## The lane model charges the same reaction in `SimPassModel.cut_chance` and
+## `SimPassModel.facing_cost`, so the two say one thing about one ball.
 ##
 ## Not for the man whose ball it is, and not for anyone while it is at a
 ## carrier's feet: that contest is `_add_challengers`' and the duel's.
@@ -275,7 +275,7 @@ const WALL_STOPS := 0.9
 
 ## The chance this defender blocks a ball struck from `from` along `dir` at
 ## `speed`, with the striker `shooter` in front of him. Zero for anyone the
-## lunge model does not cover; `_shot_blockers` in `SimDecision` prices those
+## lunge model does not cover; `SimShotOptions.shot_blockers` in `SimDecision` prices those
 ## as bodies in the corridor. One function for the price and the act
 ## (`docs/INVARIANTS.md`, the contact rule and the lane model read the same
 ## body).
@@ -607,7 +607,7 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		var w: float = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
 		w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder else 1.0
 		# A shielded ball is the shielder's to lose. His body is between the man
-		# and the ball -- `SimExecution._play_hold` set the flag and priced the
+		# and the ball -- `SimExecution.play_hold` set the flag and priced the
 		# same fact into the option -- so the contest is not two men over a loose
 		# ball, it is one man holding another off, and strength is what decides
 		# how well.

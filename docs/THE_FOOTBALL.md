@@ -18,31 +18,31 @@ defensive pass ends with a re-watch of the attack.
 
 | Behaviour | | Where |
 |---|---|---|
-| Pass to feet, aimed a step to the free side of the marker | built | `SimDecision._add_passes`, `FREE_SIDE_STEP` |
-| Through ball in behind | built | `_add_passes`, `_behind_aim` |
-| Shot, with a chosen placement | built | `_add_shot`, `_pick_shot_aim` |
-| A shot later is priced against the defence then | built — the shot a carry or a setting touch leads to is scored with the blockers and the pressure that will have closed by the time it is struck, so the chance on offer is taken rather than carried into two men | `SimDecision.expected_goals` (`delay`), `_pressure_after` |
-| Clearance | built | `_add_clear` |
-| Carry, eight probed directions | built — its room ends at the goalkeeper, not the paint; priced as a man with the ball at his feet, charged for the body along his run rather than his hips alone | `_add_dribbles`, `keeper_room`, `_carry_facing` |
+| Pass to feet, aimed a step to the free side of the marker | built | `SimPassOptions.add_passes`, `FREE_SIDE_STEP` |
+| Through ball in behind | built | `SimPassOptions.add_passes`, `SimPassModel.behind_aim` |
+| Shot, with a chosen placement | built | `SimShotOptions.add_shot`, `SimShotOptions.pick_shot_aim` |
+| A shot later is priced against the defence then | built — the shot a carry or a setting touch leads to is scored with the blockers and the pressure that will have closed by the time it is struck, so the chance on offer is taken rather than carried into two men | `SimShotOptions.expected_goals` (`delay`), `_pressure_after` |
+| Clearance | built | `SimHoldOptions.add_clear` |
+| Carry, eight probed directions | built — its room ends at the goalkeeper, not the paint; priced as a man with the ball at his feet, charged for the body along his run rather than his hips alone | `SimCarryOptions.add_dribbles`, `keeper_room`, `SimExecution.carry_facing` |
 | Knock past a man, and race him | built — at any pace, past either shoulder, sized by the run he can make | `_add_burst`, `stride_run`, `_meet_ball` |
-| Hold — the settling touch | built | `_add_hold`, `_play_hold` |
+| Hold — the settling touch | built | `SimHoldOptions.add_hold`, `SimExecution.play_hold` |
 | The dwell — a free man keeps it a beat and looks again | built | `SimDecision.scan_gain` |
 | Orient before the act | built — a price, and a gate, because the price alone loses to the shot appetite | `readiness`, `_apply_set_damp`, `SET_STRIKE_FLOOR` |
 | First touch, and the turn | built | `SimTouch.first_touch` |
 | Receive on the half-turn | built — the hips opened while the ball travels | `SimMovement._orient_receiver`, `SimPlayer.look_target` |
 | The layoff | built | `SimTouch.redirect_share` |
-| A setting touch before the long ball or the shot | built | `SimDecision._add_set_touch` |
-| The planted foot (53) | built — shots, lofted balls, crosses, passes to feet and kicked restarts wind up and strike later (about 0.45 s long, 0.15 s rolled, none first-time); he runs to the spot, turns his hips and plants beside the ball; a challenge inside it rushes or takes the strike | `SimDecision.wind_up`, `fire`, `SimPlayer.strike_at`, `SimTouch.windup_for` |
+| A setting touch before the long ball or the shot | built | `SimHoldOptions.add_set_touch` |
+| The planted foot (53) | built — shots, lofted balls, crosses, passes to feet and kicked restarts wind up and strike later (about 0.45 s long, 0.15 s rolled, none first-time); he runs to the spot, turns his hips and plants beside the ball; a challenge inside it rushes or takes the strike | `SimExecution.wind_up`, `fire`, `SimPlayer.strike_at`, `SimTouch.windup_for` |
 | Body facing priced into the strike | built | `SimTouch.facing_penalty`, `strike_scale` |
 | A stronger foot, and a ball shown onto the weaker one | built | `SimTouch.foot_cost`, `foot_choice` |
 | Bend, meant | built — the driven pass and the shot price a bend round a defender, trivela as fallback; a meant bend is lifted, since a flat skimmer cannot bend enough to beat a leg | `SimTouch.curl_for`, `SimBallistics.curl_bow` |
-| Shielding | built — the hips turned away, worth the body actually between | `_play_hold`, `SimMovement`, `SimDuel.shielded` |
-| Backheel, dummy, first-time pass | built | `SimTouch.FIRST_TIME_EASY`, `_add_dummy` |
-| Chip the keeper, round him, square it across | built | `_add_chip`, `_round_the_keeper`, `SQUARE_CONVERT` |
+| Shielding | built — the hips turned away, worth the body actually between | `SimExecution.play_hold`, `SimMovement`, `SimDuel.shielded` |
+| Backheel, dummy, first-time pass | built | `SimTouch.FIRST_TIME_EASY`, `SimHoldOptions.add_dummy` |
+| Chip the keeper, round him, square it across | built | `SimShotOptions.add_chip`, `_round_the_keeper`, `SQUARE_CONVERT` |
 | Firm pass driven low | built | `DRIVEN_LANE`, `SimBallistics.ground_launch` |
-| Lofted pass, cross | built — landed short so the hops carry the rest; the cross has two flights and picks one | `_add_passes`, `LOFT_RUNON_SHARE` |
+| Lofted pass, cross | built — landed short so the hops carry the rest; the cross has two flights and picks one | `SimPassOptions.add_passes`, `LOFT_RUNON_SHARE` |
 | Give-and-go, and the executed one-two | built | `SimPatterns._try_one_two` |
-| Beating a man — the knock, the cut, the feint | built | `_try_beat`, `_add_feint` |
+| Beating a man — the knock, the cut, the feint | built | `SimCarryOptions.try_beat`, `SimCarryOptions.add_feint` |
 | Drawing a foul | built | `SimDuel.INVITE_CONTACT` |
 | Time on the ball, two to three seconds | partial — about one (28) | `SimDecision`, `SimTouch` |
 | Two tempos — settle, probe, attack | built — caused by the ball and the man free between the lines; the attack is carries more than quick passes | `SimTempo` |
@@ -61,11 +61,11 @@ defensive pass ends with a re-watch of the attack.
 | Split the back line to build out | built | `SimMovement._build_up_width` |
 | Hold width on the touchline | built | `SimOffBall._wide_point` |
 | Overlap, underlap, third man, switch | built | `SimPatterns` |
-| Break on the counter | built | `SimDecision.break_on`, `SimOffBall` |
-| Attack a cross — near post, far post, the pull-back | partial — three claimed points, the cross aimed at the man; the winger now goes down the line and cuts it back, and the man it reaches holds it instead of striking (the time step) | `SimOffBall._box_claims`, `SimDecision._add_pullback`, `SHOT_PASS_LENGTH` |
+| Break on the counter | built | `SimPossessionValue.break_on`, `SimOffBall` |
+| Attack a cross — near post, far post, the pull-back | partial — three claimed points, the cross aimed at the man; the winger now goes down the line and cuts it back, and the man it reaches holds it instead of striking (the time step) | `SimOffBall._box_claims`, `SimPassOptions.add_pullback`, `SHOT_PASS_LENGTH` |
 | Arrive as the ball does | built | `SimOffBall.MEET_EASE` |
 | Link the defence to the strikers | built — the playmaker and half of each central midfielder stand between the lines in possession (30 has the rest) | `SimMovement._link_station` |
-| Be served when the run is made | partial — the run in behind is served; the box run rarely (33) | `SimOffBall`, `_add_passes` |
+| Be served when the run is made | partial — the run in behind is served; the box run rarely (33) | `SimOffBall`, `SimPassOptions.add_passes` |
 | Attack the box while a cross is coming | built — the box run is lifted while a man of ours is wide on the ball in the final third, the man on the ball never claims a box point, and a far-side runner is judged by his distance from goal, not from the ball | `SimOffBall.BOX_CROSS_RUN`, `_box_claims` |
 
 ## Defending
@@ -86,7 +86,7 @@ defensive pass ends with a re-watch of the attack.
 | Jockey, show him wide | built | `SimMovement._jockey_point`, `Errand.JOCKEY` |
 | Step in on a carrier who runs at him | built | `step_in_weight`, `SimDuel.STEP_IN_COMMIT` |
 | Escort a dying ball over the line | built | `SimMovement._escort_wanted` |
-| Put it out under pressure | built — near his own line with a man on him, a defender plays it over the goal line for a corner or the touchline for a throw, priced at what the restart is worth to them | `SimDecision._add_put_out` |
+| Put it out under pressure | built — near his own line with a man on him, a defender plays it over the goal line for a corner or the touchline for a throw, priced at what the restart is worth to them | `SimHoldOptions._add_put_out` |
 | Block a cross | built — the man closing the crosser reads the backlift and throws himself at it, as at a shot | `SimDuel.commit_blocks` |
 | Spring an offside trap | built — deters the through ball, catches nobody | `SimMovement._consider_trap` |
 | The deliberate foul | built — rare, because breaks are rare | `SimDuel._cynical` |
@@ -165,7 +165,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 15 | `decisions` in the FB, W and ST weights | built |
 | 19 | Paired-run contrast | open |
 | 23 | The lofted ball sits down for its man | built, `LOFT_RUNON_SHARE` |
-| 24 | Pass model calibration | air and the ball into space built (`_run_on`); the lane open |
+| 24 | Pass model calibration | air and the ball into space built (`SimPassModel.run_on`); the lane open |
 | 26 | The driven pass | built |
 | 27 | The direct plan and the longer ball | open |
 | 28 | Touch rate | open |

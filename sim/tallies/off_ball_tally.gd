@@ -24,7 +24,7 @@ var forward := PackedFloat32Array()
 ##
 ## "Space: 374 taken, 2% received" is two completely different faults wearing the
 ## same number, and they want opposite fixes. Either the man on the ball never had
-## this run on his list at all -- `_shortlist` keeps six of ten teammates and ranks
+## this run on his list at all -- `SimPassOptions.shortlist` keeps six of ten teammates and ranks
 ## them by the expected threat of the grass each is standing on, which for a man
 ## mid-run is the grass he is leaving -- or it was on the list every time and lost,
 ## in which case the run is fine and what is wrong is what the pass is worth.
