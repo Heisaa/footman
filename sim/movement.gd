@@ -101,11 +101,13 @@ enum Errand {
 	JOCKEY,    ## arrived at the carrier: standing off him, side-on, showing him wide
 	ESCORT,    ## walking a dying ball over the line, body between it and the man
 	STEP_IN,   ## the jockey meeting a carrier who runs at him (`step_in_weight`)
+	CLOSE,     ## a race for their ball lost: closing the man who wins it (`SimDefending.close_receiver`)
 }
 
 const ERRAND_NAMES := [
 	"station", "chase", "press", "pattern", "shoulder", "offer", "support",
 	"drift", "ascent", "mark", "block", "cover", "jockey", "escort", "step-in",
+	"close",
 ]
 
 
@@ -266,6 +268,14 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 					var on := SimConsts.horizontal(dest - point)
 					if on.length() > 1.0:
 						point += on / on.length() * RUN_ON_THROUGH
+		# Their ball, and their man wins the race to it: close him, not the
+		# grass the ball would roll to past him.
+		var close := SimDefending.close_receiver(ctx, p)
+		if close.w > 0.0:
+			point = point.lerp(Vector3(close.x, 0.0, close.z), close.w)
+			if close.w > 0.5:
+				p.errand = Errand.CLOSE
+				ctx.tallies.movement.closes += 1
 		# Their man on the ball: read his body.
 		var holder_id := ctx.ball.last_touch_player
 		if holder_id >= 0 and holder_id != p.id and ctx.players[holder_id].team != p.team:
@@ -285,7 +295,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 			# undid the recovery run -- `1v1-clear` read 35% to 44% goals at
 			# n=160 until this line. He runs round first; the lane is for the
 			# man who is level or in front.
-			if holder.on_pitch and holder.dist_to(at) < SimTouch.DRIBBLE_AHEAD_MAX \
+			if holder.on_pitch and at_his_feet(ctx, holder) \
 					and _recovery_weight(ctx, p) <= 0.0:
 				var lane := SimDefending.box_lane_weight(ctx, p.team, at)
 				if lane > 0.0:
@@ -364,6 +374,15 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		var contest := contest_pace(ctx, p)
 		if contest > 0.0:
 			p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * contest)
+		# Closing the man is a sprint: he is there to arrive with the ball, and
+		# "fast enough to arrive" was paced on the ball's journey past him. So
+		# is closing their man on the ball in front of our goal, paced until now
+		# on his touch rolling free: a centre-back five metres off a striker
+		# carrying across the box was capped near a jog. The approach still
+		# brakes onto the point (`steer_to`), so he arrives set.
+		var closing := maxf(close.w, SimDefending.box_carrier_weight(ctx, p.team))
+		if closing > 0.0:
+			p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * closing)
 		# And once more, for the man in possession with nobody in front of him.
 		# He is not trying to catch his own touch, he is trying to get down the
 		# pitch, and the touch he takes next is sized off the pace he is at.
@@ -479,6 +498,13 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 ## Where the primary presser goes: the earliest point on the shared forecast
 ## they can actually get to.
 static func _intercept_point(ctx: SimContext, p: SimPlayer) -> Vector3:
+	var at := intercept_at(ctx, p)
+	return Vector3(at.x, 0.0, at.z)
+
+
+## The same point with the time he meets the ball there in `w`: the ball's
+## time, or his own when he is still running at the end of the forecast.
+static func intercept_at(ctx: SimContext, p: SimPlayer) -> Vector4:
 	var traj := ctx.trajectory_now()
 	# The ball as he reads it: a bend he did not see coming takes him to the
 	# wrong grass, and the forecast re-read every tick brings him back.
@@ -489,9 +515,10 @@ static func _intercept_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 			continue
 		var t := traj.time_of_index(i)
 		if SimValueField.time_to_arrive(p, sample, 0.0) <= t + 0.12:
-			return Vector3(sample.x, 0.0, sample.z)
+			return Vector4(sample.x, 0.0, sample.z, t)
 	var last := traj.at(traj.count - 1, read)
-	return Vector3(last.x, 0.0, last.z)
+	return Vector4(last.x, 0.0, last.z, maxf(traj.time_of_index(traj.count - 1),
+		SimValueField.time_to_arrive(p, last, 0.0)))
 
 
 ## How far behind a carrier the approach angle is worth thinking about. Beyond
@@ -540,7 +567,7 @@ static func _carrier_ahead(ctx: SimContext, p: SimPlayer) -> SimPlayer:
 	var c := ctx.players[holder]
 	if c.team == p.team or c.is_keeper or not c.on_pitch:
 		return null
-	if c.dist_to(ctx.ball.ground_pos()) > SimTouch.DRIBBLE_AHEAD_MAX:
+	if not at_his_feet(ctx, c):
 		return null
 	return c
 
@@ -653,7 +680,7 @@ const CARRY_PACE_MAX := 1.0
 static func _carry_pace(ctx: SimContext, p: SimPlayer) -> float:
 	if ctx.possession_team != p.team or ctx.ball.last_touch_player != p.id:
 		return 0.0
-	if p.dist_to(ctx.ball.ground_pos()) > SimTouch.DRIBBLE_AHEAD_MAX:
+	if not at_his_feet(ctx, p):
 		return 0.0  # Not carrying it -- he has knocked it away or lost it.
 	var heading := SimConsts.horizontal(p.vel)
 	if heading.length() < 1.0:
@@ -709,7 +736,19 @@ static func ball_is_loose(ctx: SimContext) -> bool:
 	var holder := ctx.ball.last_touch_player
 	if holder < 0 or holder >= ctx.players.size():
 		return true
-	return ctx.players[holder].dist_to(ctx.ball.ground_pos()) > SimTouch.DRIBBLE_AHEAD_MAX
+	return not at_his_feet(ctx, ctx.players[holder])
+
+
+## Whether the ball is at this man's feet: within a dribbler's reach of him
+## over the grass, and low enough that he could play it. Over the grass alone
+## said a clearing header looping over its own header's head was being
+## carried: he was his side's chaser of his own touch, ran under it for a
+## second and more, and the man going for the drop jockeyed and stepped in on
+## him as if he had it (`corner-left`, `tools/_second_ball_probe.gd`). A ball
+## above his head is nobody's until it comes down.
+static func at_his_feet(ctx: SimContext, p: SimPlayer) -> bool:
+	return p.dist_to(ctx.ball.ground_pos()) <= SimTouch.DRIBBLE_AHEAD_MAX \
+		and ctx.ball.pos.y <= p.head_reach()
 
 
 ## How hard this chaser is racing somebody else for the same ball, 0 to 1.

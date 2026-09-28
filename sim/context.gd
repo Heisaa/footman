@@ -559,8 +559,10 @@ func update_possession() -> void:
 		var p := players[holder]
 		var contest_range := 2.2
 		var contested := false
-		if p.dist_to(ball.ground_pos()) > 3.0:
-			# The ball has left them; whoever is closest is contesting it.
+		if p.dist_to(ball.ground_pos()) > 3.0 or ball.pos.y > p.head_reach():
+			# The ball has left them; whoever is closest is contesting it. Over
+			# his head it has left him too, however near its shadow is: a
+			# clearing header does not belong to the man who headed it.
 			contested = true
 		else:
 			for j in opponent_ids(p.team):

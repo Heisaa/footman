@@ -94,7 +94,7 @@ defensive pass ends with a re-watch of the attack.
 | Block a cross | built — the man closing the crosser reads the backlift and throws himself at it, as at a shot | `SimDuel.commit_blocks` |
 | Spring an offside trap | built — deters the through ball, catches nobody | `SimDefending.consider_trap` |
 | The deliberate foul | built — rare, because breaks are rare | `SimDuel._cynical` |
-| Defend the penalty area | partial — presser from goal-side, second man on the shot line, the clearing header; the closing of a dropping ball is left (5) | `SimDefending.LANE_STANDOFF` |
+| Defend the penalty area | built — presser from goal-side, second man on the shot line, the clearing header; a defender beaten to their ball closes the man who wins it, goal-side and at a sprint, and their man on the ball is closed by whoever reaches him, not down his touch's roll | `SimDefending.LANE_STANDOFF`, `close_receiver`, `box_carrier_weight` |
 
 ## In the air
 

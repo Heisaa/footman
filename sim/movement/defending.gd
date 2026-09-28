@@ -165,7 +165,7 @@ const SHOW_WIDE_FROM := 4.0
 
 
 static func jockey_weight(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vector3) -> float:
-	if not holder.on_pitch or holder.dist_to(at) > SimTouch.DRIBBLE_AHEAD_MAX:
+	if not holder.on_pitch or not SimMovement.at_his_feet(ctx, holder):
 		return 0.0
 	var d := p.dist_to(at)
 	var near: float = clampf((JOCKEY_FAR - d) / (JOCKEY_FAR - JOCKEY_NEAR), 0.0, 1.0)
@@ -347,7 +347,7 @@ static func _beaten_on(ctx: SimContext, team: int) -> SimPlayer:
 	if c.team == team or c.is_keeper or not c.on_pitch:
 		return null
 	var at := ctx.ball.ground_pos()
-	if c.dist_to(at) > SimTouch.DRIBBLE_AHEAD_MAX:
+	if not SimMovement.at_his_feet(ctx, c):
 		return null
 	if SimConsts.horizontal_length(ctx.pitch.own_goal(team) - at) > COVER_RANGE:
 		return null
@@ -445,6 +445,82 @@ static func box_lane_weight(ctx: SimContext, team: int, at: Vector3) -> float:
 	var own_goal := ctx.pitch.own_goal(team)
 	var d := SimConsts.horizontal_length(own_goal - at)
 	return clampf((BOX_DEFEND_FADE - d) / (BOX_DEFEND_FADE - BOX_DEFEND_RANGE), 0.0, 1.0)
+
+
+## Closing the receiver. A ball of theirs in the air or rolling, which a man of
+## theirs will reach before this one can: the chase took him to the earliest
+## point of the ball's flight he could reach, which is past their man, and paced
+## him to arrive there -- where the ball goes if nobody plays it. In front of
+## goal he goes to the man instead, at a sprint, and stands `LANE_STANDOFF`
+## goal-side of where that man meets it: there as the ball is taken down.
+## Measured on `volley` before this, a centre-back 5.8 m goal-side of a striker
+## was still 5.5 m off him at his first touch, and at his third.
+##
+## Weighted by how clearly the race is lost -- a dead heat is a race and
+## `SimMovement.contest_pace` runs it; `CLOSE_LOST_BY` past it, lost -- and by
+## `box_lane_weight` at the man's point, the box defence's own ramp. Lost is
+## not the contest's whole window: at 1.1 s a centre-back beaten to the drop
+## by 0.7 s was still half running at the grass past the striker. The x, y, z
+## are the point and w the weight; w is 0 when there is nothing to close.
+const CLOSE_LOST_BY := 0.3
+
+
+static func close_receiver(ctx: SimContext, p: SimPlayer) -> Vector4:
+	var ball := ctx.ball
+	if ball.last_touch_team < 0 or ball.last_touch_team == p.team or not SimMovement.ball_is_loose(ctx):
+		return Vector4.ZERO
+	# Nowhere near our goal, now or where it is going: nothing to walk.
+	var traj := ctx.trajectory_now()
+	if box_lane_weight(ctx, p.team, ball.ground_pos()) <= 0.0 and (traj.count == 0
+			or box_lane_weight(ctx, p.team, traj.points[traj.count - 1]) <= 0.0):
+		return Vector4.ZERO
+	# Their man first to it, among the men their side sent. Timed on the
+	# fine walk the chase point is found by, not `chase_time`'s six samples:
+	# those read 1.0 s, then 2.1 s, then 0.6 s for one striker under one
+	# dropping ball, and a race read off them is lost and won by the sample.
+	var them := Vector4.ZERO
+	var theirs := INF
+	for oid in ctx.opponent_ids(p.team):
+		if ctx.chase_role[oid] == SimMovement.CHASE_NONE or not ctx.players[oid].on_pitch:
+			continue
+		var at := SimMovement.intercept_at(ctx, ctx.players[oid])
+		if at.w < theirs:
+			theirs = at.w
+			them = at
+	if is_inf(theirs):
+		return Vector4.ZERO
+	var mine := SimMovement.intercept_at(ctx, p).w
+	var lost: float = clampf((mine - theirs - SimMovement.CONTEST_DEAD_HEAT) / CLOSE_LOST_BY, 0.0, 1.0)
+	if lost <= 0.0:
+		return Vector4.ZERO
+	var meet := Vector3(them.x, 0.0, them.z)
+	var weight := lost * box_lane_weight(ctx, p.team, meet)
+	if weight <= 0.0:
+		return Vector4.ZERO
+	var to_goal := SimConsts.horizontal(ctx.pitch.own_goal(p.team) - meet)
+	var gd := to_goal.length()
+	var at := meet
+	if gd > LANE_STANDOFF + 0.5:
+		at = meet + to_goal / gd * LANE_STANDOFF
+	at = ctx.pitch.clamp_to_pitch(at, 0.3)
+	return Vector4(at.x, 0.0, at.z, weight)
+
+
+## A man of theirs on the ball in front of our goal, 0 to 1: `box_lane_weight`
+## at the ball while he has it at his feet. He is closed, and closed by the
+## man who can get to him: `SimChase` ranks on the man rather than his touch's
+## free roll, and the chaser runs.
+static func box_carrier_weight(ctx: SimContext, team: int) -> float:
+	var holder := ctx.ball.last_touch_player
+	if holder < 0 or holder >= ctx.players.size():
+		return 0.0
+	var c := ctx.players[holder]
+	if c.team == team or c.is_keeper or not c.on_pitch:
+		return 0.0
+	var at := ctx.ball.ground_pos()
+	if not SimMovement.at_his_feet(ctx, c):
+		return 0.0
+	return box_lane_weight(ctx, team, at)
 
 
 static func support_press_point(ctx: SimContext, p: SimPlayer) -> Vector3:

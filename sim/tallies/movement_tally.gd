@@ -23,6 +23,9 @@ var escorts := 0
 
 ## Cadences a man spent stepping in. `diagnose` prints it beside the escorts.
 var step_ins := 0
+## Cadences a man spent closing the man their ball is going to, in front of
+## goal (`SimDefending.close_receiver`).
+var closes := 0
 ## Looks over the shoulder (`SimPerception._consider_scan`).
 var scans := 0
 

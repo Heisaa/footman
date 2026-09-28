@@ -77,11 +77,18 @@ static func assign_chasers(ctx: SimContext) -> void:
 
 		_rank_ids.clear()
 		_rank_times.clear()
+		var in_box := SimDefending.box_carrier_weight(ctx, team)
 		var considered: int = mini(CHASE_CANDIDATES, _near_ids.size())
 		for i in considered:
 			var pid: int = _near_ids[i]
 			var p := ctx.players[pid]
 			var t := intercept_time(ctx, p)
+			# Their man on the ball in front of our goal is reached at the ball,
+			# not down his touch's free roll: that roll went past him toward
+			# a midfielder behind him, who was sent while the centre-back
+			# goal-side of him was not (`volley`). Faded by the box ramp.
+			if in_box > 0.0:
+				t = lerpf(t, SimValueField.time_to_arrive(p, ball_ground, p.reaction), in_box)
 			# Kept before the adjustments below, which are preferences about who
 			# ought to go rather than statements about who can get there. Only
 			# the physical time means anything to a race.
@@ -95,8 +102,14 @@ static func assign_chasers(ctx: SimContext) -> void:
 			# man to a loose ball stood and watched a midfielder arrive from
 			# further away. Measured, that was 41% of every occasion the slower
 			# man was sent.
+			#
+			# Except in front of his own goal, where the man on the ball is the
+			# station: charged there, a centre-back goal-side of a striker who
+			# had just taken a ball down handed him to a midfielder behind him
+			# and went to cut a passing lane nine metres off (`volley`). Faded
+			# by the box defence's own ramp.
 			if SimRole.is_defensive(p.role) and ctx.possession_team != team and not loose:
-				t += 0.7
+				t += 0.7 * (1.0 - SimDefending.box_lane_weight(ctx, team, ball_ground))
 			# The player a pass was aimed at goes to meet it. Without this, the
 			# passer is still the closest body to the ball and ends up chasing
 			# his own pass while the intended receiver holds shape.

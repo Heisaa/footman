@@ -57,6 +57,10 @@ Held scenario checks all pass, and the pose audit passes on seeds 3, 7 and 11.
 ## Waiting on the owner's eye
 
 - Phase 6's exit.
+- Closing the defensive pass (`docs/BACKLOG.md`): nothing left on it but
+  corners, which wait on the attack. `view3d --scenario volley --seed 4004`
+  (the centre-back closing a dropping ball) and `--scenario corner-left
+  --seed 4007` (the second ball) are the two newest acts.
 - Every animation change, in a match rather than the study.
 - The figure (`./run.sh parade --seed N`): whether a leg at 0.26 of height reads
   as a stride from the match camera, and whether kit trim should be ink — 
@@ -69,8 +73,9 @@ Held scenario checks all pass, and the pose audit passes on seeds 3, 7 and 11.
   over the wall (`view3d --scenario fk-shot`), and whether a man reading a
   curling ball short looks like a misjudgement or a bug.
 - Scenario rows after the block: `shot-edge` carries into two centre-backs
-  instead of shooting; `volley` takes it down and carries; `1v1-angle` ends
-  `lost` about 78%. Is the feint readable as a feint?
+  instead of shooting; `volley` takes it down and carries, now with the
+  centre-back closing him; `1v1-angle` ends `lost` about 78%. Is the feint
+  readable as a feint?
 
 ## What every figure here is worth
 

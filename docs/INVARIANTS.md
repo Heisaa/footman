@@ -208,6 +208,21 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   it. `SimMovement.contest_pace`, `_escape_pace` and `_carry_pace` are the same fix three
   times, which is the sign that the rule needed the exception.
 
+- **A race already lost is not run for the ball.** The chase point is the
+  earliest point of the ball's flight a man can reach, which for the loser is
+  past the man who wins it, paced to arrive where the ball goes if nobody
+  plays it. In front of goal he closes the winner instead
+  (`SimDefending.close_receiver`). Read the race off the fine walk
+  (`SimMovement.intercept_at`), not `chase_time`: its six samples put one
+  striker under one dropping ball at 1.0 s, then 2.1 s, then 0.6 s.
+
+- **A carried ball's forecast is its free roll, and the carrier re-takes it
+  in a fifth of a second.** Ranked on that roll, the man the touch rolls
+  toward is the quickest to it, and in the box that was a midfielder behind
+  the striker while the centre-back goal-side of him went to a passing lane.
+  In front of goal the chase ranks on the man (`box_carrier_weight`); in open
+  play it still ranks on the roll.
+
 - **A press is not a race, and telling them apart is the whole difficulty.**
   Both sides always designate a chase-primary, so a carrier and the man closing
   him are that pair by construction and every press scored as a dead heat. The
@@ -656,6 +671,12 @@ the distance the ball is *knocked*. Two numbers, deliberately.
 **`ahead` and how far the ball travels.** `ahead` is the gap struck open against a
 man who keeps running; the ball's own journey is two or three times that. Every
 touchline bug in this engine's history was a check of the room against the first.
+
+**At his feet and near him.** A ball within a dribbler's reach of a man over
+the grass may be three metres over his head. `SimMovement.at_his_feet` asks
+both, and every test of "he has it" goes through it: over the grass alone,
+a clearing header was carried by the man who headed it, and the man going
+for the drop jockeyed him.
 
 **A body and an option.** Counting teammates near the ball says nothing about
 whether there is a pass on.

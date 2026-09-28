@@ -13,22 +13,27 @@ Opened 2026-09-02 (`PLAN.md` §11.4). Goals are meant to fall as it lands.
 
 Built: the block and the box defended, the keeper narrowing the angle, where a
 parry goes (3), the escort, the wall, the deliberate foul, the offside trap, the
-jockey, the step-in, cover, the committed move (52). A scenario re-watch of the
-attack at n=160 was done the same day.
+jockey, the step-in, cover, the committed move (52), and in the box the man a
+dropping ball goes to closed as it drops (5). A scenario re-watch of the attack
+at n=160 was done the same day.
 
 Left:
 
-1. **The rest of 5.** A defender who closes a man taking a dropping ball
-   down (`volley` row: he takes it down and carries three touches at twelve
-   metres unchallenged).
-2. **50, corners.** About 1.6 a team a match since the put-out and the cross
+1. **50, corners.** About 1.6 a team a match since the put-out and the cross
    block (sixteen halves). The clearing header now goes behind when his body
    faces his own goal, 3 of 67 in the crossing and corner scenarios
    (`tools/_cross_defence_probe.gd`); open-play crosses are about one a
    ten-minute match, so the count waits on the attack (29, 51).
-   Clearances are shorter since (mean 12.8 -> 8.8 m upfield): the second
-   ball is the next question.
-3. **Close the pass.** The owner calls it by eye. Then restore the goals ceiling
+   The second ball is an even race (`tools/_second_ball_probe.gd`, five rows,
+   n=40): after the defence's first touch the next touch was theirs 68 times
+   and ours 62, the faster man to it usually won it, and the two sides needed
+   about the same time. Nothing here to fix but the attack. What was wrong
+   was a clearing header looping over its own header's head read as his to
+   carry (`SimMovement.at_his_feet`); it moved no count. Left, by eye: a man
+   running under his own header does not head it again, and the attacker
+   coming the other way does -- the aerial contest's facing, not the
+   defence.
+2. **Close the pass.** The owner calls it by eye. Then restore the goals ceiling
    (`GOALS_CEILING_SETTLED` in `tools/validation.gd`) and re-watch the attack:
    every attacking row was judged against no defence, so expect rework and treat
    it as scheduled, not a regression.

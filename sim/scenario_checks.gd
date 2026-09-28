@@ -72,6 +72,7 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 		"volley":
 			c.append(_acts(_volley("struck first time off the drop (5)", true), [SimDecision.Action.SHOOT]))
 			c.append(SimScenario.never(_carried_before_shot("taken down and carried before the shot")))
+			c.append(_errand_seen("a defender closes him as it drops", SimMovement.Errand.CLOSE, false))
 		"long-range":
 			c.append(_acts(_shot_from("shoots from range", 20.0, true), [SimDecision.Action.SHOOT]))
 		"race":
@@ -504,7 +505,7 @@ static func _step_in_why(c: SimScenario.Check) -> SimScenario.Check:
 			return ""
 		var holder: SimPlayer = ctx.players[holder_id]
 		var at := ctx.ball.ground_pos()
-		if holder.dist_to(at) > SimTouch.DRIBBLE_AHEAD_MAX:
+		if not SimMovement.at_his_feet(ctx, holder):
 			return ""
 		var d := _nearest(ctx, SimConsts.other_team(sc.attacking_team), at)
 		if d < 0 or ctx.players[d].dist_to(at) > SimDefending.JOCKEY_FAR:
