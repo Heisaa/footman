@@ -10,7 +10,7 @@ they are expressed.
 
 This file is the spec and nothing else. Where the build has got to is `docs/STATUS.md`; what
 football exists is `docs/THE_FOOTBALL.md`; what is next is `docs/BACKLOG.md`; owner decisions and amendments to
-this document are `DECISIONS.md`.
+this document are `DECISIONS.md`; directions under consideration but not decided are `docs/IDEAS.md`.
 
 ---
 
@@ -527,13 +527,14 @@ five to eight per match:
 
 Full physics underneath; the player's engagement is paced rather than ambient.
 
-### 6.4 Attention budget
+### 6.4 The cost of an intervention
 
-**Three tactical interventions per match**, plus one refreshed at half-time. Substitutions are
-separate. Scarcity converts *adjustment* into *decision*, and it is the honest simulation of the
-job: you cannot fix everything from the touchline.
+There is **no cap on tactical interventions.** A change should still cost something, so that
+*adjustment* becomes *decision* and you cannot fix everything from the touchline for free, but what
+the cost is — a football cost such as a spell of settling, a limit on when changes can be made, a
+budget, or something else — is found by playtesting, not specified here. Substitutions are separate.
 
-Assistant suggestions cost from the same budget, so accepting advice is a real spend and the
+Accepting an assistant suggestion is an intervention like any other and costs the same, so the
 assistant never trivialises the game.
 
 ### 6.5 Dressing-room dialogue
@@ -776,7 +777,7 @@ The drawing interface, and the post-match screen re-using the same widget with r
 post-match screen whether it worked and why.
 
 ### Phase 8 — Accessibility systems
-The assistant manager and its rule set, director pauses, the attention budget, the scout-report
+The assistant manager and its rule set, director pauses, the cost of an intervention, the scout-report
 language generator, hidden numbers throughout.
 **Exit:** a playtester who has never played a management game completes a match, makes at least one
 intervention, and can explain their reasoning afterwards.

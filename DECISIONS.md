@@ -180,6 +180,14 @@ one-tempo match. **What the manager gets later is a bias on `SimTactics.tempo`,
 the centre the three phases spread around.** The spread itself is not a plan's
 to set. Not tuned: the offsets and scales in `SimTempo` are first values.
 
+### Fourteenth: no cap on interventions
+
+§6.4 specified three tactical interventions per match plus one at half-time.
+The owner removed the cap as premature: a fixed count was chosen before anyone
+had played a match with the manager's hands on it. **Interventions still cost
+something; what the cost is gets found by playtesting different costs.**
+Accepting an assistant suggestion still costs the same as any other change.
+
 ## Design calls made during the build
 
 **Waiting is a first-class option: an unpressured man is not rushed** (2026-08-14,
