@@ -509,12 +509,15 @@ static func intercept_at(ctx: SimContext, p: SimPlayer) -> Vector4:
 	# The ball as he reads it: a bend he did not see coming takes him to the
 	# wrong grass, and the forecast re-read every tick brings him back.
 	var read := SimTrajectory.bend_read(p)
+	var passing := SimChase.a_pass_in_flight(ctx)
 	for i in range(0, traj.count, 3):
 		var sample := traj.at(i, read)
 		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
-		if SimValueField.time_to_arrive(p, sample, 0.0) <= t + 0.12:
+		# From a leg's length off the line (`SimChase.leg_point`); he still
+		# runs at the ball's own grass, and gets it on the way.
+		if SimValueField.time_to_arrive(p, SimChase.leg_point(p, sample, passing), 0.0) <= t + 0.12:
 			return Vector4(sample.x, 0.0, sample.z, t)
 	var last := traj.at(traj.count - 1, read)
 	return Vector4(last.x, 0.0, last.z, maxf(traj.time_of_index(traj.count - 1),

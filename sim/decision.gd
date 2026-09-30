@@ -270,7 +270,12 @@ static func _joint(a: float, b: float, c: float) -> float:
 ## the ball moves. A quarter of a second is a dropped shoulder, and it is what
 ## the act costs against knocking it past him at once.
 const FEINT_HOLD := 0.25
-const DRIVEN_LANE := 0.55
+## The share of the way to a clear lane a driven ball earns by being off the
+## floor mid-flight (`SimPassModel.pass_success`). 0.55 was set while the man in
+## the lane was never sent to it; once he was (`SimChase.leg_point`), balls
+## priced 0.7 on the lane arrived as if 0.58, and 0.4 is what the explored balls
+## read (`tools/_pass_explore_probe.gd`, 24). A tuning constant, §11.1.1.
+const DRIVEN_LANE := 0.4
 const DRIVEN_PACE := 1.9
 const DRIVEN_TOUCH := 0.82
 ## What a trivela keeps of the success it was priced at. The outside of the
@@ -867,6 +872,17 @@ static func _marker_gap(ctx: SimContext, mate: SimPlayer) -> float:
 ## Probe-only: the softmax plays the knock past a man whenever it is listed.
 static var debug_force_push := false
 
+## Probe-only: in this share of decisions with a pass on the list, play one of
+## the passes at random instead of the softmax's pick, so the pass model can be
+## read against balls it would not have chosen (`tools/_pass_explore_probe.gd`).
+## Selection is what makes the played balls' calibration flattering: a model
+## only ever checked on the balls it liked cannot be caught under-pricing the
+## ones it did not. `debug_explored` says whether the last pick was one;
+## `debug_pick_share` is the softmax's own share for it either way.
+static var debug_explore_pass := 0.0
+static var debug_explored := false
+static var debug_pick_share := 0.0
+
 
 static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	var n := candidates.size()
@@ -931,6 +947,16 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 				best_push = i
 		if best_push >= 0:
 			idx = best_push
+	if debug_explore_pass > 0.0:
+		debug_explored = false
+		var passes: Array[int] = []
+		for i in n:
+			if is_pass(int(candidates[i]["action"])):
+				passes.append(i)
+		if not passes.is_empty() and ctx.rng.unit_float() < debug_explore_pass:
+			idx = passes[ctx.rng.range_int(0, passes.size() - 1)]
+			debug_explored = true
+		debug_pick_share = _weights[idx] / total if total > 0.0 else 0.0
 	ctx.tallies.decision.record_choice(player.id, player.team, idx)
 	if SimChoices.enabled:
 		SimChoices.note_decision(ctx, player, idx, _scores, _weights)

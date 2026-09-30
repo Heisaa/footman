@@ -81,7 +81,7 @@ defensive pass ends with a re-watch of the attack.
 | Press as a unit | built — up the pitch with cover behind, the presser goes for the ball at pace instead of standing off, and each support presser stands in the passing lane to a different dangerous outlet | `SimDefending.press_on_weight`, `_press_lane_point` |
 | Mark a man — tight near the ball, zonal away from it | built | `SimPlayer.marking_target`, `SimMovement.mark_tightness` |
 | Recovery run | built | `SimMovement` |
-| Intercept, tackle, poke | built | `SimDuel`, `SimTouch.poke` |
+| Intercept, tackle, poke | built — the man their pass rolls past gets a leg to it: the chase counts a leg's reach off a pass's line, and up to two men a side go into its lane on top of the chaser when they meet it before its receiver | `SimDuel`, `SimTouch.poke`, `SimChase.leg_point`, `_add_lane_legs` |
 | React to the strike only once it is news | built | `SimDuel.ball_news_age` |
 | Hold a line, offside off it | built | `SimReferee.offside_line` |
 | Block a shot | built — a body in front throws itself on the backlift | `SimDuel.commit_blocks`, `block_chance` |
@@ -173,7 +173,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 15 | `decisions` in the FB, W and ST weights | built |
 | 19 | Paired-run contrast | open |
 | 23 | The lofted ball sits down for its man | built, `LOFT_RUNON_SHARE` |
-| 24 | Pass model calibration | air and the ball into space built (`SimPassModel.run_on`); the lane open |
+| 24 | Pass model calibration | built where balls are played: the lane and the ball into space priced over the struck ball, the ball in the air over where it lands; the driven ball and the rarely-chosen bottom open |
 | 26 | The driven pass | built |
 | 27 | The direct plan and the longer ball | open |
 | 28 | Touch rate | open |

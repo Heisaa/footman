@@ -137,6 +137,10 @@ different decision.
 
 - **Ask what a gate tally's denominator excludes.** An instrument opened on
   committed runs cannot see the gate that refuses uncommitted ones.
+- **A model checked only on the balls it chose is checked where it is least
+  wrong.** Selection keeps the balls it under-prices off the pitch, so the
+  played calibration can read fine while balls it prices at 0.02 arrive half
+  the time. Force some of the others (`_pass_explore_probe.gd --explore`).
 - **Never-listed and always-losing are different faults.** `offered` is whether
   it was a scored candidate; `best w` its largest softmax share.
 - **A missing row is not a row at zero.** Blocks print no zeros. Read the whole
@@ -183,6 +187,14 @@ different decision.
 - **`./run.sh box`**: the one-on-one, which a match produces too rarely to measure.
 - **`./run.sh control`**: `control_at_pass` against what the engine did with the
   same ball.
+- **`tools/_pass_explore_probe.gd`** (`godot --headless --script`, `--seeds`
+  `--explore 0.35`; about 30 s a full match, one process per core): the pass
+  model against the ball, on balls it would not have chosen. In a share of
+  decisions it plays a random pass off the list, and follows every ball to its
+  first touch, restart or keeper -- the engine's own resolution never sees a
+  ball that goes out or is gathered. `tools/_pass_explore_report.py` prints
+  the calibration by kind for played and explored balls; its head says what
+  else the CSVs hold. `--explore 0` is a plain match with the same rows.
 - **`tools/_*_probe.gd`** (`godot --headless --script`): one-off probes, each
   documented at its head. `_pressure_probe` reads the man on the ball;
   `--force-push` plays the knock whenever it is listed.

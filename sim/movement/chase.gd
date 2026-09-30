@@ -162,6 +162,8 @@ static func assign_chasers(ctx: SimContext) -> void:
 			ctx.chase_role[carrier] = SimMovement.CHASE_PRIMARY
 		if loose:
 			_add_nearby_chaser(ctx, team, receiver, ball_ground)
+		if not aerial:
+			_add_lane_legs(ctx, team, receiver)
 		SimDefending.pick_cover(ctx, team)
 		SimDefending.consider_trap(ctx, team)
 	# A man who is not a support presser has no side to close. Cleared here so
@@ -257,6 +259,54 @@ static func _add_nearby_chaser(ctx: SimContext, team: int, receiver: int, ball_g
 		added += 1
 
 
+## How many men a side may send into the lane of the other side's pass on top
+## of its chaser.
+const LANE_LEGS := 2
+## And how much sooner than the man it is for he has to get a leg to it: a
+## dead heat with the receiver is the receiver's ball and the chaser's contest,
+## not a ball cut out on its way.
+const LANE_LEG_MARGIN := 0.15
+
+
+## The other exception to the cap: their pass, rolling past a man who can get
+## a leg to it before it reaches the man it is for.
+##
+## The cap sends one man at a ball, and for a pass that is the man who meets it
+## first -- often the marker at the far end, closing the receiver. The man it
+## rolls past on the way is nobody's errand, so he went on tracking his runner
+## while the ball went by his feet: a defender half a metre off the line of a
+## ground pass at the strike had it come within his reach 65% of the time, and
+## the lane model was pricing him as sticking a leg out every time
+## (`tools/_pass_explore_probe.gd`, 24). Going for a ball in his lane is not
+## leaving a station to press; it is one stride, and on a real pitch both men
+## react to the pass.
+##
+## Only for a ball struck by the other side toward one of its own and moving
+## away from the striker's foot, only for a man who meets it sooner than its
+## receiver does, and never for the side the ball is travelling to.
+static func _add_lane_legs(ctx: SimContext, team: int, receiver: int) -> void:
+	var ball := ctx.ball
+	if receiver < 0 or receiver >= ctx.players.size():
+		return
+	var rec := ctx.players[receiver]
+	if rec.team == team or ball.last_touch_team == team:
+		return
+	var striker := ball.last_touch_player
+	if striker < 0 or ctx.players[striker].dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
+		return
+	var rec_t := intercept_time(ctx, rec)
+	var added := 0
+	for pid in _rank_ids:
+		if added >= LANE_LEGS:
+			return
+		if ctx.chase_role[pid] == SimMovement.CHASE_PRIMARY:
+			continue
+		if ctx.chase_time[pid] + LANE_LEG_MARGIN >= rec_t:
+			continue
+		ctx.chase_role[pid] = SimMovement.CHASE_PRIMARY
+		added += 1
+
+
 ## Points along the forecast the prefilter measures players against, with the
 ## time each is reached. Gathered once per assignment and shared by both teams.
 static var _forecast_pts := PackedVector3Array()
@@ -315,8 +365,53 @@ const PROXY_STEP := 6
 
 
 ## Sample times along the forecast at which interception is tested. Coarse on
-## purpose: the point is to rank players, not to solve the meeting exactly.
-const INTERCEPT_SAMPLES := [2, 8, 17, 29, 44, 62]
+## purpose: the point is to rank players, not to solve the meeting exactly --
+## but dense over the first half-second, where a ball rolls past a man a
+## metre off its line in a handful of ticks. At 2, 8, 17 the whole of that
+## window fell between two samples and the man in the lane was never tested
+## while the ball was beside him.
+const INTERCEPT_SAMPLES := [2, 5, 8, 11, 14, 17, 21, 25, 29, 36, 44, 53, 62]
+
+
+## A ball along the floor is played from a leg's length off its line, not by
+## standing on it: the contact rule takes any ball inside `CONTROL_RANGE` of
+## him (`SimDuel.resolve_contacts`), and the lane model prices the defender the
+## same way (`SimPassModel.cut_chance`: the first `CONTROL_RANGE` of the gap is
+## free). The chase asked when he could stand on the path, which for a man
+## half a metre off a pass is never before the ball has gone by, so the man in
+## the lane was not the man sent and went on with his errand while the ball
+## rolled past his feet -- 35% of ground balls played within half a metre of an
+## opponent reached him at all (`tools/_pass_explore_probe.gd`, 24). The point
+## tested is the nearest grass to him from which the ball is in reach.
+##
+## Only for a pass on its way (`passing`, from `a_pass_in_flight`): a loose
+## ball and a carrier's touch are still run to and stood on, because a ball
+## there to be won is controlled, not stuck out at -- counted for every chase,
+## the leg made every presser the first to a carrier's rolled touch and shots
+## fell by two fifths. And only for a ball low enough for a foot; above it the
+## header's reach is `SimAerial`'s, and the leap is its own act.
+const LEG_HEIGHT := 0.6
+
+
+## Whether the ball is a pass struck and gone from the man who struck it --
+## the ball a defender gets a leg to rather than runs onto.
+static func a_pass_in_flight(ctx: SimContext) -> bool:
+	var ball := ctx.ball
+	if not SimTelemetry.is_pass_kind(ball.last_touch_kind):
+		return false
+	var striker := ball.last_touch_player
+	return striker >= 0 and ctx.players[striker].dist_to(ball.pos) > SimConsts.CONTROL_RANGE
+
+
+static func leg_point(p: SimPlayer, sample: Vector3, passing: bool) -> Vector3:
+	var ground := Vector3(sample.x, 0.0, sample.z)
+	if not passing or sample.y > LEG_HEIGHT:
+		return ground
+	var to := SimConsts.horizontal(p.pos - ground)
+	var d := to.length()
+	if d <= SimConsts.CONTROL_RANGE:
+		return Vector3(p.pos.x, 0.0, p.pos.z)
+	return ground + to / d * SimConsts.CONTROL_RANGE
 
 
 ## Earliest time at which `p` could meet the ball, given where the ball is
@@ -325,6 +420,7 @@ const INTERCEPT_SAMPLES := [2, 8, 17, 29, 44, 62]
 static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 	var traj := ctx.trajectory_now()
 	var read := SimTrajectory.bend_read(p)
+	var passing := a_pass_in_flight(ctx)
 	for i in INTERCEPT_SAMPLES:
 		if i >= traj.count:
 			break
@@ -332,7 +428,7 @@ static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
-		if SimValueField.time_to_arrive(p, sample, p.reaction) <= t:
+		if SimValueField.time_to_arrive(p, leg_point(p, sample, passing), p.reaction) <= t:
 			return t
 	var last := traj.at(traj.count - 1, read)
 	return SimValueField.time_to_arrive(p, last, p.reaction)

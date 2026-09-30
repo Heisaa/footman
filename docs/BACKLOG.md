@@ -74,9 +74,11 @@ Most of the list comes from four causes, so they go first:
    wall is priced at 0.06 with the marker 1.6 m off the lane four metres
    away. That lane cut is 24 again -- or the drill's geometry; check it first.
 
-**What the order left: 24.** The switch, the one-two and the build-up all
-end at the pass model's success. The ball into space is priced now; the lane
-past a nearby marker still reads far below what arrives (proposal 6).
+**What the order left: 24**, now built where balls are played (proposal 6).
+The switch, the one-two and the build-up all end at the pass model's
+success; the one-two still loses in `wall-pass` (the ball into the wall at
+0.14 against 0.59 played) with the lane priced honestly, so check the
+drill's geometry and `SimExecution.one_two_gain` next.
 
 ## Open proposals
 
@@ -106,27 +108,60 @@ past a nearby marker still reads far below what arrives (proposal 6).
    132-154 a team.
    Carries and passes are both calibrated (said 0.85, kept 90% in an open lane;
    passes above), so the balance is a value question, and a tuning one.
-6. **24 — the pass model's calibration** — done for the ball in the air and
-   the ground ball into space. The ball into space was over-confident because
-   the ball does not wait: a receiver late to its point let it roll on to
-   whoever was past it, and `control_at_pass`, a share between the sides, read
-   a late man with nobody near as owning the grass. `SimPassModel.run_on` prices
-   the arrival as his race to the point, or the neutral contest where the ball
-   has rolled to. Twenty full matches (`tools/_ground_forensic_probe.gd`,
-   `godot --headless --script` it with `--seeds`), said/arrived: ground
-   0.81/0.77 -> 0.76/0.77, its top bucket 0.93/0.84 -> 0.92/0.88; into space
-   0.84/0.735 -> 0.72/0.76, and now ordered by lateness (late 0.63/0.64, a
-   second early 0.76/0.88). The through ball is left out, struck at the
-   runner's pace to be run onto: 0.59/0.63 -> 0.62/0.64. Per match, both
-   teams: goals 5.35 -> 5.55, shots 11.3 -> 12.1, passes 200 -> 192.
-   Left: the ground pass rated risky, under 0.55 said about 0.42 and about 57%
-   arrive. It is the lane (a defender near the line) and no factor separates
-   arrived from lost there. `CORRELATED` failed on it, and so did letting a
-   defender facing away turn into the lane (`_bearing_in_arc` in `SimPassModel.cut_chance`).
-   Also seen and not fixed: to feet, about 9% of balls rated safe are lost at
-   the arrival whatever the receiver's timing, mostly never within his reach;
-   and on 15% of ground passes the receiver is not his side's chaser for most
-   of the flight, because another man is 1.4-2 s nearer the ball's path.
+6. **24 — the pass model's calibration** — built where balls are played.
+   Measured with `tools/_pass_explore_probe.gd --explore 0.35`, which plays a
+   random pass off the list in a third of decisions, so the model is read on
+   balls it would not have chosen, and follows each ball to its first touch,
+   restart or keeper; `tools/_pass_explore_report.py` reads it. The played
+   balls' calibration flatters: before, explored ground balls priced 0.02
+   arrived 52% and lofted and through balls barely separated at all.
+   Three causes, each the model pricing something the engine does not do:
+   - **The man in the lane was never sent to it.** The chase stood a man on
+     the ball's path and never counted his leg, so a defender half a metre
+     off a pass had it come within reach 65% of the time. `SimChase.leg_point`
+     (a pass in flight only) and `_add_lane_legs`.
+   - **The lane priced the aimed line, not the struck ball**, and multiplied
+     defenders as if the ball could pass each independently. Averaged over the
+     strike's own error (`lane_survival`'s `sigma`), one line for everyone.
+     Per defender the price now tracks what happens up to about 0.6; at 0.8
+     and over it still reads about 0.2 high.
+   - **The ball in the air and the ball into space were delivered if they
+     landed within a tolerance** (seven metres at thirty). Priced over where
+     they land, across the line and along it, with a miss over a line counted
+     as their restart (`SimPassModel.landed`).
+   Also: `DRIVEN_LANE` 0.55 -> 0.4, and a man recovering is late to the lane
+   by what is left of it. Explored said/arrived, 25 matches: ground 0.48/0.54,
+   0.63/0.70, 0.78/0.79, 0.93/0.91; lofted 0.18/0.45, 0.48/0.51, 0.77/0.69,
+   0.91/0.78 (from 0.07/0.54 and 0.93/0.73); through, played, 0.48/0.41,
+   0.62/0.68, 0.76/0.73. Per match, both teams, 25 matches: passes 179 -> 193,
+   completion 73.8% -> 72.4%, shots 11.8 -> 9.6, goals 3.8 -> 2.8; through
+   balls played 15.9 -> 13.3 and arriving 56% -> 46%, the lane defender
+   doing his job. `./run.sh control` block C: a defender 6-9 m to the side
+   now cuts across a 12 m ball into space for a sprinting receiver 25-28%
+   (was about 12%) where the model says 5-8%; in matches the ball into space
+   stays calibrated.
+   Left:
+   - **The driven ball reads about 7 points high** at every lead
+     (0.80/0.73 to feet). Its losses are at the far end: the ball runs past a
+     receiver it never came within reach of (64% in reach against 76% for the
+     roller).
+   - **The bottom of every kind is still harsh**: balls priced under 0.25
+     arrive 35-50%. Mostly lanes with two or more men in them, and rarely
+     chosen, but the success floor (`SUCCESS_FLOOR_*`) cuts on it.
+   - **Most passes are first time**: 62% of balls to feet in 25 matches, 23%
+     of through balls. They arrive as often as controlled ones (73% against
+     74%) while `off_balance` takes a third off their price (0.38 of it on a
+     lofted ball). Whether that much one-touch play looks like football is
+     the owner's eye; the price is not what decides it.
+   - **A mis-struck ball is not chased down**: safe-rated balls to feet lost
+     at the far end are the badly struck ones (1.7 m off line against 1.0),
+     and the receiver ends a median 1.2 m from a ball in flight two seconds.
+   - **The through ball's runner is a stride to the side** of a ball arriving
+     at nine metres a second (median 1.7 m, outside his reach); only a
+     quarter get within two metres of their aim at all. `behind_aim` solves
+     the meeting point without the wind-up.
+   - On 15% of ground passes the receiver is not his side's chaser for most of
+     the flight, because another man is 1.4-2 s nearer the ball's path.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
    and forward is not long. Whether it should prefer length is a football question;
    `test_tactics`'s directional check is t-gated until it is decided. Its named

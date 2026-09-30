@@ -396,8 +396,13 @@ func _note_in_flight(passer: int, action: int, chosen: int) -> void:
 	in_flight_kind[passer] = int(PASS_TOUCH.get(action, -1))
 	in_flight_action[passer] = action
 	if calib_logging:
+		# The whole candidate, its factors, and whether a probe forced it
+		# (`SimDecision.debug_explore_pass`), for the probes that read claims.
 		calib_claims.append([passer, action, int(SimDecision.candidates[chosen].get("target", -1)),
-			SimDecision.candidates[chosen].get("point", Vector3.ZERO)])
+			SimDecision.candidates[chosen].get("point", Vector3.ZERO),
+			SimDecision.candidates[chosen].duplicate(),
+			SimDecision.cand_parts.slice(at, at + SimDecision.PARTS),
+			SimDecision.debug_explored, SimDecision.debug_pick_share])
 	for k in SimDecision.PARTS:
 		in_flight[passer * SimDecision.PARTS + k] = SimDecision.cand_parts[at + k]
 

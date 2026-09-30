@@ -520,8 +520,12 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction)
 		in_time = _in_time(travel + windup + 0.3 - receiver_time,
 			SimConsts.horizontal_length(to - receiver.pos))
+	var distance := SimConsts.horizontal_length(to - from)
+	var faced := SimStrikeModel.faced_line(player, to - from, windup)
 	var lane := lane_survival(ctx, player, from, to, travel,
-		LANE_TAIL if into_space else FEET_TAIL, -1, bow, windup)
+		LANE_TAIL if into_space else FEET_TAIL, -1, bow, windup,
+		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
+			SimStrikeModel.GROUND_AIM_BASE, faced))
 	# The driven ball is airborne over the middle of its journey, and that is the
 	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
 	# in the lane takes a rolled ball and misses a driven one, so the interception
@@ -534,7 +538,6 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# right on the receiver can still take it.
 	if driven:
 		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE)
-	var distance := SimConsts.horizontal_length(to - from)
 	# The line is handed to the accuracy estimate, not just its length, so the ball
 	# the passer would have to hit blind off his back foot is priced as the harder
 	# ball it is. Without it the engine happily selects a pass it then scuffs, and
@@ -546,28 +549,28 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# On the body the wind-up leaves him with, not the one he has now
 	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
 	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
-		SimStrikeModel.GROUND_AIM_BASE, tolerance, SimStrikeModel.faced_line(player, to - from, windup),
+		SimStrikeModel.GROUND_AIM_BASE, tolerance, faced,
 		SimStrikeModel.LONG_GROUND if into_space else SimStrikeModel.LONG_NONE)
 	# A ball along the floor has no `control` term. See `receiver_touch`: whether
 	# the man takes it cleanly is not whether the ball reaches him, and it is
 	# priced on what the pass is worth instead.
 	# A ball into space that misses its mark is not a lost ball: it is a ball on
-	# other grass, and the lofted ball already prices it there (`_scattered`).
-	# Charged as lost, the through ball said 0.48 over six matches and arrived
-	# 64% of the time. To feet the miss is the ball running past a standing man,
-	# and the pass to feet was already calibrated, so it stays as it was.
+	# other grass, and it is priced there, over the scatter the strike has --
+	# across the line as well as along it (`landed`, the lofted ball's rule).
+	# Along it alone, with the miss across counted against a tolerance of 1.8
+	# times a ball to feet's, six metres at twenty-three, a through ball the
+	# runner met a stride to the side of at nine metres a second read as
+	# delivered: said 0.6-0.9, arrived 38-52% (`tools/_pass_explore_probe.gd`,
+	# 24). Charged as lost outright, it said 0.48 over six matches and arrived
+	# 64%. To feet the miss is the ball running past a standing man, and the
+	# pass to feet was already calibrated, so it stays as it was.
 	var delivered := struck
 	if into_space and space > 1e-4:
-		var line := SimConsts.horizontal(to - from)
-		if line.length_squared() > 1e-6:
-			var off := line.normalized() * SimStrikeModel.long_sigma(player, player.attrs.passing,
-				distance, SimStrikeModel.LONG_GROUND)
-			var missed := 0.5 * (
-				ctx.value.control_at_pass(ctx, keep_in_play(ctx, to + off), player.team,
-					travel + windup, receiver.id, player.id, true)
-				+ ctx.value.control_at_pass(ctx, keep_in_play(ctx, to - off), player.team,
-					travel + windup, receiver.id, player.id, true))
-			delivered = clampf(lerpf(missed, space, struck) / space, 0.0, 1.0)
+		delivered = clampf(landed(ctx, player, to, travel + windup, space,
+			SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
+				SimStrikeModel.GROUND_AIM_BASE, faced) * distance,
+			SimStrikeModel.long_sigma(player, player.attrs.passing, distance,
+				SimStrikeModel.LONG_GROUND)) / space, 0.0, 1.0)
 	SimDecision.note_parts(space, in_time, lane, 1.0, delivered)
 	return clampf(space * in_time * lane * delivered, 0.0, 0.99)
 
@@ -771,6 +774,10 @@ const SPACE_TOLERANCE := 1.8
 
 ## How much more room a ball in the air has to land in than one along the floor.
 ##
+## No longer read by the model, which prices the air over where the ball lands
+## (`landed`) rather than inside a tolerance; `tools/strike_bench.gd` still
+## prints the in-tolerance rate with it. The history below is why it existed.
+##
 ## `execution_accuracy` asks whether the ball lands inside a tolerance, and the
 ## tolerance was a rolled ball's for both. It is not the same question. A ball
 ## rolled at a man's feet either arrives at his feet or runs past him; a ball
@@ -810,35 +817,33 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	# How flat this particular ball is, so a hung cross is not charged the whipped
 	# one's scatter. A lofted pass has one flight and asks for the default.
 	var whip := SimStrikeModel.cross_whip_share(distance, flight) if kind == SimDecision.Action.CROSS else 1.0
-	var struck := SimStrikeModel.execution_accuracy(ctx, player, skill, distance,
-		SimStrikeModel.AIR_MODEL_AIM_BASE, pass_tolerance(distance) * AERIAL_TOLERANCE,
-		SimStrikeModel.faced_line(player, to - ctx.ball.pos, windup),
-		SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR, whip)
-	# And where it goes when it does not go there, because a ball in the air that
-	# misses its spot is a loose ball and not a turnover.
-	#
-	# `struck` used to multiply straight through, which prices every ball that
-	# lands off the mark as the other side's. It is not. It drops twelve metres
-	# further on and somebody wins it there, and often enough that is us. Charging
-	# the full loss is the same mistake `receiver_touch` was: a factor claiming an
-	# outcome the match does not produce.
-	#
-	# So the miss is priced where it lands. `long_sigma` is how far off the ball
-	# goes and the engine now knows that honestly, which is what makes this
-	# answerable at all -- before `./run.sh strike` the model thought the scatter
-	# was a quarter of its real size, so there was nothing to scatter *to*.
-	var lands := lerpf(_scattered(ctx, player, to, flight + windup, distance, skill), arrival, struck)
+	# Where the ball comes down, which is not where it was aimed. It was priced
+	# as a hit or a miss against a tolerance -- inside 1.8 times a ground ball's,
+	# seven metres at thirty, counted as delivered at the aim point -- with only
+	# the miss along the line priced where it landed. The ball lands a median
+	# 4.9 m off its aim at thirty-odd metres, either side, and the man it is for
+	# has to go and win it there like anyone else: at the drop he was a median
+	# 7.6 m from it and an opponent nearer in most of the balls lost, while the
+	# model said 0.86 for balls that arrived 69% (`tools/_pass_explore_probe.gd`,
+	# 24). So who wins it is averaged over the scatter the strike has
+	# (`aim_sigma` across the line, `long_sigma` along it), the lane's rule for
+	# the ball on the floor (`lane_survival`): the aimed contest where it was
+	# meant to land, the neutral race where it does not.
+	var faced := SimStrikeModel.faced_line(player, to - ctx.ball.pos, windup)
+	var axis := SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR
+	var lands := landed(ctx, player, to, flight + windup, arrival,
+		SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE, faced) * distance,
+		SimStrikeModel.long_sigma(player, skill, distance, axis, whip))
 	# Reported as the share of the aim point's worth that survives the scatter, so
 	# the `struck` column still says how well the ball was hit and the five factors
 	# still multiply out to the number the softmax was handed.
 	var delivered: float = clampf(lands / maxf(arrival, 1e-4), 0.0, 1.0)
-	# `struck` carries the passer's own skill as well here, and the two terms a
-	# ground ball has and this one does not come back as 1.0 rather than as a gap.
-	# The receiver's head only matters where somebody else goes up with him:
+	# The two terms a ground ball has and this one does not come back as 1.0
+	# rather than as a gap. The receiver's head only matters where somebody else goes up with him:
 	# the share of the drop he does not already own. Charged on every ball it
 	# was a constant -- 0.77 on the lofted balls that arrived and 0.76 on the
 	# ones that did not, over six matches -- and with the passer's skill charged
-	# a second time on top of `execution_accuracy`, which already reads it, the
+	# a second time on top of the strike's own scatter, which already reads it, the
 	# model said 0.36 for balls that arrived 65% of the time.
 	var contested := aerial_contest(arrival, aerial)
 	SimDecision.note_parts(arrival, 1.0, 1.0, contested, delivered)
@@ -851,29 +856,35 @@ static func aerial_contest(arrival: float, aerial: float) -> float:
 	return lerpf(1.0, aerial, clampf(2.0 * (1.0 - arrival), 0.0, 1.0))
 
 
-## Who owns the grass a mis-hit ball actually lands on, as the mean of the two
-## ways it misses.
+## Who wins a ball in the air, averaged over where it comes down: `arrival` at
+## the aim with half the weight, the neutral race (`control_at_time`) at
+## `SQRT3` sigmas either side of it across the line and along it with an
+## eighth each -- the two-dimensional three-point Gauss-Hermite with its
+## corners folded into the centre, five queries rather than nine.
 ##
-## Both, rather than the long one, because they are not the same miss and taking
-## either alone leans the model. A ball hit short drops among the bodies it was
-## aimed at, one of whom is our man arriving on it; a ball hit long clears all of
-## them and runs on, which for a cross is the keeper's or the byline's. One is
-## kinder than the aim point and one is harsher.
-##
-## It is two more `control_at_time` queries per aerial candidate, which is the one
-## thing here nobody has measured -- `perf` is the owner's to run. They are pruned
-## the same way every other control query is, and the aerial candidates are a
-## handful per decision, so the expectation is that it does not show.
-static func _scattered(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float,
-		distance: float, skill: float) -> float:
+## Along the line the two misses are not the same miss: a ball hit short drops
+## among the bodies it was aimed at, one hit long clears them and runs on,
+## which for a cross is the keeper's or the byline's. Both are asked.
+static func landed(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, arrival: float,
+		sig_lat: float, sig_long: float) -> float:
 	var line := SimConsts.horizontal(to - ctx.ball.pos)
 	if line.length_squared() < 1e-6:
-		return 0.0
-	var off := line.normalized() * SimStrikeModel.long_sigma(player, skill, distance, SimStrikeModel.LONG_AIR)
-	var long_ball := keep_in_play(ctx, to + off)
-	var short_ball := keep_in_play(ctx, to - off)
-	return 0.5 * (ctx.value.control_at_time(ctx, long_ball, player.team, flight, player.id)
-		+ ctx.value.control_at_time(ctx, short_ball, player.team, flight, player.id))
+		return arrival
+	var along := line.normalized()
+	var across := Vector3(-along.z, 0.0, along.x)
+	var off := 0.0
+	for v in [along * sig_long, -along * sig_long, across * sig_lat, -across * sig_lat]:
+		# A miss over a line is their restart, not grass nearer the middle:
+		# clamped back in, it was priced as a contest it never is
+		# (`docs/INVARIANTS.md`, clamping a point hides that it was outside).
+		var at: Vector3 = to + v * SQRT3
+		if not ctx.pitch.in_bounds(at):
+			continue
+		off += ctx.value.control_at_time(ctx, keep_in_play(ctx, at), player.team, flight, player.id)
+	return 0.5 * arrival + 0.125 * off
+
+
+const SQRT3 := 1.7320508
 
 
 ## How much of the far end of a lane belongs to the destination rather than to
@@ -913,12 +924,44 @@ const LANE_TAIL := 6.0
 ## Zero is the straight ball every caller priced before the bend existed.
 ## `head_start` is the strike's wind-up: seconds every man in the lane has
 ## before the ball leaves.
-static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, head_start: float = 0.0) -> float:
-	var survival := 1.0
+##
+## `sigma` is the strike's own aim error in radians (`SimStrikeModel.aim_sigma`),
+## and with it the lane is priced over the ball that is struck rather than the
+## line that is aimed: the survival along each of three struck lines, weighted
+## as a normal draw of the error (Gauss-Hermite). Every defender is judged
+## against the same line, which is the point. Priced on the aimed line alone, a
+## defender 1.2 m off it was charged as a near-certain leg (`cut_chance` 0.96)
+## and took the ball 55% of the time it reached him, because the struck ball
+## misses the aimed one by about a metre there, toward him or away; and three
+## defenders at a half each multiplied to an eighth as if the ball could go
+## past all three at once and be cut out by each independently. Balls priced
+## under 0.05 on the lane arrived half the time
+## (`tools/_pass_explore_probe.gd`, 24). Zero is the aimed line, for the carries,
+## whose error is a touch's and not a strike's.
+static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, head_start: float = 0.0, sigma: float = 0.0) -> float:
 	var seg := SimConsts.horizontal(to - from)
 	var length: float = maxf(seg.length(), 0.1)
 	var dir := seg / length
 	var journey: float = maxf(length - tail, length * 0.5)
+	if sigma <= 1e-4:
+		return _lane_along(ctx, player, from, dir, length, journey, travel, ignore_id, bow, head_start)
+	var survival := 0.0
+	for k in STRUCK_NODES.size():
+		var line := dir.rotated(Vector3.UP, sigma * float(STRUCK_NODES[k]))
+		survival += float(STRUCK_WEIGHTS[k]) * _lane_along(ctx, player, from, line, length, journey,
+			travel, ignore_id, bow, head_start)
+	return clampf(survival, 0.0, 1.0)
+
+
+## Three-point Gauss-Hermite for a standard normal: nodes at 0 and plus or
+## minus the square root of three, weights two-thirds and a sixth each.
+const STRUCK_NODES := [0.0, -1.7320508, 1.7320508]
+const STRUCK_WEIGHTS := [0.6666667, 0.1666667, 0.1666667]
+
+
+static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: Vector3, length: float,
+		journey: float, travel: float, ignore_id: int, bow: float, head_start: float) -> float:
+	var survival := 1.0
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
@@ -993,6 +1036,10 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE, gap)
 	var opp_time := SimValueField.time_to_arrive_from(o, at, meet, SimValueField.reaction_of(o))
 	opp_time += facing_cost(ctx, passer, o, at, meet)
+	# A man on the floor or off balance plays nothing until he is up: the
+	# contact rule skips him while `recovery_ticks` runs (`SimDuel.resolve_contacts`),
+	# and the lane charged him as if he were standing.
+	opp_time += float(o.recovery_ticks) * SimConsts.DT
 	# Positioning is a head start, not a discount on the chance. Read as a
 	# multiplier on `p_cut` it put a floor under every lane in the match --
 	# `1 - 0.97 * 0.75` at worst -- so a defender standing half a metre off

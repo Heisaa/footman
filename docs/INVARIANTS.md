@@ -304,6 +304,24 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   `curl_swerve` are the push's side; `curl_bow` is the path's. Check a
   predictor against the ball the engine strikes, not a ball it never does.
 
+- **Price the ball that is struck, not the ball that is aimed.** Every strike
+  carries an error the decision layer knows (`aim_sigma`, `long_sigma`), and a
+  term that asks its question on the aimed line alone is certain where the
+  ball is not: a defender 1.2 m off the aimed line was a near-certain leg and
+  took the ball 55% of the time, three men at a half each multiplied to an
+  eighth, and a lofted ball within seven metres of its aim counted as
+  delivered while its man stood 7.6 m from where it came down. Average over
+  the scatter, with every defender judged against the same struck line
+  (`SimPassModel.lane_survival`'s `sigma`, `SimPassModel.landed`). A tolerance
+  is a hit-or-miss answer to a question about *where*.
+
+- **The chase for a pass is a leg, not a body.** A man plays a ball on the
+  floor from `CONTROL_RANGE` off its line, so asking when he can stand on the
+  path ranks the man in the lane behind everybody and sends him nowhere.
+  `SimChase.leg_point`, for a pass in flight only: counted for every chase, it
+  made each presser first to a carrier's rolled touch and shots fell by two
+  fifths.
+
 - **The bent lane is the chord plus an offset, and nothing tighter.**
   `SimPassModel.cut_chance` and `SimExecution.near_segment` price a curled ball by shifting the path
   `4*bow*u*(1-u)` sideways at each defender's station; the station and the local
