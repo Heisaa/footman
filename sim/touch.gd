@@ -194,6 +194,13 @@ static func is_footed(kind: int) -> bool:
 		and kind != SimTelemetry.Touch.DEFLECTION
 
 
+## What striking the ball arriving with `ball_vel` first-time along `dir`
+## multiplies aim error by. The strike pays it and the decision layer prices it
+## (`SimPassModel.pass_success`'s `aim_scale`), so the two read one number.
+static func first_time_aim(ball_vel: Vector3, dir: Vector3) -> float:
+	return lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ball_vel, dir))
+
+
 ## How much of the first-time penalty a ball played along `dir` keeps, given the
 ## ball arriving with `ball_vel`: 0 for one eased straight back up its own line,
 ## 1 for one forced square or beyond.
@@ -683,7 +690,7 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	# Struck first-time, the error grows with how far the moving ball has to be
 	# redirected. Read off the ball as it arrives, before `apply` replaces it.
 	if first_time:
-		sigma *= lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ctx.ball.vel, dir))
+		sigma *= first_time_aim(ctx.ball.vel, dir)
 		ctx.tallies.touch.ft_played += 1
 		if redirect_share(ctx.ball.vel, dir) < 0.45:
 			ctx.tallies.touch.ft_layoff += 1
@@ -791,7 +798,7 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_AIM_BASE, line)
 	if first_time:
-		sigma *= lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ctx.ball.vel, line))
+		sigma *= first_time_aim(ctx.ball.vel, line)
 		ctx.tallies.touch.ft_played += 1
 	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE, elevation)

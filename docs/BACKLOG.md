@@ -141,18 +141,22 @@ drill's geometry and `SimExecution.one_two_gain` next.
    (was about 12%) where the model says 5-8%; in matches the ball into space
    stays calibrated.
    Left:
-   - **The driven ball reads about 7 points high** at every lead
-     (0.80/0.73 to feet). Its losses are at the far end: the ball runs past a
-     receiver it never came within reach of (64% in reach against 76% for the
-     roller).
-   - **The bottom of every kind is still harsh**: balls priced under 0.25
-     arrive 35-50%. Mostly lanes with two or more men in them, and rarely
-     chosen, but the success floor (`SUCCESS_FLOOR_*`) cuts on it.
-   - **Most passes are first time**: 62% of balls to feet in 25 matches, 23%
-     of through balls. They arrive as often as controlled ones (73% against
-     74%) while `off_balance` takes a third off their price (0.38 of it on a
-     lofted ball). Whether that much one-touch play looks like football is
-     the owner's eye; the price is not what decides it.
+   - **The driven ball reads high at the top**: played, 0.72 said and 72%
+     arrived overall, but 0.92/0.83 in the top bucket. Its losses are at the
+     far end: the ball runs past a receiver it never came within reach of.
+   - **The bottom of every kind is still harsh**: explored ground balls priced
+     0.04 arrive 35%, 0.17 arrive 43%. It is the lane, and the price is not
+     what is wrong: a lane man priced 0.8-0.9 to cut it out gets first touch
+     about half the time, and the ones who miss were never sent (chased
+     about a fifth of the flight against two thirds for the ones who win it,
+     moving away from the line, a median 1.1-2.1 m from it). He is among the
+     men the chase ranks; why `_add_lane_legs` passes him over is open.
+   - **First-time balls** are priced with the aim error the strike has
+     (`SimTouch.first_time_aim` in `pass_success`/`lofted_success`); played,
+     0.71 said and 79% arrived to feet against 0.75/82% controlled. About half
+     of balls to feet are first time.
+   - **Crosses read high**: played, 0.47 said and 31% arrived (n 42 in 25
+     matches); most are headed away by the first defender.
    - **A mis-struck ball is not chased down**: safe-rated balls to feet lost
      at the far end are the badly struck ones (1.7 m off line against 1.0),
      and the receiver ends a median 1.2 m from a ball in flight two seconds.
@@ -201,7 +205,6 @@ wanted.
   so a lofted ball over the top whose flight outlasts the run is under-led. Same
   fix as `SimPassModel.behind_aim`'s meeting-point loop; keep the cap for the ball to feet.
 - `SET_PASS_SUCCESS` is a flat 0.62 estimate, not the scored pass.
-- A first-time lofted ball is charged twice, in `off_balance` and in strike sigma.
 - `line_broken` corrects the through ball only; the lofted ball measured worse
   with it.
 

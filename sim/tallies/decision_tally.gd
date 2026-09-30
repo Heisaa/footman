@@ -87,8 +87,8 @@ const LOST_STRUCK := 15
 ## `PLAYED_MODEL` is the same number for the same balls: the product of the five
 ## factors, for the candidate that got played, averaged over the ones that did.
 ## Against the completion rate of that same population it is a calibration and
-## not an insinuation. It is the product rather than `success` because
-## `off_balance` is a penalty on the choice and not a claim about the ball.
+## not an insinuation. It is the product rather than `success` because the
+## offside discount is a penalty on the choice and not a claim about the ball.
 ## The same five factors again, for the played ball, because a calibration gap is
 ## a product and a product names nothing.
 const PLAYED_N := 16

@@ -430,7 +430,9 @@ static func _clear_ahead(ctx: SimContext, team: int, point: Vector3, goal: Vecto
 
 ## `windup` is the strike's wind-up (`SimTouch.windup_for`): the ball lands
 ## that much later, and every man in the lane has it as a head start.
-static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0, runs_on: bool = true) -> float:
+## `aim_scale` multiplies the strike's aim error: a first-time ball's
+## (`SimTouch.first_time_aim`), 1 for a ball he has under control.
+static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, receiver: SimPlayer, into_space: bool = false, driven: bool = false, bow: float = 0.0, windup: float = 0.0, runs_on: bool = true, aim_scale: float = 1.0) -> float:
 	# Three separate questions, and conflating them is how an engine talks
 	# itself into forty-metre passes: who owns that space, can this particular
 	# receiver be there when the ball is, and does the ball survive the journey.
@@ -525,7 +527,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var lane := lane_survival(ctx, player, from, to, travel,
 		LANE_TAIL if into_space else FEET_TAIL, -1, bow, windup,
 		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
-			SimStrikeModel.GROUND_AIM_BASE, faced))
+			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced))
 	# The driven ball is airborne over the middle of its journey, and that is the
 	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
 	# in the lane takes a rolled ball and misses a driven one, so the interception
@@ -549,7 +551,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# On the body the wind-up leaves him with, not the one he has now
 	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
 	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
-		SimStrikeModel.GROUND_AIM_BASE, tolerance, faced,
+		SimStrikeModel.GROUND_AIM_BASE * aim_scale, tolerance, faced,
 		SimStrikeModel.LONG_GROUND if into_space else SimStrikeModel.LONG_NONE)
 	# A ball along the floor has no `control` term. See `receiver_touch`: whether
 	# the man takes it cleanly is not whether the ball reaches him, and it is
@@ -568,7 +570,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	if into_space and space > 1e-4:
 		delivered = clampf(landed(ctx, player, to, travel + windup, space,
 			SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
-				SimStrikeModel.GROUND_AIM_BASE, faced) * distance,
+				SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced) * distance,
 			SimStrikeModel.long_sigma(player, player.attrs.passing, distance,
 				SimStrikeModel.LONG_GROUND)) / space, 0.0, 1.0)
 	SimDecision.note_parts(space, in_time, lane, 1.0, delivered)
@@ -795,7 +797,8 @@ const AERIAL_TOLERANCE := 1.8
 
 
 ## `windup` is the strike's wind-up: the ball comes down that much later.
-static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0) -> float:
+## `aim_scale` as `pass_success`'s.
+static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0, aim_scale: float = 1.0) -> float:
 	# A ball in the air cannot be cut out along the ground, but it is harder to
 	# control and easier to attack in the air.
 	# The ball is aimed at a man, so the contest at the drop is the one an aimed
@@ -832,7 +835,7 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	var faced := SimStrikeModel.faced_line(player, to - ctx.ball.pos, windup)
 	var axis := SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR
 	var lands := landed(ctx, player, to, flight + windup, arrival,
-		SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE, faced) * distance,
+		SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * distance,
 		SimStrikeModel.long_sigma(player, skill, distance, axis, whip))
 	# Reported as the share of the aim point's worth that survives the scatter, so
 	# the `struck` column still says how well the ball was hit and the five factors

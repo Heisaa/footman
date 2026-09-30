@@ -86,6 +86,7 @@ const COLUMNS := [
 	"ld_primary_share", "ld_t6", "rec_t6",
 	"rec_primary_share", "drop_rec_d", "drop_opp_d", "drop_aim_d", "drop_rec_speed", "drop_t", "rec_errand_mid",
 	"pt_byline", "pt_touch", "rec_speed_to_pt", "rec_along_at_arrival", "rec_lat_at_arrival", "ball_speed_at_aim",
+	"redirect", "ball_speed", "ld_ranked",
 ]
 
 
@@ -100,11 +101,14 @@ func _run(sd: int, minutes: float, f: FileAccess) -> void:
 	var waiting := {}   # passer -> claim not yet struck
 	var flying: Array = []   # struck claims being followed
 	while not m.finished:
+		# The ball as the decision saw it: by the end of the tick a first-time
+		# ball has already been struck.
+		var ball_vel := ctx.ball.vel
 		m.tick()
 		while seen_claims < ctx.tallies.decision.calib_claims.size():
 			var cl: Array = ctx.tallies.decision.calib_claims[seen_claims]
 			seen_claims += 1
-			waiting[int(cl[0])] = _snapshot(ctx, sd, cl)
+			waiting[int(cl[0])] = _snapshot(ctx, sd, cl, ball_vel)
 		while seen_ev < ctx.telemetry.events.size():
 			var e: Dictionary = ctx.telemetry.events[seen_ev]
 			seen_ev += 1
@@ -254,6 +258,12 @@ func _track(ctx: SimContext, c: Dictionary) -> void:
 		# still predates the ball leaving the foot.
 		if ctx.tick_index - int(c["strike_tick"]) == 6:
 			c["ld_t6"] = ctx.chase_time[ld]
+			var tgt := int(c["target"])
+			if tgt >= 0:
+				c["rec_t6"] = ctx.chase_time[tgt]
+			# Was he among the men the chase ranked at all
+			# (`SimChase.CHASE_CANDIDATES`, nearest the forecast first)?
+			c["ld_ranked"] = 1 if not is_inf(ctx.chase_time[ld]) else 0
 		if dd <= SimConsts.CONTROL_RANGE:
 			c["ld_near_ticks"] = int(c.get("ld_near_ticks", 0)) + 1
 		if dd < float(c.get("ld_min_d", INF)):
@@ -349,7 +359,7 @@ func _kind_name(cand: Dictionary, action: int) -> String:
 	return "other"
 
 
-func _snapshot(ctx: SimContext, sd: int, cl: Array) -> Dictionary:
+func _snapshot(ctx: SimContext, sd: int, cl: Array, ball_vel: Vector3) -> Dictionary:
 	var passer := ctx.players[int(cl[0])]
 	var action := int(cl[1])
 	var target := int(cl[2])
@@ -442,6 +452,11 @@ func _snapshot(ctx: SimContext, sd: int, cl: Array) -> Dictionary:
 		"x_up": (point.x - from.x) * ctx.pitch.attack_dir(passer.team),
 		"point": point, "ld": ld, "cuts": cuts,
 		"pt_byline": ctx.pitch.half_length - absf(point.x), "pt_touch": ctx.pitch.half_width - absf(point.z),
+		# How far a first-time ball turns the ball arriving: 0 is played back
+		# the way it came, 1 turned through `SimTouch.REDIRECT_ARC` or more --
+		# the share `SimTouch.first_time_aim` is interpolated over.
+		"redirect": SimTouch.redirect_share(ball_vel, point - from),
+		"ball_speed": SimConsts.horizontal(ball_vel).length(),
 		"rec_speed_to_pt": SimConsts.horizontal(ctx.players[target].vel).dot((point - rec_pos).normalized()) if target >= 0 and rec_pos.distance_to(point) > 0.1 else 0.0,
 	}
 
@@ -470,7 +485,8 @@ func _write(f: FileAccess, c: Dictionary) -> void:
 		float(c.get("drop_rec_d", -1.0)), float(c.get("drop_opp_d", -1.0)), float(c.get("drop_aim_d", -1.0)),
 		float(c.get("drop_rec_speed", -1.0)), float(c.get("drop_t", -1.0)), int(c.get("rec_errand_mid", -1)),
 		c["pt_byline"], c["pt_touch"], c["rec_speed_to_pt"], float(c.get("rec_along_at_arrival", -99.0)),
-		float(c.get("rec_lat_at_arrival", -1.0)), float(c.get("ball_speed_at_aim", -1.0))]
+		float(c.get("rec_lat_at_arrival", -1.0)), float(c.get("ball_speed_at_aim", -1.0)),
+		c["redirect"], c["ball_speed"], int(c.get("ld_ranked", -1))]
 	var touchers: Dictionary = c.get("touchers", {})
 	for cu in c["cuts"]:
 		_cuts_file.store_line("%d,%d,%s,%d,%d,%.4f,%.3f,%.3f,%.2f,%.2f,%d,%d,%s,%d" % [c["seed"], c["tick"], c["kind"],

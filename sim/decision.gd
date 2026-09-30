@@ -625,7 +625,7 @@ const SCAN_STALE_SECONDS := 0.7
 ## the point the run is taking him -- `SimPassModel.pass_success` reused with the future
 ## geometry, never copied (the two-models rule) -- and the candidate's own
 ## success is scaled by the ratio, so every factor the run cannot change (the
-## off-balance, the set damp, offside) rides along unchanged. The best of those
+## set damp, offside) rides along unchanged. The best of those
 ## futures, discounted by the wait it costs, is filed here; the hold takes the
 ## better of present and future. It terminates itself: as the run completes the
 ## future converges on the present, the edge goes to zero, and the pass is
