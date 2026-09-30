@@ -417,10 +417,24 @@ static func leg_point(p: SimPlayer, sample: Vector3, passing: bool) -> Vector3:
 ## Earliest time at which `p` could meet the ball, given where the ball is
 ## actually going. Ranking on the ball's *current* position instead is the
 ## classic way to end up with nobody running onto a pass.
+##
+## He is charged the reaction he has left, not the whole of it: the clock runs
+## from when the ball became news to him (`SimDuel.ball_news_age`, the contact
+## rule's and the legs' own). Charged in full at every assignment, a man who
+## had reacted was told again that he had yet to, and the nearer the ball came
+## the likelier that made him too late: a centre-back 0.6 m off the line of a
+## pass at the strike was sent into the lane, then dropped 0.35 s later with
+## the ball 10 m off, and walked back to his man while it rolled past 2 m from
+## him (seed 117, tick 14860). A ball at a carrier's feet is not news on that
+## clock, and is charged in full as before.
 static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 	var traj := ctx.trajectory_now()
 	var read := SimTrajectory.bend_read(p)
 	var passing := a_pass_in_flight(ctx)
+	var reaction := p.reaction
+	var news := SimDuel.ball_news_age(ctx, p)
+	if news >= 0.0 and not is_inf(news):
+		reaction = maxf(p.reaction - news, 0.0)
 	for i in INTERCEPT_SAMPLES:
 		if i >= traj.count:
 			break
@@ -428,10 +442,10 @@ static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 		if sample.y > p.head_reach():
 			continue
 		var t := traj.time_of_index(i)
-		if SimValueField.time_to_arrive(p, leg_point(p, sample, passing), p.reaction) <= t:
+		if SimValueField.time_to_arrive(p, leg_point(p, sample, passing), reaction) <= t:
 			return t
 	var last := traj.at(traj.count - 1, read)
-	return SimValueField.time_to_arrive(p, last, p.reaction)
+	return SimValueField.time_to_arrive(p, last, reaction)
 
 
 static func _insert_near(pid: int, score: float) -> void:

@@ -11,6 +11,7 @@ func run() -> void:
 	_the_first_time_strike_goes_at_once()
 	_a_challenge_inside_it_rushes_the_strike()
 	_the_readers_read_the_backlift()
+	_the_chase_charges_the_reaction_left()
 	_the_run_up_turns_the_hips_onto_the_line()
 	_the_plant_keeps_momentum_and_brakes_within_the_body_limit()
 	_touch_facts_survive_replay_copy()
@@ -319,6 +320,51 @@ func _the_readers_read_the_backlift() -> void:
 	var rolled := SimPassModel.cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, speed)
 	var even := SimPassModel.cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.0)
 	check_less(rolled, even, "the lane races him against the ball as it rolls, not an even share of its time")
+
+
+## A man who has seen the strike and had his reaction is not charged it again
+## (`SimChase.intercept_time`): the same ball, the same man, and the older the
+## news the sooner he meets it.
+func _the_chase_charges_the_reaction_left() -> void:
+	var m := _settled_match()
+	var ctx := m.ctx
+	if ctx.possession_player < 0:
+		return
+	var holder := ctx.players[ctx.possession_player]
+	var mate: SimPlayer = null
+	for id in ctx.team_players[holder.team]:
+		if id != holder.id and not ctx.players[id].is_keeper:
+			mate = ctx.players[id]
+			break
+	_place(ctx, holder, mate, 0.0)
+	var dir := Vector3(ctx.pitch.attack_dir(holder.team), 0.0, 0.0)
+	# The pass is three metres out of his foot, rolling at twelve metres a second.
+	ctx.ball.reset(holder.pos + dir * 3.0 + Vector3(0.0, SimConsts.BALL_RADIUS, 0.0))
+	ctx.ball.vel = dir * 12.0
+	ctx.ball.last_touch_player = holder.id
+	ctx.ball.last_touch_team = holder.team
+	ctx.ball.last_touch_kind = SimTelemetry.Touch.GROUND_PASS
+	ctx.invalidate_trajectory()
+	var o: SimPlayer = null
+	for id in ctx.opponent_ids(holder.team):
+		if not ctx.players[id].is_keeper:
+			o = ctx.players[id]
+			break
+	# Five metres down the line and a metre and a bit off it, facing the passer:
+	# near enough that the reaction is what decides whether he meets it.
+	o.pos = ctx.ball.ground_pos() + dir * 5.0 + Vector3(0.0, 0.0, 1.2)
+	o.vel = Vector3.ZERO
+	o.facing = atan2(-dir.z, -dir.x)
+	SimPerception.update(ctx)
+	# News now, and news two thirds of a second old, whichever clock he is on
+	# (the strike if he had the passer in his eyes, else the ball seen).
+	ctx.ball.last_touch_tick = ctx.tick_index
+	o.ball_seen_tick = ctx.tick_index
+	var fresh := SimChase.intercept_time(ctx, o)
+	ctx.ball.last_touch_tick = ctx.tick_index - 40
+	o.ball_seen_tick = ctx.tick_index - 40
+	var served := SimChase.intercept_time(ctx, o)
+	check_less(served, fresh, "the chase charges the reaction he has left, not the whole of it again")
 
 
 ## The run-up turns the hips onto the strike line by the turn the price read

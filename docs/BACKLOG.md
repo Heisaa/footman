@@ -141,19 +141,14 @@ drill's geometry and `SimExecution.one_two_gain` next.
    (was about 12%) where the model says 5-8%; in matches the ball into space
    stays calibrated.
    Left:
-   - **The driven ball reads high at the top**: played, 0.72 said and 72%
-     arrived overall, but 0.92/0.83 in the top bucket. Its losses are at the
-     far end: the ball runs past a receiver it never came within reach of.
-   - **The bottom of every kind is still harsh**: explored ground balls priced
-     0.04 arrive 36%, 0.18 arrive 50%. It is the lane. Per defender, priced
-     0.5 he gets first touch 40%, 0.7 48%, 0.84 60%. The ones who miss were
-     rarely sent (chased about a fifth of the flight against two thirds for
-     the ones who win it, not moving toward the line, a median 1.1-2.1 m from
-     it): six ticks after the strike the chase has him ~3 s from the ball
-     against the receiver's 1.2-1.5 s, while the lane model at the decision
-     had him there before it. Whether he drifts off the line during the
-     wind-up (tracking his runner) or the struck ball goes away from him is
-     open; trace one.
+   - **The bottom of every kind is still harsh, and now it is `space`**:
+     explored ground balls priced 0.04 arrive 38%, 0.17 arrive 43%. Where the
+     lane is the lowest term they are close (0.13 said, 29% arrived); where
+     the arrival contest is (`control_at_pass`), 0.11 said and 54% arrived,
+     mostly balls led about five metres ahead of the receiver. That contest
+     still hands every man the wind-up (`travel + windup`), which the lane no
+     longer does. Per defender the lane now reads 0.49/0.44 first touch,
+     0.71/0.59, 0.85/0.71 (`tools/_lane_trace_probe.gd` traces one).
    - **First-time balls** are priced with the aim error the strike has
      (`SimTouch.first_time_aim` in `pass_success`/`lofted_success`); played,
      0.71 said and 79% arrived to feet against 0.75/82% controlled. About half
