@@ -18,6 +18,13 @@ call resolves to Godot's global generator instead. That cost real time to find:
 matches reproducible in every respect except the gaussian draws. Do not rename
 them back.
 
+**A number handed to the sim keeps its double precision.** `Vector2`, `Vector3`
+and the packed float32 arrays are single precision: 0.6 carried in one is
+0.6000000238, the squads drawn from it differ in the eighth digit, and the
+match parts from the headless one within a minute -- the view then shows a
+match `./run.sh replay` cannot describe. Options, qualities and seeds cross
+into `SimRunner.Options` as plain `float` and `int`.
+
 **One forecast and one value field per tick, shared.** `ctx.trajectory_now()`
 computes the ball's future at most once per tick, however many agents ask. No
 agent may run its own. It holds two futures: `points`, the ball, and `seen`,

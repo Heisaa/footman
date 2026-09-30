@@ -140,12 +140,15 @@ const TURF_MESH_STEP := 1.0
 ##
 ## Overridden for the whole session by `--home` and `--away`, which pin one pair
 ## and turn the walk off.
-const QUALITY_LADDER := [Vector2(0.6, 0.6), Vector2(1.0, 1.0), Vector2(1.0, 0.6)]
+##
+## Pairs of plain floats, not `Vector2`s, which are single precision: the match
+## has to be the one `./run.sh replay` builds (`docs/INVARIANTS.md`).
+const QUALITY_LADDER := [[0.6, 0.6], [1.0, 1.0], [1.0, 0.6]]
 ## Which rung this match is on. Advanced by N, kept by R: R is this match again,
 ## and the same seed at a different quality is a different match.
 var _quality_step := 0
-## The pair pinned by `--home`/`--away`, or a negative x if the ladder is live.
-var _quality_pinned := Vector2(-1.0, -1.0)
+## The pair pinned by `--home`/`--away`, or a negative home if the ladder is live.
+var _quality_pinned: Array = [-1.0, -1.0]
 
 var _match: SimMatch
 ## The pitch's surface. Held separately from the match because the world — the
@@ -541,15 +544,15 @@ func _match_options(seed_value: int) -> SimRunner.Options:
 	opts.small_sided = small_sided
 	opts.pitch_scale = pitch_scale
 	var quality := _quality()
-	opts.home_quality = quality.x
-	opts.away_quality = quality.y
+	opts.home_quality = quality[0]
+	opts.away_quality = quality[1]
 	opts.scenario = _scenario
 	return opts
 
 
 ## This match's squad quality, home then away.
-func _quality() -> Vector2:
-	if _quality_pinned.x >= 0.0:
+func _quality() -> Array:
+	if _quality_pinned[0] >= 0.0:
 		return _quality_pinned
 	return QUALITY_LADDER[_quality_step % QUALITY_LADDER.size()]
 
@@ -557,24 +560,24 @@ func _quality() -> Vector2:
 ## Pins one pair for the session. A negative side is the one that was not given
 ## on the command line, and keeps whatever the first rung has for it.
 func _pin_quality(home: float, away: float) -> void:
-	var current: Vector2 = _quality_pinned if _quality_pinned.x >= 0.0 else QUALITY_LADDER[0]
-	_quality_pinned = Vector2(
-		home if home >= 0.0 else current.x,
-		away if away >= 0.0 else current.y,
-	)
+	var current: Array = _quality_pinned if _quality_pinned[0] >= 0.0 else QUALITY_LADDER[0]
+	_quality_pinned = [
+		home if home >= 0.0 else current[0],
+		away if away >= 0.0 else current[1],
+	]
 
 
 func _quality_text() -> String:
 	var quality := _quality()
-	return "quality %.2f v %.2f" % [quality.x, quality.y]
+	return "quality %.2f v %.2f" % [quality[0], quality[1]]
 
 
 ## What N is about to play, for the full-time board.
 func _next_quality_text() -> String:
-	if _quality_pinned.x >= 0.0:
+	if _quality_pinned[0] >= 0.0:
 		return ""
-	var next: Vector2 = QUALITY_LADDER[(_quality_step + 1) % QUALITY_LADDER.size()]
-	return "%.2f v %.2f" % [next.x, next.y]
+	var next: Array = QUALITY_LADDER[(_quality_step + 1) % QUALITY_LADDER.size()]
+	return "%.2f v %.2f" % [next[0], next[1]]
 
 
 ## The tour's step: the next scenario in table order, wrapping.
@@ -2255,8 +2258,8 @@ func _replay_command(tick: int) -> String:
 	# The squads are part of the match too: the same seed at another quality is
 	# eleven other men, and the tick lands somewhere unrelated.
 	var quality := _quality()
-	if quality.x != 0.6 or quality.y != 0.6:
-		extra += " --home %s --away %s" % [quality.x, quality.y]
+	if quality[0] != 0.6 or quality[1] != 0.6:
+		extra += " --home %s --away %s" % [quality[0], quality[1]]
 	# And the world's clubs, when the match is one of the world's: the seed
 	# alone gives a generated squad with other men in it.
 	if world_seed >= 0:

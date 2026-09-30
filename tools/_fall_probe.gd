@@ -21,8 +21,8 @@ func _init() -> void:
 	opts.seed_value = seed_value
 	opts.minutes = 9.0
 	opts.clock_rate = 10.0
-	opts.home_quality = 0.60000002384186
-	opts.away_quality = 0.60000002384186
+	opts.home_quality = 0.6
+	opts.away_quality = 0.6
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var victim: SimPlayer = null
