@@ -141,14 +141,26 @@ drill's geometry and `SimExecution.one_two_gain` next.
    (was about 12%) where the model says 5-8%; in matches the ball into space
    stays calibrated.
    Left:
-   - **The bottom of every kind is still harsh, and now it is `space`**:
-     explored ground balls priced 0.04 arrive 38%, 0.17 arrive 43%. Where the
-     lane is the lowest term they are close (0.13 said, 29% arrived); where
-     the arrival contest is (`control_at_pass`), 0.11 said and 54% arrived,
-     mostly balls led about five metres ahead of the receiver. That contest
-     still hands every man the wind-up (`travel + windup`), which the lane no
-     longer does. Per defender the lane now reads 0.49/0.44 first touch,
-     0.71/0.59, 0.85/0.71 (`tools/_lane_trace_probe.gd` traces one).
+   - **The bottom of every kind is still harsh, and now it is `space`'s
+     escape check.** Explored ground balls priced 0.04 arrive 38%, 0.17
+     arrive 43%. Where the lane is the lowest term they are close (0.13 said,
+     29% arrived; per defender 0.49/0.44 first touch, 0.71/0.59, 0.85/0.71,
+     `tools/_lane_trace_probe.gd` traces one). Where `space` is, it is the
+     marker at the receiver's feet (`pass_success`'s second
+     `control_at_pass`, on `ESCAPE_WINDOW`): priced 0.02 those balls arrive
+     57% (n 70 explored), priced 0.98 65%. In matches the marker's distance
+     barely matters -- into space with the nearest opponent inside 1.5 m of
+     the receiver 55-67% arrive, beyond 5 m 61-81% -- while `./run.sh control`
+     block D, which the check was built against, has a marker at 1-3 m take
+     it 100%. Find what the bench sets up that a match does not before
+     touching the window. (Taking the wind-up out of the arrival contest the
+     way the lane did made the lofted ball worse and left this alone; not
+     kept.) The probe's `sp_point`, `sp_escape`, `sp_run_on` are the three
+     pieces.
+   - **The long ball into space reads far high**: played ground balls into
+     space with a flight of 1.8 s or more said 0.80-0.88 and arrived 9-48%,
+     about 2.6 a match. The point contest says 0.78-0.88 on them whatever
+     the marker does.
    - **First-time balls** are priced with the aim error the strike has
      (`SimTouch.first_time_aim` in `pass_success`/`lofted_success`); played,
      0.71 said and 79% arrived to feet against 0.75/82% controlled. About half
