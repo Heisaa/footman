@@ -432,7 +432,7 @@ func _snapshot(ctx: SimContext, sd: int, cl: Array, ball_vel: Vector3) -> Dictio
 			for k in SimPassModel.STRUCK_NODES.size():
 				cut += float(SimPassModel.STRUCK_WEIGHTS[k]) * SimPassModel.cut_chance(ctx, passer, o, o.pos,
 					ctx.ball.pos, dir.rotated(Vector3.UP, sig * float(SimPassModel.STRUCK_NODES[k])), length,
-					journey, travel, 0.0, windup)
+					journey, travel, 0.0, speed)
 			if cut > 0.01:
 				var rel := SimConsts.horizontal(o.pos) - from
 				var fc := SimConsts.horizontal(o.heading_dir())

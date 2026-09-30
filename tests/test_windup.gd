@@ -310,13 +310,15 @@ func _the_readers_read_the_backlift() -> void:
 	var wound := SimDuel.block_survival(ctx, holder, from, aim, 22.0, 0.45)
 	var instant := SimDuel.block_survival(ctx, holder, from, aim, 22.0, 0.0)
 	check_less(wound, instant, "and the price reads the same window")
-	# The lane: the same man a metre off a pass's line, with and without the head start.
+	# The lane: the same man a metre off a pass's line. A struck ball slows as it
+	# rolls, so it reaches him sooner than an even share of its journey's time,
+	# and the wind-up is no head start of his (`SimPassModel.lane_survival`).
 	o.pos = from + dir * 6.0 + Vector3(0.0, 0.0, 1.6)
-	var to := from + dir * 20.0
 	var length := 20.0
-	var with_start := SimPassModel.cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.3)
-	var without := SimPassModel.cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.0)
-	check_greater(with_start, without, "the lane charges the wind-up as the defender's head start")
+	var speed := ctx.ballistics.ground_speed_for_time(length, 1.4, ctx.env)
+	var rolled := SimPassModel.cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, speed)
+	var even := SimPassModel.cut_chance(ctx, holder, o, o.pos, from, dir, length, length - 2.0, 1.4, 0.0, 0.0)
+	check_less(rolled, even, "the lane races him against the ball as it rolls, not an even share of its time")
 
 
 ## The run-up turns the hips onto the strike line by the turn the price read

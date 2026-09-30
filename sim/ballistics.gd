@@ -310,6 +310,30 @@ func ground_travel_time(distance: float, speed: float, env: SimEnv) -> float:
 	return _read(t, t.time, speed, distance)
 
 
+## The launch speed that carries a ground pass `distance` in `time`: the
+## inverse of `ground_travel_time`, bisected over the table's speeds. For the
+## callers that were handed a journey's time and need the ball's pace along it.
+func ground_speed_for_time(distance: float, time: float, env: SimEnv) -> float:
+	var lo := TABLE_SPEED_MIN
+	var hi := TABLE_SPEED_MAX
+	if not _arrives_by(distance, hi, time, env):
+		return hi
+	if _arrives_by(distance, lo, time, env):
+		return lo
+	for _i in 14:
+		var mid := (lo + hi) * 0.5
+		if _arrives_by(distance, mid, time, env):
+			hi = mid
+		else:
+			lo = mid
+	return (lo + hi) * 0.5
+
+
+## A ball that stops short never arrives, however soon it stops.
+func _arrives_by(distance: float, speed: float, time: float, env: SimEnv) -> bool:
+	return ground_pass_range(speed, env) >= distance and ground_travel_time(distance, speed, env) <= time
+
+
 # --- The bend, predicted -----------------------------------------------------
 
 ## What one rough constant holds: the spin decays and the ball slows over the

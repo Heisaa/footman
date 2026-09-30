@@ -294,9 +294,11 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   body did not say. Everything that used to pretend a backlift reads the real one: the
   block's window is the wind-up plus the flight (`block_chance`, thrown on
   the plant and re-timed at the strike, never rolled twice), the keeper's
-  clock runs through it (`SimKeeper.REACTION_SET`), and the lane charges it
-  as the head start every defender gets (`SimPassModel.cut_chance`'s `head_start`,
-  `SimPassModel.pass_success`'s `windup`). The price and the act read one function: a
+  clock runs through it (`SimKeeper.REACTION_SET`). The lane does not charge
+  it: nothing sends a man into a lane before the strike and his reaction runs
+  from it (`SimDuel.ball_news_age`), so the wind-up delays him exactly as much
+  as the ball, and he is raced against the ball as it rolls to him
+  (`SimPassModel.lane_survival`'s `speed`). The price and the act read one function: a
   window priced from a wind-up the strike does not take, or taken from one
   the price did not charge, is the drift above over again. A first-time
   strike has no wind-up, on purpose: its backlift was the flight, which

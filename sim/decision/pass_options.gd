@@ -313,7 +313,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# whipped ball's lane is a real improvement on the shape's,
 				# priced against the path the ball actually takes.
 				var lane_tail: float = SimPassModel.LANE_TAIL if into_space else SimPassModel.FEET_TAIL
-				var bend := _bend(ctx, player, from, lead, d_speed, d_travel, lane_tail, d_windup)
+				var bend := _bend(ctx, player, from, lead, d_speed, d_travel, lane_tail)
 				var curl: float = bend["curl"]
 				var bow: float = bend["bow"]
 				var trivela: bool = bend["trivela"]
@@ -472,7 +472,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# Bent round the man covering the run, when the ball is hit
 				# hard enough to leave the grass: the driven ball's own bend.
 				var t_bend := _bend(ctx, player, from, target, t_speed, t_travel,
-					SimPassModel.LANE_TAIL, t_windup)
+					SimPassModel.LANE_TAIL)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
 					false, float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0, t_windup, false,
 					SimTouch.first_time_aim(ctx.ball.vel, target - from) if uncontrolled else 1.0)
@@ -622,7 +622,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 ## game is closed on the side his foot bends and open on the other. A ball
 ## that never leaves the grass does not bend at all (`SimBall._flight_step`).
 static func _bend(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, speed: float,
-		travel: float, lane_tail: float, windup: float) -> Dictionary:
+		travel: float, lane_tail: float) -> Dictionary:
 	var out := {"curl": 0.0, "bow": 0.0, "trivela": false}
 	if SimBallistics.drive_loft(speed) <= 0.0:
 		return out
@@ -631,8 +631,8 @@ static func _bend(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3
 	out["bow"] = SimBallistics.curl_bow(meant, speed, distance, SimBallistics.DRIVEN_BOW_SHARE)
 	var b := SimBallistics.curl_bow(meant, speed, distance, SimBallistics.BEND_BOW_SHARE)
 	var lane_straight := SimPassModel.lane_survival(ctx, player, from, to, travel,
-		lane_tail, -1, out["bow"], windup)
-	var lane_bent := SimPassModel.lane_survival(ctx, player, from, to, travel, lane_tail, -1, b, windup)
+		lane_tail, -1, out["bow"], speed)
+	var lane_bent := SimPassModel.lane_survival(ctx, player, from, to, travel, lane_tail, -1, b, speed)
 	var straight_buy := maxf(lerpf(lane_straight, 1.0, SimDecision.DRIVEN_LANE), 0.001)
 	if lane_bent >= lane_straight + CURL_MIN:
 		out["curl"] = meant
@@ -644,7 +644,7 @@ static func _bend(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3
 		SimDecision.note_factor(SimAblation.F_CURL,
 			lerpf(lane_bent, 1.0, SimDecision.DRIVEN_LANE) / straight_buy)
 		return out
-	var lane_flip := SimPassModel.lane_survival(ctx, player, from, to, travel, lane_tail, -1, -b, windup)
+	var lane_flip := SimPassModel.lane_survival(ctx, player, from, to, travel, lane_tail, -1, -b, speed)
 	if lane_flip >= lane_straight + CURL_MIN:
 		out["curl"] = -meant
 		out["bow"] = -b

@@ -525,7 +525,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var distance := SimConsts.horizontal_length(to - from)
 	var faced := SimStrikeModel.faced_line(player, to - from, windup)
 	var lane := lane_survival(ctx, player, from, to, travel,
-		LANE_TAIL if into_space else FEET_TAIL, -1, bow, windup,
+		LANE_TAIL if into_space else FEET_TAIL, -1, bow,
+		ctx.ballistics.ground_speed_for_time(distance, travel, ctx.env),
 		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
 			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced))
 	# The driven ball is airborne over the middle of its journey, and that is the
@@ -925,8 +926,12 @@ const LANE_TAIL := 6.0
 ## `bow` is the mid-chord offset of a curled ball's path in metres, signed
 ## positive toward the passer's left -- `SimBallistics.curl_bow`'s convention.
 ## Zero is the straight ball every caller priced before the bend existed.
-## `head_start` is the strike's wind-up: seconds every man in the lane has
-## before the ball leaves.
+## `speed` is the launch speed of a struck ball, and each man is raced against
+## the time it takes to roll to him (`SimBallistics.ground_travel_time`); zero
+## is a touch timed evenly along its journey, for the carries. The wind-up is
+## not his: nothing sends a man to the lane before the ball is struck, and his
+## reaction runs from the strike (`SimDuel.ball_news_age`), so the wind-up
+## delays his start exactly as much as the ball's.
 ##
 ## `sigma` is the strike's own aim error in radians (`SimStrikeModel.aim_sigma`),
 ## and with it the lane is priced over the ball that is struck rather than the
@@ -941,18 +946,18 @@ const LANE_TAIL := 6.0
 ## under 0.05 on the lane arrived half the time
 ## (`tools/_pass_explore_probe.gd`, 24). Zero is the aimed line, for the carries,
 ## whose error is a touch's and not a strike's.
-static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, head_start: float = 0.0, sigma: float = 0.0) -> float:
+static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, speed: float = 0.0, sigma: float = 0.0) -> float:
 	var seg := SimConsts.horizontal(to - from)
 	var length: float = maxf(seg.length(), 0.1)
 	var dir := seg / length
 	var journey: float = maxf(length - tail, length * 0.5)
 	if sigma <= 1e-4:
-		return _lane_along(ctx, player, from, dir, length, journey, travel, ignore_id, bow, head_start)
+		return _lane_along(ctx, player, from, dir, length, journey, travel, ignore_id, bow, speed)
 	var survival := 0.0
 	for k in STRUCK_NODES.size():
 		var line := dir.rotated(Vector3.UP, sigma * float(STRUCK_NODES[k]))
 		survival += float(STRUCK_WEIGHTS[k]) * _lane_along(ctx, player, from, line, length, journey,
-			travel, ignore_id, bow, head_start)
+			travel, ignore_id, bow, speed)
 	return clampf(survival, 0.0, 1.0)
 
 
@@ -963,23 +968,22 @@ const STRUCK_WEIGHTS := [0.6666667, 0.1666667, 0.1666667]
 
 
 static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: Vector3, length: float,
-		journey: float, travel: float, ignore_id: int, bow: float, head_start: float) -> float:
+		journey: float, travel: float, ignore_id: int, bow: float, speed: float) -> float:
 	var survival := 1.0
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		survival *= 1.0 - cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, head_start)
+		survival *= 1.0 - cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, speed)
 	return clampf(survival, 0.0, 1.0)
 
 
 ## One opponent's chance of cutting the ball out, standing at `at` -- which is
 ## his position now for every caller but `SimCarryOptions.add_opening`, which asks about where
 ## he will be after the carrier has moved him.
-## `head_start` is the wind-up before the strike: the same window the
-## contact rule gives him, since the ball is not struck until it ends.
+## `speed` as `lane_survival`'s.
 static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
-		length: float, journey: float, travel: float, bow: float = 0.0, head_start: float = 0.0) -> float:
+		length: float, journey: float, travel: float, bow: float = 0.0, speed: float = 0.0) -> float:
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
 	if along <= 0.5 or along >= journey:
@@ -1020,7 +1024,12 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		u = along / length
 		path_side = -4.0 * bow * u * (1.0 - u)
 		point = from + dir * along + lat_dir * path_side
-	var ball_time := head_start + travel * (along / length)
+	# A rolled ball slows as it goes, so it reaches the middle of its journey
+	# well before half its travel time: timed evenly, a man mid-lane was given
+	# a tenth of a second the ball never gave him.
+	var ball_time := travel * (along / length)
+	if speed > 0.0:
+		ball_time = ctx.ballistics.ground_travel_time(along, speed, ctx.env)
 	# When does the ball get there, and when could they?
 	#
 	# "Could they" is not "could they stand on that spot". A defender a metre

@@ -145,12 +145,15 @@ drill's geometry and `SimExecution.one_two_gain` next.
      arrived overall, but 0.92/0.83 in the top bucket. Its losses are at the
      far end: the ball runs past a receiver it never came within reach of.
    - **The bottom of every kind is still harsh**: explored ground balls priced
-     0.04 arrive 35%, 0.17 arrive 43%. It is the lane, and the price is not
-     what is wrong: a lane man priced 0.8-0.9 to cut it out gets first touch
-     about half the time, and the ones who miss were never sent (chased
-     about a fifth of the flight against two thirds for the ones who win it,
-     moving away from the line, a median 1.1-2.1 m from it). He is among the
-     men the chase ranks; why `_add_lane_legs` passes him over is open.
+     0.04 arrive 36%, 0.18 arrive 50%. It is the lane. Per defender, priced
+     0.5 he gets first touch 40%, 0.7 48%, 0.84 60%. The ones who miss were
+     rarely sent (chased about a fifth of the flight against two thirds for
+     the ones who win it, not moving toward the line, a median 1.1-2.1 m from
+     it): six ticks after the strike the chase has him ~3 s from the ball
+     against the receiver's 1.2-1.5 s, while the lane model at the decision
+     had him there before it. Whether he drifts off the line during the
+     wind-up (tracking his runner) or the struck ball goes away from him is
+     open; trace one.
    - **First-time balls** are priced with the aim error the strike has
      (`SimTouch.first_time_aim` in `pass_success`/`lofted_success`); played,
      0.71 said and 79% arrived to feet against 0.75/82% controlled. About half
