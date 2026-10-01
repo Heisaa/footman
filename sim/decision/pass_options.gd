@@ -197,6 +197,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var aim := SimTouch.first_time_aim(ctx.ball.vel, lead - from) if uncontrolled else 1.0
 			var success := SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
 				false, 0.0, windup, true, aim)
+			var sp_dbg := SimPassModel.debug_space.duplicate() if SimDecisionTally.calib_logging else PackedFloat32Array()
 			if flagged:
 				success *= OFFSIDE_DISCOUNT
 			# The layoff is worth preferring only when the man it goes to is
@@ -274,6 +275,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# this the engine plays a Hollywood ball every time.
 				"bias": tactics.retention_bias() * length_bias * secure * call * give_go * touch * layoff,
 			})
+			if SimDecisionTally.calib_logging:
+				SimDecision.candidates[-1]["sp_dbg"] = sp_dbg
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
 

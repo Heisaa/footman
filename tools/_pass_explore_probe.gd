@@ -86,7 +86,8 @@ const COLUMNS := [
 	"ld_primary_share", "ld_t6", "rec_t6",
 	"rec_primary_share", "drop_rec_d", "drop_opp_d", "drop_aim_d", "drop_rec_speed", "drop_t", "rec_errand_mid",
 	"pt_byline", "pt_touch", "rec_speed_to_pt", "rec_along_at_arrival", "rec_lat_at_arrival", "ball_speed_at_aim",
-	"redirect", "ball_speed", "ld_ranked", "sp_point", "sp_escape", "sp_run_on",
+	"redirect", "ball_speed", "ld_ranked", "rec_along", "rec_lat",
+	"e_point", "e_meet", "e_beyond", "e_into", "e_bt",
 ]
 
 
@@ -438,24 +439,6 @@ func _snapshot(ctx: SimContext, sd: int, cl: Array, ball_vel: Vector3) -> Dictio
 				var fc := SimConsts.horizontal(o.heading_dir())
 				cuts.append([oid, cut, absf(rel.x * -dir.z + rel.z * dir.x), rel.dot(dir) / length,
 					SimConsts.horizontal(o.vel).length(), fc.normalized().dot(-dir) if fc.length() > 1e-3 else 0.0])
-	# The pieces of `space` for a ground ball, asked again a tick later: the
-	# contest at the point, the marker at the receiver's feet on the ball's
-	# flight capped at 1.8 s (a piece `pass_success` no longer charges, kept to
-	# compare against), and the ball running on past a late man.
-	var sp := [-1.0, -1.0, -1.0]
-	if action == SimDecision.Action.GROUND_PASS and cand.has("pace") and target >= 0:
-		var r := ctx.players[target]
-		var sp_speed := ctx.ballistics.ground_pass_speed(length, float(cand["pace"]), ctx.env)
-		var sp_travel := ctx.ballistics.ground_travel_time(length, sp_speed, ctx.env)
-		var sp_windup := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, length,
-			1.0 if bool(cand.get("driven", false)) else 0.0, bool(cand.get("first_time", false)))
-		var bt := sp_travel + sp_windup
-		var into := rec_pos.distance_to(point) > 2.0
-		sp[0] = ctx.value.control_at_pass(ctx, point, passer.team, bt, target, passer.id, into)
-		if into:
-			sp[1] = ctx.value.control_at_pass(ctx, r.pos, passer.team, minf(bt, 1.8),
-				target, passer.id, false)
-			sp[2] = SimPassModel.run_on(ctx, passer, from, point, bt, r, minf(sp[0], sp[1]))
 	var face := SimConsts.horizontal(passer.heading_dir())
 	var face_dot := face.normalized().dot(dir) if face.length() > 1e-3 else 1.0
 	return {
@@ -473,11 +456,23 @@ func _snapshot(ctx: SimContext, sd: int, cl: Array, ball_vel: Vector3) -> Dictio
 		# How far a first-time ball turns the ball arriving: 0 is played back
 		# the way it came, 1 turned through `SimTouch.REDIRECT_ARC` or more --
 		# the share `SimTouch.first_time_aim` is interpolated over.
-		"sp": sp,
+		# The pieces of `space` as the engine priced them, at the decision
+		# (`SimPassModel.debug_space`): the arrival contest, `run_on`'s `meet`
+		# and `beyond`, into space or not, and the ball's time. Read off the
+		# candidate rather than asked again here: a re-derivation a tick later
+		# disagreed with the engine on which balls were into space at all.
+		"e": cand.get("sp_dbg", PackedFloat32Array()),
+		"rec_along": (rec_pos - from).dot(dir) / length,
+		"rec_lat": absf((rec_pos - from).x * -dir.z + (rec_pos - from).z * dir.x),
 		"redirect": SimTouch.redirect_share(ball_vel, point - from),
 		"ball_speed": SimConsts.horizontal(ball_vel).length(),
 		"rec_speed_to_pt": SimConsts.horizontal(ctx.players[target].vel).dot((point - rec_pos).normalized()) if target >= 0 and rec_pos.distance_to(point) > 0.1 else 0.0,
 	}
+
+
+func _e(c: Dictionary, k: int) -> float:
+	var e: PackedFloat32Array = c["e"]
+	return e[k] if k < e.size() else -2.0
 
 
 func _write(f: FileAccess, c: Dictionary) -> void:
@@ -506,7 +501,8 @@ func _write(f: FileAccess, c: Dictionary) -> void:
 		c["pt_byline"], c["pt_touch"], c["rec_speed_to_pt"], float(c.get("rec_along_at_arrival", -99.0)),
 		float(c.get("rec_lat_at_arrival", -1.0)), float(c.get("ball_speed_at_aim", -1.0)),
 		c["redirect"], c["ball_speed"], int(c.get("ld_ranked", -1)),
-		float(c["sp"][0]), float(c["sp"][1]), float(c["sp"][2])]
+		c["rec_along"], c["rec_lat"],
+		_e(c, 0), _e(c, 1), _e(c, 2), _e(c, 3), _e(c, 4)]
 	var touchers: Dictionary = c.get("touchers", {})
 	for cu in c["cuts"]:
 		_cuts_file.store_line("%d,%d,%s,%d,%d,%.4f,%.3f,%.3f,%.2f,%.2f,%d,%d,%s,%d" % [c["seed"], c["tick"], c["kind"],

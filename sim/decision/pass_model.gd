@@ -449,8 +449,27 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# used to take conflated "is that grass contested now" with "who touches
 	# the arriving ball first", and the engine's own resolution rule
 	# (`SimDuel._act`) answers only the second.
-	var space := ctx.value.control_at_pass(
-		ctx, to, player.team, travel + windup, receiver.id, player.id, into_space)
+	#
+	# A ball to feet is contested where he meets it, not at its point
+	# (`meeting`). He comes to it: the chase sends him to the first grass on
+	# its path he can reach (`SimChase.intercept_at`), and in matches he took
+	# it a median fifth of the pass short of the point. Asked at the point, he
+	# waited there for the whole flight while his marker was not floored at
+	# all, so on a long ball any marker who could reach the spot first won it
+	# outright: explored balls to feet priced 0.02 by this term arrived 52%,
+	# 0.17 48%, 0.79 40%, 0.99 72% -- a term that knew nothing below the top.
+	# Asked where he meets it, explored balls to feet scored Brier 0.215 ->
+	# 0.202 (`tools/_pass_explore_probe.gd`, 25 matches) -- as well as with no
+	# contest at all -- and a man standing where the ball is met still takes
+	# it: priced 0.04-0.63 now, 17-30% of them arrived.
+	var space: float
+	if into_space:
+		space = ctx.value.control_at_pass(
+			ctx, to, player.team, travel + windup, receiver.id, player.id, true)
+	else:
+		var met := meeting(ctx, from, to, travel, windup, receiver)
+		space = ctx.value.control_at_pass(ctx, Vector3(met.x, 0.0, met.z), player.team,
+			met.w, receiver.id, player.id, false)
 	# The man marking the receiver of a ball into space is not at the point the
 	# line above asks about. He is priced where the ball passes him: a ball led
 	# along the run goes by the receiver's marker, and `lane_survival` charges
@@ -461,8 +480,14 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# of a man about to run, and those balls arrived 57% of the time -- the
 	# nearest opponent's distance barely moves what arrives (inside 1.5 m
 	# 55-67%, beyond 5 m 61-81%).
+	var at_point := space
+	_dbg_meet = -1.0
+	_dbg_beyond = -1.0
 	if into_space and runs_on:
 		space = run_on(ctx, player, from, to, travel + windup, receiver, space)
+	if SimDecisionTally.calib_logging:
+		debug_space = PackedFloat32Array([at_point, _dbg_meet, _dbg_beyond,
+			1.0 if into_space else 0.0, travel + windup])
 	# Whether the receiver is there when it is -- and only for a ball to feet.
 	#
 	# For a ball into space the two lines above and this one are the same question
@@ -590,7 +615,51 @@ static func run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector
 	var rolling := arrival_pace(ctx, line.length(), player.team)
 	var past := keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
 	var beyond := ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
+	_dbg_meet = meet
+	_dbg_beyond = beyond
 	return lerpf(beyond, at_point, meet)
+
+
+## Where and when the receiver of a ball to feet first meets it: the earliest
+## grass along the last three fifths of its path he can stand on by the time
+## the ball gets there, as the point in `xyz` and the ball's time in `w`. The
+## point and the full journey when he cannot meet it sooner.
+##
+## Standing on the path, not a leg off it as the chase runs it
+## (`SimChase.leg_point`): the contest asked there races his body to the same
+## grass, and a meeting a leg early would hand him a race he then loses.
+static func meeting(ctx: SimContext, from: Vector3, to: Vector3, travel: float,
+		windup: float, receiver: SimPlayer) -> Vector4:
+	var line := SimConsts.horizontal(to - from)
+	var length := line.length()
+	if length < 1.0:
+		return Vector4(to.x, 0.0, to.z, travel + windup)
+	var dir := line / length
+	var start := SimConsts.horizontal(from)
+	var speed := ctx.ballistics.ground_speed_for_time(length, travel, ctx.env)
+	for k in MEETING_SAMPLES + 1:
+		var along := length * lerpf(MEETING_FROM, 1.0, float(k) / float(MEETING_SAMPLES))
+		var t := windup + ctx.ballistics.ground_travel_time(along, speed, ctx.env)
+		var pt := start + dir * along
+		if SimValueField.time_to_arrive(receiver, pt, 0.0) <= t:
+			return Vector4(pt.x, 0.0, pt.z, t)
+	return Vector4(to.x, 0.0, to.z, travel + windup)
+
+
+## The share of a ball to feet's path `meeting` searches from, and how finely.
+## He comes a fifth of the way back to it in the median, and a man who would
+## meet it in the first two fifths is not the man it was played to.
+const MEETING_FROM := 0.4
+const MEETING_SAMPLES := 24
+
+
+## Instrument scratch, read only when `SimDecisionTally.calib_logging` is on:
+## `pass_success`'s arrival contest before the run-on, `run_on`'s `meet` and
+## `beyond` (-1 when it did not run), whether the ball was into space, and the
+## ball's time. `tools/_pass_explore_probe.gd` reads it off the candidate.
+static var debug_space := PackedFloat32Array()
+static var _dbg_meet := -1.0
+static var _dbg_beyond := -1.0
 
 
 ## How long past its point a ball into space is followed: about a reaction and
