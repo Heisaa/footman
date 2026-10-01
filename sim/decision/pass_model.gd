@@ -451,51 +451,18 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# (`SimDuel._act`) answers only the second.
 	var space := ctx.value.control_at_pass(
 		ctx, to, player.team, travel + windup, receiver.id, player.id, into_space)
-	# A ball into space has two contests in it and is only as good as the weaker.
-	#
-	# The line above asks whether he wins the race to the grass. It cannot ask
-	# whether he gets away to start running, because it is fought several metres
-	# beyond him -- and the man marking him is not at that point and never will
-	# be. Between the two, nobody priced the marker at all: `lane_survival` hands
-	# the last `LANE_TAIL` metres to this function as the arrival's business, and
-	# this function is looking somewhere the marker is not.
-	#
-	# Measured, `./run.sh control` block D: a defender standing one metre from a
-	# receiver running onto the ball took it 100 times out of 100, and the model
-	# said 0.52. At two metres 100% and 0.54, at three 98% and 0.56. Crossing the
-	# line at pace rather than standing changed the shape and not the size, so it
-	# is the plain marker that was missing rather than the man on the move.
-	#
-	# So the same contest is asked a second time where he is standing now, and the
-	# ball takes the worse of the two. A ball to feet is unaffected: there the two
-	# points are the same point.
-	#
-	# On the *sharp* clock, whatever kind of ball this is. `AIMED_TAU` is earned by
-	# the receiver being on the spot already, and at this point he is -- it is the
-	# grass under his feet. The race for the space beyond him is the one that is
-	# graded, and it is asked on the line above.
-	#
-	# On the escape clock, not the ball's. `control_at_pass` floors the receiver's
-	# arrival at `ball_time` and floors no opponent at all, which is right where
-	# the ball is going -- nobody plays it before it lands -- and wrong at his own
-	# feet, where he is already standing. Handed the whole flight, the term asks
-	# "who owns this grass three seconds from now", and three seconds from now he
-	# is not on it: measured on `through-ball`, a runner with **5.3 m of grass
-	# around him** came back at 0.003 on a 28 m ball, and the same runner at the
-	# same distance from the same marker came back at 0.99 on a 12 m one. It was
-	# reading the length of the pass and calling it a marker. `./run.sh control`
-	# block D says the same from the other side: `space` sat at 0.99-1.00 down a
-	# block whose whole variable is how close the marker is, which by that bench's
-	# own legend is the signature of a factor that cannot see the geometry it owns.
-	#
-	# What bounds the marker is how long the receiver has to stay within his
-	# reach, and that is a stride or two whatever the ball is doing.
-	if into_space:
-		space = minf(space, ctx.value.control_at_pass(
-			ctx, receiver.pos, player.team, minf(travel + windup, ESCAPE_WINDOW),
-			receiver.id, player.id, false))
-		if runs_on:
-			space = run_on(ctx, player, from, to, travel + windup, receiver, space)
+	# The man marking the receiver of a ball into space is not at the point the
+	# line above asks about. He is priced where the ball passes him: a ball led
+	# along the run goes by the receiver's marker, and `lane_survival` charges
+	# him there (`./run.sh control` block D, where `space` reads 0.95-1.00 and
+	# the whole pass tracks the cut-outs). A second contest at the receiver's
+	# feet charged him again, on the ball's flight capped at 1.8 s: in matches
+	# it priced a ball at 0.02 whenever an opponent stood within a few metres
+	# of a man about to run, and those balls arrived 57% of the time -- the
+	# nearest opponent's distance barely moves what arrives (inside 1.5 m
+	# 55-67%, beyond 5 m 61-81%).
+	if into_space and runs_on:
+		space = run_on(ctx, player, from, to, travel + windup, receiver, space)
 	# Whether the receiver is there when it is -- and only for a ball to feet.
 	#
 	# For a ball into space the two lines above and this one are the same question
@@ -656,17 +623,6 @@ static func _in_time(margin: float, run: float) -> float:
 const IN_TIME_WIDTH_FLOOR := 0.12
 const IN_TIME_WIDTH_PER_M := 0.05
 
-## How long the receiver of a ball into space has to stay inside his marker's
-## reach before he is gone -- the clock the escape contest in `pass_success` is
-## settled on. See the note there for why it is not the ball's flight.
-##
-## It binds on the long ball and on nothing else, which is the whole of the fix:
-## `./run.sh control` block D flies a 12 m pass, whose flight is inside the
-## window, so every row of the bench this contest was built against is untouched
-## by it. What changes is the ball the bench cannot reach -- the thirty-metre one
-## in behind, where the flight was three seconds and the term was reading it as a
-## marker.
-const ESCAPE_WINDOW := 1.8
 
 
 ## How much of the far end of a lane belongs to the arrival rather than to the

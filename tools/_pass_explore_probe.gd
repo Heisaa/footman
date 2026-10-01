@@ -438,9 +438,10 @@ func _snapshot(ctx: SimContext, sd: int, cl: Array, ball_vel: Vector3) -> Dictio
 				var fc := SimConsts.horizontal(o.heading_dir())
 				cuts.append([oid, cut, absf(rel.x * -dir.z + rel.z * dir.x), rel.dot(dir) / length,
 					SimConsts.horizontal(o.vel).length(), fc.normalized().dot(-dir) if fc.length() > 1e-3 else 0.0])
-	# The three pieces `SimPassModel.pass_success` makes `space` from, for a
-	# ground ball, asked again a tick later: the contest at the point, the
-	# marker at the receiver's feet, and the ball running on past a late man.
+	# The pieces of `space` for a ground ball, asked again a tick later: the
+	# contest at the point, the marker at the receiver's feet on the ball's
+	# flight capped at 1.8 s (a piece `pass_success` no longer charges, kept to
+	# compare against), and the ball running on past a late man.
 	var sp := [-1.0, -1.0, -1.0]
 	if action == SimDecision.Action.GROUND_PASS and cand.has("pace") and target >= 0:
 		var r := ctx.players[target]
@@ -452,7 +453,7 @@ func _snapshot(ctx: SimContext, sd: int, cl: Array, ball_vel: Vector3) -> Dictio
 		var into := rec_pos.distance_to(point) > 2.0
 		sp[0] = ctx.value.control_at_pass(ctx, point, passer.team, bt, target, passer.id, into)
 		if into:
-			sp[1] = ctx.value.control_at_pass(ctx, r.pos, passer.team, minf(bt, SimPassModel.ESCAPE_WINDOW),
+			sp[1] = ctx.value.control_at_pass(ctx, r.pos, passer.team, minf(bt, 1.8),
 				target, passer.id, false)
 			sp[2] = SimPassModel.run_on(ctx, passer, from, point, bt, r, minf(sp[0], sp[1]))
 	var face := SimConsts.horizontal(passer.heading_dir())
