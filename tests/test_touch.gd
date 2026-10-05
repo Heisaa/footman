@@ -20,6 +20,8 @@ func run() -> void:
 	_momentum_reads_the_body()
 	_the_first_touch_turns_the_body()
 	_the_shield_is_the_body()
+	_a_faster_ball_is_harder_to_turn_first_time()
+	_taking_it_down_defers_to_the_controlled_ball()
 
 
 static func _drill_context(seed_value: int = 5) -> SimContext:
@@ -297,3 +299,49 @@ func _the_shield_is_the_body() -> void:
 	check_near(SimDuel.shielded(carrier, man), 0.0, 1e-6, "a man in his face is not")
 	man.pos = Vector3(0.0, 0.0, 2.0)
 	check_near(SimDuel.shielded(carrier, man), 0.5, 1e-6, "and side-on is half")
+
+
+## The first-time strike's aim error grows with the pace of the ball being
+## turned, not only with the turn, and the pace is the ball's against the man.
+func _a_faster_ball_is_harder_to_turn_first_time() -> void:
+	var square := Vector3(0.0, 0.0, 1.0)
+	var slow := SimTouch.first_time_aim(Vector3(-4.0, 0.0, 0.0), square)
+	var firm := SimTouch.first_time_aim(Vector3(-8.0, 0.0, 0.0), square)
+	var driven := SimTouch.first_time_aim(Vector3(-16.0, 0.0, 0.0), square)
+	check_less(slow, firm, "a slow ball is easier to put square first time than a firm one")
+	check_less(firm, driven, "and a driven one is harder still")
+	var back := Vector3(1.0, 0.0, 0.0)
+	check_near(SimTouch.first_time_aim(Vector3(-16.0, 0.0, 0.0), back),
+		SimTouch.first_time_aim(Vector3(-4.0, 0.0, 0.0), back), 1e-6,
+		"a layoff straight back is the ball's own pace doing the work, at any pace")
+	var ctx := _drill_context(41)
+	var p := ctx.players[9]
+	ctx.ball.vel = Vector3(9.0, 0.0, 0.0)
+	p.vel = Vector3.ZERO
+	var standing := SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, p), square)
+	p.vel = Vector3(7.0, 0.0, 0.0)
+	var running_on := SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, p), square)
+	check_less(running_on, standing, "a ball he runs onto comes at him slower than one he stands for")
+
+
+## Taking an arriving ball down is priced against the ball he would play once
+## it is under control, not against the first-time one: a cleaner strike after
+## the touch makes the touch worth more.
+func _taking_it_down_defers_to_the_controlled_ball() -> void:
+	var ctx := _drill_context(41)
+	var p := ctx.players[9]
+	var ahead := p.pos + Vector3(ctx.pitch.attack_dir(p.team) * 15.0, 0.0, 0.0)
+	var ball := {"action": SimDecision.Action.GROUND_PASS, "end": ahead, "success": 0.5,
+		"gain": 0.3, "loss": 0.05, "bias": 1.0}
+	var hold := {"action": SimDecision.Action.HOLD, "end": p.pos, "success": 0.9,
+		"gain": 0.0, "loss": 0.05, "bias": 1.0}
+	SimDecision.candidates.clear()
+	SimDecision.candidates.append(ball)
+	SimDecision.candidates.append(hold)
+	var first_time_only := SimDecision.hold_score(ctx, p, hold, 0)
+	ball["set_success"] = 0.8
+	var controlled := SimDecision.hold_score(ctx, p, hold, 0)
+	check_greater(controlled, first_time_only, "a cleaner ball after the touch makes the touch worth more")
+	check_near(float(SimDecision.as_controlled(ball)["success"]), 0.8, 1e-6,
+		"the deferred ball is the controlled one")
+	SimDecision.candidates.clear()

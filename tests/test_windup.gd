@@ -245,7 +245,7 @@ func _a_challenge_inside_it_rushes_the_strike() -> void:
 	var calm := SimStrikeModel.aim_sigma(ctx, holder, 0.6, 20.0, SimStrikeModel.GROUND_AIM_BASE, dir)
 	holder.rushed = 0.0
 	check_near(calm, SimStrikeModel.aim_sigma(ctx, holder, 0.6, 20.0, SimStrikeModel.GROUND_AIM_BASE, dir)
-		* SimTouch.FIRST_TIME_HARD, 1e-4, "and the aim error of the hardest first-time ball")
+		* SimTouch.FIRST_TIME_HARD, 1e-4, "and the aim error of a first-time ball forced square")
 
 	var c := _lofted(ctx, mate, false)
 	SimExecution.execute(ctx, holder, c, false)

@@ -770,6 +770,14 @@ static func _reads_teammates(action: int) -> bool:
 ## per-*possession* problem: nothing here counts how long he has already held it,
 ## because the engine has no representation of a possession as a thing with a
 ## history. `docs/THE_FOOTBALL.md` is where that belongs.
+##
+## A ball still arriving is the exception to "the board he faces now": taking it
+## down changes the ball he will strike. The option he defers to is priced as he
+## would play it under control (`as_controlled`) -- without the first-time aim
+## error and its priors, with the wind-up -- so the take-down is worth what a
+## clean strike buys over a first-time one, less what the wait costs. With time
+## and space the wait costs little and he controls it; pressed, or with a ball
+## that turns easily, he plays it first time.
 static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_index: int,
 		ablate: int = -1, undo: float = 1.0, best_undo: float = 1.0) -> float:
 	var tactics := ctx.tactics(player.team)
@@ -790,7 +798,7 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
 	var continuation := 0.0
 	if best_index >= 0:
-		continuation = score_of(ctx, player, candidates[best_index],
+		continuation = score_of(ctx, player, as_controlled(candidates[best_index]),
 			_wait_discount(ctx, player, ablate), ablate, best_undo)
 	# A prior has to move the option the same way whatever the sign of what it is
 	# applied to, and multiplying does not: a bias of 1.5 on a negative
@@ -992,8 +1000,22 @@ static func _floored_kind(c: Dictionary) -> bool:
 
 ## Every candidate scored, with one term optionally neutralised.
 ##
+## The candidate as it would be played once the arriving ball is under control:
+## its `set_success` and `set_bias` where the first-time pricing left them
+## (`SimPassOptions.add_passes`, `SimShotOptions.add_shot`), otherwise itself.
+static func as_controlled(c: Dictionary) -> Dictionary:
+	if not c.has("set_success") and not c.has("set_bias"):
+		return c
+	var d := c.duplicate()
+	d["success"] = c.get("set_success", c["success"])
+	d["bias"] = c.get("set_bias", c.get("bias", 1.0))
+	return d
+
+
 ## Two passes, because a hold is not an action in the sense the others are and
-## cannot be scored beside them. See `hold_score`.
+## cannot be scored beside them. See `hold_score`. The hold defers to the best
+## option as it would be played after it (`as_controlled`), which for a ball
+## still arriving need not be the best one now.
 ##
 ## Shared by the pick and by `SimAblation`'s counterfactual, so the instrument
 ## cannot end up measuring a formula the engine does not play with.
@@ -1009,6 +1031,9 @@ static func _score_all(ctx: SimContext, player: SimPlayer, into: PackedFloat32Ar
 			continue
 		var s := score_of(ctx, player, candidates[i], 1.0, ablate, _undo(i, ablate))
 		into[i] = s
+		var c := as_controlled(candidates[i])
+		if not is_same(c, candidates[i]):
+			s = score_of(ctx, player, c, 1.0, ablate, _undo(i, ablate))
 		if s > best_other:
 			best_other = s
 			best_index = i

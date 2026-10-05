@@ -26,6 +26,11 @@ extends RefCounted
 const SET_STRIKE_FLOOR := 0.25
 
 
+## The prior on striking an arriving ball rather than taking it down first. A
+## shot taken down is priced without it (`set_bias`).
+const FIRST_TIME_SHOT_BIAS := 0.6
+
+
 static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	var from := ctx.ball.pos
@@ -85,7 +90,8 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	var speed := SimTouch.shot_speed(player, power, line)
 	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, distance, power, first_time)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
-		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line) * (1.45 if first_time else 1.0)
+		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line) \
+		* (SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), line) if first_time else 1.0)
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var straight_blockers := shot_blockers(ctx, player, from, aim)
 	var straight_beat := maxf(SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
@@ -140,7 +146,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		# and the carry is what got played.
 		# `shot_appetite` is 1.0 at real time and only leaves it under compression:
 		# see `SimMatchConfig`, "the compressed match's scoring fit".
-		"bias": lerpf(0.75, 1.25, tactics.directness) * (0.6 if first_time else 1.0)
+		"bias": lerpf(0.75, 1.25, tactics.directness) * (FIRST_TIME_SHOT_BIAS if first_time else 1.0)
 			* ctx.config.shot_appetite_at(quality),
 		"power": power,
 	})
@@ -148,6 +154,14 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		SimDecision.candidates[-1]["curl"] = curl
 		if trivela:
 			SimDecision.candidates[-1]["trivela"] = true
+	# The same shot struck once he has it under control, which is what taking
+	# it down defers to (`SimDecision.hold_score`): with a wind-up the bodies in
+	# front of him can read, and without the first-time prior.
+	if first_time:
+		var set_xg := expected_goals(ctx, player, from, aim, false)
+		var ft_xg := expected_goals(ctx, player, from, aim, true)
+		SimDecision.candidates[-1]["set_success"] = minf(quality * set_xg / maxf(ft_xg, 1e-4), 0.92)
+		SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / FIRST_TIME_SHOT_BIAS
 	SimDecision.keep_factors()
 
 
@@ -377,10 +391,12 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 		"gain": 1.0,
 		"loss": loss,
 		"first_time": first_time,
-		"bias": lerpf(0.75, 1.25, tactics.directness) * (0.6 if first_time else 1.0)
+		"bias": lerpf(0.75, 1.25, tactics.directness) * (FIRST_TIME_SHOT_BIAS if first_time else 1.0)
 			* ctx.config.shot_appetite_at(quality),
 		"power": 0.4,
 	})
+	if first_time:
+		SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / FIRST_TIME_SHOT_BIAS
 	SimDecision.keep_factors()
 
 

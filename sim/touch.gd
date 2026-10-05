@@ -156,12 +156,26 @@ const LOFT_BACKSPIN := false
 ## in the game. `redirect_share` says where between those a given line sits, and
 ## the decision layer reads the same function so the ball it prices is the ball
 ## that gets hit.
+##
+## And how hard the turn is depends on the pace being turned. A ball rolling at
+## walking pace is nearly a dead ball, whatever the angle; a driven ball forced
+## square is the hardest strike there is. `FIRST_TIME_HARD` is the square ball at
+## `FIRST_TIME_PACE`; slower costs less, faster costs more, up to
+## `FIRST_TIME_PACE_CAP` times the turn. The pace is the ball's relative to the
+## man: a through ball he runs onto is coming at him slowly, however fast it
+## was played.
 const FIRST_TIME_EASY := 1.08
 const FIRST_TIME_HARD := 1.65
 ## The redirect angle past which a first-time ball keeps the whole penalty, in
 ## radians off straight-back-where-it-came-from. About a hundred degrees: within
 ## the cone the incoming pace is doing the work, beyond it the foot is.
 const REDIRECT_ARC := 1.75
+## The pace, m/s relative to the striker, at which a turn costs what
+## `FIRST_TIME_HARD` says: a firm twenty-metre pass (`SimPassModel.arrival_pace`).
+const FIRST_TIME_PACE := 8.0
+## The most the pace can multiply the cost of the turn by: a ball at twice
+## `FIRST_TIME_PACE` or more, a driven cross or a shot to be redirected.
+const FIRST_TIME_PACE_CAP := 2.0
 
 
 ## Kinds struck with a foot, which are the only ones a foot model applies to.
@@ -195,15 +209,24 @@ static func is_footed(kind: int) -> bool:
 
 
 ## What striking the ball arriving with `ball_vel` first-time along `dir`
-## multiplies aim error by. The strike pays it and the decision layer prices it
-## (`SimPassModel.pass_success`'s `aim_scale`), so the two read one number.
+## multiplies aim error by; `ball_vel` is relative to the striker
+## (`first_time_incoming`). The strike pays it and the decision layer prices it
+## (`SimPassModel.pass_success`'s `aim_scale`, the shot's keeper read), so the
+## two read one number.
 static func first_time_aim(ball_vel: Vector3, dir: Vector3) -> float:
-	return lerpf(FIRST_TIME_EASY, FIRST_TIME_HARD, redirect_share(ball_vel, dir))
+	var pace := clampf(SimConsts.horizontal_length(ball_vel) / FIRST_TIME_PACE, 0.0, FIRST_TIME_PACE_CAP)
+	return FIRST_TIME_EASY + (FIRST_TIME_HARD - FIRST_TIME_EASY) * redirect_share(ball_vel, dir) * pace
+
+
+## The ball as a first-time striker meets it: its velocity less his own. One
+## running onto it meets a slow ball; one stepping into its path, a fast one.
+static func first_time_incoming(ctx: SimContext, player: SimPlayer) -> Vector3:
+	return ctx.ball.vel - player.vel
 
 
 ## How much of the first-time penalty a ball played along `dir` keeps, given the
 ## ball arriving with `ball_vel`: 0 for one eased straight back up its own line,
-## 1 for one forced square or beyond.
+## 1 for one forced square or beyond. The pace is `first_time_aim`'s to charge.
 static func redirect_share(ball_vel: Vector3, dir: Vector3) -> float:
 	var line := SimConsts.horizontal(ball_vel)
 	var d := SimConsts.horizontal(dir)
@@ -690,9 +713,10 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	# Struck first-time, the error grows with how far the moving ball has to be
 	# redirected. Read off the ball as it arrives, before `apply` replaces it.
 	if first_time:
-		sigma *= first_time_aim(ctx.ball.vel, dir)
+		var incoming := first_time_incoming(ctx, player)
+		sigma *= first_time_aim(incoming, dir)
 		ctx.tallies.touch.ft_played += 1
-		if redirect_share(ctx.ball.vel, dir) < 0.45:
+		if redirect_share(incoming, dir) < 0.45:
 			ctx.tallies.touch.ft_layoff += 1
 	# The launch leaves the boot along the solved yaw -- off the line of the
 	# aim, so the bend brings it back on -- while the aim error above was read
@@ -798,7 +822,7 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_AIM_BASE, line)
 	if first_time:
-		sigma *= first_time_aim(ctx.ball.vel, line)
+		sigma *= first_time_aim(first_time_incoming(ctx, player), line)
 		ctx.tallies.touch.ft_played += 1
 	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE, elevation)
@@ -882,8 +906,10 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 		SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
 	if trivela:
 		sigma *= TRIVELA_SIGMA
+	# Struck first-time, priced like the pass: the turn the moving ball needs to
+	# be put on goal, at the pace it is coming.
 	if first_time:
-		sigma *= 1.45
+		sigma *= first_time_aim(first_time_incoming(ctx, player), line)
 	# The volley, as its own act rather than an ordinary shot at a ball that
 	# happens to be off the grass (`docs/THE_FOOTBALL.md` 29).
 	#

@@ -194,17 +194,26 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# playing it first time took a third to two thirds off balls that
 			# arrived as often as controlled ones, and left the ball back to
 			# its sender the cheapest on the list.
-			var aim := SimTouch.first_time_aim(ctx.ball.vel, lead - from) if uncontrolled else 1.0
+			var aim := SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), lead - from) if uncontrolled else 1.0
+			# And the same ball struck once he has it under control, which is
+			# what taking it down defers to (`SimDecision.hold_score`): no
+			# first-time error, the full wind-up. Priced first so the parts the
+			# debug overlay reads are the first-time ball's.
+			var set_success := 0.0
+			if uncontrolled:
+				set_success = SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
+					false, 0.0, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false))
 			var success := SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
 				false, 0.0, windup, true, aim)
 			var sp_dbg := SimPassModel.debug_space.duplicate() if SimDecisionTally.calib_logging else PackedFloat32Array()
 			if flagged:
 				success *= OFFSIDE_DISCOUNT
+				set_success *= OFFSIDE_DISCOUNT
 			# The layoff is worth preferring only when the man it goes to is
 			# facing play; to a man with his own back to it, it has just moved
 			# the problem.
 			var layoff := 1.0
-			if uncontrolled and SimTouch.redirect_share(ctx.ball.vel, lead - from) < LAYOFF_SHARE \
+			if uncontrolled and SimTouch.redirect_share(SimTouch.first_time_incoming(ctx, player), lead - from) < LAYOFF_SHARE \
 					and mate.heading_dir().x * attack_dir > 0.1:
 				layoff = LAYOFF_BIAS
 			var xt := ctx.value.xt_at(player.team, lead, ctx.pitch)
@@ -275,6 +284,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# this the engine plays a Hollywood ball every time.
 				"bias": tactics.retention_bias() * length_bias * secure * call * give_go * touch * layoff,
 			})
+			if uncontrolled:
+				# Controlled, it is no longer a layoff.
+				SimDecision.candidates[-1]["set_success"] = set_success
+				SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / layoff
 			if SimDecisionTally.calib_logging:
 				SimDecision.candidates[-1]["sp_dbg"] = sp_dbg
 			SimDecision.keep_parts()
@@ -320,12 +333,19 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var curl: float = bend["curl"]
 				var bow: float = bend["bow"]
 				var trivela: bool = bend["trivela"]
+				var d_set := 0.0
+				if uncontrolled:
+					d_set = SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
+						into_space, true, bow, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
+							lead_distance, 1.0, false))
 				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
 					into_space, true, bow, d_windup, true, aim)
 				if trivela:
 					d_success *= SimDecision.TRIVELA_CONTROL
+					d_set *= SimDecision.TRIVELA_CONTROL
 				if flagged:
 					d_success *= OFFSIDE_DISCOUNT
+					d_set *= OFFSIDE_DISCOUNT
 				var d_arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
 				var d_gain: float = xt * focus + d_arrival
 				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
@@ -361,6 +381,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					driven_ball["curl"] = curl
 					if trivela:
 						driven_ball["trivela"] = true
+				if uncontrolled:
+					driven_ball["set_success"] = d_set
+					driven_ball["set_bias"] = float(driven_ball["bias"]) / layoff
 				SimDecision.candidates.append(driven_ball)
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()
@@ -476,11 +499,18 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# hard enough to leave the grass: the driven ball's own bend.
 				var t_bend := _bend(ctx, player, from, target, t_speed, t_travel,
 					SimPassModel.LANE_TAIL)
+				var t_bow: float = float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0
+				var t_set := 0.0
+				if uncontrolled:
+					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
+						false, t_bow, SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
+							0.0, false), false)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
-					false, float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0, t_windup, false,
-					SimTouch.first_time_aim(ctx.ball.vel, target - from) if uncontrolled else 1.0)
+					false, t_bow, t_windup, false,
+					SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), target - from) if uncontrolled else 1.0)
 				if bool(t_bend["trivela"]):
 					t_success *= SimDecision.TRIVELA_CONTROL
+					t_set *= SimDecision.TRIVELA_CONTROL
 				# Offside is judged where the *receiver* stands when the ball is
 				# struck, not where it is going -- that is the entire point of a
 				# through ball, and testing the target instead flagged every one
@@ -489,6 +519,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# a man who has already gone is a mistake he can make.
 				if flagged:
 					t_success *= OFFSIDE_DISCOUNT
+					t_set *= OFFSIDE_DISCOUNT
 				# The one act whose whole point is the line, so the one place the
 				# single-step map is corrected. `docs/THE_FOOTBALL.md` 8b.
 				var t_xt := ctx.value.xt_at(player.team, target, ctx.pitch) \
@@ -528,6 +559,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					SimDecision.candidates[-1]["curl"] = t_bend["curl"]
 					if bool(t_bend["trivela"]):
 						SimDecision.candidates[-1]["trivela"] = true
+				if uncontrolled:
+					SimDecision.candidates[-1]["set_success"] = t_set
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()
 
@@ -560,11 +593,17 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var l_windup := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance,
 				0.0, uncontrolled)
 			var lofted_target := SimPassModel.lofted_lead(ctx, mate, believed, flight + l_windup)
+			var l_set := 0.0
+			if uncontrolled:
+				l_set = SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
+					SimDecision.Action.LOFTED_PASS, SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS,
+						raw_distance, 0.0, false))
 			var lofted_success := SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
 				SimDecision.Action.LOFTED_PASS, l_windup,
-				SimTouch.first_time_aim(ctx.ball.vel, lofted_target - from) if uncontrolled else 1.0)
+				SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), lofted_target - from) if uncontrolled else 1.0)
 			if flagged:
 				lofted_success *= OFFSIDE_DISCOUNT
+				l_set *= OFFSIDE_DISCOUNT
 			# The lofted ball over the top is the other act whose value is the line
 			# it clears, so it gets the same correction as the through ball.
 			# `docs/THE_FOOTBALL.md` 8b.
@@ -604,6 +643,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				"bias": tactics.direct_bias() * LOFTED_BIAS * l_switch * l_length
 					* l_pattern * l_call * l_break,
 			})
+			if uncontrolled:
+				SimDecision.candidates[-1]["set_success"] = l_set
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
 	ctx.tallies.decision.close_behind_gates()
@@ -847,12 +888,18 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	# man cut back to is behind the ball and so onside by construction — but he is
 	# judged rather than assumed, because the passer's belief can be wrong.
 	var flagged := SimReferee.would_be_offside(ctx, player.team, mate.pos)
+	var set_success := 0.0
+	if uncontrolled:
+		set_success = SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
+			SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
+				SimConsts.horizontal_length(point - from), 0.0, false), true)
 	var success := SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
 		SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
 			SimConsts.horizontal_length(point - from), 0.0, uncontrolled), true,
-		SimTouch.first_time_aim(ctx.ball.vel, point - from) if uncontrolled else 1.0)
+		SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), point - from) if uncontrolled else 1.0)
 	if flagged:
 		success *= OFFSIDE_DISCOUNT
+		set_success *= OFFSIDE_DISCOUNT
 	# What it is worth is what *his* shot is worth, not what the grass is. A point
 	# thirteen metres out reads much like any other patch of the D on the map, and
 	# the difference — that he is facing goal and nobody is — is the whole act.
@@ -876,6 +923,8 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		# the same man that `add_passes` may also have offered.
 		"pullback": true,
 	})
+	if uncontrolled:
+		SimDecision.candidates[-1]["set_success"] = set_success
 	SimDecision.keep_parts()
 	SimDecision.keep_factors()
 static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
@@ -1012,9 +1061,13 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 
 	var mate: SimPlayer = ctx.players[best_mate]
 	var distance := SimConsts.horizontal_length(best_point - from)
+	var set_success := 0.0
+	if uncontrolled:
+		set_success = SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
+			SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, false))
 	var success := SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
 		SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled),
-		SimTouch.first_time_aim(ctx.ball.vel, best_point - from) if uncontrolled else 1.0)
+		SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), best_point - from) if uncontrolled else 1.0)
 	var best_xt := ctx.value.xt_at(player.team, best_point, ctx.pitch)
 	var focus := tactics.focus_at(best_point.z, ctx.pitch)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, best_point)
@@ -1035,6 +1088,8 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 		"flight": best_flight,
 		"bias": tactics.direct_bias() * pattern * call,
 	})
+	if uncontrolled:
+		SimDecision.candidates[-1]["set_success"] = set_success
 	SimDecision.keep_parts()
 	SimDecision.keep_factors()
 

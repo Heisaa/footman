@@ -41,7 +41,8 @@ defensive pass ends with a re-watch of the attack.
 | The free kick over the wall | built — whipped with the foot's bend and dipped, so it is up at the wall's heads and down under the bar | `SimSetPiece._plan_free_kick`, `SimStrikeModel.FK_DIP` |
 | The clipped ball that checks | absent — lofted balls carry no backspin (`LOFT_BACKSPIN`) and run on | `SimTouch.LOFT_RUNON_SHARE` |
 | Shielding | built — the hips turned away, worth the body actually between | `SimExecution.play_hold`, `SimMovement`, `SimDuel.shielded` |
-| Backheel, dummy, first-time pass | built | `SimTouch.FIRST_TIME_EASY`, `SimHoldOptions.add_dummy` |
+| Backheel, dummy, first-time pass | built — the aim error grows with the turn and the pace of the ball against the man; passes and shots alike | `SimTouch.first_time_aim`, `SimHoldOptions.add_dummy` |
+| Control it when there is time | built — taking an arriving ball down is priced against the ball he would play once it is under control (no first-time error, the wind-up), less what the wait costs under pressure | `SimDecision.hold_score`, `as_controlled` |
 | Chip the keeper, round him, square it across | built | `SimShotOptions.add_chip`, `_round_the_keeper`, `SQUARE_CONVERT` |
 | Firm pass driven low | built | `DRIVEN_LANE`, `SimBallistics.ground_launch` |
 | Lofted pass, cross | built — landed short so the hops carry the rest; the cross has two flights and picks one | `SimPassOptions.add_passes`, `LOFT_RUNON_SHARE` |

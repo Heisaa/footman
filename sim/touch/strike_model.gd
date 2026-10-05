@@ -30,7 +30,7 @@ static func aim_sigma(ctx: SimContext, player: SimPlayer, skill: float, distance
 	# struck ball stay one model.
 	sigma *= 1.0 + CHALLENGE_AIM * ctx.challenge_on(player)
 	# The strike a challenge rushed (`SimPlayer.rushed`): the share of the
-	# swing he did not get is priced as the hardest first-time ball.
+	# swing he did not get is priced as a first-time ball forced square.
 	sigma *= lerpf(1.0, SimTouch.FIRST_TIME_HARD, player.rushed)
 	sigma *= 1.0 + 0.35 * speed_ratio * speed_ratio
 	sigma *= 1.0 + 0.012 * maxf(distance - 12.0, 0.0)
