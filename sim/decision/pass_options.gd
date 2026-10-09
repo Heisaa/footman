@@ -244,18 +244,26 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# him, is worth the return behind the marker as well as the ball to
 			# feet -- the one-two is one act, and priced as its first half the
 			# ball into the wall lost to a carry every time (`wall-pass`).
-			gain = maxf(gain, SimExecution.one_two_gain(ctx, player, mate, tactics))
+			var one_two := SimExecution.one_two_gain(ctx, player, mate, tactics)
+			var for_the_return := one_two > gain
+			gain = maxf(gain, one_two)
 			var length_bias := 1.0 / (1.0 + raw_distance * 0.21) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			# The prior is football's pass-length distribution, which is about
 			# circulation. A ball played for the shot -- the square ball, the
 			# cut-back from the byline -- is priced by the shot it buys, and at
 			# 0.27 for thirteen metres the cut-back lost to a one-metre carry
-			# every time the winger reached the line (51).
-			if for_a_shot:
+			# every time the winger reached the line (51). The ball into the
+			# wall is priced by the return it buys, and at 0.27 for ten metres
+			# lost to a one-metre carry the same way (`wall-pass`).
+			if for_a_shot or for_the_return:
 				length_bias = maxf(length_bias, SHOT_PASS_LENGTH)
 			var call := SimPassModel.call_bias(ctx, mate)
 			var give_go := SimPassModel.give_and_go_bias(ctx, player, mate_id)
+			# A pattern's nudge on the ball to the man it sent: the one-two's
+			# return and the ball round the outside to the overlap are both on
+			# the floor, and only the lofted ball carried it.
+			var pattern := SimPatterns.pass_bias(ctx, player, mate_id, lead)
 			var touch := SimPassModel.receiver_touch(ctx, player, mate, lead, travel + windup,
 				SimPassModel.meeting_pace(mate, pace, into_space))
 			SimDecision.note_factor(SimAblation.F_FOCUS, gain - arrival - xt)
@@ -265,6 +273,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			SimDecision.note_factor(SimAblation.F_SECURE, secure)
 			SimDecision.note_factor(SimAblation.F_CALL, call)
 			SimDecision.note_factor(SimAblation.F_GIVE_GO, give_go)
+			SimDecision.note_factor(SimAblation.F_PATTERN, pattern)
 			SimDecision.note_factor(SimAblation.F_TOUCH, touch)
 			SimDecision.candidates.append({
 				"action": SimDecision.Action.GROUND_PASS,
@@ -283,7 +292,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				"pace": pace,
 				# Football's pass-length distribution is heavily short. Without
 				# this the engine plays a Hollywood ball every time.
-				"bias": tactics.retention_bias() * length_bias * secure * call * give_go * touch * layoff,
+				"bias": tactics.retention_bias() * length_bias * secure * call * give_go * touch * layoff
+					* pattern,
 			})
 			if uncontrolled:
 				# Controlled, it is no longer a layoff.
@@ -354,6 +364,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 						ctx.pitch.target_goal(player.team))
 					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT
 						* ctx.config.shot_appetite_at(d_xg))
+				d_gain = maxf(d_gain, one_two)
 				SimDecision.note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
 				SimDecision.note_factor(SimAblation.F_ARRIVAL, d_arrival)
 				SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
@@ -378,7 +389,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					# harder first touch, and `receiver_touch` prices it at the
 					# pace it arrives.
 					"bias": tactics.retention_bias() * length_bias * secure * call
-						* give_go * d_touch * layoff,
+						* give_go * d_touch * layoff * pattern,
 				}
 				if curl != 0.0:
 					driven_ball["curl"] = curl
@@ -446,7 +457,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			if not SimOffBall.is_running_in_behind(ctx, mate) or is_inf(going.x):
 				going = believed + mate.vel * 0.4 \
 					+ Vector3(attack_dir, 0.0, 0.0) * lerpf(7.0, 16.0, tactics.directness)
-			var target := SimPassModel.behind_aim(ctx, player, mate, from, believed, going, tactics)
+			var target := SimPassModel.behind_aim(ctx, player, mate, from, believed, going, tactics,
+				uncontrolled)
 			# A ball in behind has to go in behind somebody, and nothing here ever
 			# asked. The gates in front of this are all about the receiver -- is he
 			# a runner, is he moving, is he close enough -- and none of them looks
@@ -557,7 +569,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					# same mismatch the carry had between its scored touch and
 					# its played one, in the other half of the decision layer.
 					"pace": t_pace,
-					"bias": tactics.direct_bias() * t_length * t_call * brk * t_touch,
+					"bias": tactics.direct_bias() * t_length * t_call * brk * t_touch
+						* SimPatterns.pass_bias(ctx, player, mate_id, target),
 				})
 				if float(t_bend["curl"]) != 0.0:
 					SimDecision.candidates[-1]["curl"] = t_bend["curl"]

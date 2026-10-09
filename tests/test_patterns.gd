@@ -13,6 +13,7 @@ func run() -> void:
 	_cloning_a_plan_does_not_share_counts()
 	_patterns_fire_and_are_all_resolved()
 	_a_pattern_biases_a_pass_toward_its_runner()
+	_the_ball_on_the_floor_carries_the_nudge()
 	_keeper_plays_short_is_honoured()
 	_presets_carry_recognisable_moves()
 
@@ -104,6 +105,42 @@ func _a_pattern_biases_a_pass_toward_its_runner() -> void:
 	# And it moves the runner.
 	check(SimPatterns.movement_override(ctx, runner) != Vector3.INF, "the runner is given a target")
 	check(SimPatterns.movement_override(ctx, carrier) == Vector3.INF, "nobody else is")
+
+
+## The one-two's return and the ball round the outside to the overlap are balls
+## along the floor: the nudge reaches the ground pass to the runner, not only the
+## lofted ball. And the ball into the wall is priced by the return it buys.
+func _the_ball_on_the_floor_carries_the_nudge() -> void:
+	var opts := SimRunner.Options.new()
+	opts.seed_value = 4001
+	opts.scenario = SimScenarios.by_name("wall-pass")
+	var ctx := SimRunner.build(opts).ctx
+	var man := ctx.players[ctx.ball.last_touch_player]
+	var wall: SimPlayer = null
+	for pid in ctx.team_players[man.team]:
+		if ctx.players[pid].role == SimRole.ST and ctx.players[pid].on_pitch:
+			wall = ctx.players[pid]
+	var into_wall := func() -> Dictionary:
+		for c in SimDecision.options_for(ctx, man):
+			if int(c["action"]) == SimDecision.Action.GROUND_PASS and int(c["target"]) == wall.id \
+					and not c.has("driven"):
+				return c
+		return {}
+	var plain: Dictionary = into_wall.call()
+	check(not plain.is_empty(), "the ball into the wall is on the list")
+	if plain.is_empty():
+		return
+	check_near(float(plain["gain"]), SimExecution.one_two_gain(ctx, man, wall, ctx.tactics(man.team)), 1e-5,
+		"and is worth the return it buys")
+	var pattern := SimPattern.new(SimPattern.Kind.THIRD_MAN_RUN, 0.8)
+	ctx.pattern_runs.append({
+		"kind": pattern.kind, "team": man.team, "runner": wall.id, "with": man.id,
+		"target": wall.pos, "fired": ctx.tick_index,
+		"expires": ctx.tick_index + 240, "pattern": pattern,
+	})
+	var nudged: Dictionary = into_wall.call()
+	check_near(float(nudged["bias"]) / float(plain["bias"]), 1.8, 1e-3,
+		"a live pattern raises the ground ball to its runner")
 
 
 func _keeper_plays_short_is_honoured() -> void:

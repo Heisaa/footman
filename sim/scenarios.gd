@@ -1512,6 +1512,11 @@ static func wall_pass() -> SimScenario:
 			_face(mid, ctx.pitch.target_goal(team))
 			st.pos = at + Vector3(dir * 10.0, 0.0, 4.0)
 			_face(st, at)
+			# Showing for it, committed: left to the assignment loop he set off
+			# on a box run on tick three, the ball offered him was led fourteen
+			# metres into space past the blocker, and there was no wall to
+			# bounce it off. See `SimOffBall.plant`.
+			SimOffBall.plant(ctx, st, SimOffBall.SHOW, st.pos - Vector3(dir * 1.5, 0.0, 0.0), 3.0)
 			var blocker := _nearest_outfielder(ctx, SimConsts.other_team(team), at)
 			if blocker != null:
 				blocker.pos = at + Vector3(dir * 4.0, 0.0, 0.0)

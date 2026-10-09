@@ -406,6 +406,10 @@ func _a_harder_strike_finds_less_of_the_frame() -> void:
 	var ft := SimStrikeModel.on_target(ctx, from, aim, 0.05 * SimTouch.FIRST_TIME_HARD,
 		SimTouch.SHOT_ELEVATION_SPREAD)
 	check_less(ft, set_strike, "a first-time ball forced square finds less of the frame")
+	var p := ctx.players[0]
+	check_near(SimTouch.volley_sigma(p, SimConsts.BALL_RADIUS), 1.0, 1e-6, "a ball at rest is no volley")
+	check_near(SimTouch.volley_power(SimConsts.BALL_RADIUS), 1.0, 1e-6, "and adds no pace")
+	check_greater(SimTouch.volley_sigma(p, SimConsts.BALL_RADIUS + 0.4), 1.0, "a ball off the grass is")
 
 
 ## The run-worth-waiting-for lookahead moves the defence and puts it back

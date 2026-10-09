@@ -549,6 +549,13 @@ static func near_segment(point: Vector3, a: Vector3, b: Vector3, radius: float, 
 ## (`SimPatterns._try_one_two`, which then runs it). `ONE_TWO_RETURN` is the
 ## share of it the return is expected to deliver, and `ONE_TWO_TIME` how long
 ## after the first ball the return lands, for the contest at that point.
+##
+## The return is a ball to a runner, and is worth what any ball to a runner is:
+## the grass and the run he arrives on it with (`SimPassModel.arrival_gain`),
+## here the passer's own, from where he stands through the point beyond his
+## marker. Priced as the grass alone, the return two metres past the wall read
+## below the ball to the wall's feet (0.017 against 0.043 in `wall-pass`), so
+## the act was never worth more than its first half.
 const ONE_TWO_RETURN := 0.6
 const ONE_TWO_TIME := 1.6
 
@@ -568,7 +575,9 @@ static func one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, ta
 	var target := ctx.pitch.clamp_to_pitch(Vector3(player.pos.x + dir * SimPatterns.ONE_TWO_AHEAD, 0.0,
 		player.pos.z + signf(player.pos.z - marker.pos.z) * 3.0), 1.5)
 	var back := ctx.value.control_at_time(ctx, target, player.team, ONE_TWO_TIME, -1)
-	return ctx.value.xt_at(player.team, target, ctx.pitch) * back * ONE_TWO_RETURN
+	var worth := ctx.value.xt_at(player.team, target, ctx.pitch) \
+		+ SimPassModel.arrival_gain(ctx, player.team, target, player.pos, player, ONE_TWO_TIME)
+	return worth * back * ONE_TWO_RETURN
 
 
 ## The body's charge on a carry along `dir`: the hips' (`SimStrikeModel.facing_control`),

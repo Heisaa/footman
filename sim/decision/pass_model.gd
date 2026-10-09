@@ -144,7 +144,7 @@ static func behind_pace(ctx: SimContext, distance: float, mate: SimPlayer) -> fl
 ## the candidate's terms are then recomputed off the aim that came out -- so the
 ## ball that is scored is the ball that is struck.
 static func behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from: Vector3,
-		believed: Vector3, going: Vector3, tactics: SimTactics) -> Vector3:
+		believed: Vector3, going: Vector3, tactics: SimTactics, first_time: bool = false) -> Vector3:
 	var to_run := SimConsts.horizontal(going - believed)
 	var span := to_run.length()
 	if span < 0.5:
@@ -160,11 +160,18 @@ static func behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from
 	# two rounds of the loop settle it, `reach_in` is the flat-out run because
 	# chasing a ball rolled past you is one, and `pass_success` still prices
 	# everyone else who can get there.
+	#
+	# He runs through the wind-up as well. The ball leaves the boot that much
+	# after the decision and he is already going, so the meeting is solved over
+	# the wind-up and the flight together; solved over the flight alone, the
+	# runner met a ball arriving at nine metres a second a median 1.7 m to the
+	# side of where he was, outside his reach (24).
 	var aim := going
 	for _i in 2:
 		var d := SimConsts.horizontal_length(aim - from)
 		var travel := ctx.ballistics.ground_travel_time(d,
-			ctx.ballistics.ground_pass_speed(d, behind_pace(ctx, d, mate), ctx.env), ctx.env)
+			ctx.ballistics.ground_pass_speed(d, behind_pace(ctx, d, mate), ctx.env), ctx.env) \
+			+ SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, d, 0.0, first_time)
 		aim = believed + dir * SimValueField.reach_in(mate, to_run, travel)
 	# And short of the goalkeeper's collect. The meeting point of a deep run
 	# lands happily where the keeper arrives first -- probed, the aim sat
@@ -215,7 +222,13 @@ static func keep_in_play(ctx: SimContext, point: Vector3) -> Vector3:
 ## as he can physically get in the time the ball is in flight, and no further --
 ## `pass_success` still has to be convinced he beats everyone else there, so an
 ## optimistic lead is priced rather than believed.
-static func lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
+##
+## `runs_on` is for a man running in behind: he does not stop at his run point,
+## so the lead is not capped there -- `behind_aim`'s rule. Capped, a ball over
+## the top whose flight outlasted the run was dropped where the run ended and
+## he arrived there first. A ball to feet keeps the cap.
+static func lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float,
+		runs_on: bool = false) -> Vector3:
 	var dest := SimOffBall.destination_for(ctx, mate)
 	if is_inf(dest.x):
 		return believed + mate.vel * travel * 0.6
@@ -223,7 +236,8 @@ static func lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, trav
 	var span := to_dest.length()
 	if span < 0.5:
 		return believed + mate.vel * travel * 0.6
-	return believed + to_dest / span * minf(span, _run_reach(ctx, mate, to_dest, travel))
+	var reach := _run_reach(ctx, mate, to_dest, travel)
+	return believed + to_dest / span * (reach if runs_on else minf(span, reach))
 
 
 ## Where a long ball in the air is dropped for its man: at his feet, halfway
@@ -236,7 +250,7 @@ const LOFTED_LEADS := [0.0, 0.5, 1.0]
 
 
 static func lofted_lead(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float) -> Vector3:
-	var far := lead_point(ctx, mate, believed, travel)
+	var far := lead_point(ctx, mate, believed, travel, SimOffBall.is_running_in_behind(ctx, mate))
 	var best := Vector3.INF
 	var best_own := -1.0
 	for share in LOFTED_LEADS:

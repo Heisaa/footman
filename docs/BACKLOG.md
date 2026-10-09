@@ -69,16 +69,19 @@ Most of the list comes from four causes, so they go first:
    balls now drop where he wins it (`SimPassModel.lofted_lead`): arrival 0.19 -> 0.39.
    It still loses: a 38 m ball lands in tolerance 47% of the time and the
    aerial term charges a header on a ball he would chest down -- the pass
-   model's calibration, 24. The one-two is now priced as one act
-   (`SimExecution.one_two_gain`), and `wall-pass` did not move (25%): the ball into the
-   wall is priced at 0.06 with the marker 1.6 m off the lane four metres
-   away. That lane cut is 24 again -- or the drill's geometry; check it first.
+   model's calibration, 24. The one-two is priced as one act
+   (`SimExecution.one_two_gain`): the return counts the passer's run onto it
+   (`arrival_gain`), and a ball played for the return is out of the length
+   prior, as the cut-back is. The ground ball to a pattern's runner carries
+   the pattern's nudge (`SimPatterns.pass_bias`), which only the lofted ball
+   had. In `wall-pass` the striker now shows for it (`SimOffBall.plant`); left
+   alone he set off on a box run on tick three. At clock 10 the ball into the
+   wall is now 3%, 23% and 20% of the first three decisions (from 0%), and
+   the bench still reads 8-10%: the carry beats the marker, and the wall is
+   free, so he takes it down before returning it (the composed receive).
 
 **What the order left: 24**, now built where balls are played (proposal 6).
-The switch, the one-two and the build-up all end at the pass model's
-success; the one-two still loses in `wall-pass` (the ball into the wall at
-0.14 against 0.59 played) with the lane priced honestly, so check the
-drill's geometry and `SimExecution.one_two_gain` next.
+The switch and the build-up end at the pass model's success.
 
 ## Open proposals
 
@@ -141,16 +144,21 @@ drill's geometry and `SimExecution.one_two_gain` next.
    (was about 12%) where the model says 5-8%; in matches the ball into space
    stays calibrated.
    Left:
-   - **The bottom of every kind is still harsh, and now it is the lane.**
-     Explored ground balls priced 0.05 arrive 31%, 0.18 arrive 44%, 0.33
-     arrive 51%. A ball to feet is contested where the receiver meets it
-     (`SimPassModel.meeting`), and its `space` is now ordered at the bottom
-     (0.04-0.63 said, 17-30% arrived); a ball into space was close already
-     (0.49/0.48, 0.77/0.72, 0.90/0.76, `run_on` included). What is left low
-     is the lane (per defender 0.49/0.44 first touch, 0.71/0.59, 0.85/0.71,
-     `tools/_lane_trace_probe.gd` traces one). The meeting point sits inside
-     the lane's span, so a defender there may be charged by both. The
-     probe's `e_*` columns are `space`'s pieces as the engine priced them.
+   - **The bottom of a ball to feet is mostly the wrong man of ours.**
+     Explored balls to feet priced 0.04 arrive 31% and 0.17 arrive 37%,
+     but a tenth of those reach another of ours, the target a median 25-30 m
+     from the ball: the model prices the target taking it. Against the target
+     alone (`outcome` `target`, 25 matches at 0f8edc4) the bottom is mildly
+     harsh (0.04/0.22, 0.17/0.25, 0.34/0.38) and the rest generous (0.48/0.40,
+     0.63/0.54, 0.77/0.67, 0.92/0.81). Open: whether a ball the side keeps
+     through another man is the pass the model should price. The lane is not
+     the bottom: per defender, unconditioned, it reads 0.31-0.43 said against
+     38-42% touched at every distance from the end, and the men 2-4 m short of
+     it, where the meeting point overlaps the lane, 0.42 against 38% -- no
+     double charge to remove. Per pass it is generous above 0.6 (0.71 said,
+     48% untouched; 0.88, 64%). A ball into space was close already
+     (0.49/0.48, 0.77/0.72, 0.90/0.76, `run_on` included). The probe's `e_*`
+     columns are `space`'s pieces as the engine priced them.
    - **First-time balls** are priced with the aim error the strike has
      (`SimTouch.first_time_aim` in `pass_success`/`lofted_success`); played,
      0.71 said and 79% arrived to feet against 0.75/82% controlled. About half
@@ -160,10 +168,10 @@ drill's geometry and `SimExecution.one_two_gain` next.
    - **A mis-struck ball is not chased down**: safe-rated balls to feet lost
      at the far end are the badly struck ones (1.7 m off line against 1.0),
      and the receiver ends a median 1.2 m from a ball in flight two seconds.
-   - **The through ball's runner is a stride to the side** of a ball arriving
+   - **The through ball's runner was a stride to the side** of a ball arriving
      at nine metres a second (median 1.7 m, outside his reach); only a
-     quarter get within two metres of their aim at all. `behind_aim` solves
-     the meeting point without the wind-up.
+     quarter got within two metres of their aim. `behind_aim` now solves the
+     meeting over the wind-up and the flight; not yet re-measured.
    - On 15% of ground passes the receiver is not his side's chaser for most of
      the flight, because another man is 1.4-2 s nearer the ball's path.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
@@ -201,13 +209,6 @@ wanted.
 
 ### Faults found and not fixed
 
-- A ball at rest counts as a sixth of a volley: `SimTouch.volley_sigma` reads
-  the ball's centre height, `BALL_RADIUS` included, so every shot off the
-  grass pays about 7% more aim error and its price mirrors it.
-
-- `SimPassModel.lead_point` caps the lead at the destination of a committed run,
-  so a lofted ball over the top whose flight outlasts the run is under-led. Same
-  fix as `SimPassModel.behind_aim`'s meeting-point loop; keep the cap for the ball to feet.
 - `SET_PASS_SUCCESS` is a flat 0.62 estimate, not the scored pass.
 - `line_broken` corrects the through ball only; the lofted ball measured worse
   with it.
@@ -226,7 +227,7 @@ check or an audit category; watch its bookmark before building on it.
   `build-up` keeping it with passes of 25 m or less, both curl rows, a header
   on the left corner (29).
 - **Rare, 12-38%**: the long diagonal (`switch` 12%), a shot from range (12%),
-  the one-two (`wall-pass` 38%), the ball round the outside to the overlap
+  the one-two (`wall-pass` 8%), the ball round the outside to the overlap
   (12%), a first-time finish off the pull-back (12%), chipping or rounding
   the keeper (`1v1-onrushing` 12%; read 0 until the tally counted them played).
 - **`3v2` loses the ball**: 80-85% of 40 trials `lost`, a shot in 2-10%, with

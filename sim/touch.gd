@@ -861,18 +861,23 @@ const VOLLEY_POWER := 1.12
 const SHOT_ELEVATION_SPREAD := 1.6
 
 
-## What meeting the ball `height` off the grass multiplies a shot's aim error
+## How far toward a full volley a ball at centre height `ball_y` is: its
+## underside off the grass, over `VOLLEY_FULL`. A ball at rest is 0.
+static func volley_lift(ball_y: float) -> float:
+	return clampf((ball_y - SimConsts.BALL_RADIUS) / VOLLEY_FULL, 0.0, 1.0)
+
+
+## What meeting a ball at centre height `ball_y` multiplies a shot's aim error
 ## by, and its pace: an ankle-high half-volley is nearly the ordinary shot and
 ## one at thigh height the spectacular one. The strike pays both and the
 ## decision prices them (`SimShotOptions.add_shot`).
-static func volley_sigma(player: SimPlayer, height: float) -> float:
-	var lift: float = clampf(height / VOLLEY_FULL, 0.0, 1.0)
+static func volley_sigma(player: SimPlayer, ball_y: float) -> float:
 	var skill: float = lerpf(1.0, 0.45, player.attrs.technique)
-	return lerpf(1.0, VOLLEY_SIGMA * skill + (1.0 - skill), lift)
+	return lerpf(1.0, VOLLEY_SIGMA * skill + (1.0 - skill), volley_lift(ball_y))
 
 
-static func volley_power(height: float) -> float:
-	return lerpf(1.0, VOLLEY_POWER, clampf(height / VOLLEY_FULL, 0.0, 1.0))
+static func volley_power(ball_y: float) -> float:
+	return lerpf(1.0, VOLLEY_POWER, volley_lift(ball_y))
 
 
 ## The pace a shot leaves the boot at, before the error: the power over the
@@ -941,7 +946,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	# Scaled by height off the grass so an ankle-high half-volley is nearly the
 	# ordinary shot and one at thigh height is the spectacular one, and by
 	# `technique`, because that is the attribute the act is famous for needing.
-	var lift: float = clampf(ctx.ball.pos.y / VOLLEY_FULL, 0.0, 1.0)
+	var lift := volley_lift(ctx.ball.pos.y)
 	if lift > 0.0:
 		sigma *= volley_sigma(player, ctx.ball.pos.y)
 		speed *= volley_power(ctx.ball.pos.y)
