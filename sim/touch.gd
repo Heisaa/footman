@@ -856,6 +856,23 @@ static func chip_flight(distance: float) -> float:
 const VOLLEY_FULL := 0.75
 const VOLLEY_SIGMA := 1.9
 const VOLLEY_POWER := 1.12
+## How much wider the error goes up and down than across, for a shot: the goal
+## is 7.32 m wide and 2.44 m high, and most missed shots miss over the bar.
+const SHOT_ELEVATION_SPREAD := 1.6
+
+
+## What meeting the ball `height` off the grass multiplies a shot's aim error
+## by, and its pace: an ankle-high half-volley is nearly the ordinary shot and
+## one at thigh height the spectacular one. The strike pays both and the
+## decision prices them (`SimShotOptions.add_shot`).
+static func volley_sigma(player: SimPlayer, height: float) -> float:
+	var lift: float = clampf(height / VOLLEY_FULL, 0.0, 1.0)
+	var skill: float = lerpf(1.0, 0.45, player.attrs.technique)
+	return lerpf(1.0, VOLLEY_SIGMA * skill + (1.0 - skill), lift)
+
+
+static func volley_power(height: float) -> float:
+	return lerpf(1.0, VOLLEY_POWER, clampf(height / VOLLEY_FULL, 0.0, 1.0))
 
 
 ## The pace a shot leaves the boot at, before the error: the power over the
@@ -926,15 +943,14 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	# `technique`, because that is the attribute the act is famous for needing.
 	var lift: float = clampf(ctx.ball.pos.y / VOLLEY_FULL, 0.0, 1.0)
 	if lift > 0.0:
-		var skill: float = lerpf(1.0, 0.45, player.attrs.technique)
-		sigma *= lerpf(1.0, VOLLEY_SIGMA * skill + (1.0 - skill), lift)
-		speed *= lerpf(1.0, VOLLEY_POWER, lift)
+		sigma *= volley_sigma(player, ctx.ball.pos.y)
+		speed *= volley_power(ctx.ball.pos.y)
 		vel = ctx.ballistics.solve_direct(ctx.ball.pos, aim_point, speed, ctx.env, spin) \
 			if not chip else vel
 		ctx.tallies.touch.volleys_struck += 1 if lift > 0.35 else 0
 	# Elevation is the harder axis: the goal is 7.32 m wide and 2.44 m high, and
 	# most missed shots miss over the bar rather than round the post.
-	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, player.attrs.finishing), 1.6)
+	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, player.attrs.finishing), SHOT_ELEVATION_SPREAD)
 
 	var from := ctx.ball.pos
 	apply(ctx, player, SimTelemetry.Touch.SHOT, vel, spin, -1, {"first_time": first_time})

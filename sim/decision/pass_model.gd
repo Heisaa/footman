@@ -769,8 +769,56 @@ const LANE_POSITION := 0.08
 ## The aerial branch keeps its own version and should: `lofted_success`'s
 ## `aerial` term is whether he wins the header, and losing a header is the other
 ## side heading it, which is exactly the pass failing to arrive.
-static func receiver_touch(receiver: SimPlayer) -> float:
-	return lerpf(0.72, 0.99, receiver.attrs.first_touch)
+##
+## It was `lerpf(0.72, 0.99, first_touch)`: the man's skill and nothing about
+## the ball or the moment. Now it is the touch the reception will take
+## (`SimReceive.touch_quality` at `touch_difficulty`), at the pace the ball
+## arrives against him and with the time he will have once it does
+## (`receiver_time`), and what a poor touch costs is charged by that time: in
+## open grass a heavy touch runs a metre further and he collects it, so only
+## `SimDecision.CARRY_SKILL_FLOOR` of the loss is charged -- the carry's own
+## rule -- and on a man about to be closed down all of it is. So the free man
+## is the one worth finding, a firm ball is dearer to give to a poor receiver,
+## and the driven ball pays for its pace here rather than through a flat tax.
+## The most a touch can take off the ball's worth: `TOUCH_LOSS` at a quality of
+## zero on a man shut down, the old floor of 0.72.
+const TOUCH_LOSS := 0.28
+## Past this an opponent cannot be the first to the receiver inside
+## `SimContext.TIME_OPEN` of the arrival.
+const RECEIVER_TIME_RANGE := 30.0
+
+
+static func receiver_touch(ctx: SimContext, passer: SimPlayer, receiver: SimPlayer, point: Vector3,
+		arrive: float, pace: float) -> float:
+	var closed := SimContext.closed_by_time(receiver_time(ctx, passer, point, arrive))
+	var skill: float = receiver.attrs.first_touch * lerpf(0.75, 1.0, receiver.attrs.technique)
+	var quality := SimReceive.touch_quality(skill, SimReceive.touch_difficulty(pace, 0.0, 0.0, closed))
+	return 1.0 - TOUCH_LOSS * (1.0 - quality) * lerpf(SimDecision.CARRY_SKILL_FLOOR, 1.0, closed)
+
+
+## The time the receiver will have once the ball reaches `point`, `arrive`
+## seconds after the decision: the first opponent the passer knows of who can
+## be on him there, less the ball's journey. `SimContext.time_free`'s question,
+## asked of the arrival.
+static func receiver_time(ctx: SimContext, passer: SimPlayer, point: Vector3, arrive: float) -> float:
+	var soonest := INF
+	for oid in ctx.opponent_ids(passer.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch:
+			continue
+		var seen := SimPerception.believed_pos(ctx, passer, o)
+		if SimConsts.horizontal_length(seen - point) > RECEIVER_TIME_RANGE:
+			continue
+		soonest = minf(soonest, SimValueField.time_to_arrive_from(o, seen, point, o.reaction))
+	return soonest - arrive
+
+
+## The pace the ball meets him at: a man running onto a ball in space takes it
+## at the difference between the two.
+static func meeting_pace(receiver: SimPlayer, pace: float, into_space: bool) -> float:
+	if not into_space:
+		return pace
+	return absf(pace - SimConsts.horizontal_length(receiver.vel))
 
 
 ## How far off a pass can land and still be a pass. A longer ball gives the

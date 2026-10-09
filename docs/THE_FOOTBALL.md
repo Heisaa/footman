@@ -19,6 +19,7 @@ defensive pass ends with a re-watch of the attack.
 | Behaviour | | Where |
 |---|---|---|
 | Pass to feet, aimed a step to the free side of the marker | built | `SimPassOptions.add_passes`, `FREE_SIDE_STEP` |
+| Find the free man, at a weight he can take | built — the receiver's touch is priced at the pace the ball meets him and the time he will have once it arrives; a poor touch costs little in open grass and all of it on a man about to be closed. The roller and the driven ball are the two weights | `SimPassModel.receiver_touch`, `receiver_time`, `SimReceive.touch_difficulty` |
 | Through ball in behind | built | `SimPassOptions.add_passes`, `SimPassModel.behind_aim` |
 | Shot, with a chosen placement | built | `SimShotOptions.add_shot`, `SimShotOptions.pick_shot_aim` |
 | A shot later is priced against the defence then | built — the shot a carry or a setting touch leads to is scored with the blockers and the pressure that will have closed by the time it is struck, so the chance on offer is taken rather than carried into two men | `SimShotOptions.expected_goals` (`delay`), `_pressure_after` |
@@ -27,6 +28,7 @@ defensive pass ends with a re-watch of the attack.
 | Knock past a man, and race him | built — at any pace, past either shoulder, sized by the run he can make | `_add_burst`, `stride_run`, `_meet_ball` |
 | Hold — the settling touch | built | `SimHoldOptions.add_hold`, `SimExecution.play_hold` |
 | The dwell — a free man keeps it a beat and looks again | built | `SimDecision.scan_gain` |
+| Time on the ball, read as time | built — how soon the first opponent he knows of can reach him, beside the man on him now; the take-down, the dwell, the cost of a wait and the run worth waiting for read it. A man he has not looked for is late in his reckoning | `SimContext.time_free`, `closed_on` |
 | Orient before the act | built — a price, and a gate, because the price alone loses to the shot appetite | `readiness`, `_apply_set_damp`, `SET_STRIKE_FLOOR` |
 | First touch, and the turn | built | `SimReceive.first_touch` |
 | Receive on the half-turn | built — the hips opened while the ball travels | `SimMovement.orient_receiver`, `SimPlayer.look_target` |
@@ -41,7 +43,7 @@ defensive pass ends with a re-watch of the attack.
 | The free kick over the wall | built — whipped with the foot's bend and dipped, so it is up at the wall's heads and down under the bar | `SimSetPiece._plan_free_kick`, `SimStrikeModel.FK_DIP` |
 | The clipped ball that checks | absent — lofted balls carry no backspin (`LOFT_BACKSPIN`) and run on | `SimTouch.LOFT_RUNON_SHARE` |
 | Shielding | built — the hips turned away, worth the body actually between | `SimExecution.play_hold`, `SimMovement`, `SimDuel.shielded` |
-| Backheel, dummy, first-time pass | built — the aim error grows with the turn and the pace of the ball against the man; passes and shots alike | `SimTouch.first_time_aim`, `SimHoldOptions.add_dummy` |
+| Backheel, dummy, first-time pass | built — the aim error grows with the turn and the pace of the ball against the man; passes and shots alike, and the shot prices it as the share of the frame the strike still finds, volleys included | `SimTouch.first_time_aim`, `SimStrikeModel.on_target`, `SimHoldOptions.add_dummy` |
 | Control it when there is time | built — taking an arriving ball down is priced against the ball he would play once it is under control (no first-time error, the wind-up), less what the wait costs under pressure | `SimDecision.hold_score`, `as_controlled` |
 | Chip the keeper, round him, square it across | built | `SimShotOptions.add_chip`, `_round_the_keeper`, `SQUARE_CONVERT` |
 | Firm pass driven low | built | `DRIVEN_LANE`, `SimBallistics.ground_launch` |

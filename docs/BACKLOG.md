@@ -201,6 +201,10 @@ wanted.
 
 ### Faults found and not fixed
 
+- A ball at rest counts as a sixth of a volley: `SimTouch.volley_sigma` reads
+  the ball's centre height, `BALL_RADIUS` included, so every shot off the
+  grass pays about 7% more aim error and its price mirrors it.
+
 - `SimPassModel.lead_point` caps the lead at the destination of a committed run,
   so a lofted ball over the top whose flight outlasts the run is under-led. Same
   fix as `SimPassModel.behind_aim`'s meeting-point loop; keep the cap for the ball to feet.
@@ -399,6 +403,9 @@ much of the match they touch; each is a mechanism, not a tuning.
    - **The trivela is offered more than the inside bend** (707 against 371 in
      the checks): its only price is `TRIVELA_CONTROL`, while
      `TRIVELA_SIGMA`'s wider aim is not in `expected_goals`.
+     `SimStrikeModel.on_target` now prices the first-time and the volley's
+     wider aim as a ratio; the trivela's could be the same, with
+     `TRIVELA_CONTROL` retired on shots.
    - **The cross's swing is the foot's**, misread by everyone now, never
      chosen: an in- or outswinger priced by where it meets the keeper wants the
      cross's price first (24, 29).

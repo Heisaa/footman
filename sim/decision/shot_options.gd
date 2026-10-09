@@ -26,11 +26,6 @@ extends RefCounted
 const SET_STRIKE_FLOOR := 0.25
 
 
-## The prior on striking an arriving ball rather than taking it down first. A
-## shot taken down is priced without it (`set_bias`).
-const FIRST_TIME_SHOT_BIAS := 0.6
-
-
 static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	var from := ctx.ball.pos
@@ -87,11 +82,25 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		== SimAttributes.FOOT_RIGHT else -1.0
 	var technique := clampf(player.attrs.technique, 0.0, 1.0)
 	var meant: float = SimStrikeModel.SHOT_CURL_BENT * technique * foot_sign
-	var speed := SimTouch.shot_speed(player, power, line)
+	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
 	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, distance, power, first_time)
-	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
-		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line) \
+	# The strike's aim error, as `SimTouch.shot` will charge it: a first-time
+	# ball by the turn and pace it needs (`first_time_aim`), a ball met off the
+	# grass by its height (`volley_sigma`). `expected_goals` is calibrated on
+	# shots as football takes them and reads none of this, so what these make
+	# harder is priced as the share of the frame the strike still finds against
+	# the same shot set (`SimStrikeModel.on_target`). It replaces a flat 0.6 on
+	# every first-time shot, which charged a layoff struck back up its own line
+	# the same as a ball forced square at pace.
+	var set_sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
+		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
+	var sigma := set_sigma * SimTouch.volley_sigma(player, from.y) \
 		* (SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), line) if first_time else 1.0)
+	var struck := 1.0
+	if sigma > set_sigma:
+		struck = SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD) \
+			/ maxf(SimStrikeModel.on_target(ctx, from, aim, set_sigma, SimTouch.SHOT_ELEVATION_SPREAD), 1e-3)
+		quality *= clampf(struck, 0.0, 1.0)
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var straight_blockers := shot_blockers(ctx, player, from, aim)
 	var straight_beat := maxf(SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
@@ -146,8 +155,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		# and the carry is what got played.
 		# `shot_appetite` is 1.0 at real time and only leaves it under compression:
 		# see `SimMatchConfig`, "the compressed match's scoring fit".
-		"bias": lerpf(0.75, 1.25, tactics.directness) * (FIRST_TIME_SHOT_BIAS if first_time else 1.0)
-			* ctx.config.shot_appetite_at(quality),
+		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality),
 		"power": power,
 	})
 	if curl != 0.0:
@@ -156,12 +164,12 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 			SimDecision.candidates[-1]["trivela"] = true
 	# The same shot struck once he has it under control, which is what taking
 	# it down defers to (`SimDecision.hold_score`): with a wind-up the bodies in
-	# front of him can read, and without the first-time prior.
+	# front of him can read, and the set strike's aim.
 	if first_time:
 		var set_xg := expected_goals(ctx, player, from, aim, false)
 		var ft_xg := expected_goals(ctx, player, from, aim, true)
-		SimDecision.candidates[-1]["set_success"] = minf(quality * set_xg / maxf(ft_xg, 1e-4), 0.92)
-		SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / FIRST_TIME_SHOT_BIAS
+		SimDecision.candidates[-1]["set_success"] = minf(
+			quality / maxf(struck, 1e-3) * set_xg / maxf(ft_xg, 1e-4), 0.92)
 	SimDecision.keep_factors()
 
 
@@ -376,6 +384,19 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 	if off_line < CHIP_KEEPER_OUT:
 		return
 	var quality := _chip_quality(ctx, player, from, goal, off_line)
+	# Chipped first time, the same price as the driven shot's (`add_shot`).
+	var struck := 1.0
+	if first_time:
+		var line := goal - from
+		var set_sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
+			SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
+		var at := Vector3(goal.x, ctx.pitch.goal_height * 0.5, 0.0)
+		struck = clampf(SimStrikeModel.on_target(ctx, from, at,
+			set_sigma * SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), line),
+			SimTouch.SHOT_ELEVATION_SPREAD)
+			/ maxf(SimStrikeModel.on_target(ctx, from, at, set_sigma, SimTouch.SHOT_ELEVATION_SPREAD), 1e-3),
+			0.0, 1.0)
+		quality *= struck
 	if quality < 0.02:
 		return
 	ctx.tallies.decision.note_rare(SimDecisionTally.RARE_CHIP, false)
@@ -391,12 +412,11 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 		"gain": 1.0,
 		"loss": loss,
 		"first_time": first_time,
-		"bias": lerpf(0.75, 1.25, tactics.directness) * (FIRST_TIME_SHOT_BIAS if first_time else 1.0)
-			* ctx.config.shot_appetite_at(quality),
+		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality),
 		"power": 0.4,
 	})
 	if first_time:
-		SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / FIRST_TIME_SHOT_BIAS
+		SimDecision.candidates[-1]["set_success"] = minf(quality / maxf(struck, 1e-3), CHIP_CEILING)
 	SimDecision.keep_factors()
 
 

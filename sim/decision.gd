@@ -277,7 +277,6 @@ const FEINT_HOLD := 0.25
 ## read (`tools/_pass_explore_probe.gd`, 24). A tuning constant, §11.1.1.
 const DRIVEN_LANE := 0.4
 const DRIVEN_PACE := 1.9
-const DRIVEN_TOUCH := 0.82
 ## What a trivela keeps of the success it was priced at. The outside of the
 ## boot is the harder surface, and `SimTouch.TRIVELA_SIGMA` charges the strike
 ## the same fact; this is the half the decision sees, so the flipped bend is a
@@ -522,7 +521,7 @@ const FREE_WAIT_COST := 0.1
 
 ## What waiting one more touch costs, as a multiplier on the deferred option.
 static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1) -> float:
-	var pressed := clampf(ctx.pressure_on(player) + ctx.challenge_on(player), 0.0, 1.0)
+	var pressed := ctx.closed_on(player)
 	var steps: float = player.touch_cooldown_length() / DISCOUNT_SECONDS \
 		* lerpf(FREE_WAIT_COST, 1.0, pressed)
 	return pow(_discount(ctx, player.team, ablate), steps)
@@ -638,6 +637,38 @@ const SCAN_STALE_SECONDS := 0.7
 const DEVELOP_HORIZON := 1.2
 ## A run with less than this left, in metres, is already the present board.
 const DEVELOP_REMAINING_MIN := 1.0
+##
+## And the defence moves too. The future was asked with the runner advanced and
+## every defender where he stood, so a man already recovering into the lane read
+## as staying out of it and the wait was priced on a board that would not exist.
+## Each is put where his own legs are taking him (`SimPlayer.desired_vel`, the
+## movement layer's answer this tick) for the same `dt`, the pass is asked, and
+## everyone is put back exactly. One model: the same `pass_success` on the
+## board as it will be.
+static var _saved_pos := PackedVector3Array()
+static var _saved_vel := PackedVector3Array()
+
+
+static func _advance_defence(ctx: SimContext, team: int, dt: float) -> void:
+	var ids := ctx.opponent_ids(team)
+	_saved_pos.resize(ids.size())
+	_saved_vel.resize(ids.size())
+	for i in ids.size():
+		var o := ctx.players[ids[i]]
+		_saved_pos[i] = o.pos
+		_saved_vel[i] = o.vel
+		if not o.on_pitch or o.down:
+			continue
+		o.pos += SimConsts.horizontal(o.desired_vel) * dt
+		o.vel = SimConsts.horizontal(o.desired_vel)
+
+
+static func _restore_defence(ctx: SimContext, team: int) -> void:
+	var ids := ctx.opponent_ids(team)
+	for i in ids.size():
+		var o := ctx.players[ids[i]]
+		o.pos = _saved_pos[i]
+		o.vel = _saved_vel[i]
 
 ## Best deferred ball a live run buys this decision, in score units, and the
 ## wait it needs. Reset every generation, like `SimHoldOptions.set_worth`.
@@ -646,7 +677,7 @@ static var _develop_value := -INF
 
 static func _file_develop(ctx: SimContext, player: SimPlayer) -> void:
 	_develop_value = -INF
-	var freedom := 1.0 - clampf(ctx.pressure_on(player) + ctx.challenge_on(player), 0.0, 1.0)
+	var freedom := 1.0 - ctx.closed_on(player)
 	if freedom <= 0.0:
 		return
 	var from := ctx.ball.pos
@@ -686,9 +717,11 @@ static func _file_develop(ctx: SimContext, player: SimPlayer) -> void:
 		var succ_now: float = maxf(SimPassModel.pass_success(ctx, player, from, aim,
 			_pass_travel(ctx, SimConsts.horizontal_length(aim - from), player.team),
 			mate, into_space), 0.01)
+		_advance_defence(ctx, player.team, dt)
 		var succ_fut := SimPassModel.pass_success(ctx, player, from, to,
 			_pass_travel(ctx, SimConsts.horizontal_length(to - from), player.team),
 			mate, into_space)
+		_restore_defence(ctx, player.team)
 		var patched := c.duplicate()
 		patched["success"] = clampf(float(c["success"]) * succ_fut / succ_now, 0.01, 0.98)
 		patched["gain"] = float(c["gain"]) \
@@ -709,7 +742,7 @@ static func _pass_travel(ctx: SimContext, distance: float, team: int) -> float:
 
 
 static func scan_gain(ctx: SimContext, player: SimPlayer) -> float:
-	var freedom := 1.0 - clampf(ctx.pressure_on(player) + ctx.challenge_on(player), 0.0, 1.0)
+	var freedom := 1.0 - ctx.closed_on(player)
 	if freedom <= 0.0:
 		return 0.0
 	var stale := 0.0

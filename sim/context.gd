@@ -349,6 +349,19 @@ var challenge := PackedFloat32Array()
 ## Expected threat of each player's current position, from their own team's
 ## point of view. Refreshed with pressure; read by the marking assignment.
 var player_threat := PackedFloat32Array()
+## Per-player time on the ball: the seconds before the first opponent he knows
+## of can reach where he stands. Refreshed with pressure; read through
+## `closed_on`.
+##
+## A third question beside the other two, and the one a decision about time
+## asks. `pressure` and `challenge` stop at six metres, so a man sprinting in
+## from eight, who is on him in a second, read as nobody: of the passes that
+## arrived with an opponent 0.8-1.2 s away, 37% found the receiver rated
+## wholly free (seeds 1-12, 2026-10-05). And it is read off what he has seen
+## (`SimPerception.believed_pos`), so the man at his back he has not looked
+## for is late in his reckoning and early on the pitch -- the "man on" a
+## scan exists to hear.
+var time_free := PackedFloat32Array()
 
 
 ## The shared forward prediction of the ball's flight, computed at most once per
@@ -395,6 +408,14 @@ const CHALLENGE_SIGHT := 5.5
 ## closing speed at which he exerts all of it. Read by `update_pressure`.
 const PRESS_STANDING := 0.4
 const PRESS_CLOSING := 5.0
+## Time on the ball, in seconds, at which a man is shut (no time to do anything
+## but play it or shield it) and at which he is wholly open. Half a second is a
+## touch and nothing after it; two seconds is a controlled touch, a look and a
+## set strike with room to spare.
+const TIME_SHUT := 0.5
+const TIME_OPEN := 2.0
+## Past this an opponent cannot be the first to reach him inside `TIME_OPEN`.
+const TIME_FREE_RANGE := 22.0
 
 
 ## Recomputes the per-player pressure and challenge fields. Pressure is what
@@ -407,20 +428,27 @@ func update_pressure() -> void:
 		challenge.resize(players.size())
 	if player_threat.size() != players.size():
 		player_threat.resize(players.size())
+	if time_free.size() != players.size():
+		time_free.resize(players.size())
 	for i in players.size():
 		var p := players[i]
 		if not p.on_pitch:
 			pressure[i] = 0.0
 			challenge[i] = 0.0
 			player_threat[i] = 0.0
+			time_free[i] = INF
 			continue
 		player_threat[i] = value.xt_at(p.team, p.pos, pitch)
 		var total := 0.0
 		var closing_in := 0.0
+		var soonest := INF
 		for j in opponent_ids(p.team):
 			var o := players[j]
 			if not o.on_pitch:
 				continue
+			var seen := SimPerception.believed_pos(self, p, o)
+			if SimConsts.horizontal_length(seen - p.pos) < TIME_FREE_RANGE:
+				soonest = minf(soonest, SimValueField.time_to_arrive_from(o, seen, p.pos, o.reaction))
 			var d2 := p.dist_sq_to(o.pos)
 			if d2 > 36.0:
 				continue
@@ -450,6 +478,7 @@ func update_pressure() -> void:
 				closing_in += _challenge_from(p, o, to_opp / d, d)
 		pressure[i] = clampf(total, 0.0, 2.5)
 		challenge[i] = clampf(closing_in, 0.0, 2.0)
+		time_free[i] = soonest
 
 
 ## One opponent's contribution to the threat of being tackled.
@@ -481,6 +510,21 @@ func pressure_on(player: SimPlayer) -> float:
 ## How close this player is to being tackled, 0 to 2.
 func challenge_on(player: SimPlayer) -> float:
 	return challenge[player.id] if player.id < challenge.size() else 0.0
+
+
+## How little time he has, 0 wholly open to 1 shut: the man on him now
+## (`pressure`, `challenge`) or the one who will be on him soon (`time_free`),
+## whichever leaves him less. What every decision about waiting reads -- the
+## take-down, the dwell, the cost of a wait, the run worth waiting for.
+func closed_on(player: SimPlayer) -> float:
+	var now := clampf(pressure_on(player) + challenge_on(player), 0.0, 1.0)
+	var t: float = time_free[player.id] if player.id < time_free.size() else INF
+	return maxf(now, closed_by_time(t))
+
+
+## `closed_on`'s time half: shut at `TIME_SHUT`, open at `TIME_OPEN`.
+static func closed_by_time(seconds: float) -> float:
+	return clampf((TIME_OPEN - seconds) / (TIME_OPEN - TIME_SHUT), 0.0, 1.0)
 
 
 ## The opponent most likely to be the one who challenges `player`: the nearest

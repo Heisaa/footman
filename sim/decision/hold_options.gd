@@ -68,7 +68,7 @@ const RECEIVE_FREE_BIAS := 2.2
 
 
 static func _take_down_bias(ctx: SimContext, player: SimPlayer) -> float:
-	var pressed := clampf(ctx.pressure_on(player) + ctx.challenge_on(player), 0.0, 1.0)
+	var pressed := ctx.closed_on(player)
 	return lerpf(RECEIVE_FREE_BIAS, 1.0, pressed)
 
 

@@ -710,6 +710,34 @@ static func _within(r: float, sigma: float) -> float:
 	return clampf(2.0 / (1.0 + exp(-1.702 * r / sigma)) - 1.0, 0.0, 1.0)
 
 
+## The chance a ball struck from `from` at `aim` with `sigma_rad` of aim error
+## (`perturb`'s yaw, and its pitch at `elevation_scale`) crosses the line inside
+## the frame. The error at the goal is the angle times the distance; a ball
+## driven into the grass is still on target, so only the bar bounds it above.
+## Read as a ratio of two strikes at the same aim, which is how the decision
+## prices what a harder strike costs (`SimShotOptions.add_shot`); the absolute
+## figure leaves out the flight's own curve.
+static func on_target(ctx: SimContext, from: Vector3, aim: Vector3, sigma_rad: float,
+		elevation_scale: float) -> float:
+	var d: float = maxf(SimConsts.horizontal_length(aim - from), 1.0)
+	var sz: float = maxf(sigma_rad * d, 1e-3)
+	var sy: float = maxf(sigma_rad * ELEVATION_SHARE * elevation_scale * d, 1e-3)
+	var half := ctx.pitch.goal_half_width
+	var across := normal_cdf((half - aim.z) / sz) - normal_cdf((-half - aim.z) / sz)
+	var under := normal_cdf((ctx.pitch.goal_height - aim.y) / sy)
+	return clampf(across * under, 0.0, 1.0)
+
+
+## The standard normal's distribution function (Abramowitz and Stegun 7.1.26,
+## good to 1.5e-7).
+static func normal_cdf(x: float) -> float:
+	var z := absf(x) / sqrt(2.0)
+	var t := 1.0 / (1.0 + 0.3275911 * z)
+	var erf := 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t
+		- 0.284496736) * t + 0.254829592) * t * exp(-z * z)
+	return 0.5 * (1.0 + (erf if x >= 0.0 else -erf))
+
+
 static func perturb(ctx: SimContext, vel: Vector3, sigma_rad: float, weight_sigma_v: float, elevation_scale: float = 1.0) -> Vector3:
 	var yaw: float = ctx.rng.gauss_clamped(0.0, sigma_rad, 2.8)
 	var out := vel.rotated(Vector3.UP, yaw)

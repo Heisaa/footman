@@ -22,6 +22,10 @@ func run() -> void:
 	_the_shield_is_the_body()
 	_a_faster_ball_is_harder_to_turn_first_time()
 	_taking_it_down_defers_to_the_controlled_ball()
+	_time_on_the_ball_counts_the_man_coming()
+	_the_pass_prices_the_receivers_touch()
+	_a_harder_strike_finds_less_of_the_frame()
+	_the_lookahead_puts_the_defence_back()
 
 
 static func _drill_context(seed_value: int = 5) -> SimContext:
@@ -48,14 +52,13 @@ func _the_ball_is_never_glued_to_a_foot() -> void:
 	# Run a real match and watch the distance from the ball to whoever last
 	# touched it. If the ball were glued, that distance would sit near zero.
 	#
-	# Four minutes, not ten. Both bounds below are *shares of the samples*, and a
-	# share is settled long before the whole-match count is: four minutes is
-	# already fourteen thousand ticks, so the `> 1000 samples` floor has an order
-	# of magnitude of headroom and the ratios move in the third decimal after the
-	# first minute.
+	# Both bounds below are *shares of the samples*, and a share is settled long
+	# before the whole-match count is. Ten match-minutes at the default clock
+	# rate is 3600 ticks, so the `> 1000 samples` floor has room for a stoppage
+	# or two; four was 1440, and one goal's restart took it under.
 	var opts := SimRunner.Options.new()
 	opts.seed_value = 21
-	opts.minutes = 4.0
+	opts.minutes = 10.0
 	var m := SimRunner.build(opts)
 	var samples := 0
 	var glued := 0
@@ -345,3 +348,80 @@ func _taking_it_down_defers_to_the_controlled_ball() -> void:
 	check_near(float(SimDecision.as_controlled(ball)["success"]), 0.8, 1e-6,
 		"the deferred ball is the controlled one")
 	SimDecision.candidates.clear()
+
+
+## A man sprinting in from nine metres is outside every distance the pressure
+## field reads, and he is on the receiver in about a second: time on the ball
+## counts him.
+func _time_on_the_ball_counts_the_man_coming() -> void:
+	var ctx := _drill_context(41)
+	var p := ctx.players[9]
+	for oid in ctx.opponent_ids(p.team):
+		ctx.players[oid].pos = Vector3(-40.0, 0.0, 30.0)
+		ctx.players[oid].vel = Vector3.ZERO
+	p.pos = Vector3.ZERO
+	p.vel = Vector3.ZERO
+	ctx.update_pressure()
+	var alone := ctx.closed_on(p)
+	var o := ctx.players[ctx.opponent_ids(p.team)[3]]
+	o.pos = Vector3(9.0, 0.0, 0.0)
+	o.vel = Vector3(-7.0, 0.0, 0.0)
+	SimPerception.ensure_storage(ctx)
+	ctx.belief_ticks[p.id * ctx.players.size() + o.id] = -1
+	ctx.update_pressure()
+	check_near(ctx.pressure_on(p) + ctx.challenge_on(p), 0.0, 1e-6, "nine metres out reads as no pressure")
+	check_near(alone, 0.0, 1e-6, "nobody near is open")
+	check_greater(ctx.closed_on(p), 0.2, "but a man there at a sprint is closing him down")
+
+
+## The receiver's touch is priced at the pace the ball meets him and the time
+## he will have once it does.
+func _the_pass_prices_the_receivers_touch() -> void:
+	var ctx := _drill_context(41)
+	var passer := ctx.players[8]
+	var mate := ctx.players[9]
+	for oid in ctx.opponent_ids(passer.team):
+		ctx.players[oid].pos = Vector3(-40.0, 0.0, 30.0)
+		ctx.players[oid].vel = Vector3.ZERO
+	var point := Vector3(10.0, 0.0, 0.0)
+	var soft := SimPassModel.receiver_touch(ctx, passer, mate, point, 1.0, 5.0)
+	var firm := SimPassModel.receiver_touch(ctx, passer, mate, point, 1.0, 14.0)
+	check_greater(soft, firm, "a firm ball is a harder touch than a soft one")
+	var o := ctx.players[ctx.opponent_ids(passer.team)[3]]
+	o.pos = point + Vector3(2.0, 0.0, 0.0)
+	var closed := SimPassModel.receiver_touch(ctx, passer, mate, point, 1.0, 14.0)
+	check_less(closed, firm, "and costs more on a man about to be closed down")
+
+
+## The decision prices a harder strike as the share of the frame it still
+## finds: wider error, less of the goal.
+func _a_harder_strike_finds_less_of_the_frame() -> void:
+	var ctx := _drill_context(41)
+	check_near(SimStrikeModel.normal_cdf(0.0), 0.5, 1e-6, "the middle of the normal is a half")
+	check_near(SimStrikeModel.normal_cdf(1.0), 0.8413, 1e-3, "and one sigma is 84%")
+	var goal := ctx.pitch.target_goal(SimConsts.TEAM_HOME)
+	var from := goal + Vector3(-ctx.pitch.attack_dir(SimConsts.TEAM_HOME) * 16.0, 0.0, 3.0)
+	var aim := Vector3(goal.x, 0.6, 2.5)
+	var set_strike := SimStrikeModel.on_target(ctx, from, aim, 0.05, SimTouch.SHOT_ELEVATION_SPREAD)
+	var ft := SimStrikeModel.on_target(ctx, from, aim, 0.05 * SimTouch.FIRST_TIME_HARD,
+		SimTouch.SHOT_ELEVATION_SPREAD)
+	check_less(ft, set_strike, "a first-time ball forced square finds less of the frame")
+
+
+## The run-worth-waiting-for lookahead moves the defence and puts it back
+## exactly: the match is not touched by the question.
+func _the_lookahead_puts_the_defence_back() -> void:
+	var ctx := _drill_context(41)
+	var team := SimConsts.TEAM_HOME
+	var before := PackedVector3Array()
+	for oid in ctx.opponent_ids(team):
+		ctx.players[oid].desired_vel = Vector3(3.0, 0.0, -2.0)
+		before.append(ctx.players[oid].pos)
+	SimDecision._advance_defence(ctx, team, 1.0)
+	var o := ctx.players[ctx.opponent_ids(team)[2]]
+	check_near(o.pos.distance_to(before[2]), sqrt(13.0), 1e-4, "a defender is advanced by where his legs are taking him")
+	SimDecision._restore_defence(ctx, team)
+	var same := true
+	for i in ctx.opponent_ids(team).size():
+		same = same and ctx.players[ctx.opponent_ids(team)[i]].pos == before[i]
+	check(same, "and every one is put back where he stood")

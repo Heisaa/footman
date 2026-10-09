@@ -256,7 +256,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				length_bias = maxf(length_bias, SHOT_PASS_LENGTH)
 			var call := SimPassModel.call_bias(ctx, mate)
 			var give_go := SimPassModel.give_and_go_bias(ctx, player, mate_id)
-			var touch := SimPassModel.receiver_touch(mate)
+			var touch := SimPassModel.receiver_touch(ctx, player, mate, lead, travel + windup,
+				SimPassModel.meeting_pace(mate, pace, into_space))
 			SimDecision.note_factor(SimAblation.F_FOCUS, gain - arrival - xt)
 			SimDecision.note_factor(SimAblation.F_ARRIVAL, arrival)
 			SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
@@ -308,7 +309,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# metre a second, softer than the roller beside it, the 1.9
 				# was dead code, and under ~24 m the launch never reached
 				# `DRIVE_FROM`: the ball this block priced as airborne
-				# (`DRIVEN_LANE`) and taxed as hot (`DRIVEN_TOUCH`) was a
+				# (`DRIVEN_LANE`) and taxed as hot (`receiver_touch`) was a
 				# roller arriving dead. Found by the bent lane, which needed
 				# the hops that were not there (`tools/_curl_probe.gd`).
 				var d_pace: float = minf(pace * SimDecision.DRIVEN_PACE, 12.0)
@@ -359,7 +360,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				SimDecision.note_factor(SimAblation.F_LENGTH, length_bias)
 				SimDecision.note_factor(SimAblation.F_SECURE, secure)
 				SimDecision.note_factor(SimAblation.F_CALL, call)
-				SimDecision.note_factor(SimAblation.F_TOUCH, touch * SimDecision.DRIVEN_TOUCH)
+				var d_touch := SimPassModel.receiver_touch(ctx, player, mate, lead, d_travel + d_windup,
+					SimPassModel.meeting_pace(mate, d_pace, into_space))
+				SimDecision.note_factor(SimAblation.F_TOUCH, d_touch)
 				var driven_ball := {
 					"action": SimDecision.Action.GROUND_PASS,
 					"target": mate_id,
@@ -372,10 +375,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					"pace": d_pace,
 					"driven": true,
 					# The receiver pays for it: a ball arriving at that pace is a
-					# harder first touch, and `receiver_touch` is where the engine
-					# already prices exactly that about a man.
+					# harder first touch, and `receiver_touch` prices it at the
+					# pace it arrives.
 					"bias": tactics.retention_bias() * length_bias * secure * call
-						* give_go * touch * SimDecision.DRIVEN_TOUCH * layoff,
+						* give_go * d_touch * layoff,
 				}
 				if curl != 0.0:
 					driven_ball["curl"] = curl
@@ -529,7 +532,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var t_call := SimPassModel.call_bias(ctx, mate)
 				var t_length := SimPassModel.behind_length_bias(t_distance) \
 					* SimTempo.length_scale(ctx, player.team, t_distance)
-				var t_touch := SimPassModel.receiver_touch(mate)
+				var t_touch := SimPassModel.receiver_touch(ctx, player, mate, target, t_travel + t_windup,
+					SimPassModel.meeting_pace(mate, t_pace, true))
 				SimDecision.note_factor(SimAblation.F_FOCUS, t_xt * t_focus - t_xt)
 				SimDecision.note_factor(SimAblation.F_ARRIVAL, t_arrival)
 				SimDecision.note_factor(SimAblation.F_DIRECT, tactics.direct_bias())

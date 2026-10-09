@@ -67,7 +67,7 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 	var angle_penalty := 0.0
 	if incoming_speed > 0.1:
 		angle_penalty = 0.5 * (1.0 - (incoming / incoming_speed).dot(dir))
-	var difficulty: float = clampf(incoming_speed / 18.0 + angle_penalty + ctx.ball.pos.y * 0.22 + ctx.pressure_on(player) * 0.15, 0.0, DIFFICULTY_MAX)
+	var difficulty := touch_difficulty(incoming_speed, angle_penalty, ctx.ball.pos.y, ctx.pressure_on(player))
 	# Difficulty discounts the skill; it used to be subtracted from it. The
 	# difference is not a coefficient, it is whether the attributes survive at
 	# all: subtracted, a difficulty of 0.8 wiped out every player in the squad,
@@ -83,7 +83,7 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 	# while this graded what he then did with it at 0.02. One of the two was
 	# wrong, and it was not the one calibrated against a footballer.
 	var skill: float = player.attrs.first_touch * lerpf(0.75, 1.0, player.attrs.technique)
-	var quality := _touch_quality(skill, difficulty)
+	var quality := touch_quality(skill, difficulty)
 	var wanted := dir
 	_ft_swing = 0.0
 	# And he does not try to reverse a firm ball in one touch, because nobody
@@ -108,8 +108,8 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 			# The difficulty was priced against the turn he was asked for; charge
 			# him for the one he is actually attempting.
 			angle_penalty = 0.5 * (1.0 - cos(applied))
-			difficulty = clampf(incoming_speed / 18.0 + angle_penalty + ctx.ball.pos.y * 0.22 + ctx.pressure_on(player) * 0.15, 0.0, DIFFICULTY_MAX)
-			quality = _touch_quality(skill, difficulty)
+			difficulty = touch_difficulty(incoming_speed, angle_penalty, ctx.ball.pos.y, ctx.pressure_on(player))
+			quality = touch_quality(skill, difficulty)
 	_ft_dir = dir
 	_ft_wanted = wanted
 	_ft_quality = quality * player.fatigue_factor()
@@ -143,7 +143,14 @@ static func _resolve_first_touch(ctx: SimContext, player: SimPlayer, intent_dir:
 const TOUCH_RESIST_BEST := 0.45
 
 
-static func _touch_quality(skill: float, difficulty: float) -> float:
+## How hard a ball is to take: its pace, the turn asked of it, its height and
+## the man on him. One formula for the touch and for the pass that prices it
+## (`SimPassModel.receiver_touch`).
+static func touch_difficulty(pace: float, angle_penalty: float, height: float, pressure: float) -> float:
+	return clampf(pace / 18.0 + angle_penalty + height * 0.22 + pressure * 0.15, 0.0, DIFFICULTY_MAX)
+
+
+static func touch_quality(skill: float, difficulty: float) -> float:
 	var resist: float = lerpf(1.0, TOUCH_RESIST_BEST, clampf(skill, 0.0, 1.0))
 	return clampf(skill * (1.0 - resist * difficulty / DIFFICULTY_MAX), 0.0, 1.0)
 
