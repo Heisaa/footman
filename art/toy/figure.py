@@ -604,6 +604,56 @@ def skull_rings(look, h, scale=1.0, lift=0.0, back=0.0, first=0, squash=1.0):
     return out
 
 
+## How far the back of the head is carried out behind the ears.
+##
+## **Off the table alone the head is a box with the back cut off.** The skull's
+## back runs straight down from 0.74 to 0.86 of height and stands no further
+## behind the ear than the cheek stands in front of it, so nose to nape is short
+## and there is no occiput: the curve of the skull out behind the ears and back
+## in under them to the neck. A table row cannot add one without moving the ear,
+## the sideburn and the side of every hairline with it, and all of those are
+## fitted.
+##
+## So the head is built symmetric, every rim and nape solved against it as
+## before, and then everything behind the ear plane is stretched backwards
+## (`deepen`). `REAR` is the stretch at full strength, so the back of the skull
+## goes out by about three quarters of it in head half-depths: three centimetres
+## on a head fifty-eight deep. It eases in over `REAR_EASE` behind the ear so
+## the side of the head has no crease, and it rises from nothing at `REAR_FROM`
+## to full at `REAR_FULL`, so the occiput comes back in to the neck and a long
+## cut hanging on the shirt is not bent where the skull ends.
+REAR = 0.16
+REAR_EASE = 0.5      # head half-depths behind the ear plane
+REAR_FROM = 0.66     # fractions of figure height
+REAR_FULL = 0.78
+
+
+def deepen(mesh, look, h):
+    """Stretches everything behind the ear plane backwards, by `REAR`.
+
+    **Every part on the back of the head goes through this, or it is left
+    inside or outside a skull that moved.** The skull, the ears, every cut of
+    hair with its curls and tails, the headband and the beards do; the face
+    patch, the noses and the moustaches are all in front of the ears and it
+    would leave them where they are anyway.
+
+    One map for all of them, smooth and increasing front to back, so a surface
+    that was outside another is still outside it: a rim a millimetre off the
+    skull is still a millimetre and a bit off it, and nothing that was fitted
+    against the symmetric head has to be fitted again.
+    """
+    ease = REAR_EASE * look.head_d * h
+    for i, (x, y, z) in enumerate(mesh.verts):
+        rate = REAR * M._ease((z / h - REAR_FROM) / (REAR_FULL - REAR_FROM))
+        if y <= 0.0 or rate <= 0.0:
+            continue
+        # Quadratic over the ease, then straight on with the same slope, so
+        # the stretch starts from nothing and has no edge where it is full.
+        behind = y * y / (2.0 * ease) if y < ease else y - 0.5 * ease
+        mesh.verts[i] = (x, y + rate * behind, z)
+    return mesh
+
+
 def _head(fig, look, h, fine, coarse):
     hw = look.head_w * h
     hd = look.head_d * h
@@ -612,8 +662,8 @@ def _head(fig, look, h, fine, coarse):
     # Skull and jaw in one stack. The jaw is narrower and set a little forward,
     # which is what a jaw is; a single box is a brick and a single ball is an
     # egg, and the references are neither.
-    fig.put("Head", M.tube(skull_rings(look, h), fine, SKIN,
-                           power=HEAD_POWER, name="skull"))
+    fig.put("Head", deepen(M.tube(skull_rings(look, h), fine, SKIN,
+                                  power=HEAD_POWER, name="skull"), look, h))
 
     # Ears. Two flat tabs and the head reads from the side, which nothing else
     # on it does.
@@ -631,9 +681,10 @@ def _head(fig, look, h, fine, coarse):
     # showing or hidden. `art/figure/body.py` puts it at 1.08 for this reason:
     # on the references an ear sticks out past the cut.
     for side in (-1.0, 1.0):
-        fig.put("Head", M.blob((side * hw * 0.98, -hd * 0.05, h * 0.788),
-                               (hw * 0.15, hd * 0.14, hd * 0.27),
-                               coarse, coarse // 2, SKIN, name="ear"))
+        fig.put("Head", deepen(M.blob((side * hw * 0.98, -hd * 0.05, h * 0.788),
+                                      (hw * 0.15, hd * 0.14, hd * 0.27),
+                                      coarse, coarse // 2, SKIN, name="ear"),
+                               look, h))
 
     # The nose is in `noses`, one mesh per shape, switched by the seed like a
     # hair cut. It used to be moulded in here; the notes on where a nose sits
@@ -772,7 +823,7 @@ def extras(look, h, segs, coarse):
                    M.Ring(h * 0.872, hw * 0.950, hd * 0.950)],
                   segs, SHIRT, power=skull_power(0.845),
                   cap_lo=False, cap_hi=False, name="Accessory0")
-    out.append(("Accessory0", band))
+    out.append(("Accessory0", deepen(band, look, h)))
 
     # The cap came out. Sized to clear a head of hair it is a dome over the whole
     # skull in kit colour, and at any distance that is a hard hat rather than a
@@ -1285,10 +1336,10 @@ def beards(look, h, coarse):
     # up the sides to the hair.
     m = M.Mesh("Beard01")
     m.merge(_jaw_shell(look, h, 0.700, 1.035, HAIR, coarse, reach=0.800))
-    out.append((m.name, m))
+    out.append((m.name, deepen(m, look, h)))
     # Stubble: a skin-tight shell in its own colour, up the cheek to the hair.
     m = M.Mesh("Beard02")
     m.merge(_jaw_shell(look, h, 0.712, 1.010, STUBBLE, coarse, rim=0.992,
                        reach=0.800))
-    out.append((m.name, m))
+    out.append((m.name, deepen(m, look, h)))
     return out

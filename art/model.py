@@ -414,8 +414,9 @@ def sheet(path, look, quality, yaw=0.0):
         at = ((col - (columns - 1) * 0.5) * gap_x, 0.0,
               -(row - (rows - 1) * 0.5) * gap_z)
         head = M.Mesh(name)
-        head.merge(M.tube(toy.skull_rings(look, h), 20, toy.SKIN,
-                          power=toy.HEAD_POWER, name="skull"))
+        # Deepened like the shipped skull; the cut already is.
+        head.merge(toy.deepen(M.tube(toy.skull_rings(look, h), 20, toy.SKIN,
+                                     power=toy.HEAD_POWER, name="skull"), look, h))
         if cut is not None:
             head.merge(cut)
         # Each head turned on its own spot, so `--yaw 180` is a sheet of backs

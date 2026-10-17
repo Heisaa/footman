@@ -573,7 +573,8 @@ def one(look, h, style, segs, coarse, name):
     # they came out of the same mould -- while the cuts differ.
     M.roughen(mesh, style.get("rough", ROLLED), (0.0, 0.0, h * 0.80),
               seed=float(style.get("seed", 0)) * 3.7, scale=ROLL_SCALE)
-    return mesh
+    # Built and fitted on the symmetric skull, then carried back with it.
+    return F.deepen(mesh, look, h)
 
 
 def _curls(mesh, look, h, style, count, coarse):

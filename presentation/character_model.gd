@@ -224,6 +224,12 @@ static func _number(root: Node3D, kit: PackedColorArray, shirt_number: int) -> v
 ## the atlas patch and the brows -- stretches with it, which is the point: a long
 ## face wants long features, and features that keep their own proportions on a
 ## stretched skull are a mask.
+##
+## **Depth is the model's own, not the width's.** Scaling it by `head_width` is
+## right for the procedural sphere, which it keeps round from above, but on a
+## moulded head it takes nose to nape down with the face -- five to thirteen per
+## cent, while `head_height` makes the man taller -- and in profile every head in
+## the squad is flat.
 static func _shape_head(root: Node3D, appearance: SimAppearance, body_type := WorldLook.STANDARD) -> void:
 	var head := root.find_child("Head", true, false) as Node3D
 	if head == null:
@@ -235,7 +241,7 @@ static func _shape_head(root: Node3D, appearance: SimAppearance, body_type := Wo
 	head.scale = Vector3(
 		appearance.head_width * size,
 		appearance.head_height * size,
-		appearance.head_width * size)
+		size)
 
 
 ## The chin and the brow: the skull pushed out at the jaw and the forehead, and

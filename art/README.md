@@ -399,6 +399,13 @@ contrast is most of what reads as a football kit.
 - **A nose is judged in profile and sized from the front.** Buried to its centre
   it stood five centimetres off a head fifty-three deep. Longer, not bigger:
   depth is the only axis a profile sees, and the front view was already right.
+- **The back of the head is half the profile.** The skull stood no further
+  behind the ear than the cheek stood in front of it, so nose to nape was short
+  and side on the head read as a disc. A row of `SKULL` cannot fix that without
+  moving the ear, the sideburns and the side of every hairline, which are all
+  fitted. `deepen` stretches everything behind the ear plane once it is built:
+  one smooth map for every part on the head, so a cut that was outside the
+  skull is still outside it and nothing has to be fitted again.
 - **Cut with a plane and mind the sign.** The interior is the side the normal
   points *away* from. Backwards, the shirt is a 13mm sliver at the waist and the
   socks are worn at the knee.
