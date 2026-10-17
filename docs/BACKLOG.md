@@ -168,10 +168,16 @@ The switch and the build-up end at the pass model's success.
    - **A mis-struck ball is not chased down**: safe-rated balls to feet lost
      at the far end are the badly struck ones (1.7 m off line against 1.0),
      and the receiver ends a median 1.2 m from a ball in flight two seconds.
-   - **The through ball's runner was a stride to the side** of a ball arriving
-     at nine metres a second (median 1.7 m, outside his reach); only a
-     quarter got within two metres of their aim. `behind_aim` now solves the
-     meeting over the wind-up and the flight; not yet re-measured.
+   - **The through ball misses its aim, not its runner.** `behind_aim` now
+     solves the meeting over the wind-up and the flight, and it moved
+     nothing measurable (25 plain matches, seeds 100-124, before and after:
+     to the target 42% -> 37%, said 0.49 -> 0.48; when the ball is nearest
+     its aim the runner is 5.1 -> 5.6 m from it, 2.7 -> 2.2 m short and 2.1
+     -> 2.4 m across). The ball itself comes no nearer its aim than a median
+     4.9-5.7 m, and leaves the boot 2.2-2.5 m off line there: the strike's
+     error, or a ball touched before it gets there. Which, first. The lofted
+     ball led more than 10 m (n 45) dropped 14.4 -> 11.3 m from its man and
+     reached him 31% -> 20%; too few to read.
    - On 15% of ground passes the receiver is not his side's chaser for most of
      the flight, because another man is 1.4-2 s nearer the ball's path.
 7. **27 — the direct plan plays the shorter ball.** `direct_bias` values forward,
