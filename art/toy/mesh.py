@@ -188,17 +188,22 @@ def along(a, b):
 
 # --- The one primitive -------------------------------------------------------
 
-def section(rx, ry, segments, power=2.0):
+def section(rx, ry, segments, power=2.0, warp=0.0):
     """One ring of a tube: a superellipse, in the XY plane.
 
     `power` 2 is an ellipse and 4 is a rounded rectangle. The references' head is
     emphatically not a ball -- a flat-ish front to carry a face, soft corners --
     and a rounded box is the shape that says so. Torsos want a little of it too.
+
+    `warp` crowds the points towards +Y, the back, and thins them at the front
+    by the same factor: `1 - warp` of the even spacing behind and `1 + warp` in
+    front. A long cut's locks are behind the head, and its hairline is in front.
     """
     out = []
     e = 2.0 / power
     for i in range(segments):
         t = math.tau * i / segments
+        t += warp * math.cos(t)
         c, s = math.cos(t), math.sin(t)
         out.append((rx * math.copysign(abs(c) ** e, c),
                     ry * math.copysign(abs(s) ** e, s)))
@@ -287,6 +292,10 @@ class Ring:
         # The shape of the nape: 1 is a V, longest in the middle, which is how
         # most hair ends; 0 is cut straight across. Only read where `nape` is.
         self.point = 1.0
+        # The nape's edge broken into locks: `locks(u, v)` is added to
+        # `_across`, in the same units, so a lock is a tongue of `nape` and the
+        # notch between two is where it is short. None leaves the edge smooth.
+        self.locks = None
         # `drop` is the widest points falling and it is read off `x` alone, so
         # it carries round to the back corners -- which on a hairline hangs
         # the corners below the middle and turns the nape into an upside-down
@@ -302,49 +311,71 @@ class Ring:
         self.material = material
 
 
+def _loop(ring, segments, power, inset=0.0, warp=0.0):
+    """One ring's vertices, `inset` metres in from its own section.
+
+    The inset is taken off the half-axes before anything else, so an inset loop
+    has the same `u` and `v` at every point as the ring it came from: the same
+    drop, tilt and nape, the same shape, and so the same edge a little further
+    in. That is what a hem is.
+    """
+    rx = max(ring.rx - inset, 1e-6)
+    ry = max(ring.ry - inset, 1e-6)
+    pts = section(rx, ry, segments, ring.power if ring.power is not None else power,
+                  warp)
+    wide = rx
+    deep = ry
+    # `bulge` is a function of `x` alone, and of the sign of `y`: the front
+    # half moves and the back half does not, and the two meet at the ring's
+    # widest points where the fade has already reached nothing. A push that
+    # depended on `y` would be a scale of the front rather than a swell laid
+    # on it, and it would not invert -- `_inside_skull` has to undo this to
+    # find the surface, and undoing it is why the shape of the fade is in
+    # `x`.
+    #
+    # The exponents are the two features' widths. `BROAD` is under one on
+    # purpose -- the face is a rounded box and its front is meant to stay
+    # broad; at a square fade the swell is a ridge down the middle of it,
+    # which is a snout. `NARROW` is fitted to the drawn mouth: at four it is
+    # down to half by four tenths of a half-width, and the widest mouth in
+    # `SimFaceAtlas.MOUTH_STYLES` reaches a quarter.
+    if ring.shape is not None:
+        pts = [(x * ring.shape(x / wide, y / deep),
+                y * ring.shape(x / wide, y / deep)) for x, y in pts]
+    return [(x, y + ring.cy
+             + ring.slide * max(0.0, 1.0 - max(0.0, y / deep)) ** 1.5
+             - (_swell(ring, x / wide) if y < 0.0 else 0.0),
+             ring.z - ring.drop * (abs(x) / wide) ** 2
+             * (max(0.0, 1.0 - max(0.0, y / deep) ** 2)
+                if ring.drop_front else 1.0)
+             + ring.tilt * (y / deep)
+             - ring.nape * _across(y / deep, ring.point, x / wide, ring.locks))
+            for x, y in pts]
+
+
 def tube(rings, segments, material, power=2.0, cap_lo=True, cap_hi=True,
-         name="tube"):
+         name="tube", hem=0.0, wall=0, warp=0.0):
     """A stack of rings, skinned. The workhorse.
 
     Caps are single n-gons rather than fans: a flat hem needs no geometry in the
     middle of it, and glTF triangulates on the way out anyway.
+
+    **`hem` closes the bottom with a thickness instead of a lid**, for a shell
+    whose bottom ring is an edge that shows -- a head of hair. A cap is one
+    polygon across the whole rim, and a rim that runs from the brow down to the
+    nape is a long way out of flat: on the long cuts it was a facet hanging
+    below the chin. Instead the rim steps in by `hem` metres, an inner wall
+    climbs `wall` rings back up inside the outer one, and a fan closes that from
+    the middle of its last ring. `wall` 0 is the step and the fan alone, which
+    is all a shell that sits on the skull needs: the fan is inside the head.
     """
     mesh = Mesh(name)
-    loops = []
-    for ring in rings:
-        pts = section(ring.rx, ring.ry, segments,
-                      ring.power if ring.power is not None else power)
-        wide = max(ring.rx, 1e-9)
-        deep = max(ring.ry, 1e-9)
-        # `bulge` is a function of `x` alone, and of the sign of `y`: the front
-        # half moves and the back half does not, and the two meet at the ring's
-        # widest points where the fade has already reached nothing. A push that
-        # depended on `y` would be a scale of the front rather than a swell laid
-        # on it, and it would not invert -- `_inside_skull` has to undo this to
-        # find the surface, and undoing it is why the shape of the fade is in
-        # `x`.
-        #
-        # The exponents are the two features' widths. `BROAD` is under one on
-        # purpose -- the face is a rounded box and its front is meant to stay
-        # broad; at a square fade the swell is a ridge down the middle of it,
-        # which is a snout. `NARROW` is fitted to the drawn mouth: at four it is
-        # down to half by four tenths of a half-width, and the widest mouth in
-        # `SimFaceAtlas.MOUTH_STYLES` reaches a quarter.
-        if ring.shape is not None:
-            pts = [(x * ring.shape(x / wide, y / deep),
-                    y * ring.shape(x / wide, y / deep)) for x, y in pts]
-        loops.append([(x, y + ring.cy
-                       + ring.slide * max(0.0, 1.0 - max(0.0, y / deep)) ** 1.5
-                       - (_swell(ring, x / wide) if y < 0.0 else 0.0),
-                       ring.z - ring.drop * (abs(x) / wide) ** 2
-                       * (max(0.0, 1.0 - max(0.0, y / deep) ** 2)
-                          if ring.drop_front else 1.0)
-                       + ring.tilt * (y / deep)
-                       - ring.nape * _across(y / deep, ring.point))
-                      for x, y in pts])
+    loops = [_loop(ring, segments, power, warp=warp) for ring in rings]
 
     lower = mesh_ring(mesh, loops[0])
-    if cap_lo:
+    if hem > 0.0:
+        _hem(mesh, lower, rings[:wall + 1], segments, power, hem, material, warp)
+    elif cap_lo:
         mesh.faces.append((list(reversed(lower)), material, False))
     for i in range(1, len(rings)):
         band = rings[i].material or material
@@ -364,19 +395,47 @@ def tube(rings, segments, material, power=2.0, cap_lo=True, cap_hi=True,
     return mesh
 
 
+def _hem(mesh, rim, rings, segments, power, hem, material, warp=0.0):
+    """The step in from the rim, the inner wall, and the fan that shuts it.
+
+    The step faces down and the wall faces in, towards whatever the shell is
+    worn on; the fan is from the middle of the wall's last ring, which on a
+    shell built round a head is inside the head.
+    """
+    inner = [mesh_ring(mesh, _loop(ring, segments, power, inset=hem, warp=warp))
+             for ring in rings]
+    for s in range(segments):
+        t = (s + 1) % segments
+        mesh.faces.append(([rim[s], inner[0][s], inner[0][t], rim[t]],
+                           material, True))
+    for lo, hi in zip(inner, inner[1:]):
+        for s in range(segments):
+            t = (s + 1) % segments
+            mesh.faces.append(([lo[s], hi[s], hi[t], lo[t]], material, True))
+    top = inner[-1]
+    apex = tuple(sum(mesh.verts[i][k] for i in top) / len(top) for k in range(3))
+    _fan(mesh, top, apex, material, down=True)
+
+
 BROAD = 0.7
 NARROW = 4.0
 
 
-def _across(v, point=1.0):
+def _across(v, point=1.0, u=0.0, locks=None):
     """`Ring.nape`'s profile: nothing at the widest points, full at the back.
     Level to 0.3 of the half-depth -- the stretch above the ear -- then down.
     Blunt (`point` 0) is flat from 0.65 on, a straight edge across the nape
     and not a fin behind the head; a V (`point` 1) keeps going to the middle,
-    which is where most hair is longest."""
+    which is where most hair is longest.
+
+    `locks`, where a ring has them, breaks that edge into tongues: see
+    `Ring.locks`."""
     blunt = _ease((v - 0.3) / 0.35)
     vee = _ease((v - 0.3) / 0.7)
-    return blunt + (vee - blunt) * point
+    out = blunt + (vee - blunt) * point
+    if locks is not None:
+        out += locks(u, v) * _ease((v - 0.15) / 0.35)
+    return out
 
 
 def _ease(u):

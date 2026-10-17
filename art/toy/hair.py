@@ -47,6 +47,43 @@ BURN_DROP = 0.22
 ## rim is what put bare scalp through the back of four cuts.
 NAPE_FADE = 4.0
 
+## How thick a head of hair is where it ends, in metres.
+##
+## **The shell is closed by a hem, not a lid** (`M.tube`'s `hem`). A lid is one
+## polygon across the rim, and on the long cuts the rim runs from the brow to
+## below the chin, so the lid was a flat facet seven to ten centimetres out of
+## true hanging under the jaw. The hem steps in from the rim by this much and
+## has a thickness of its own, and a visible thickness at the end is most of
+## what makes the end of a lock read as hair rather than as the edge of a hood.
+HEM = 0.018
+
+## A long cut's hem, broken into locks: how many tongues, how far one hangs
+## below the notches either side of it, in metres, and where behind the ear
+## they start, in radians round the back of the head.
+##
+## **One smooth edge is a hood.** Cut straight or to a V, the end of a long cut
+## was the rim of something worn, and the eye reads the end of a head of hair
+## by its locks. The tongues are `nape` itself, longer in one place than the
+## next (`Ring.locks`), so they are the shell's own edge with the hem's
+## thickness under it -- no second surface laid over the first.
+LOCKS = (4, 6)
+LOCK_DROP = 0.15
+LOCK_FROM = 0.40
+## Segments round a cut with locks, as a multiple of `figure.HAIR_SEGMENTS`,
+## and how hard they crowd to the back (`M.section`'s `warp`). Six tongues over
+## half a head need three times the points the back had; warped, the front
+## keeps exactly the density its hairline was fitted at, so the hairline is not
+## asked to change for the locks.
+LOCK_SEGMENTS = 1.5
+LOCK_WARP = 0.5
+## The grooves up a long cut, one over each notch between two locks: how deep,
+## as a fraction of the shell's radius, and how far up the shell they reach.
+## **Below the occiput a long cut was one smooth surface** with the shared clay
+## bump on it, and a slab of hair reads as a slab. A shallow groove where two
+## locks part is the parting groove in `_back_shape` turned on its side.
+GROOVE = 0.05
+GROOVE_TOP = 0.45
+
 # The cuts. Row for row with `presentation/character_builder.gd:HAIR_LIBRARY` --
 # the **index** is the cut and has to agree, because a man keeps his hair across
 # the two builders. The parameters do not have to agree and no longer do.
@@ -99,6 +136,13 @@ NAPE_FADE = 4.0
 #           the short rows come down the neck too. Further than that and the
 #           cut stops being hair: at 0.490 `long` came out a plank hanging off
 #           the back of the head, full width to a blunt hem.
+#
+#           **On a row that hangs, `nape` is the drop itself.** Every other row
+#           draws the back of its rim in to the neck, and `_across` reads the
+#           drawn-in depth, which takes about a third off what `nape` asks for;
+#           held out at the occiput, the whole of it applies. The hanging rows
+#           were solved again, to the same lengths, without their locks, which
+#           then add or take a few centimetres either side.
 #   back_r  the occiput: how much fuller the back half is than the rest, at
 #           mid height. A crop is flat behind, a mop swells out.
 #   fade    the fraction of the shell's height over which the back tapers in.
@@ -114,6 +158,20 @@ NAPE_FADE = 4.0
 #           is a horseshoe round the sides and back at the ordinary height,
 #           with the ordinary nape. Built as a shell so it matches the rest.
 #   pony    a tail down the neck.
+#   hang    how far long hair falls from the occiput rather than following the
+#           skull in under it, 0 to 1. **Hair hangs from the widest point of
+#           the back of the head.** Followed in, the back of a long cut closed
+#           towards the neck and ended in the rim's point -- a spike behind the
+#           neck on the mullet, a duck tail on collar length. Held at the
+#           occiput's depth the back drops straight, with a shadow between the
+#           hair and the neck, and the shell is closed by an inner wall that
+#           climbs up inside it (`M.tube`'s `wall`). 0 on every short row.
+#   flick   the last ring turned out (positive) or in (negative), as a
+#           fraction of its depth at the back: the mullet's flick, the tuck
+#           under of a bob.
+#   locks   the hem broken into tongues, with a groove up from each notch
+#           (`_Locks`), as a scale on `LOCK_DROP`. For the cuts whose end
+#           shows: the long ones, and a little on the shaggy one.
 #   curl_set  how much deeper than usual the curls sit in the shell.
 #   part    a parting: a groove along the top, at this many half-widths off
 #           centre. 0 is a centre parting; with `lean` the hair falls away
@@ -158,11 +216,11 @@ LIBRARY = [
     # is round; and they had no parting, so the crown was one blank dome. Length
     # is what these rows are for and the length is in `nape`, not in girth.
     dict(r=1.09, sides_r=1.08, up=0.05, back=0.20, crown=0.020,
-         square=2.28, nape=1.62, back_r=0.08, fade=0.35, point=0.55,
-         part=0.0, sides=0.28),                                       # collar length
+         square=2.28, nape=0.942, back_r=0.08, fade=0.35, point=0.55,
+         part=0.0, sides=0.28, hang=1.0, locks=True),                 # collar length
     dict(r=1.11, sides_r=1.11, up=0.05, back=0.22, crown=0.030, flare=0.01,
-         square=2.30, nape=2.34, back_r=0.10, fade=0.35, point=0.70, burns=True,
-         part=0.0, sides=0.30),                                       # long
+         square=2.30, nape=1.191, back_r=0.10, fade=0.35, point=0.70, burns=True,
+         part=0.0, sides=0.30, hang=1.0, locks=True),                 # long
     dict(r=1.11, sides_r=1.09, up=0.08, back=0.27, crown=0.005,
          square=2.32, nape=1.95, burns=True, recede=0.050, slope=0.42,
          rough=0.03, temples=True),                                   # receding
@@ -172,8 +230,8 @@ LIBRARY = [
     dict(r=1.18, sides_r=1.10, up=0.07, back=0.21, crown=0.100, flare=0.02,
          square=2.32, nape=1.54, back_r=0.05, lean=-0.08, tufts=4),   # tousled
     dict(r=1.09, sides_r=1.07, up=0.06, back=0.22, crown=0.020,
-         square=2.38, nape=2.19, back_r=0.12, fade=0.35,
-         sides=0.10),                                                 # a mullet
+         square=2.38, nape=1.116, back_r=0.12, fade=0.35,
+         sides=0.10, hang=1.0, flick=0.08, locks=True),               # a mullet
     dict(r=1.09, sides_r=1.07, up=0.05, back=0.24, crown=0.020,
          square=2.68, nape=1.23, back_r=0.04, slick=True, slope=0.42,
          sides=0.12),                                                 # slicked back
@@ -204,17 +262,18 @@ LIBRARY = [
          square=2.00, nape=1.51, back_r=0.10, fade=0.30, rough=0.07), # afro
     dict(r=1.20, sides_r=1.17, up=0.05, back=0.20, crown=0.060, flare=0.03,
          square=2.40, nape=1.57, back_r=0.08, fade=0.25, slope=0.16,
-         sides=0.36),                                                 # shaggy, over the ears
+         sides=0.36, locks=0.5),                                      # shaggy, over the ears
     dict(r=1.14, sides_r=1.10, up=0.06, back=0.20, crown=0.060,
          square=2.40, nape=1.50, part=0.0),                           # centre parting, short
     dict(r=1.18, sides_r=1.18, up=0.05, back=0.20, crown=0.060, flare=0.03,
-         square=2.40, nape=1.31, back_r=0.06, fade=0.20, point=0.3,
-         slope=0.12, sides=0.38, part=0.0),                           # centre parting, curtains
+         square=2.40, nape=1.042, back_r=0.06, fade=0.20, point=0.3,
+         slope=0.12, sides=0.38, part=0.0, hang=1.0, locks=True),     # centre parting, curtains
     dict(r=1.14, sides_r=1.08, up=0.06, back=0.20, crown=0.050,
          square=2.40, nape=1.50, part=0.35, lean=0.10),               # side parting, short
     dict(r=1.18, sides_r=1.16, up=0.05, back=0.20, crown=0.060, flare=0.03,
-         square=2.40, nape=1.29, back_r=0.06, fade=0.20, point=0.3,
-         slope=0.14, sides=0.34, part=0.35, lean=0.12),               # side parting, long
+         square=2.40, nape=1.102, back_r=0.06, fade=0.20, point=0.3,
+         slope=0.14, sides=0.34, part=0.35, lean=0.12, hang=1.0,
+         locks=True),                                                 # side parting, long
 ]
 
 
@@ -271,6 +330,10 @@ def _shell(look, h, style, r, lift, back, squash):
     part = style.get("part")
     bald = style.get("bald", False)
     temples = style.get("temples", False)
+    hang = style.get("hang", 0.0)
+    flick = style.get("flick", 0.0)
+    locks = _Locks(style.get("seed", 0), nape, float(style["locks"])) \
+        if style.get("locks") else None
     # Above the skull whatever `up` does. A cut with a negative lift -- the
     # thinning one -- pulled its own crown down under the head and went bald at
     # the top, which is not what thinning on top means.
@@ -403,12 +466,18 @@ def _shell(look, h, style, r, lift, back, squash):
         # edge is not a lip.
         ring.nape = nape * (1.0 - t) ** NAPE_FADE
         ring.point = point
+        ring.locks = locks
         ring.drop_front = True
         if i == 0:
-            ring.shape = lambda u, v, k=neck: 1.0 + (k - 1.0) * _ease((v - 0.3) / 0.5)
+            # Hanging hair keeps the depth it has at the occiput all the way
+            # to its end -- the rim's back is the shell's, not the skull's --
+            # and only the end itself turns in or out.
+            full = sides_r * (1.0 + flare)
+            ring.shape = _rim_shape((neck + (full - neck) * hang) * (1.0 + flick),
+                                    locks)
         else:
             ring.shape = _back_shape(t, grow, occiput, fade_back, lean, neck,
-                                     part)
+                                     part, hang, locks)
         if bald or temples:
             ring.shape = _sunk(ring.shape, t, 1.0 if i == 0 else grow,
                                top=bald, temples=temples)
@@ -420,12 +489,79 @@ def _shell(look, h, style, r, lift, back, squash):
             ring.tilt = 0.0
             ring.drop = 0.0
         rings.append(ring)
-    return rings
+    return rings, _wall(rings, h) if hang > 0.0 else 0
+
+
+def _wall(rings, h):
+    """How many rings the inner wall of a hanging cut has to climb.
+
+    Up to the first ring whose back is at the occiput: below it the back of the
+    shell hangs clear of the skull and the inside of it is in view, between the
+    hair and the neck; from there up the shell is on the skull again and the
+    fan that closes the wall is inside the head.
+    """
+    for i, ring in enumerate(rings):
+        if ring.z + ring.tilt - ring.nape * M._across(1.0, ring.point) >= h * F.REAR_FULL:
+            return max(i, 1)
+    return len(rings) - 1
 
 
 def _ease(u):
     u = min(1.0, max(0.0, u))
     return u * u * (3.0 - 2.0 * u)
+
+
+def _rim_shape(k, locks=None):
+    """The rim's section: its back half taken to `k` of itself, and grooved."""
+    def shape(u, v):
+        out = 1.0 + (k - 1.0) * _ease((v - 0.3) / 0.5)
+        if locks is not None:
+            out *= locks.groove(u, v)
+        return out
+    return shape
+
+
+class _Locks:
+    """Where a long cut's hem breaks into tongues, and the grooves above them.
+
+    Laid out round the back of the head by angle, from `LOCK_FROM` behind one
+    ear to as far behind the other, evenly and then jogged by the cut's own seed
+    the way `_curls` jogs a perm's lobes: no two tongues the same width or the
+    same length. Neighbours overlap, so the notch between two is a cusp where
+    their ends cross rather than a flat stretch of hem.
+    """
+
+    def __init__(self, seed, nape, scale=1.0):
+        import random
+        rnd = random.Random(int(seed) * 7919 + 17)
+        count = rnd.randint(*LOCKS)
+        self.step = (math.pi - 2.0 * LOCK_FROM) / count
+        self.tongues = []
+        for i in range(count):
+            at = LOCK_FROM + self.step * (i + 0.5 + rnd.uniform(-0.18, 0.18))
+            self.tongues.append((at, self.step * rnd.uniform(0.45, 0.58),
+                                 rnd.uniform(0.7, 1.0)))
+        self.notches = [(a[0] + b[0]) * 0.5
+                        for a, b in zip(self.tongues, self.tongues[1:])]
+        # In `nape`s, because that is what `_across` counts in.
+        self.drop = LOCK_DROP * scale / max(nape, 1e-6)
+
+    def __call__(self, u, v):
+        """The tongues, for `Ring.locks`: added to `_across`, so in `nape`s."""
+        at = math.atan2(v, u)
+        best = 0.0
+        for centre, half, length in self.tongues:
+            x = (at - centre) / half
+            if abs(x) < 1.0:
+                best = max(best, length * math.sqrt(1.0 - x * x))
+        return self.drop * (best - 0.6)
+
+    def groove(self, u, v):
+        """What is left of the section's radius at `(u, v)`: 1 off a groove."""
+        at = math.atan2(v, u)
+        dip = sum(math.exp(-((at - n) / (self.step * 0.25)) ** 2)
+                  for n in self.notches)
+        return 1.0 - GROOVE * min(dip, 1.0)
 
 
 def _sunk(inner, t, grow, top=False, temples=False):
@@ -456,13 +592,18 @@ def _sunk(inner, t, grow, top=False, temples=False):
     return shape
 
 
-def _back_shape(t, grow, occiput, fade_back, lean, neck=1.0, part=None):
+def _back_shape(t, grow, occiput, fade_back, lean, neck=1.0, part=None, hang=0.0,
+                locks=None):
     """The section's multiplier for one ring, `t` of the way up the shell.
 
     Three things, all of them nothing at the front and the widest points:
     the taper that brings the back half in to the skull towards the nape, the
     occiput that swells it out at mid height, and the lean that makes one
     side of the top fuller than the other.
+
+    `hang` takes the taper away and holds the swell at its fullest below the
+    occiput: hair that falls from the widest point of the head does not follow
+    the skull back in under it.
     """
     # The taper lands a whisker off the skull, never on it: `M.roughen`
     # wanders the shell by more than a coincident surface can stand.
@@ -479,6 +620,9 @@ def _back_shape(t, grow, occiput, fade_back, lean, neck=1.0, part=None):
     else:
         thin = 1.0
     bump = max(0.0, 1.0 - ((t - 0.45) / 0.45) ** 2)
+    thin += (1.0 - thin) * hang
+    if t < 0.45:
+        bump += (1.0 - bump) * hang
 
     def shape(u, v):
         behind = max(0.0, v) ** 2
@@ -493,6 +637,10 @@ def _back_shape(t, grow, occiput, fade_back, lean, neck=1.0, part=None):
             groove = math.exp(-((u - part) / 0.20) ** 2) * math.sqrt(t) \
                 * max(0.0, 1.0 - max(0.0, v) ** 2)
             out *= 1.0 - (1.0 - 1.035 / grow) * groove
+        if locks is not None and t < GROOVE_TOP:
+            # Full at the hem and gone by the occiput, which is where the
+            # hair stops hanging and starts lying on the skull.
+            out *= 1.0 - (1.0 - locks.groove(u, v)) * (1.0 - t / GROOVE_TOP)
         return out
     return shape
 
@@ -536,9 +684,13 @@ def one(look, h, style, segs, coarse, name):
         style = dict(style, sides=style.get("sides", 0.19) + BURN_DROP)
 
     crown_z = h * F.SKULL[-1][0] + lift
-    rings = _shell(look, h, style, r, lift, back, squash)
+    rings, wall = _shell(look, h, style, r, lift, back, squash)
+    warp = 0.0
+    if style.get("locks"):
+        segs = int(round(segs * LOCK_SEGMENTS))
+        warp = LOCK_WARP
     mesh = M.tube(rings, segs, HAIR, power=style.get("square", F.HEAD_POWER),
-                  name=name)
+                  name=name, hem=HEM, wall=wall, warp=warp)
 
     if style.get("pony"):
         # A tail down the neck, and the tie it hangs from.
@@ -573,8 +725,10 @@ def one(look, h, style, segs, coarse, name):
     # they came out of the same mould -- while the cuts differ.
     M.roughen(mesh, style.get("rough", ROLLED), (0.0, 0.0, h * 0.80),
               seed=float(style.get("seed", 0)) * 3.7, scale=ROLL_SCALE)
-    # Built and fitted on the symmetric skull, then carried back with it.
-    return F.deepen(mesh, look, h)
+    # Built and fitted on the symmetric skull, then carried back with it --
+    # and hanging hair is carried back as far as the occiput is, all the way
+    # down, or it bends in where the skull does.
+    return F.deepen(mesh, look, h, hang=style.get("hang", 0.0))
 
 
 def _curls(mesh, look, h, style, count, coarse):

@@ -409,3 +409,14 @@ contrast is most of what reads as a football kit.
 - **Cut with a plane and mind the sign.** The interior is the side the normal
   points *away* from. Backwards, the shirt is a 13mm sliver at the waist and the
   socks are worn at the knee.
+- **A shell that ends in view is closed by a hem, never a lid.** Every cut was
+  shut with one polygon across its rim, and a rim that runs from the brow to
+  below the chin is ten centimetres out of flat: a dark facet under the jaw of
+  every long cut. `M.tube`'s `hem` steps in by the hair's thickness instead, and
+  the thickness is what makes the end of the hair read as an end.
+- **Long hair falls from the occiput; it does not follow the skull in.** A long
+  cut's back drawn in towards the neck is a hood, and with its rim pulled to a
+  point it is a spike. Held at the occiput's depth (`hang`) it drops straight,
+  with an inner wall up inside it, and broken into tongues at the hem (`locks`)
+  it is hair. Holding the back out changed what `nape` means on those rows --
+  `_across` had been reading the drawn-in depth -- so they were solved again.

@@ -628,7 +628,7 @@ REAR_FROM = 0.66     # fractions of figure height
 REAR_FULL = 0.78
 
 
-def deepen(mesh, look, h):
+def deepen(mesh, look, h, hang=0.0):
     """Stretches everything behind the ear plane backwards, by `REAR`.
 
     **Every part on the back of the head goes through this, or it is left
@@ -641,10 +641,17 @@ def deepen(mesh, look, h):
     that was outside another is still outside it: a rim a millimetre off the
     skull is still a millimetre and a bit off it, and nothing that was fitted
     against the symmetric head has to be fitted again.
+
+    `hang` is a long cut's (`hair.py`): that much of the stretch the occiput
+    gets is carried on down below it, because hair falls from the occiput and
+    does not follow the skull back in to the neck.
     """
     ease = REAR_EASE * look.head_d * h
     for i, (x, y, z) in enumerate(mesh.verts):
-        rate = REAR * M._ease((z / h - REAR_FROM) / (REAR_FULL - REAR_FROM))
+        at = z / h
+        if at < REAR_FULL:
+            at += (REAR_FULL - at) * hang
+        rate = REAR * M._ease((at - REAR_FROM) / (REAR_FULL - REAR_FROM))
         if y <= 0.0 or rate <= 0.0:
             continue
         # Quadratic over the ease, then straight on with the same slope, so
