@@ -489,8 +489,11 @@ case "$cmd" in
 	poses)
 		# The pose sheet. A dive lasts under a second and happens a handful of
 		# times a match, so this is the only practical way to look at one.
+		# The screen is sized for the same reason `parade` sizes it: the window
+		# fills whatever virtual screen it is given, and xvfb-run's default is
+		# 1280x1024 whatever `--resolution` asks for.
 		out="${SHOT_PATH:-/tmp/footman-poses.png}"
-		xvfb-run -a "$GODOT" res://presentation/match_3d.tscn --resolution 1920x1080 \
+		xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" res://presentation/match_3d.tscn --resolution 1920x1080 \
 			-- --poses --pose-u "${POSE_U:-0.55}" --shot 1 --shot-path "$out" "$@"
 		echo "wrote $out"
 		;;

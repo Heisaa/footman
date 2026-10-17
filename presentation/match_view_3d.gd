@@ -1531,18 +1531,21 @@ func _build_players() -> void:
 ## is exactly what a steep camera destroys: from above, a leg swung forward and
 ## a leg swung back look the same. The rows are spaced far further apart in
 ## depth than across, so the back one clears the front one at a low angle.
-## Rows the sheet is laid out in. Two, always: the framing below is a camera
-## pulled back far enough to hold one row's width, and a third row lands nearer
-## the lens than the point it is aimed at and falls out of the bottom of the
-## frame. The column count follows from the number of anims instead, so adding
-## one widens the sheet rather than starting a row nobody can see.
-const POSE_SHEET_ROWS := 2
-const POSE_SHEET_SPACING := 3.0
+## Rows the sheet is laid out in. Four, because the camera is **orthographic**:
+## every row is drawn at one scale, so the framing is the sheet's own extent and
+## a near row cannot fall out of the bottom of the frame, which is what held a
+## perspective sheet to two rows -- seventeen columns across, and a man about
+## seventy pixels tall. The column count follows from the number of anims, so
+## adding one widens the sheet rather than starting a row nobody can see.
+const POSE_SHEET_ROWS := 4
+const POSE_SHEET_SPACING := 2.6
+## Deep enough that a row clears the one in front of it, label included, at
+## this elevation: a row stands `ROW_DEPTH * sin(ELEVATION)` above the next on
+## screen, and a man with his arms up and his caption take most of that.
 const POSE_SHEET_ROW_DEPTH := 7.0
 const POSE_SHEET_ELEVATION := 24.0
-## The sheet is a still of a fixed rank of figures, so it keeps a fixed lens
-## rather than the match camera's zoom.
-const POSE_SHEET_FOV := 30.0
+## How far toward the camera a caption sits from a man's feet, in metres.
+const POSE_SHEET_CAPTION := 1.3
 ## Speed each locomotion state is posed at, so the run cycle is not frozen flat.
 const POSE_SHEET_SPEEDS := {
 	SimConsts.Anim.IDLE: 0.0,
@@ -1627,27 +1630,31 @@ func _build_pose_sheet() -> void:
 		label.no_depth_test = true
 		# At the feet and toward the camera, not overhead: a label floating above
 		# a head sits level with the row behind and captions the wrong player.
-		label.position = at + Vector3(0.0, 0.1, 1.9)
+		label.position = at + Vector3(0.0, 0.1, POSE_SHEET_CAPTION)
 		add_child(label)
 	_prev.copy_from(_curr)
 
 	_camera = Camera3D.new()
-	_camera.fov = POSE_SHEET_FOV
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	add_child(_camera)
-	# Sized for the near row, which is closer than the point the camera is aimed
-	# at and so spills off both edges if the span is measured at the centre.
-	var span: float = columns * POSE_SHEET_SPACING + 4.0
+	# The sheet's extent on screen, in metres. Screen height of a point is
+	# `y cos(e) - z sin(e)`: the top of a man in the back row to the bottom of a
+	# caption in the front one, which sits toward the camera at his feet.
+	var elevation := deg_to_rad(POSE_SHEET_ELEVATION)
+	var half_depth := (rows - 1) * POSE_SHEET_ROW_DEPTH * 0.5
+	var top := 2.3 * cos(elevation) + half_depth * sin(elevation)
+	var bottom := -(half_depth + POSE_SHEET_CAPTION + 0.4) * sin(elevation)
+	var span: float = columns * POSE_SHEET_SPACING + 0.6
 	# The aspect has to be the one actually being rendered, not 16:9 assumed. A
-	# virtual display hands out whatever screen it was started with -- 1280x1024
-	# here, which is 1.25 -- and the camera pulled back for a 1.78 frame cuts the
-	# outer column off both ends of every row. The whole point of this sheet is
-	# that every pose is on it.
+	# virtual display hands out whatever screen it was started with, and a sheet
+	# framed for another aspect cuts the outer column off both ends of every
+	# row. The whole point of this sheet is that every pose is on it.
 	var view := get_viewport().get_visible_rect().size
 	var aspect: float = view.x / view.y if view.y > 0.0 else 16.0 / 9.0
-	var d := (span / aspect * 0.5) / tan(deg_to_rad(POSE_SHEET_FOV) * 0.5)
-	var elevation := deg_to_rad(POSE_SHEET_ELEVATION)
-	var centre := Vector3(0.0, 0.9, POSE_SHEET_ROW_DEPTH * 0.25)
-	_camera.position = centre + Vector3(0.0, d * sin(elevation), d * cos(elevation))
+	_camera.size = maxf(top - bottom + 0.4, span / aspect)
+	var centre := Vector3(0.0, (top + bottom) * 0.5 / cos(elevation), 0.0)
+	_camera.position = centre + Vector3(0.0, sin(elevation), cos(elevation)) * 60.0
+	_camera.far = 200.0
 	_camera.look_at(centre, Vector3.UP)
 
 

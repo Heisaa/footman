@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
 
 from figure import cast, rig, studio  # noqa: E402
 from figure.palette import Color  # noqa: E402
@@ -409,10 +410,15 @@ def sheet(path, look, quality, yaw=0.0):
     columns = 6
     gap_x, gap_z = look.head_w * h * 2.9, look.head_h * h * 2.5
     rows = (len(cuts) + columns) // columns
+    # Every head is built at its own height, so the grid is laid out about the
+    # head and the rows below the middle go down towards the studio floor: with
+    # five rows the last one sat half under it. Lifted by those rows, the lowest
+    # head is where a single head would be and the rest stack above it.
+    lift = (rows - 1) * 0.5 * gap_z
     for i, (name, cut) in enumerate([("Hair00", None)] + cuts):
         col, row = i % columns, i // columns
         at = ((col - (columns - 1) * 0.5) * gap_x, 0.0,
-              -(row - (rows - 1) * 0.5) * gap_z)
+              -(row - (rows - 1) * 0.5) * gap_z + lift)
         head = M.Mesh(name)
         # Deepened like the shipped skull; the cut already is.
         head.merge(toy.deepen(M.tube(toy.skull_rings(look, h), 20, toy.SKIN,
@@ -426,10 +432,19 @@ def sheet(path, look, quality, yaw=0.0):
         upload(head, None, (0.0, 0.0, 0.0), slots)
 
     studio.cyclorama()
-    studio.lights()
+    # The lights go up with the grid. And the rim's spread is narrowed: it
+    # stands under a metre in front of the backdrop, its hemisphere grazes the
+    # wall beside it, and where the panel's own plane cuts the wall is a hard
+    # line of light. A single figure never sees that patch of wall; with the
+    # grid lifted it ran across the top of the sheet.
+    for light in studio.lights():
+        light.location.z += lift
+        studio.aim(light, Vector((0.0, 0.0, 0.95 + lift)))
+        if light.name == "Rim":
+            light.data.spread = math.radians(90.0)
     span_x = gap_x * columns
     span_z = gap_z * rows
-    target = (0.0, 0.0, h * (toy.CHIN + toy.CROWN) * 0.5)
+    target = (0.0, 0.0, h * (toy.CHIN + toy.CROWN) * 0.5 + lift)
     lens = 85.0
     width, height = 1600, 1000
     distance = studio.fit_distance(span_x * 0.5, span_z * 0.5, lens, width, height)
