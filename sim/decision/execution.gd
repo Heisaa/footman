@@ -15,7 +15,9 @@ static func execute(ctx: SimContext, player: SimPlayer, c: Dictionary, uncontrol
 			var seconds := windup_of(ctx, player, c)
 			if seconds > 0.0:
 				wind_up(ctx, player, c, seconds)
+				SimReceiving.announce(ctx, player, c, seconds)
 			else:
+				SimReceiving.announce(ctx, player, c, 0.0)
 				strike(ctx, player, c)
 		SimDecision.Action.DRIBBLE:
 			if c.has("opening"):
@@ -92,6 +94,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"],
 				SimTelemetry.Touch.GROUND_PASS, xv, ft, float(c.get("curl", NAN)),
 				bool(c.get("trivela", false)))
+			SimReceiving.struck(ctx, player, int(c["target"]))
 		SimDecision.Action.THROUGH_BALL:
 			if c.has("curl"):
 				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
@@ -285,6 +288,7 @@ static func _plant_anim(player: SimPlayer) -> void:
 static func cancel_windup(ctx: SimContext, player: SimPlayer) -> void:
 	if player.strike_at < 0:
 		return
+	SimReceiving.cancelled(ctx, player)
 	player.strike_at = -1
 	player.strike_act = {}
 	player.anim_plant_tick = -1

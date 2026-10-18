@@ -227,8 +227,14 @@ static func keep_in_play(ctx: SimContext, point: Vector3) -> Vector3:
 ## so the lead is not capped there -- `behind_aim`'s rule. Capped, a ball over
 ## the top whose flight outlasted the run was dropped where the run ended and
 ## he arrived there first. A ball to feet keeps the cap.
+##
+## A ground pass to a man who can see the `passer` is aimed at the receive
+## (`SimReceiving`): he knows it at the plant and goes for it at whatever
+## pace gets him there `SimReceiving.MARGIN` early, so the lead is as far
+## along his run as he can be by then -- not as far as his offer's own pace,
+## which the eases hold short until the ball is his, would have him.
 static func lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, travel: float,
-		runs_on: bool = false) -> Vector3:
+		runs_on: bool = false, passer: SimPlayer = null, windup: float = 0.0) -> Vector3:
 	var dest := SimOffBall.destination_for(ctx, mate)
 	if is_inf(dest.x):
 		return believed + mate.vel * travel * 0.6
@@ -237,6 +243,9 @@ static func lead_point(ctx: SimContext, mate: SimPlayer, believed: Vector3, trav
 	if span < 0.5:
 		return believed + mate.vel * travel * 0.6
 	var reach := _run_reach(ctx, mate, to_dest, travel)
+	if passer != null and not runs_on and not SimOffBall.is_running_in_behind(ctx, mate) \
+			and SimReceiving.warned_by(ctx, mate, passer, windup):
+		reach = SimValueField.reach_in(mate, to_dest, maxf(travel - SimReceiving.MARGIN, 0.0))
 	return believed + to_dest / span * (reach if runs_on else minf(span, reach))
 
 
@@ -476,12 +485,16 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# 0.202 (`tools/_pass_explore_probe.gd`, 25 matches) -- as well as with no
 	# contest at all -- and a man standing where the ball is met still takes
 	# it: priced 0.04-0.63 now, 17-30% of them arrived.
+	# And he goes for it when he knows it is his: at the plant if he can see the
+	# passer, at the strike if he cannot (`SimReceiving.announce`), so the man
+	# with his back to the passer is charged the wind-up on top.
+	var late := 0.0 if SimReceiving.warned_by(ctx, receiver, player, windup) else windup
 	var space: float
 	if into_space:
 		space = ctx.value.control_at_pass(
 			ctx, to, player.team, travel + windup, receiver.id, player.id, true)
 	else:
-		var met := meeting(ctx, from, to, travel, windup, receiver)
+		var met := meeting(ctx, from, to, travel, windup, receiver, late)
 		space = ctx.value.control_at_pass(ctx, Vector3(met.x, 0.0, met.z), player.team,
 			met.w, receiver.id, player.id, false)
 	# The man marking the receiver of a ball into space is not at the point the
@@ -498,7 +511,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	_dbg_meet = -1.0
 	_dbg_beyond = -1.0
 	if into_space and runs_on:
-		space = run_on(ctx, player, from, to, travel + windup, receiver, space)
+		space = run_on(ctx, player, from, to, travel + windup, receiver, space, late)
 	if SimDecisionTally.calib_logging:
 		debug_space = PackedFloat32Array([at_point, _dbg_meet, _dbg_beyond,
 			1.0 if into_space else 0.0, travel + windup])
@@ -525,7 +538,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# point, which the share-of-weights form cannot state about him alone.
 	var in_time := 1.0
 	if not into_space:
-		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction)
+		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction + late)
 		in_time = _in_time(travel + windup + 0.3 - receiver_time,
 			SimConsts.horizontal_length(to - receiver.pos))
 	var distance := SimConsts.horizontal_length(to - from)
@@ -620,8 +633,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 ## its point is a ball he runs onto, which its aimed contest already prices.
 ## With the run-on it said 0.45 on balls that arrived 61%, from 0.59 and 63%.
 static func run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3,
-		ball_time: float, receiver: SimPlayer, at_point: float) -> float:
-	var meet := _in_time(ball_time - SimValueField.time_to_arrive(receiver, to, receiver.reaction),
+		ball_time: float, receiver: SimPlayer, at_point: float, late: float = 0.0) -> float:
+	var meet := _in_time(ball_time - SimValueField.time_to_arrive(receiver, to, receiver.reaction + late),
 		SimConsts.horizontal_length(to - receiver.pos))
 	var line := SimConsts.horizontal(to - from)
 	if meet >= 0.999 or line.length_squared() < 1e-6:
@@ -634,37 +647,23 @@ static func run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector
 	return lerpf(beyond, at_point, meet)
 
 
-## Where and when the receiver of a ball to feet first meets it: the earliest
-## grass along the last three fifths of its path he can stand on by the time
-## the ball gets there, as the point in `xyz` and the ball's time in `w`. The
-## point and the full journey when he cannot meet it sooner.
+## Where and when the receiver of a ball to feet meets it, as the point in
+## `xyz` and the ball's time in `w`: `SimReceiving.meet` on the line it is
+## struck along, the function his legs run (`SimReceiving.steer`). Set if he
+## can be, come in front of a man who could be there with it, and the point
+## he is least late to when he cannot make any of it.
 ##
 ## Standing on the path, not a leg off it as the chase runs it
 ## (`SimChase.leg_point`): the contest asked there races his body to the same
 ## grass, and a meeting a leg early would hand him a race he then loses.
+## `late` is the reaction he is charged beyond the decision.
 static func meeting(ctx: SimContext, from: Vector3, to: Vector3, travel: float,
-		windup: float, receiver: SimPlayer) -> Vector4:
-	var line := SimConsts.horizontal(to - from)
-	var length := line.length()
+		windup: float, receiver: SimPlayer, late: float = 0.0) -> Vector4:
+	var length := SimConsts.horizontal_length(to - from)
 	if length < 1.0:
 		return Vector4(to.x, 0.0, to.z, travel + windup)
-	var dir := line / length
-	var start := SimConsts.horizontal(from)
 	var speed := ctx.ballistics.ground_speed_for_time(length, travel, ctx.env)
-	for k in MEETING_SAMPLES + 1:
-		var along := length * lerpf(MEETING_FROM, 1.0, float(k) / float(MEETING_SAMPLES))
-		var t := windup + ctx.ballistics.ground_travel_time(along, speed, ctx.env)
-		var pt := start + dir * along
-		if SimValueField.time_to_arrive(receiver, pt, 0.0) <= t:
-			return Vector4(pt.x, 0.0, pt.z, t)
-	return Vector4(to.x, 0.0, to.z, travel + windup)
-
-
-## The share of a ball to feet's path `meeting` searches from, and how finely.
-## He comes a fifth of the way back to it in the median, and a man who would
-## meet it in the first two fifths is not the man it was played to.
-const MEETING_FROM := 0.4
-const MEETING_SAMPLES := 24
+	return SimReceiving.meet_line(ctx, receiver, from, to, speed, windup, late)
 
 
 ## Instrument scratch, read only when `SimDecisionTally.calib_logging` is on:
@@ -1064,7 +1063,8 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		var cut := cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, speed)
+		var cut := cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, speed,
+			SimReceiving.defence_head(ctx, player, o, windup))
 		survival *= 1.0 - maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 	return clampf(survival, 0.0, 1.0)
 
@@ -1098,9 +1098,11 @@ static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3) -> 
 ## One opponent's chance of cutting the ball out, standing at `at` -- which is
 ## his position now for every caller but `SimCarryOptions.add_opening`, which asks about where
 ## he will be after the carrier has moved him.
-## `speed` as `lane_survival`'s.
+## `speed` as `lane_survival`'s. `head` is the reaction he has spent reading
+## the wind-up before the strike (`SimReceiving.defence_head`).
 static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
-		length: float, journey: float, travel: float, bow: float = 0.0, speed: float = 0.0) -> float:
+		length: float, journey: float, travel: float, bow: float = 0.0, speed: float = 0.0,
+		head: float = 0.0) -> float:
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
 	if along <= 0.5 or along >= journey:
@@ -1163,7 +1165,8 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 	var meet := point
 	if gap > 1e-3:
 		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE, gap)
-	var opp_time := SimValueField.time_to_arrive_from(o, at, meet, SimValueField.reaction_of(o))
+	var opp_time := SimValueField.time_to_arrive_from(o, at, meet,
+		maxf(SimValueField.reaction_of(o) - head, 0.0))
 	opp_time += facing_cost(ctx, passer, o, at, meet)
 	# A man on the floor or off balance plays nothing until he is up: the
 	# contact rule skips him while `recovery_ticks` runs (`SimDuel.resolve_contacts`),

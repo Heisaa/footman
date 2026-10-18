@@ -135,7 +135,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# later, so the receiver is led by it and the lane charges it.
 			var windup := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance,
 				0.0, uncontrolled)
-			var lead := SimPassModel.keep_in_play(ctx, SimPassModel.lead_point(ctx, mate, believed, travel + windup))
+			var lead := SimPassModel.keep_in_play(ctx, SimPassModel.lead_point(ctx, mate, believed,
+				travel + windup, false, player, windup))
 			# A ground pass does not go in behind. `SimPassModel.lead_point` follows a
 			# committed run wherever it goes, and a run in behind took the
 			# ordinary pass past the line with it: the same ball as the through
@@ -280,6 +281,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				"target": mate_id,
 				"point": lead,
 				"end": lead,
+				"into_space": into_space,
 				"first_time": uncontrolled,
 				"success": success,
 				# Read where the ball is going and nowhere else. The floor that
@@ -379,6 +381,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					"target": mate_id,
 					"point": lead,
 					"end": lead,
+					"into_space": into_space,
 					"first_time": uncontrolled,
 					"success": d_success,
 					"gain": d_gain,
@@ -930,6 +933,7 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		"target": best_mate,
 		"point": point,
 		"end": point,
+		"into_space": true,
 		"first_time": uncontrolled,
 		"success": success,
 		"gain": gain,

@@ -212,8 +212,12 @@ different decision.
   match): every ground pass to a man, from his side -- cut out before it got
   to him, or got to him and was not ours, and then whether he was ever on its
   line, at what pace, how much of his own run he had to undo, who was marking
-  him, and which contact gate refused him. Its summary is the loss budget.
-  `tools/_receive_trace_probe.gd SEED TICK RECEIVER` follows one receiver tick
+  him, and which contact gate refused him. Its summary is the loss budget;
+  `tools/_reception_report.py LOGS` reads the rows of several runs together
+  (completion by length and by intent, run to undo, the first 0.3 s).
+  `--q Q`, `--plans press,block` (swapped on even seeds), `--errand off` (no
+  receive errand, `SimReceiving.errand_on`).
+  `tools/_receive_trace_probe.gd SEED TICK RECEIVER [TICKS [Q [PLANS]]]` follows one receiver tick
   by tick, gates, pace and steering; `tools/_arrive_bench.gd` holds
   `SimValueField.time_to_arrive` against the body that makes the run;
   `tools/_chargedown_probe.gd SEED TICK PASSER` follows one pass from the

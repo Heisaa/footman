@@ -195,6 +195,8 @@ static func _ready_for(ctx: SimContext, p: SimPlayer) -> bool:
 ## Seconds since the ball became news to this player: the strike, if he had the
 ## striker in his eyes, otherwise the tick the ball came into his view --
 ## negative while it still has not. His own side's ball is always news he had.
+## A ground pass is news from its plant to the man it is for, if he saw the
+## passer plant (`SimReceiving`).
 ## The clock `_ready_for` runs reach on, public so the chase can run its legs on
 ## it too (`SimMovement.recompute_target`): one answer to one question.
 static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
@@ -212,7 +214,12 @@ static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 	if striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
 		return INF
 	var news := ball.last_touch_tick
-	if ball.last_touch_team != p.team \
+	# A ground pass agreed at the plant is news from the plant to the man it is
+	# for, and to a defender reading the wind-up (`SimReceiving.announce`).
+	var told := SimReceiving.news_tick(ctx, p)
+	if told >= 0:
+		news = mini(news, told)
+	elif ball.last_touch_team != p.team \
 			and not SimPerception.saw_recently(ctx, p, ctx.players[ball.last_touch_player]):
 		if not sees_ball(p, ball.pos):
 			p.ball_seen_tick = -1
@@ -613,16 +620,31 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		_weights.resize(n)
 	var ball := ctx.ball
 	var aerial := SimAerial.is_aerial(ctx)
+	# A pass along the floor arriving at the man it was aimed at is a receive,
+	# not two men at a loose ball: he takes it with his first touch and is not
+	# challenging anybody, and the man running in does not get the closing
+	# bonus off a receiver standing set for it (`SimReceiving.is_set`). The
+	# pass model prices this contest as aimed (`pass_success`); this is that.
+	var receiver: SimPlayer = null
+	if not aerial and SimChase.a_pass_in_flight(ctx) and ball.intended_target >= 0:
+		for p in _contenders:
+			if p.id == ball.intended_target and p.team == ball.last_touch_team:
+				receiver = p
+				break
+	var set_receiver := receiver != null and SimReceiving.is_set(receiver)
 	for i in n:
 		var p := _contenders[i]
 		var holder := ball.last_touch_player == p.id
+		var receiving := p == receiver
 		# Whoever has just touched it is defending possession with dribbling and
-		# strength; whoever is arriving is contesting it with tackling. Neither
+		# strength; whoever is arriving is contesting it with tackling, and the
+		# man it was passed to is taking it with his first touch. None of these
 		# applies over head height: nobody is holding a ball he cannot reach with
 		# a foot, so an aerial contest is decided by who gets up to it.
-		var skill: float = SimAerial.duel_skill(p) if aerial else (p.attrs.dribbling if holder else p.attrs.tackling)
+		var skill: float = SimAerial.duel_skill(p) if aerial \
+			else (p.attrs.dribbling if holder else (p.attrs.first_touch if receiving else p.attrs.tackling))
 		var w: float = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
-		w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder else 1.0
+		w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder and not receiving else 1.0
 		# A shielded ball is the shielder's to lose. His body is between the man
 		# and the ball -- `SimExecution.play_hold` set the flag and priced the
 		# same fact into the option -- so the contest is not two men over a loose
@@ -636,8 +658,11 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		if aerial:
 			w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
 		w *= p.fatigue_factor()
-		# Arriving at pace helps you win the ball and helps you foul.
+		# Arriving at pace helps you win the ball and helps you foul -- a loose
+		# one. Not a pass off a man waiting for it.
 		var closing := _closing_speed(p, ball)
+		if set_receiver and p.team != receiver.team:
+			closing = 0.0
 		w *= 1.0 + closing * CLOSING_SPEED_WEIGHT
 		# Being nearer the ball helps.
 		w *= clampf(1.35 - p.dist_to(ball.pos) / SimAerial.contact_range(ball.pos.y) * 0.5, 0.5, 1.35)

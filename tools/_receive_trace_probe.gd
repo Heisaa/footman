@@ -4,7 +4,7 @@ extends SceneTree
 ## play it, his errand and pace, and the nearest opponent to the ball. For a
 ## row of `_pass_explore_probe.gd` (plain runs):
 ##
-##   godot --headless --script res://tools/_receive_trace_probe.gd -- SEED TICK RECEIVER [TICKS]
+##   godot --headless --script res://tools/_receive_trace_probe.gd -- SEED TICK RECEIVER [TICKS [Q [PLANS]]]
 ##
 ## TICK is the row's `tick`, RECEIVER its `target`.
 func _init() -> void:
@@ -15,6 +15,14 @@ func _init() -> void:
 	var span := int(args[3]) if args.size() > 3 else 150
 	var o := SimRunner.Options.new()
 	o.seed_value = sd
+	# Optional: Q and "press,block", as `_reception_probe.gd --q --plans` ran it.
+	if args.size() > 4:
+		o.home_quality = float(args[4])
+		o.away_quality = float(args[4])
+	if args.size() > 5:
+		var names := args[5].split(",")
+		o.home_tactics = SimTactics.by_name(names[0] if sd % 2 == 1 else names[1])
+		o.away_tactics = SimTactics.by_name(names[1] if sd % 2 == 1 else names[0])
 	var m := SimRunner.build(o)
 	var ctx := m.ctx
 	while ctx.tick_index < t0 - 1:

@@ -14,10 +14,13 @@ extends SceneTree
 ## One `REC {json}` line per pass and a summary at the end.
 
 const LEVEL_AHEAD := 3.0
+const EARLY_TICKS := 18
 const FOLLOW_TICKS := 360
 
 var _rows: Array[Dictionary] = []
 var _quality := 0.6
+## "press,block": the home plan and the away one, swapped on even seeds.
+var _plans := ""
 ## Received balls being followed for `AFTER_TICKS`: still ours, and how not.
 var _after: Array[Dictionary] = []
 const AFTER_TICKS := 120
@@ -36,6 +39,8 @@ func _initialize() -> void:
 				for s in args[i + 1].split(","):
 					seeds.append(int(s))
 			"--minutes": minutes = float(args[i + 1])
+			"--errand": SimReceiving.errand_on = args[i + 1] != "off"
+			"--plans": _plans = args[i + 1]
 	for sd in seeds:
 		_run(int(sd), minutes)
 	_summary()
@@ -48,6 +53,10 @@ func _run(sd: int, minutes: float) -> void:
 	opts.minutes = minutes
 	opts.home_quality = _quality
 	opts.away_quality = _quality
+	if _plans != "":
+		var names := _plans.split(",")
+		opts.home_tactics = SimTactics.by_name(names[0] if sd % 2 == 1 else names[1])
+		opts.away_tactics = SimTactics.by_name(names[1] if sd % 2 == 1 else names[0])
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var ev: Array[Dictionary] = ctx.telemetry.events
@@ -178,6 +187,14 @@ func _track(ctx: SimContext, c: Dictionary) -> void:
 		c["meet_sum"] = float(c.get("meet_sum", 0.0)) + SimConsts.horizontal(r.vel).dot(to_ball.normalized())
 		c["meet_n"] = int(c.get("meet_n", 0)) + 1
 	c["pace_sum"] = float(c["pace_sum"]) + pace
+	# The first 0.3 s after the strike: his pace, and how much of it goes
+	# toward the aim (negative: a run still to undo).
+	if ctx.tick_index - int(c["tick"]) <= EARLY_TICKS:
+		var to_aim := SimConsts.horizontal(c["aim"] - SimConsts.horizontal(r.pos))
+		c["early_sum"] = float(c.get("early_sum", 0.0)) + pace
+		c["early_toward"] = float(c.get("early_toward", 0.0)) \
+			+ (SimConsts.horizontal(r.vel).dot(to_aim.normalized()) if to_aim.length() > 0.3 else 0.0)
+		c["early_n"] = int(c.get("early_n", 0)) + 1
 	c["pace_n"] = int(c["pace_n"]) + 1
 	c["cap_sum"] = float(c.get("cap_sum", 0.0)) + r.move_speed_cap / maxf(r.max_speed(), 0.1)
 	if r.errand == SimMovement.Errand.CHASE:
@@ -220,6 +237,9 @@ func _close(c: Dictionary, who: String) -> void:
 	c["cap"] = float(c.get("cap_sum", 0.0)) / maxf(float(c["pace_n"]), 1.0)
 	c["chase_share"] = float(c.get("chase_n", 0)) / maxf(float(c["pace_n"]), 1.0)
 	c["meet"] = float(c.get("meet_sum", 0.0)) / maxf(float(c.get("meet_n", 0)), 1.0)
+	c["early_pace"] = float(c.get("early_sum", 0.0)) / maxf(float(c.get("early_n", 0)), 1.0)
+	c["early_toward"] = float(c.get("early_toward", 0.0)) / maxf(float(c.get("early_n", 0)), 1.0)
+	c.erase("early_sum")
 	c.erase("meet_sum")
 	c.erase("pace_sum")
 	c.erase("cap_sum")

@@ -248,6 +248,21 @@ var press_side := PackedFloat32Array()
 ## The man whose passing lane each support presser is standing in, latched for
 ## the press as `press_side` is; -1 for none.
 var press_lane := PackedInt32Array()
+## The ground pass being received: agreed at the plant, owned by
+## `SimReceiving`, which also says whether it is still the pass in play. One
+## ball, so one pass. `receive_for` is -1 when there is none; `receive_struck`
+## is -1 until the strike. `receive_news[pid]` is the tick the pass became news
+## to that man before the strike -- the receiver who saw the passer plant, and
+## any defender reading the wind-up (`SimReceiving.DEFENCE_READ`) -- and -1 for
+## a man who learns it at the strike.
+var receive_for := -1
+var receive_from := -1
+var receive_planted := -1
+var receive_struck := -1
+var receive_point := Vector3.INF
+var receive_speed := 0.0
+var receive_through := Vector3.ZERO
+var receive_news := PackedInt32Array()
 ## The tick each side last sprang its offside trap.
 var trap_tick := PackedInt32Array([-100000, -100000])
 ## Who is covering, per team; -1 for nobody.

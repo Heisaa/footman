@@ -102,12 +102,13 @@ enum Errand {
 	ESCORT,    ## walking a dying ball over the line, body between it and the man
 	STEP_IN,   ## the jockey meeting a carrier who runs at him (`step_in_weight`)
 	CLOSE,     ## a race for their ball lost: closing the man who wins it (`SimDefending.close_receiver`)
+	RECEIVE,   ## the man a ground pass is for, meeting it (`SimReceiving`)
 }
 
 const ERRAND_NAMES := [
 	"station", "chase", "press", "pattern", "shoulder", "offer", "support",
 	"drift", "ascent", "mark", "block", "cover", "jockey", "escort", "step-in",
-	"close",
+	"close", "receive",
 ]
 
 
@@ -152,11 +153,11 @@ static func update(ctx: SimContext) -> void:
 ## next ball be on. Written as a look, and `SimPlayer.locomote` decides whether
 ## the run allows it: a man sprinting onto the ball keeps his hips on the run,
 ## a man walking onto it or waiting for it opens up. Only for the man the pass
-## is for, and not with a man tight on him -- opening up with a challenger on
+## is for -- from the plant, if he saw it (`SimReceiving`) -- and not with a man tight on him -- opening up with a challenger on
 ## your back is how the ball is nicked off it, so the tight receiver keeps his
 ## body closed and shields instead.
 static func orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
-	if ctx.ball.intended_target != p.id or ctx.ball.last_touch_team != p.team:
+	if not SimReceiving.announced(ctx, p) or ctx.ball.last_touch_team != p.team:
 		return
 	# The look is for receiving, and ends at the touch: `intended_target`
 	# outlives it, and a carrier still held on his receiving look was capped
@@ -242,6 +243,18 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# here steers it. Named for the instruments.
 	if ctx.tick_index < p.block_until:
 		p.errand = Errand.BLOCK
+		return
+
+	# The man a ground pass is for meets it, from the moment he knew it was
+	# coming: the plant if he saw it, the strike if he did not. Not the
+	# loose-ball chase below, which found the earliest grass he could just make
+	# and dropped the run the passer had priced.
+	if SimReceiving.receiving(ctx, p):
+		p.errand = Errand.RECEIVE
+		SimReceiving.steer(ctx, p)
+		var meet_kind := SimOffBall.intent_of(ctx, p)
+		if meet_kind == SimOffBall.SHOW or meet_kind == SimOffBall.SPACE:
+			ctx.tallies.off_ball.meet_ease[1] += 1
 		return
 
 	if is_primary:

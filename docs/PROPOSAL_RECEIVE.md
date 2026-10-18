@@ -1,7 +1,9 @@
 # Proposal: the receive
 
-**Status: a proposal for the owner, not a decision.** If it is taken, what is
-built moves to `PLAN.md` and `docs/INVARIANTS.md` and this file goes.
+**Status: built, all four parts (`SimReceiving`, 2026-10-18); not yet judged
+by eye.** Open questions 1 and 2 below are still the owner's; the measurements
+are under *Built*. If it is kept, what is built moves to `PLAN.md` and this
+file goes.
 
 A pass is two men's act. In the engine it is one man's act followed by a
 loose ball. That is the largest single reason the ball is not kept, and why
@@ -185,6 +187,58 @@ And the owner's eye on the one question no instrument answers: whether a
 receiver looks like a footballer -- checking, opening up, stepping across --
 or like a man being pulled onto a line. Bookmarks from `_reception_probe` of
 receptions before and after.
+
+## Built
+
+Ten matches at 0.6 v 0.6, seeds 1-10 (`_reception_probe`,
+`tools/_reception_report.py`), and ten press v block at 0.8
+(`_plan_fingerprint_probe`), after each part:
+
+| | before | 1 announce | 2 receive | 3 contest | 4 passer |
+|---|---|---|---|---|---|
+| ground passes to a man lost | 35.0% | 30.7% | 27.6% | 27.5% | 25.8% |
+| cut out before him | 15.7% | 13.1% | 12.8% | 12.6% | 12.1% |
+| reached him, not ours | 23.9% | 21.1% | 17.9% | 17.8% | 16.2% |
+| contests at the arrival, his won/lost | 12/5 | 13/11 | 11/17 | 13/15 | 7/6 |
+| lost: no offer made | 31% | 25% | 20% | 20% | 19% |
+| lost: drift into space | 38% | 29% | 28% | 28% | 26% |
+| lost: box run | 55% | 57% | 56% | 54% | 56% |
+| lost: show | 11% | 27% | 19% | 17% | 4% |
+| passes a spell, press / block | 1.17 / 1.26 | 1.09 / 1.14 | 1.18 / 1.19 | 1.18 / 1.16 | 1.18 / 1.29 |
+
+The pace in the first 0.3 s after the strike barely moved (0.38 to 0.40 of
+top) because the man who saw the plant is already on his way by then. Ball
+to box runners did not move. The patient plan's passes a spell rose a little
+past the press's (1.29 against 1.18); ten matches cannot show it.
+
+How the parts were built where the text above left a choice:
+
+- The announcement is at `SimExecution.execute`, which is the plant tick; a
+  first-time ball is announced at the strike. Ground passes only, not to a man
+  running in behind (his run is untouched), not restarts.
+- The receive meets the ball where he can be `MARGIN` (0.25 s) early, at its
+  point when nobody threatens it, short of the first grass a defender can get
+  a leg to when someone does (the first cut, which looked only at the point,
+  lost more balls than the chase it replaced), and toward the ball by
+  `_come` when a man could be on him where he lets it come.
+- `pass_success` charges the man who cannot see the plant the wind-up on top
+  of his reaction, in `meeting`, `in_time` and `run_on`; `lead_point` leads a
+  man who can see it as far as he can be `MARGIN` before the ball arrives.
+
+**Question 2, measured.** `SimReceiving.DEFENCE_READ` is the share of the
+wind-up after which a defender who sees the passer starts his reaction clock
+(the lane prices it). Ground passes to a man lost:
+
+| defence reads | lost | cut out before him | reached him, not ours |
+|---|---|---|---|
+| the strike (built) | 25.8% | 12.1% | 16.2% |
+| half-way through the wind-up | 28.4% | 12.6% | 18.7% |
+| the plant | 28.8% | 13.0% | 18.7% |
+| the plant, his marker only | 28.6% | 12.8% | 18.8% |
+
+Per-seed spread is about 1.2 points on each mean. Any read gives the defence
+back about three points, about what part 4 bought, and when it reads hardly
+matters: the man who matters is the receiver's marker. Left at the strike.
 
 ## Open questions for the owner
 

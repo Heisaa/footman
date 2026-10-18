@@ -113,8 +113,16 @@ and goals are mostly scrambles.
      box runners lost 61%).
    - Passes to a man on an offer run are lost 47%, on a drift 39%, holding
      his station 21%, supporting 11%.
-   Next: `docs/PROPOSAL_RECEIVE.md`, the receive as an act agreed with the
-   pass; the owner's call.
+   **Built: the receive** (`docs/PROPOSAL_RECEIVE.md`, all four parts;
+   `SimReceiving`). Over ten matches at 0.6 v 0.6 (`_reception_probe`,
+   `tools/_reception_report.py`) ground passes to a man lost 35.0% before
+   and 25.8% after; cut out before him 15.7% to 12.1%, reached him and not
+   ours 23.9% to 16.2%. By part: the plant's warning 30.7%, the errand
+   27.6%, the receive contest 27.5%, the passer aiming at it 25.8%. Balls to
+   box runners did not move (55-56% lost). Not yet looked at by eye.
+   Open for the owner: whether the defence reads the plant too
+   (`SimReceiving.DEFENCE_READ`): at the plant, half-way, or the marker
+   alone, each lost 28.4-28.8% against 25.8%.
 4. **Goals, looked at again** (`tools/_goal_story_probe.gd`, thirty matches a
    pairing): scrambles fell from 46% to 35% of goals between 1.0 sides, most of
    it the keeper's throw (13 goals to 1). Worked moves did not rise (9.5%,

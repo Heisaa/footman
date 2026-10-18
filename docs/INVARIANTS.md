@@ -236,6 +236,16 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   In front of goal the chase ranks on the man (`box_carrier_weight`); in open
   play it still ranks on the roll.
 
+- **The man a ground pass is for is not a chaser.** From the plant (if he
+  saw it) or the strike, `SimReceiving` runs him: a point on the ball's road
+  he can reach `MARGIN` early, short of the first grass a defender can get a
+  leg to (`_threat`), and `SimPassModel.meeting` prices the ball at the same
+  point by calling the same `meet`. The first cut let it come to its point
+  whenever nobody could be *at the point* with it, and a defender stepping
+  onto the line ball-side of a set receiver took it in front of him: ground
+  passes under the press completed 74% against 82% with the errand off. Read
+  the threat along the road, not at the end of it.
+
 - **A press is not a race, and telling them apart is the whole difficulty.**
   Both sides always designate a chase-primary, so a carrier and the man closing
   him are that pair by construction and every press scored as a dead heat. The

@@ -277,10 +277,11 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	if kind == SHOW and ctx.tick_index < ctx.offer_check_until[p.id]:
 		return ctx.offer_check_point[p.id]
 	# Arriving as the ball does: he holds a stride short of the show point and
-	# meets the struck ball moving, instead of standing on the spot waiting for
-	# it. Released by the strike itself -- `intended_target` is him.
+	# meets the ball moving, instead of standing on the spot waiting for it.
+	# Released when the pass is his (`SimReceiving.announced`): the plant, if
+	# he saw it, which is when the passer committed.
 	if kind == SHOW:
-		if ctx.ball.intended_target != p.id:
+		if not SimReceiving.announced(ctx, p):
 			ctx.tallies.off_ball.meet_ease[0] += 1
 			return ctx.offer_hold_point[p.id]
 		ctx.tallies.off_ball.meet_ease[1] += 1
@@ -308,8 +309,9 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	var point := ctx.offer_point[p.id]
 	# Timing the arrival at a cross: until the ball is up, he holds short of the
 	# spot -- arriving as the ball does, not standing on the six-yard line
-	# waiting for it.
-	if kind == BOX and ctx.ball.grounded:
+	# waiting for it. A ground ball agreed with him releases it as a cross
+	# does: the passer aimed at the full point (`destination_for`).
+	if kind == BOX and ctx.ball.grounded and not SimReceiving.announced(ctx, p):
 		var d2 := ctx.pitch.attack_dir(p.team)
 		# Unless the man wide has the ball and is about to hit it, in which case
 		# the run is already late: measured, the man a cross was aimed at was 8 to
@@ -318,7 +320,7 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 		ctx.tallies.off_ball.box_ease[1 if coming else 0] += 1
 		var ease: float = BOX_EASE_CROSS if coming else BOX_EASE
 		point -= Vector3(d2 * ease, 0.0, 0.0)
-	if (kind == BEHIND or kind == BOX or kind == WIDE) and ctx.ball.intended_target != p.id:
+	if (kind == BEHIND or kind == BOX or kind == WIDE) and not SimReceiving.announced(ctx, p):
 		var dir := ctx.pitch.attack_dir(p.team)
 		var line: float = SimReferee.believed_offside_line(ctx, p) * dir
 		if p.pos.x * dir > line - SimOfferPoints.ONSIDE_MARGIN:
@@ -334,10 +336,11 @@ static func drift_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 		return Vector3.ZERO
 	var d: Vector3 = ctx.offer_point[p.id]
 	# The same arrival timed for the drift: the last stride is kept in hand
-	# until the ball is struck to him, so he is still moving when it comes.
-	# The passer aims at the finished drift (`destination_for` is unchanged).
+	# until the ball is his (`SimReceiving.announced`), so he is still moving
+	# when it comes. The passer aims at the finished drift (`destination_for`
+	# is unchanged).
 	var span := d.length()
-	if ctx.ball.intended_target != p.id and span > MEET_EASE:
+	if not SimReceiving.announced(ctx, p) and span > MEET_EASE:
 		ctx.tallies.off_ball.meet_ease[0] += 1
 		return d * ((span - MEET_EASE) / span)
 	return d
@@ -392,9 +395,10 @@ static func pace_for(ctx: SimContext, p: SimPlayer) -> float:
 	# box runner eases until the ball is up, then attacks it.
 	if kind == SHOW and ctx.tick_index < ctx.offer_check_until[p.id]:
 		return CHECK_PACE
-	if kind == SHOW and ctx.ball.intended_target == p.id:
+	if kind == SHOW and SimReceiving.announced(ctx, p):
 		return MEET_PACE
-	if kind == BOX and ctx.ball.grounded and not SimOfferPoints.cross_coming(ctx, p.team):
+	if kind == BOX and ctx.ball.grounded and not SimOfferPoints.cross_coming(ctx, p.team) \
+			and not SimReceiving.announced(ctx, p):
 		return BOX_EASE_PACE
 	return PACE[kind]
 
