@@ -16,4 +16,5 @@
 # Blender renders of the toy figure: what one look measured, remade in seconds.
 # The reference images beside them are checked in; these are not.
 /art/renders/
-art/**/__pycache__/
+# Python bytecode, from the art scripts and the tools reports.
+__pycache__/
