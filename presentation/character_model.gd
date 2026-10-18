@@ -186,11 +186,18 @@ static func build(seed_value: int, appearance: SimAppearance, kit: PackedColorAr
 	root.set_meta("mouth_style", appearance.mouth_style)
 	root.set_meta("head_r", MODEL_HEAD_R)
 	root.set_meta("eye_turn", EYE_TURN)
+	SimCharacterBuilder.set_face_metas(root, appearance)
 	_shape_head(root, appearance, body_type)
 	_shape_body(root, appearance, body_type)
 	_chin(root, appearance)
 	_dress_face(root, appearance)
 	_dress_eyes(root)
+	var head := root.find_child("Head", true, false)
+	if head != null:
+		SimCharacterBuilder.shape_ears(head, appearance.ear_style)
+	SimCharacterBuilder.add_monobrow(root, appearance)
+	SimCharacterBuilder.add_lids(root, appearance,
+		SimCharacterBuilder.toy_material(appearance.skin))
 	set_expression(root, appearance.face)
 	_number(root, kit, shirt_number)
 	return root
@@ -390,8 +397,8 @@ static func _dress_face(root: Node3D, appearance: SimAppearance) -> void:
 	if quad == null:
 		return
 	var material := SimCharacterBuilder.face_material()
-	SimCharacterBuilder.dress_face(
-		material, appearance.face, appearance.eye_style, appearance.mouth_style)
+	SimCharacterBuilder.dress_face(material, appearance.face,
+		appearance.eye_style, appearance.mouth_style, appearance.age_lines)
 	quad.material_override = material
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

@@ -173,6 +173,23 @@ const MOUTH_STYLES := [
 	{"kind": "open", "w": 2.0, "y": 23.4},
 ]
 
+## Brow shapes, as scales on the style: `half` and `thick` multiply the
+## style's own, `lift` is added to it. Plain, bushy, thin and high, and the
+## monobrow -- which is two bars a little longer and a third laid between them
+## (`SimCharacterBuilder._pose_brows`), so it moves with the moment like the rest.
+const BROW_SHAPES := [
+	{"half": 1.0, "thick": 1.0, "lift": 0.0},
+	{"half": 1.12, "thick": 1.75, "lift": 0.3},
+	{"half": 1.0, "thick": 0.55, "lift": 1.0},
+	{"half": 1.08, "thick": 1.25, "lift": 0.2},
+]
+
+## Age lines, and they are the mouth's groove, fainter: a crease the light
+## sits in, not a line drawn on. Strong enough to read in the parade and no
+## further -- at match distance they are only a texture on an older face.
+const LINES := Color(0.30, 0.16, 0.12, 0.26)
+const LINES_THICK := 0.5
+
 ## How deep the groove is, in grid units.
 const MOUTH_THICK := 1.9
 
@@ -184,19 +201,29 @@ static var _cache := {}
 ## `SimCharacterBuilder`, so this texture no longer varies with `brow_style` and
 ## the key is that much smaller. `brow_pose` below is still the one place the
 ## brow numbers live.
-static func texture_for(face: int, eyes: int = 0, mouth: int = 0) -> Texture2D:
-	var key := (face * 8 + eyes) * 8 + mouth
+static func texture_for(face: int, eyes: int = 0, mouth: int = 0, lines: int = 0) -> Texture2D:
+	var key := ((lines * 8 + face) * 8 + eyes) * 8 + mouth
 	if _cache.has(key):
 		return _cache[key]
 	var image := Image.create(SIZE, SIZE, true, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
-	_draw_face(image, face, eyes, mouth)
+	_draw_face(image, face, eyes, mouth, lines)
 	# Mipmaps, because the same face is a hundred pixels across in the parade and
 	# four in a match, and four pixels of un-mipmapped ink crawls.
 	image.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(image)
 	_cache[key] = tex
 	return tex
+
+
+## The pupil's size for the moment, as a scale on the man's own. **A reaction,
+## not a feature**: shrunk to a pinprick it is shock, which is what despair is
+## on a football pitch, and a little smaller it is the glare of anger. Every man
+## has the same pupils at rest, so the change is the man's, not his face's.
+const PUPIL_BY_FACE := {
+	SimAppearance.Face.DESPAIR: 0.62,
+	SimAppearance.Face.ANGER: 0.8,
+}
 
 
 ## Where a man's eye bead sits for a given moment, in the same unit grid the
@@ -223,7 +250,8 @@ static func eye_pose(eye_style: int, face: int) -> Dictionary:
 			y += 0.4
 	var shut: bool = (face == SimAppearance.Face.EFFORT
 		or face == SimAppearance.Face.DELIGHT)
-	return {"gap": float(eye["gap"]), "y": y, "rx": rx, "ry": ry, "shut": shut}
+	return {"gap": float(eye["gap"]), "y": y, "rx": rx, "ry": ry, "shut": shut,
+		"pupil": float(PUPIL_BY_FACE.get(face, 1.0))}
 
 
 ## Where a man's brows sit for a given moment, in unit-grid numbers: `lift` above
@@ -235,9 +263,10 @@ static func eye_pose(eye_style: int, face: int) -> Dictionary:
 ## brows are moulded now and `SimCharacterBuilder` poses them off these same
 ## numbers; two copies of this table drifting apart would be a squad whose faces
 ## disagree with themselves.
-static func brow_pose(brow_style: int, face: int) -> Dictionary:
+static func brow_pose(brow_style: int, face: int, shape: int = 0) -> Dictionary:
 	var brow: Dictionary = BROW_STYLES[posmod(brow_style, BROW_STYLES.size())]
-	var lift: float = brow["lift"]
+	var cut: Dictionary = BROW_SHAPES[posmod(shape, BROW_SHAPES.size())]
+	var lift: float = float(brow["lift"]) + float(cut["lift"])
 	var tilt: float = brow["tilt"]
 	match face:
 		SimAppearance.Face.EFFORT:
@@ -254,16 +283,16 @@ static func brow_pose(brow_style: int, face: int) -> Dictionary:
 			tilt += 3.2
 	# A man with no brows still needs them to shout with, so a strong expression
 	# lends him a plain pair. Neutral leaves him as he is.
-	var half: float = brow["half"]
-	var thick: float = brow["thick"]
+	var half: float = float(brow["half"]) * float(cut["half"])
+	var thick: float = float(brow["thick"]) * float(cut["thick"])
 	if half <= 0.0 and face != SimAppearance.Face.NEUTRAL:
 		half = 3.0
 		thick = 1.0
-		lift = 5.0 + (lift - float(brow["lift"]))
+		lift = 5.0 + (lift - float(brow["lift"]) - float(cut["lift"]))
 	return {"lift": lift, "tilt": tilt, "half": half, "thick": thick}
 
 
-static func _draw_face(image: Image, face: int, eye_style: int, mouth_style: int) -> void:
+static func _draw_face(image: Image, face: int, eye_style: int, mouth_style: int, lines := 0) -> void:
 	var eye: Dictionary = EYE_STYLES[posmod(eye_style, EYE_STYLES.size())]
 	var mouth: Dictionary = MOUTH_STYLES[posmod(mouth_style, MOUTH_STYLES.size())]
 	var gap: float = eye["gap"]
@@ -284,6 +313,7 @@ static func _draw_face(image: Image, face: int, eye_style: int, mouth_style: int
 	# from on a face that is a texture.
 	_socket(image, left, y, rx, ry)
 	_socket(image, right, y, rx, ry)
+	_lines(image, lines, gap, y, rx, ry)
 
 	_draw_eyes(image, face, eye, INK)
 
@@ -300,6 +330,25 @@ static func _draw_face(image: Image, face: int, eye_style: int, mouth_style: int
 			_line(image, 11.0, 23.6, 21.0, 23.6, MOUTH_THICK, GROOVE)
 		_:
 			_mouth(image, mouth)
+
+
+## Age: two lines across the forehead, and for the most lined a pair of
+## crow's feet at the outer corner of each eye and a bag under it. The forehead
+## sits under the hair on a man with a fringe, which is where it should be.
+static func _lines(image: Image, lines: int, gap: float, y: float, rx: float, ry: float) -> void:
+	if lines <= 0:
+		return
+	for row: float in [5.6, 7.0]:
+		_arc(image, 16.0, row, 4.6 + (row - 5.6) * 0.6, false, LINES_THICK, LINES, 0.08)
+	if lines < 2:
+		return
+	var faint := Color(LINES.r, LINES.g, LINES.b, LINES.a * 0.8)
+	for side: float in [-1.0, 1.0]:
+		var ox := 16.0 + side * (gap + rx * 1.35 + 0.6)
+		for d: float in [-0.7, 0.7]:
+			_line(image, ox, y + d * 0.5, ox + side * 1.0, y + d * 1.0, LINES_THICK * 0.8, faint)
+		_arc(image, 16.0 + side * gap * 1.05, y + ry * 1.3 + 1.0, rx * 0.9,
+			true, LINES_THICK, faint, 0.2)
 
 
 ## The eye shapes, in whatever colour is asked for.

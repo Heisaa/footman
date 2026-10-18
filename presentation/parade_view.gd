@@ -34,8 +34,8 @@ extends Node3D
 ## whole reason this view exists.
 const PER_PAGE := 4
 const SPACING := 1.1
-## Heads only, on a `--try` sheet: shoulders may overlap.
-const TRY_SPACING := 0.78
+## The rank closed up for `--heads`: shoulders may overlap, faces do not.
+const HEADS_SPACING := 0.78
 ## The frame is at least this tall in metres, so a short rank fills the shot
 ## rather than sitting in the middle of it.
 const FRAME_HEIGHT_MIN := 2.6
@@ -135,8 +135,17 @@ var _brow := -1.0
 var _man := 0
 ## Nobody wears an accessory, for a look at the hair alone.
 var _plain := false
-## A sheet of `SimFaceTry`: column 0 as built, 1-3 the candidates.
-var _try := ""
+## Ears, lids and brow shape walk their styles from N across the rank, as
+## `--nose` does; the eye gap steps by a tenth from G, the age lines walk from N.
+## Negative leaves each man his own.
+var _ears := -1
+var _lids := -1
+var _brow_shape := -1
+var _gap := -1.0
+var _lines := -1
+## A sheet of faces: the rank closed up, the shot cropped to the heads and each
+## man captioned over his head with whatever is being walked.
+var _heads := false
 var _shot_path := ""
 var _elapsed := 0.0
 
@@ -204,8 +213,18 @@ func _ready() -> void:
 			_man = int(args[i + 1])
 		elif args[i] == "--plain":
 			_plain = true
-		elif args[i] == "--try" and i + 1 < args.size():
-			_try = args[i + 1]
+		elif args[i] == "--ears" and i + 1 < args.size():
+			_ears = int(args[i + 1])
+		elif args[i] == "--lids" and i + 1 < args.size():
+			_lids = int(args[i + 1])
+		elif args[i] == "--brow-shape" and i + 1 < args.size():
+			_brow_shape = int(args[i + 1])
+		elif args[i] == "--gap" and i + 1 < args.size():
+			_gap = float(args[i + 1])
+		elif args[i] == "--lines" and i + 1 < args.size():
+			_lines = int(args[i + 1])
+		elif args[i] == "--heads":
+			_heads = true
 		elif args[i] == "--shot" and i + 1 < args.size():
 			_shot_path = args[i + 1]
 	# The window is fullscreen by project setting, which is not the frame
@@ -376,7 +395,23 @@ func _build_row() -> void:
 			appearance.brow = clampf(_brow + 0.25 * float(i), 0.0, 1.0)
 		if _plain:
 			appearance.accessory = "none"
-		var at := Vector3((float(i) - float(count - 1) * 0.5) * (TRY_SPACING if _try != "" else SPACING), 0.0, 0.0)
+		var walked := PackedStringArray()
+		if _ears >= 0:
+			appearance.ear_style = (_ears + i) % SimAppearance.EAR_SCALES.size()
+			walked.append("ears %s" % ["as moulded", "big", "jug"][appearance.ear_style])
+		if _lids >= 0:
+			appearance.lid_style = (_lids + i) % SimCharacterBuilder.LID_HIGH.size()
+			walked.append("lids %s" % ["none", "hooded", "heavy"][appearance.lid_style])
+		if _brow_shape >= 0:
+			appearance.brow_shape = (_brow_shape + i) % SimFaceAtlas.BROW_SHAPES.size()
+			walked.append("brows %s" % String(SimAppearance.BrowShape.keys()[appearance.brow_shape]).to_lower())
+		if _gap >= 0.0:
+			appearance.eye_gap = _gap + 0.1 * float(i)
+			walked.append("eye gap %.2f" % appearance.eye_gap)
+		if _lines >= 0:
+			appearance.age_lines = (_lines + i) % 3
+			walked.append("lines %s" % ["none", "forehead", "the lot"][appearance.age_lines])
+		var at := Vector3((float(i) - float(count - 1) * 0.5) * (HEADS_SPACING if _heads else SPACING), 0.0, 0.0)
 		# A keeper is dressed as the match dresses him.
 		var node := SimCharacterModel.build(p.appearance_seed, appearance,
 			SimAppearance.keeper_kits(_kits)[p.team] if p.is_keeper else _kits[p.team], p.shirt)
@@ -388,8 +423,6 @@ func _build_row() -> void:
 		_nodes.append(node)
 		_stand(node)
 		SimCharacterModel.set_expression(node, _face)
-		if _try != "":
-			SimFaceTry.apply(node, appearance, _try, i)
 
 		var label := Label3D.new()
 		# The seed is on the caption because it is the handle for feedback: it is
@@ -400,8 +433,8 @@ func _build_row() -> void:
 		# A world man is captioned along the bottom of the overlay instead: a
 		# rank framed for a tall man clips a label under his feet.
 		label.visible = _world < 0
-		if _try != "":
-			label.text = "%d. %s" % [i + 1, SimFaceTry.label(_try, i)]
+		if _heads:
+			label.text = "  ".join(walked) if not walked.is_empty() else p.player_name
 			label.visible = true
 		if _hair >= 0:
 			var cut: Dictionary = SimCharacterBuilder.HAIR_LIBRARY[appearance.hair_style]
@@ -422,7 +455,7 @@ func _build_row() -> void:
 		label.outline_size = 12
 		label.no_depth_test = true
 		label.position = at + Vector3(0.0, -0.02, 0.72)
-		if _try != "":
+		if _heads:
 			label.position = at + Vector3(0.0, appearance.height + 0.06, 0.3)
 		add_child(label)
 		_labels.append(label)
@@ -450,7 +483,7 @@ func _stand(node: Node3D) -> void:
 ## being rendered rather than 16:9 assumed — a virtual display hands out
 ## whatever screen it was started with, and the outer man falls off the edge.
 func _frame_row(count: int) -> void:
-	var span: float = float(count) * (TRY_SPACING if _try != "" else SPACING) + 0.5
+	var span: float = float(count) * (HEADS_SPACING if _heads else SPACING) + 0.5
 	var view := get_viewport().get_visible_rect().size
 	var aspect: float = view.x / view.y if view.y > 0.0 else 16.0 / 9.0
 	# Whichever is further back: the distance that holds the rank across the
@@ -584,14 +617,14 @@ func _maybe_shoot() -> void:
 		return
 	var path := _shot_path
 	_shot_path = ""
-	if _try != "":
+	if _heads:
 		_caption.visible = false
 		if _record_label != null:
 			_record_label.visible = false
 		await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	if _try != "" and _elevation < 20.0:
+	if _heads and _elevation < 20.0:
 		# The head band only: a sheet of faces is read across, not down.
 		var top := INF
 		var bottom := -INF

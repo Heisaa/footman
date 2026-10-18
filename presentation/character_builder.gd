@@ -398,8 +398,8 @@ static func face_material() -> StandardMaterial3D:
 
 
 ## Puts a face on a material made by `face_material`.
-static func dress_face(m: StandardMaterial3D, face: int, eyes: int, mouth: int) -> void:
-	m.albedo_texture = SimFaceAtlas.texture_for(face, eyes, mouth)
+static func dress_face(m: StandardMaterial3D, face: int, eyes: int, mouth: int, lines := 0) -> void:
+	m.albedo_texture = SimFaceAtlas.texture_for(face, eyes, mouth, lines)
 
 
 ## The eye: a **white ball with a dark pupil**, and it is the loudest thing on
@@ -635,6 +635,7 @@ static func build(appearance: SimAppearance, kit: PackedColorArray, shirt_number
 	root.set_meta("mouth_style", appearance.mouth_style)
 	# The brows are posed from the head's own size long after it is built.
 	root.set_meta("head_r", head_r)
+	set_face_metas(root, appearance)
 
 	_jaw(head, head_r, skin)
 	deform_head(head, head_r, -head_r, appearance.chin, appearance.brow)
@@ -643,9 +644,12 @@ static func build(appearance: SimAppearance, kit: PackedColorArray, shirt_number
 	_crown(head, head_r, skin)
 	head.add_child(_nose(appearance, head_r))
 	_ears(head, head_r, skin)
+	shape_ears(head, appearance.ear_style)
 	_brows(head, head_r, appearance)
+	add_monobrow(root, appearance)
 	_pose_brows(root, SimAppearance.Face.NEUTRAL)
 	_eyes(head, head_r)
+	add_lids(root, appearance, skin)
 	_pose_eyes(root, SimAppearance.Face.NEUTRAL)
 
 	var hair := _hair(appearance, head_r)
@@ -1007,7 +1011,7 @@ static func _pose_eyes(root: Node3D, face: int) -> void:
 		if shut:
 			continue
 		var side := -1.0 if String(bead.name).ends_with("L") else 1.0
-		var x_grid: float = 16.0 + side * float(pose["gap"]) * EYE_SPREAD * float(root.get_meta("eye_gap_k", 1.0))
+		var x_grid: float = 16.0 + side * float(pose["gap"]) * EYE_SPREAD * float(root.get_meta("eye_gap", 1.0))
 		var yaw: float = (x_grid / SimFaceAtlas.GRID - 0.5) * size / radius
 		var pitch: float = (SimFaceAtlas.EYE_ROW - float(pose["y"])) \
 			/ SimFaceAtlas.GRID * size / radius
@@ -1022,6 +1026,8 @@ static func _pose_eyes(root: Node3D, face: int) -> void:
 		var ry := EYE_FLOOR_RY + (float(pose["ry"]) - EYE_FLOOR_RY) * EYE_VARY
 		bead.scale = Vector3(
 			rx * EYE_SWELL, ry * EYE_SWELL, EYE_DEPTH * EYE_SWELL)
+		_pose_pupil(bead, float(pose["pupil"]))
+		_pose_lid(bead, int(root.get_meta("lid_style", 0)), face)
 		# Turned less about a point towards its outer edge (`EYE_PIVOT`): the
 		# side by the temple stays near where the shell put it and the side by
 		# the nose, the shoulder that stood out in profile, comes back.
@@ -1058,31 +1064,33 @@ static func _pose_brows(root: Node3D, face: int) -> void:
 	var head_r: float = root.get_meta("head_r", 0.0)
 	if head_r <= 0.0:
 		return
-	var pose := SimFaceAtlas.brow_pose(int(root.get_meta("brow_style", 0)), face)
+	var pose := SimFaceAtlas.brow_pose(int(root.get_meta("brow_style", 0)), face,
+		int(root.get_meta("brow_shape", 0)))
 	var eye: Dictionary = SimFaceAtlas.EYE_STYLES[posmod(
 		int(root.get_meta("eye_style", 0)), SimFaceAtlas.EYE_STYLES.size())]
-	var half: float = float(pose["half"]) * float(root.get_meta("brow_half_k", 1.0))
-	var thick: float = float(pose["thick"]) * float(root.get_meta("brow_thick_k", 1.0))
+	var half: float = pose["half"]
+	var thick: float = pose["thick"]
+	var gap: float = float(eye["gap"]) * float(root.get_meta("eye_gap", 1.0))
 	# A brow ridge (`deform_head`) pushes the skull out under the bars, so the
 	# bars stand off by the same amount or they sink into the forehead.
 	var radius: float = head_r * (FACE_SHELL + BROW_PUSH * BROW_BAR_RIDE * float(root.get_meta("brow", 0.0)))
 	# Grid y counts downward from the top of the face and the eye row is the
 	# datum the whole face hangs off, so this is the same arithmetic the face
 	# quad gets, one feature at a time.
-	var y_grid: float = float(eye["y"]) - float(pose["lift"]) - float(root.get_meta("brow_lift_add", 0.0))
+	var y_grid: float = float(eye["y"]) - float(pose["lift"])
 	# `tilt` is the rise at the ends over a run of `half`, which is an angle.
 	var roll: float = atan2(float(pose["tilt"]), maxf(half, 0.001))
 	var size := head_r * FACE_QUAD
 	for child in brows.get_children():
 		var bar := child as MeshInstance3D
-		if bar == null:
+		if bar == null or bar.name == &"BrowM":
 			continue
 		# A man with no brows has none to show until he needs them to shout with.
 		bar.visible = half > 0.0
 		if not bar.visible:
 			continue
 		var side := -1.0 if String(bar.name).ends_with("L") else 1.0
-		var x_grid: float = 16.0 + side * float(eye["gap"]) * float(root.get_meta("eye_gap_k", 1.0))
+		var x_grid: float = 16.0 + side * gap
 		# A place on the face is two angles, not an offset and an angle. Setting
 		# the height as a straight drop is what lifted the brows off the skull:
 		# the head draws in as it rises, and a brow held at the full radius a
@@ -1097,6 +1105,122 @@ static func _pose_brows(root: Node3D, face: int) -> void:
 		bar.rotation = Vector3(-pitch, yaw, side * roll)
 		bar.scale = Vector3(half * BROW_LONGER, thick * BROW_FATTER,
 			thick * BROW_FATTER * BROW_DEPTH)
+
+	# The monobrow's middle: a flat bar from one inner end to the other, laid
+	# at the height the moment has dropped or raised those ends to, a little
+	# thinner so the two brows still read through it.
+	var mid := brows.find_child("BrowM", false, false) as MeshInstance3D
+	if mid == null or half <= 0.0:
+		return
+	var reach: float = half * BROW_LONGER
+	var inner: float = gap - reach * cos(roll)
+	var mid_y: float = y_grid + reach * sin(roll)
+	var mid_pitch: float = (SimFaceAtlas.EYE_ROW - mid_y) / SimFaceAtlas.GRID * size / radius
+	mid.position = Vector3(0.0, sin(mid_pitch), cos(mid_pitch)) * radius
+	mid.rotation = Vector3(-mid_pitch, 0.0, 0.0)
+	mid.scale = Vector3(maxf(inner + reach * 0.3, 0.1), thick * BROW_FATTER * MONOBROW_THIN,
+		thick * BROW_FATTER * BROW_DEPTH)
+
+
+## How much thinner the monobrow's middle is than the brows either side of it.
+const MONOBROW_THIN := 0.8
+## Where the lid's middle sits on the bead, in bead radii, by `lid_style`:
+## lower is heavier. Nothing at 0, which is no lid.
+const LID_HIGH := [0.0, 0.72, 0.52]
+## How far the moment moves a lid, in the same radii: despair throws the eyes
+## open, anger narrows them.
+const LID_BY_FACE := {
+	SimAppearance.Face.DESPAIR: 0.30,
+	SimAppearance.Face.ANGER: -0.10,
+}
+
+
+## The new face metas, read back by every pose: written once by either builder
+## so the model and the primitives cannot disagree about a man's face.
+static func set_face_metas(root: Node3D, appearance: SimAppearance) -> void:
+	root.set_meta("eye_gap", appearance.eye_gap)
+	root.set_meta("brow_shape", appearance.brow_shape)
+	root.set_meta("lid_style", appearance.lid_style)
+	root.set_meta("age_lines", appearance.age_lines)
+
+
+## Bigger ears, or ears that stand out: every `Ear*` under the head scaled about
+## its inner edge, so it grows away from the skull rather than into it. The
+## model's ears carry their place in the mesh and the primitives' in the node,
+## so the pivot is found from both.
+static func shape_ears(head: Node, style: int) -> void:
+	var k: Vector3 = SimAppearance.EAR_SCALES[posmod(style, SimAppearance.EAR_SCALES.size())]
+	if k == Vector3.ONE:
+		return
+	for child in head.get_children():
+		var ear := child as MeshInstance3D
+		if ear == null or ear.mesh == null or not String(ear.name).to_lower().begins_with("ear"):
+			continue
+		var box := ear.mesh.get_aabb()
+		var centre: Vector3 = ear.transform * box.get_center()
+		var side := signf(centre.x)
+		var pivot := centre - Vector3(side * box.size.x * 0.5 * ear.scale.x, 0.0, 0.0)
+		ear.scale *= k
+		ear.position = pivot + (ear.position - pivot) * k
+
+
+## The monobrow's middle bar: the left brow again, under its own name, posed
+## by `_pose_brows`.
+static func add_monobrow(root: Node3D, appearance: SimAppearance) -> void:
+	if appearance.brow_shape != SimAppearance.BrowShape.MONOBROW:
+		return
+	var left := root.find_child("BrowL", true, false) as MeshInstance3D
+	if left == null:
+		return
+	var mid := left.duplicate() as MeshInstance3D
+	mid.name = "BrowM"
+	left.get_parent().add_child(mid)
+
+
+## Lids: a cap of the man's own skin over the top of each bead, a child of it
+## so it goes wherever the bead goes and hides when the eye is shut.
+static func add_lids(root: Node3D, appearance: SimAppearance, skin: Material) -> void:
+	if appearance.lid_style <= 0:
+		return
+	for bead in root.find_children("Eye?", "MeshInstance3D", true, false):
+		var b := bead as MeshInstance3D
+		var r: float = b.mesh.get_aabb().size.y * 0.5
+		var lid := MeshInstance3D.new()
+		lid.name = "Lid"
+		var sphere := SphereMesh.new()
+		sphere.radius = r
+		sphere.height = r * 2.0
+		lid.mesh = sphere
+		lid.material_override = skin
+		# Wider than the bead so its rim never shows past the lid's edge, and
+		# deeper so it covers the pupil pressed onto the front.
+		lid.scale = Vector3(1.14, 0.72, 1.32)
+		b.add_child(lid)
+
+
+static func _pose_lid(bead: MeshInstance3D, style: int, face: int) -> void:
+	var lid := bead.get_node_or_null("Lid") as MeshInstance3D
+	if lid == null:
+		return
+	var r: float = (lid.mesh as SphereMesh).radius
+	var high: float = float(LID_HIGH[posmod(style, LID_HIGH.size())]) + float(LID_BY_FACE.get(face, 0.0))
+	lid.position = Vector3(0.0, r * high, r * 0.06)
+
+
+## The pupil, scaled for the moment with its front kept where it was: a ball
+## grown about its own middle stands out of the eye by the difference.
+static func _pose_pupil(bead: MeshInstance3D, k: float) -> void:
+	for child in bead.get_children():
+		var pupil := child as MeshInstance3D
+		if pupil == null or not String(pupil.name).begins_with("Pupil"):
+			continue
+		if not pupil.has_meta("rest_scale"):
+			pupil.set_meta("rest_scale", pupil.scale)
+			pupil.set_meta("rest_z", pupil.position.z)
+		var rest: Vector3 = pupil.get_meta("rest_scale")
+		var front: float = pupil.mesh.get_aabb().end.z
+		pupil.scale = rest * k
+		pupil.position.z = float(pupil.get_meta("rest_z")) + front * (rest.z - pupil.scale.z)
 
 
 ## A jaw. One sphere is an egg: it tapers to the same point at the bottom as at
@@ -1209,6 +1333,7 @@ static func _crown(head: Node3D, head_r: float, skin: Material) -> void:
 static func _ears(head: Node3D, head_r: float, skin: Material) -> void:
 	for side in [-1.0, 1.0]:
 		var ear := _sphere(head_r * 0.17, skin, true)
+		ear.name = "EarL" if side < 0.0 else "EarR"
 		ear.position = Vector3(side * head_r * 0.96, -head_r * 0.1, -head_r * 0.05)
 		ear.scale = Vector3(0.6, 1.0, 0.85)
 		head.add_child(ear)
@@ -1648,7 +1773,8 @@ static func set_expression(player_root: Node3D, face: int) -> void:
 		return
 	dress_face(mat, face,
 		int(player_root.get_meta("eye_style", 0)),
-		int(player_root.get_meta("mouth_style", 0)))
+		int(player_root.get_meta("mouth_style", 0)),
+		int(player_root.get_meta("age_lines", 0)))
 	# The brows are geometry now, so swapping the texture is only half of it.
 	_pose_brows(player_root, face)
 	_pose_eyes(player_root, face)
@@ -1817,7 +1943,7 @@ static func _face_shell(head_r: float, appearance: SimAppearance) -> MeshInstanc
 	# same tell one step quieter.
 	var m := face_material()
 	dress_face(m, SimAppearance.Face.NEUTRAL,
-		appearance.eye_style, appearance.mouth_style)
+		appearance.eye_style, appearance.mouth_style, appearance.age_lines)
 	node.material_override = m
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node

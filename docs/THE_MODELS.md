@@ -226,6 +226,16 @@ the atlas, so eyes, mouth and expression are per player; `Brows` for the game to
 pose; and every hair cut in the file. A squad stopped being a clone
 army the day those landed.
 
+**Made by the game, not the file:** ear size, lids, the eyes' spacing, the
+monobrow's middle bar and age lines. `SimCharacterBuilder.shape_ears` scales the
+file's `ear` meshes, `add_lids` caps each eye bead in skin, `add_monobrow`
+copies `BrowL` as `BrowM`, and the lines are drawn into the face atlas. The
+same calls dress the procedural figure, so the two cannot disagree, and a new
+model needs nothing for them beyond ears named `ear*` and the `Eyes` beads.
+Pupils shrink with the moment (`SimFaceAtlas.PUPIL_BY_FACE`); they are a
+reaction, not a feature. `parade --heads` with `--ears`, `--lids`,
+`--brow-shape`, `--gap` and `--lines` walks each across the rank.
+
 **Still open in it:**
 
 - **Nothing, on the brows.** They stand proud and they pose. Getting there took

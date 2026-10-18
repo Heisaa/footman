@@ -211,7 +211,11 @@ usage: ./run.sh <command> [args]
                             screen; --turn 180 --still shows the backs. --hair
                             puts cut N and the next three on the rank instead of
                             the men's own, so five pages walk the library.
-  check                     parse-check every script, presentation included
+      [--ears N] [--lids N] --ears/--lids/--brow-shape/--lines walk those
+      [--brow-shape N]      styles from N; --gap G steps the eye spacing by a
+      [--gap G] [--lines N] tenth from G. --heads closes the rank up, crops
+      [--heads]             the shot to the faces and captions each man.
+  check                    parse-check every script, presentation included
   import                    refresh Godot's script class cache
 
 Batches are sharded across processes because matches are independent and each

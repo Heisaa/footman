@@ -145,6 +145,26 @@ var moustache: bool:
 ## it holds up across the skin tones: a pale pink button on a dark face reads as
 ## a mistake. `_nose_colour` has the amount.
 var nose_colour: Color = SKIN_TONES[0]
+## Ears: 0 as moulded, then bigger, then standing out from the head. Scales
+## on the ear about its inner edge, so it grows away from the skull; the jug
+## is wider than it is grown, which is what makes it stick out.
+const EAR_SCALES := [Vector3.ONE, Vector3(1.25, 1.35, 1.3), Vector3(1.6, 1.15, 1.2)]
+var ear_style := 0
+## A lid over the top of each eye: 0 none, 1 hooded, 2 heavy. The man who has
+## seen it all, and the man who is not bothered either way.
+var lid_style := 0
+## How far apart the eyes are, as a scale on the style's own gap, brows with
+## them. Drawn flat over the range: a bell put nearly every man at 1, where it
+## cannot be seen.
+var eye_gap := 1.0
+const EYE_GAP_MIN := 0.84
+const EYE_GAP_MAX := 1.16
+## The brow's shape, over and above its style: `SimFaceAtlas.BROW_SHAPES`.
+enum BrowShape { PLAIN, BUSHY, THIN, MONOBROW }
+var brow_shape := BrowShape.PLAIN
+## Lines on the face: 0 none, 1 the forehead, 2 the forehead, crow's feet and
+## bags. Drawn into the face texture (`SimFaceAtlas`), off the man's age.
+var age_lines := 0
 ## Sleeve length, socks pulled up, and so on: tiny variations that make a squad
 ## look like a group of individuals rather than a clone army.
 var sleeves_long := false
@@ -197,7 +217,38 @@ static func from_seed(seed_value: int) -> SimAppearance:
 	a.face_hair_colour = a.hair_colour
 	if a.hair_colour.get_luminance() > FAIR_HAIR_LUMINANCE and rng.chance(DARK_FACE_HAIR_CHANCE):
 		a.face_hair_colour = a.hair_colour.darkened(FACE_HAIR_DARKEN)
+	_face_shape(a, rng, seed_value)
 	return a
+
+
+## Ears, lids, the eyes' spacing, the brow's shape and the lines on the face.
+## Drawn after everything else for the same reason the chin is: every man keeps
+## the face he had before these came in, and gains them on top.
+static func _face_shape(a: SimAppearance, rng: SimRng, seed_value: int) -> void:
+	var e := rng.unit_float()
+	a.ear_style = 2 if e < JUG_EAR_CHANCE else (1 if e < JUG_EAR_CHANCE + BIG_EAR_CHANCE else 0)
+	var l := rng.unit_float()
+	a.lid_style = 2 if l < HEAVY_LID_CHANCE else (1 if l < HEAVY_LID_CHANCE + HOODED_CHANCE else 0)
+	a.eye_gap = lerpf(EYE_GAP_MIN, EYE_GAP_MAX, rng.unit_float())
+	var b := rng.unit_float()
+	if b < MONOBROW_CHANCE:
+		a.brow_shape = BrowShape.MONOBROW
+	elif b < MONOBROW_CHANCE + BUSHY_CHANCE:
+		a.brow_shape = BrowShape.BUSHY
+	elif b < MONOBROW_CHANCE + BUSHY_CHANCE + THIN_CHANCE:
+		a.brow_shape = BrowShape.THIN
+	var lines := rng.unit_float()
+	if WorldLook.is_packed(seed_value):
+		# The record knows his age, so the lines follow it.
+		var chances: Array = LINES_CHANCE[WorldLook.age_band_of(seed_value)]
+		a.age_lines = 2 if lines < float(chances[1]) else (1 if lines < float(chances[0]) else 0)
+		match WorldLook.archetype_of(seed_value):
+			WorldNickname.HAMMER, WorldNickname.WALL, WorldNickname.FIREBRAND:
+				if a.brow_shape != BrowShape.MONOBROW:
+					a.brow_shape = BrowShape.BUSHY
+	else:
+		# A seed with no record has no age: a few men lined, fewer well lined.
+		a.age_lines = 2 if lines < 0.05 else (1 if lines < 0.15 else 0)
 
 
 # --- What the record says ------------------------------------------------------
@@ -239,6 +290,18 @@ const NEAT_CUTS := [27, 15, 2]
 const HEAVY_BROW := 6
 ## The big nose, `NOSE_LIBRARY`: the one a centre-half has had broken.
 const BIG_NOSE := 3
+
+## How often each face shape comes up. A squad of eighteen has about two jug
+## ears, three big, three or four lidded, one monobrow.
+const JUG_EAR_CHANCE := 0.10
+const BIG_EAR_CHANCE := 0.16
+const HEAVY_LID_CHANCE := 0.08
+const HOODED_CHANCE := 0.14
+const MONOBROW_CHANCE := 0.06
+const BUSHY_CHANCE := 0.14
+const THIN_CHANCE := 0.12
+## Age lines by age band, [any lines, the lot]: young, prime, thirties, veteran.
+const LINES_CHANCE := [[0.0, 0.0], [0.1, 0.0], [0.55, 0.15], [0.95, 0.65]]
 
 ## How often a man in each age band is losing his hair, going grey, and wears
 ## a moustache. Young, prime, thirties, veteran.
