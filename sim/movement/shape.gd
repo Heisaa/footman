@@ -108,6 +108,10 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	var anchor: float = 1.0 if SimRole.is_defensive(p.role) else lerpf(0.65, 0.2, float(SimRole.is_attacking(p.role)))
 	x += line_shift * anchor
 
+	# The press steps up onto them: see `press_step_up`.
+	if not p.is_keeper:
+		x += press_step_up(tactics, pitch, ball_c.x, phase)
+
 	# Phase of play: push up in possession, drop off out of it.
 	#
 	# In possession a side squeezes, and it squeezes from the back. The push is
@@ -250,6 +254,33 @@ const BUILD_UP_FADE := 12.0
 ## Defending, and anywhere past halfway, the full pull stands. Dialed 0.16 to
 ## 0.10 at the owner's direction after watching: still too much grouping.
 const BALL_PULL_Z_BUILD := 0.10
+
+
+## How much harder a pressing side slides up with the ball than the shape does,
+## at full press intensity, as a fraction of `BALL_PULL_X`. See `press_step_up`.
+const PRESS_STEP_UP := 1.0
+
+
+## Metres further up the pitch the whole side stands, out of possession, for a
+## ball `ball_x` in its canonical frame.
+##
+## A side pressing their build-up has to be near it. The shape slides 0.36 m
+## for every metre the ball goes, which is a block's slide; with the ball on
+## the edge of their box a high press stood its front man about twenty metres
+## off their centre-halves and its nearest man 6.5 m from the ball, no closer
+## than a deep block's (`tools/_plan_fingerprint_probe.gd`). Engaged
+## (`SimTactics.engagement`), a pressing side slides harder, front to back, so
+## the forwards are on their back line and the back line squeezes up behind.
+##
+## Centred on the neutral press, so a balanced plan stands where it always
+## did. Their half only: a deep block is never engaged there, so it is
+## untouched, and its own depth is `line_x`.
+static func press_step_up(tactics: SimTactics, pitch: SimPitch, ball_x: float, phase: float) -> float:
+	if ball_x <= 0.0 or phase >= 1.0:
+		return 0.0
+	var from_goal := (ball_x + pitch.half_length) / (pitch.half_length * 2.0)
+	var keen := (tactics.press_intensity - 0.5) * 2.0
+	return BALL_PULL_X * ball_x * PRESS_STEP_UP * keen * tactics.engagement(from_goal) * (1.0 - phase)
 
 
 ## How far the shape slides with the ball, longitudinally and laterally.

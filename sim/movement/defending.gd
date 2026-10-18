@@ -256,14 +256,21 @@ static func _step_in(ctx: SimContext, p: SimPlayer, holder: SimPlayer, at: Vecto
 	return Vector2(arrived * run, -1)
 
 
-## Pressing: a side up the pitch past its own press line, with a man covering
-## behind the presser, goes for the ball rather than standing off it. The
-## jockey is the answer for a man with nobody behind him; a counter-press with
-## two men around the ball and the lanes cut is the opposite situation, and
-## standing off in it let the carrier dribble away and pass out in every
-## `counter-press` trial -- no duel in any of them. Scaled by the plan's own
-## press intensity, and ramped over `PRESS_ON_RAMP` of the pitch past the line.
-const PRESS_ON_RAMP := 0.15
+## Pressing: a side with the ball inside its line of engagement
+## (`SimTactics.engagement`), with a man covering behind the presser, goes for
+## the ball rather than standing off it. The jockey is the answer for a man with
+## nobody behind him; a counter-press with two men around the ball and the lanes
+## cut is the opposite situation, and standing off in it let the carrier dribble
+## away and pass out in every `counter-press` trial -- no duel in any of them.
+## Scaled by the plan's own press intensity.
+##
+## It used to press only *beyond* the press line, so the high press (0.82)
+## stepped in nowhere but by their corner flag and the deep block (0.22) from
+## its own third to their goal.
+##
+## And anywhere for a moment after the ball is lost: the counter-press, before
+## the man who has just won it can look up. Fades to nothing over this long.
+const COUNTER_PRESS_SECONDS := 3.0
 
 
 static func press_on_weight(ctx: SimContext, p: SimPlayer) -> float:
@@ -271,10 +278,15 @@ static func press_on_weight(ctx: SimContext, p: SimPlayer) -> float:
 	var own_goal := ctx.pitch.own_goal(p.team)
 	var from_goal := SimConsts.horizontal_length(ctx.ball.ground_pos() - own_goal) \
 		/ (ctx.pitch.half_length * 2.0)
-	var high: float = clampf((from_goal - tactics.press_line) / PRESS_ON_RAMP, 0.0, 1.0)
-	if high <= 0.0 or not _covered(ctx, p):
+	var inside := tactics.engagement(from_goal)
+	var fresh := 0.0
+	if ctx.possession_team >= 0 and ctx.possession_team != p.team:
+		var since := float(ctx.tick_index - ctx.possession_start_tick) * SimConsts.DT
+		fresh = clampf(1.0 - since / COUNTER_PRESS_SECONDS, 0.0, 1.0)
+	var on := maxf(inside, fresh)
+	if on <= 0.0 or not _covered(ctx, p):
 		return 0.0
-	return high * tactics.press_intensity
+	return on * tactics.press_intensity
 
 
 ## The roll's read: the body's weight, and the ball off the carrier's foot.

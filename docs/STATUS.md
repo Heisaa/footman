@@ -9,7 +9,7 @@ matters.
 | Phase | State |
 |---|---|
 | 0-4 Physics, decisions, perception, off-ball, keeper, referee, set pieces | done |
-| 5 Tactics, named patterns | built, fails its exit — the two presets separate only on distance run (`./run.sh tactics`), and `test_tactics`' `_plans_change_the_ball_played` passes only at its edge |
+| 5 Tactics, named patterns | built. Against a balanced side the presets separate only on distance run (`./run.sh tactics`); against each other (`tools/_plan_fingerprint_probe.gd`, twelve matches) they separate on line height, length, where the ball is won, passes forward, territory and shots, and not on pass length, passes a spell or shot distance. `test_tactics`' `_plans_change_the_ball_played` fails just under its bar. The exit is the owner's call |
 | 6 The look | in progress — figure, 3D view, one panning camera, crowd, animation pass. Not yet judged against its exit, "watchable and charming at 1x", which is the owner's call |
 | 7 Whiteboard and attribution | not started |
 | 8 Accessibility systems | not started |
@@ -37,7 +37,7 @@ Four full matches at `clock_rate` 10, 2026-09-26 (`tools/_tempo_probe.gd`), per
 team: 98 passes at 70% completed, 7.1 shots, 1.5 goals, 1.0 corners; touches by
 third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote.
 
-- **Three tests fail on their own**: `test_value_field` (peak threat 0.13
+- **Four tests fail on their own**: `test_tactics`' `_plans_change_the_ball_played` (21% against 25%, since the press fix of 2026-10-18), `test_value_field` (peak threat 0.13
   against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m
   and 46.0 m out against ceilings of 26 and 46) since 2026-09-02, and
   `test_match`'s "never anything like the whole pitch" (19 against 15), seen

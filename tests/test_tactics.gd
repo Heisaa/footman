@@ -54,6 +54,18 @@ func _modifiers_move_in_the_right_direction() -> void:
 	check_greater(block.retention_bias(), press.retention_bias(), "a patient plan values keeping the ball more")
 	check_less(press.future_discount(), block.future_discount(), "a high-tempo plan discounts the future harder")
 	check_less(press.risk_weight(), block.risk_weight(), "and is less afraid of losing the ball")
+	# Where each side starts to engage (`SimTactics.engagement`): the press
+	# short of their box, the block only near its own goal.
+	check_greater(press.engagement(0.75), 0.9, "a high press engages a ball in their half")
+	check_less(block.engagement(0.75), 0.01, "a deep block stands off it")
+	check_greater(block.engagement(0.2), 0.9, "and engages near its own goal")
+	# And the shape follows the press up: with the ball on the edge of their
+	# box the press stands further up than the shape alone puts it, and a
+	# balanced plan exactly where the shape puts it.
+	var balanced := SimTactics.balanced()
+	check_greater(SimShape.press_step_up(press, pitch, 30.0, 0.0), 4.0, "a high press steps up onto their build-up")
+	check_near(SimShape.press_step_up(balanced, pitch, 30.0, 0.0), 0.0, 0.01, "a balanced plan does not")
+	check_near(SimShape.press_step_up(press, pitch, 30.0, 1.0), 0.0, 0.01, "nor does anyone with the ball")
 
 
 ## The same moments on the ball, priced under each plan (`SimPlanPick`): the

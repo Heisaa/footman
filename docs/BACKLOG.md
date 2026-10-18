@@ -15,30 +15,106 @@ and goals are mostly scrambles.
 1. **The keeper's throw**: done. Nobody plays or blocks a ball leaving his
    hands (`SimKeeper.releasing`), and he does not throw through a man in the
    lane (`THROW_LANE_OPEN`).
-2. **The plan has to change the ball played.** `test_tactics`
-   `_plans_change_the_ball_played` prices the same moments under the press and
-   the block (`SimPlanPick`). It passes on its seed, 11, at the edge: the best
-   ball differs 25% of the time against 25% asked, the direct plan goes long
-   0.22 of the softmax against 0.12 and 7.4 m forward against 4.8. On seed 3
-   the long share is 0.16 against 0.14 and it would fail. The plan
-   now also sets the territory tilt (`territory_weight`), the length tax
-   (`length_tax`), one more or one fewer runner in behind (`extra_behind`) and
-   where the side breaks from (`counter`, `break_depth`). Over twelve matches
-   a side the presets still separate only on distance run, and pass length
-   reads 17.8 m pressing against 18.2 m sitting deep: where a side wins the
-   ball sets its pass length more than its plan does. Next: the press itself
-   (recoveries do not separate), and a plan's off-ball shape, which the
-   counterfactual cannot see.
-3. **Support**: open. `teamwork` lowers the bar to move for the passer
-   (`SimOffBall.hold_margin`), `positioning` weighs the lane in choosing where
-   to stand (`lane_power`), and a drift is re-pointed once the ball has been
-   passed. "No safe pass" over thirty minutes read 37-45% against 45-50%
-   before, on two seeds, and one seed moves by about eight points on its own,
-   so it is not yet shown. A probe a pass from the ball on each man's own
-   bearing put more men in range (2.3 from 1.8) and fewer of them free, and
-   was taken out. The binding facts: a spell on the ball is two to three
-   seconds, and the lane is what fails (about one teammate in range a moment
-   has a man in it). Next: measure over several seeds before changing more.
+2. **The plan has to change the ball played.** Two instruments.
+   `test_tactics` `_plans_change_the_ball_played` prices the same moments under
+   the press and the block (`SimPlanPick`) on seed 11; it was at its edge and
+   now fails (best ball differs 21% against 25%, long share 0.157 against
+   0.159): its match is balanced v balanced, and the press fix below changed
+   how balanced sides defend, so it samples other moments. The plan also sets
+   the territory tilt (`territory_weight`), the length tax (`length_tax`), one
+   more or one fewer runner in behind (`extra_behind`) and where the side
+   breaks from (`counter`, `break_depth`).
+   `tools/_plan_fingerprint_probe.gd` plays the two plans **against each
+   other**, ends swapped, and reads the paired difference. Over twelve
+   matches the presets separate at |t| > 3 on the back line (42 m from goal
+   against 22), the side's length (38 m against 46), where the ball is won
+   (55 m against 38; their third 31% against 11%), passes forward (9.3 m
+   against 7.0), their ball in our third (12% against 27%), men within 10 m
+   of their carrier, distance and shots (9.5 against 4.5). They do not
+   separate on pass length (18.6 m both, at every depth), passes a spell
+   (1.28 against 1.38), shot distance, or PPDA (14 against 19, t 1.1:
+   about eight challenges a side a match is too few to read). The patient
+   plan is not patient; it lofts more (0.14 against 0.10), from deep.
+   Found by it: `press_on_weight` pressed only *beyond* `press_line`, so the
+   high press stepped in nowhere short of their corner flag and the deep
+   block everywhere past its own third. Now `SimTactics.engagement`: pressed
+   short of the line, stood off beyond it, plus `COUNTER_PRESS_SECONDS` of
+   pressing anywhere after losing it. PPDA turned the right way (21 against
+   13 before). And `SimShape.press_step_up`: an engaged pressing side slides
+   up harder with the ball in their half, 3.3 m on average in their third
+   (the side is still a third in its possession shape there, spells being
+   3.5 s). Their carrier in their third still has our nearest man 5.7 m
+   off him under either plan. Next: the press's second and third men, and
+   whether a patient plan can keep the ball at all (3).
+3. **Support**: open, and not a support problem. `teamwork` lowers the bar to
+   move for the passer (`SimOffBall.hold_margin`), `positioning` weighs the
+   lane in choosing where to stand (`lane_power`), and a drift is re-pointed
+   once the ball has been passed. 60% of spells end with a pass that fails,
+   7% with a duel lost (`tools/_plan_fingerprint_probe.gd`). The pass model is
+   honest on the ground ball (`_pass_explore_probe`: said 0.79, arrived 0.79;
+   a lead of 6-9 m said 0.64, arrived 0.56) and flatters the lofted ball (0.56
+   against 0.38) and the through ball (0.53 against 0.40). So the man on the
+   ball knows what he is playing, and what he has is poor: his best pass
+   completes 0.82 in his own third, 0.77 in midfield, 0.65 in theirs.
+   Where a ground pass to a man is lost (`tools/_reception_probe.gd`, five
+   matches, 773 passes, 32% lost): cut out in the lane 9.4% of passes,
+   a lead he did not reach 6.9%, taken at the passer's foot 4.5% (3.4% since `foot_cut`, below),
+   on his line and taken in front of him 2.6%, contested at his feet and lost
+   2.3%, his own run having to be undone 2.2%, mis-hit 1.3%. No cause is a
+   third of the losses, which is why no single change has moved the total.
+   Completion is 80% under 10 m, 74% at 10-15, 64% at 15-20, about ten
+   points under football at every length, and 70% at 1.0 v 1.0 against 68%
+   at 0.6: both sides get better together.
+   What is missing is bigger than a support term, and has two halves:
+   - **The receive is a chase.** The man a pass is for keeps his own errand
+     until it is struck and he has reacted, then runs the loose-ball rule:
+     the earliest point he can just make, at the pace that just makes it.
+     He is not set, he does not come to meet it, he does not step onto its
+     line. 16% of passes go to a man with 4.5 m/s or more of run to undo,
+     sprinting back on a mark or away on a drift, and half of those are
+     lost; a pass whose run fits is still lost 23%. A real pass is agreed
+     before it is struck: the receiver shows, checks, opens up, and the ball
+     goes where he is going.
+   - **The ball's end belongs to the defence.** A ball that reached its man
+     untouched was not ours 22% of the time (football: a few per cent).
+   Tried and taken out: a step out of the cover shadow (offered on 16% of
+   space probes, lanes open 51% either way); the receiver running at full
+   pace (his pace did not move, 0.42-0.52 of top: the cap was not what held
+   him); the receiver making for the nearest point of the ball's path (lost
+   after reaching rose to 24-35%); a body term in `cut_chance` (the man a
+   ball comes off near the strike was 1.9 m off the line when it was struck,
+   not in it). `tools/_arrive_bench.gd` holds the predictor of a run against
+   the body: within 0.2 s but on a full reversal, +0.35 s.
+   Conflicts found in the chain from decision to first touch:
+   - **Fixed: the lane model and the contact rule disagreed at the passer's
+     foot.** `SimDuel._ready_for` waives the reaction while the ball is
+     within `CONTROL_RANGE` of the striker; `cut_chance` charged the presser
+     standing there his reaction and turn, and nobody inside half a metre
+     along. Passes were played through the man a metre in front of the
+     passer and taken off the boot (`tools/_chargedown_probe.gd`: every case
+     0.5-0.9 m off the line at the decision, closing 0.5-1.7 m in the
+     wind-up). `SimPassModel.foot_cut` prices that stretch as the contact
+     rule resolves it, with the man where the wind-up brings him. Taken at
+     the foot 6.1% to 3.4% of passes; over five matches completion 61.9% to
+     66.2%, passes 96 to 88 a side, passes a spell 1.24 to 1.17, spells
+     lost on a touch 23% to 28%: the man under pressure now carries into his
+     presser instead, and loses it there.
+   - The rest of the lane is priced without the wind-up (`lane_survival`
+     gets `travel`; `space`, `in_time`, `meeting`, `landed` get
+     `travel + windup`).
+   - At the strike the receiver drops the run the passer priced and runs the
+     loose-ball chase; only the run in behind is carried on.
+   - A contest at the arrival is two men at a loose ball: the receiver
+     contests his own pass with `tackling`, with the aggression and closing
+     terms that favour the man running in, where the pass model prices an
+     aimed contest. About a dozen in 780 passes.
+   - `BOX_EASE` holds a box runner six metres short while the ball is on the
+     ground and `destination_for` gives the passer the full point (balls to
+     box runners lost 61%).
+   - Passes to a man on an offer run are lost 47%, on a drift 39%, holding
+     his station 21%, supporting 11%.
+   Next: `docs/PROPOSAL_RECEIVE.md`, the receive as an act agreed with the
+   pass; the owner's call.
 4. **Goals, looked at again** (`tools/_goal_story_probe.gd`, thirty matches a
    pairing): scrambles fell from 46% to 35% of goals between 1.0 sides, most of
    it the keeper's throw (13 goals to 1). Worked moves did not rise (9.5%,

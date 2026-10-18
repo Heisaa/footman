@@ -195,6 +195,30 @@ different decision.
   ball that goes out or is gathered. `tools/_pass_explore_report.py` prints
   the calibration by kind for played and explored balls; its head says what
   else the CSVs hold. `--explore 0` is a plain match with the same rows.
+- **`tools/_plan_fingerprint_probe.gd`** (`--seeds A-B [--a press --b block]
+  [--q Q]`, about 30 s a full match, one process per core): what a plan looks
+  like from the stand. Both plans in the **same match**, ends swapped on
+  alternate seeds, so the paired difference is the plan and nothing the match
+  did to both sides. Per side: where the back line stands and how long the
+  side is, pressure on their man on the ball (keeper excluded) by third, where
+  the ball is won, PPDA, pass length and direction **by the third it was played
+  from** (a side that wins it deep plays longer from there whatever its plan
+  says), how each spell ended, the engine's own best pass on the ball by third,
+  and the cover shadow: who stands in the lanes and how far a step would open
+  them. `tools/_plan_fingerprint_report.py FILES` prints each measure's paired
+  difference, its standard error and t. `./run.sh tactics` plays each plan
+  against a balanced side and pools by match, and sees much less.
+- **`tools/_reception_probe.gd`** (`--seeds 21,22 [--q Q]`, about 30 s a
+  match): every ground pass to a man, from his side -- cut out before it got
+  to him, or got to him and was not ours, and then whether he was ever on its
+  line, at what pace, how much of his own run he had to undo, who was marking
+  him, and which contact gate refused him. Its summary is the loss budget.
+  `tools/_receive_trace_probe.gd SEED TICK RECEIVER` follows one receiver tick
+  by tick, gates, pace and steering; `tools/_arrive_bench.gd` holds
+  `SimValueField.time_to_arrive` against the body that makes the run;
+  `tools/_chargedown_probe.gd SEED TICK PASSER` follows one pass from the
+  decision to the first opposing touch, with every opponent near its line at
+  the decision and at the strike.
 - **`tools/_*_probe.gd`** (`godot --headless --script`): one-off probes, each
   documented at its head. `_pressure_probe` reads the man on the ball;
   `--force-push` plays the knock whenever it is listed.

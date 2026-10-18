@@ -534,7 +534,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 		LANE_TAIL if into_space else FEET_TAIL, -1, bow,
 		ctx.ballistics.ground_speed_for_time(distance, travel, ctx.env),
 		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
-			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced))
+			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced), windup)
 	# The driven ball is airborne over the middle of its journey, and that is the
 	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
 	# in the lane takes a rolled ball and misses a driven one, so the interception
@@ -761,6 +761,9 @@ const LANE_LATE := 0.0
 ## And what being well placed is worth, as time rather than as odds: the gap
 ## in effective arrival between a defender who reads it and one who does not.
 const LANE_POSITION := 0.08
+## A leg on the ball before it has left the striker's reach (`foot_cut`): the
+## lane model's cap, since the contact rule gives it to him.
+const FOOT_CUT := 0.995
 
 
 ## What the receiver's first touch is worth, as a discount on the ball rather than
@@ -1033,18 +1036,18 @@ const LANE_TAIL := 6.0
 ## under 0.05 on the lane arrived half the time
 ## (`tools/_pass_explore_probe.gd`, 24). Zero is the aimed line, for the carries,
 ## whose error is a touch's and not a strike's.
-static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, speed: float = 0.0, sigma: float = 0.0) -> float:
+static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, speed: float = 0.0, sigma: float = 0.0, windup: float = 0.0) -> float:
 	var seg := SimConsts.horizontal(to - from)
 	var length: float = maxf(seg.length(), 0.1)
 	var dir := seg / length
 	var journey: float = maxf(length - tail, length * 0.5)
 	if sigma <= 1e-4:
-		return _lane_along(ctx, player, from, dir, length, journey, travel, ignore_id, bow, speed)
+		return _lane_along(ctx, player, from, dir, length, journey, travel, ignore_id, bow, speed, windup)
 	var survival := 0.0
 	for k in STRUCK_NODES.size():
 		var line := dir.rotated(Vector3.UP, sigma * float(STRUCK_NODES[k]))
 		survival += float(STRUCK_WEIGHTS[k]) * _lane_along(ctx, player, from, line, length, journey,
-			travel, ignore_id, bow, speed)
+			travel, ignore_id, bow, speed, windup)
 	return clampf(survival, 0.0, 1.0)
 
 
@@ -1055,14 +1058,41 @@ const STRUCK_WEIGHTS := [0.6666667, 0.1666667, 0.1666667]
 
 
 static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: Vector3, length: float,
-		journey: float, travel: float, ignore_id: int, bow: float, speed: float) -> float:
+		journey: float, travel: float, ignore_id: int, bow: float, speed: float, windup: float = 0.0) -> float:
 	var survival := 1.0
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		survival *= 1.0 - cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, speed)
+		var cut := cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, speed)
+		survival *= 1.0 - maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 	return clampf(survival, 0.0, 1.0)
+
+
+## The ball's first stretch, still inside the striker's reach: a man with a
+## leg on it plays it at once.
+##
+## The contact rule waives the reaction while the ball is within
+## `CONTROL_RANGE` of the man who struck it (`SimDuel._ready_for`: a ball at a
+## carrier's feet is a challenge, not a flight), and `cut_chance` charged the
+## presser standing there his reaction and his turn, and nobody inside half a
+## metre along at all. So a pass through the man a metre in front of the passer
+## read as a chance of a tenth to a third, and was taken off the boot: 4.5% of
+## ground passes to a man, priced 0.66 (`tools/_chargedown_probe.gd`). He is
+## read where the wind-up will have brought him, at the pace he is going --
+## the pressers in those balls closed 0.5 to 1.7 m while it was swung.
+static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3) -> float:
+	if o.recovery_ticks > 0:
+		return 0.0
+	var rel := SimConsts.horizontal(at - from)
+	var along: float = clampf(rel.dot(dir), 0.0, SimConsts.CONTROL_RANGE)
+	var closest := from + dir * along
+	if SimConsts.horizontal_length(at - closest) > SimConsts.CONTROL_RANGE:
+		return 0.0
+	var face := SimConsts.horizontal(o.heading_dir())
+	if face.length_squared() > 1e-6 and not _bearing_in_arc(face, at, closest):
+		return 0.0
+	return FOOT_CUT
 
 
 ## One opponent's chance of cutting the ball out, standing at `at` -- which is

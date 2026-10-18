@@ -148,6 +148,20 @@ func break_depth() -> float:
 	return lerpf(-12.0, 12.0, counter)
 
 
+## How far the ball is inside the side's line of engagement, 0 to 1, for a ball
+## `from_goal` of the pitch from its own goal (0 its goal line, 1 theirs).
+## `press_line` is where the side starts to engage: short of it the ball is
+## pressed, beyond it the side stands off, ramped over `ENGAGE_RAMP` past the
+## line. A high press (0.82) is engaged anywhere short of their box, a deep
+## block (0.22) only near its own. Read by the press (`SimDefending`) and by
+## the shape stepping up behind it (`SimShape`).
+const ENGAGE_RAMP := 0.15
+
+
+func engagement(from_goal: float) -> float:
+	return clampf((press_line + ENGAGE_RAMP - from_goal) / ENGAGE_RAMP, 0.0, 1.0)
+
+
 ## Distance at which a defender commits to closing the ball carrier down.
 func engage_distance() -> float:
 	return lerpf(5.0, 14.0, press_intensity)
