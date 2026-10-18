@@ -189,6 +189,9 @@ static func from_seed(seed_value: int) -> SimAppearance:
 		lerpf(HEAD_WIDTH_MIN, HEAD_WIDTH_MAX, rng.unit_float()) + (a.build - 0.5) * 0.08,
 		HEAD_WIDTH_MIN, HEAD_WIDTH_MAX)
 	a.head_height = lerpf(HEAD_HEIGHT_MIN, HEAD_HEIGHT_MAX, rng.unit_float())
+	# Bell, and a heavy build leans on it: most chins are modest, a few are jaws.
+	a.chin = clampf((rng.unit_float() + rng.unit_float()) * 0.5 + (a.build - 0.5) * 0.3, 0.0, 1.0) * CHIN_MAX
+	a.brow = BROW_FIXED
 	a.skin = SKIN_TONES[rng.range_int(0, SKIN_TONES.size() - 1)]
 	a.hair_style = rng.range_int(0, SimCharacterBuilder.HAIR_LIBRARY.size() - 1)
 	a.hair_colour = _hair_colour(rng, a.skin)
@@ -204,26 +207,23 @@ static func from_seed(seed_value: int) -> SimAppearance:
 	var nose_row: Array = SimCharacterBuilder.NOSE_LIBRARY[a.nose_style]
 	if float(nose_row[1]) <= 0.0:
 		a.nose_colour = a.skin
+	_face_shape(a, rng, seed_value)
 	_face_hair(a, rng)
 	a.sleeves_long = rng.chance(0.75)
 	a.socks_high = rng.chance(0.8)
 	a.face = Face.NEUTRAL
 	if WorldLook.is_packed(seed_value):
 		_apply_record(a, rng, seed_value)
-	# Drawn last so every man keeps the face he had before chins came in. Bell,
-	# and a heavy build leans on it: most chins are modest, a few are jaws.
-	a.chin = clampf((rng.unit_float() + rng.unit_float()) * 0.5 + (a.build - 0.5) * 0.3, 0.0, 1.0) * CHIN_MAX
-	a.brow = BROW_FIXED
+	# After the record, which can change his hair.
 	a.face_hair_colour = a.hair_colour
 	if a.hair_colour.get_luminance() > FAIR_HAIR_LUMINANCE and rng.chance(DARK_FACE_HAIR_CHANCE):
 		a.face_hair_colour = a.hair_colour.darkened(FACE_HAIR_DARKEN)
-	_face_shape(a, rng, seed_value)
 	return a
 
 
 ## Ears, lids, the eyes' spacing, the brow's shape and the lines on the face.
-## Drawn after everything else for the same reason the chin is: every man keeps
-## the face he had before these came in, and gains them on top.
+## The lines and the hard man's brows read the record straight off the seed, so
+## they need nothing `_apply_record` decides.
 static func _face_shape(a: SimAppearance, rng: SimRng, seed_value: int) -> void:
 	var e := rng.unit_float()
 	a.ear_style = 2 if e < JUG_EAR_CHANCE else (1 if e < JUG_EAR_CHANCE + BIG_EAR_CHANCE else 0)
