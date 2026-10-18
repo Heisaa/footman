@@ -148,6 +148,23 @@ const DEADBAND := [0.0, 1.5, 1.8, 1.0, 1.2, 1.5, 1.6, 1.5]
 ## the legs. The same hysteresis as SimMovement.PROBE_MARGIN and for the same
 ## reason: without it players chase a flickering optimum all match.
 const HOLD_MARGIN := 1.35
+## The margin by `teamwork`, from a man who moves only for himself to one who
+## moves for the passer: the attribute is the willingness to go and be an option
+## when standing still would do for him. Neutral at 0.5 is `HOLD_MARGIN`.
+const HOLD_MARGIN_SELFISH := 1.55
+const HOLD_MARGIN_GIVING := 1.15
+
+
+static func hold_margin(p: SimPlayer) -> float:
+	return lerpf(HOLD_MARGIN_SELFISH, HOLD_MARGIN_GIVING, p.attrs.teamwork)
+
+
+## How hard an open lane counts in choosing where to stand, by `positioning`.
+## A man who reads the game sees that the ball cannot reach him where he is and
+## moves until it can; a poor one stands on grass that is free and unreachable.
+## Neutral at 0.5 is `SPACE_LANE_POWER`.
+static func lane_power(p: SimPlayer) -> float:
+	return SPACE_LANE_POWER * lerpf(0.4, 1.6, p.attrs.positioning)
 
 ## Softmax temperature bounds, as a fraction of the spread of the option scores.
 ## Same construction as SimDecision: a fixed temperature over scores that often
@@ -509,10 +526,15 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 	var quota: Array = SETTLE_QUOTA if SimTempo.phase_of(ctx, team) == SimTempo.SETTLE else QUOTA
 	for i in _pick_ids.size():
 		var kind: int = _pick_kinds[i]
-		if used[kind] >= int(quota[kind]) + SimGameState.extra_runners(ctx, team, kind):
+		var pid: int = _pick_ids[i]
+		var extra := SimGameState.extra_runners(ctx, team, kind)
+		if kind == BEHIND:
+			extra += ctx.tactics(team).extra_behind()
+		# A drift re-pointed after a pass is already counted against its kind.
+		var own := 1 if ctx.offer_intent[pid] == kind else 0
+		if used[kind] - own >= int(quota[kind]) + extra:
 			ctx.tallies.off_ball.chose_blocked[kind] += 1
 			continue
-		var pid: int = _pick_ids[i]
 		# He was drifting and is now running. The drift is retired properly so
 		# every tally it feeds is closed the way a lapsed one is, and without the
 		# rest a finished run earns: he is not stopping, he is going somewhere
@@ -585,7 +607,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	# a stationary alternative that does not exist.
 	var base := SimShape.shape_position(ctx, p)
 	# Doing nothing in particular is an option, and usually the right one.
-	_scores[NONE] = value_of(ctx, p, team, ball, base, 0.5, SPACE_LANE_POWER) * HOLD_MARGIN
+	_scores[NONE] = value_of(ctx, p, team, ball, base, 0.5, lane_power(p)) * hold_margin(p)
 	_points[NONE] = base
 
 	var show := SimOfferPoints.show_point(ctx, p, team, ball)
@@ -618,7 +640,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 
 	var space := SimOfferPoints.space_point(ctx, p, team, ball, base)
 	if space != Vector3.INF:
-		_scores[SPACE] = value_of(ctx, p, team, ball, base + space, 0.5, SPACE_LANE_POWER)
+		_scores[SPACE] = value_of(ctx, p, team, ball, base + space, 0.5, lane_power(p))
 		_points[SPACE] = space
 
 	var breaking := SimOfferPoints.break_lift(ctx, team, carrier)
@@ -768,7 +790,14 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	# -- including another drift -- would let him restart his own window every
 	# fifth of a second, and every tally that counts a run from `_since` would be
 	# counting one run as twenty.
-	if live != NONE and kind != BOX and kind != BEHIND:
+	#
+	# Except once the ball has been passed since he chose: a drift is an answer
+	# to where the ball was, and a spell on the ball is two or three seconds
+	# against a drift's four and a half. Held through the pass he kept offering
+	# for a carrier who no longer had it, and the next man on the ball got
+	# whatever the shape left him.
+	if live != NONE and kind != BOX and kind != BEHIND \
+			and not (live == SPACE and ctx.last_pass_tick > ctx.offer_since[p.id]):
 		return
 
 	# Ranked by what the run gains over standing still, so a striker with a

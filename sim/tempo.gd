@@ -155,7 +155,8 @@ static func _next(ctx: SimContext, team: int, current: int) -> Dictionary:
 		if holder != null and not holder.is_keeper:
 			if pressure < FREE_PRESSURE and between_the_lines(ctx, holder):
 				return {"phase": ATTACK, "cause": Cause.FREE_BETWEEN}
-			if x > -third + MARGIN and SimPossessionValue.regain_urgency(ctx, holder) > 0.0:
+			if x > -third + MARGIN - ctx.tactics(team).break_depth() \
+					and SimPossessionValue.regain_urgency(ctx, holder) > 0.0:
 				return {"phase": ATTACK, "cause": Cause.BREAK}
 	match current:
 		ATTACK:

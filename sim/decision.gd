@@ -335,12 +335,19 @@ static var _last_pick := -1
 static var _last_temp := 0.0
 static var _last_spread := 0.0
 
+## An instrument's tap, called with `(ctx, player)` before every outfield
+## decision. Off (invalid) in every match anyone plays; `tools/plan_pick.gd` is
+## the one user, and it reprices the moment under two plans.
+static var probe := Callable()
+
 
 ## Called when `player` is in contact with the ball and may act.
 static func choose_and_execute(ctx: SimContext, player: SimPlayer) -> void:
 	if player.is_keeper:
 		SimKeeper.decide_with_ball(ctx, player)
 		return
+	if probe.is_valid():
+		probe.call(ctx, player)
 
 	# Cleared on every decision and set again by `SimExecution.play_hold`, so it describes the
 	# touch just played rather than any earlier one. Shielding likewise.
@@ -466,7 +473,8 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		# option look better. Possession value is added after it for the same
 		# reason it is not discounted: it is not a claim about a position the
 		# plan has an opinion on, it is the ball.
-		gain = gain * bias + SimPossessionValue.possession_value(ctx, player.team, settles, ablate)
+		gain = gain * bias + SimPossessionValue.possession_value(ctx, player.team, settles, ablate,
+			tactics.territory_weight())
 	else:
 		gain *= bias
 	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
@@ -1193,6 +1201,9 @@ static func _note_term_values(ctx: SimContext, player: SimPlayer, term: int) -> 
 			return
 		SimAblation.T_RISK:
 			SimAblation.note_value(term, tactics.risk_weight())
+			return
+		SimAblation.T_TERRITORY_WEIGHT:
+			SimAblation.note_value(term, tactics.territory_weight())
 			return
 		SimAblation.T_DISCOUNT:
 			SimAblation.note_value(term, _discount(ctx, player.team, -1))

@@ -1116,6 +1116,10 @@ static func body_contact(ctx: SimContext) -> void:
 			continue
 		if p.id == ball.last_touch_player and ctx.tick_index - ball.last_touch_tick < grace:
 			continue
+		# Standing in front of a keeper's release is preventing it, and nobody
+		# does (`SimKeeper.releasing`).
+		if SimKeeper.releasing(ctx, p):
+			continue
 		# The man waiting under it to take it on his chest, and the man winding
 		# up to strike it, are the touch model's: his strike owns the ball
 		# (`SimExecution.tick_windups`), and in `volley` the ball reaching the

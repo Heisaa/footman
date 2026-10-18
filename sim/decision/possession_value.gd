@@ -92,12 +92,19 @@ static func territory(ctx: SimContext) -> float:
 
 
 ## What having the ball at a point is worth to a team, in goal probability.
-static func possession_value(ctx: SimContext, team: int, point: Vector3, ablate: int = -1) -> float:
+##
+## `weight` is the plan's say in the tilt (`SimTactics.territory_weight`), passed
+## only where a side prices its own ball: what the other side gets from a
+## turnover is not a question about this side's plan.
+static func possession_value(ctx: SimContext, team: int, point: Vector3, ablate: int = -1,
+		weight: float = 1.0) -> float:
 	if ablate == SimAblation.T_POSSESSION:
 		return 0.0
 	var progress: float = clampf(
 		point.x * ctx.pitch.attack_dir(team) / ctx.pitch.half_length, -1.0, 1.0)
 	var tilt := 0.0 if ablate == SimAblation.T_TERRITORY else territory(ctx)
+	if ablate != SimAblation.T_TERRITORY_WEIGHT:
+		tilt *= weight
 	return POSSESSION_VALUE * (1.0 + tilt * progress)
 
 

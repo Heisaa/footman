@@ -7,6 +7,47 @@ these came from, with every measurement, are `git show
 
 Order within a pass: how wrong the match looks without it, cheapest first.
 
+## Management
+
+From the critique of 2026-10-17: the squad decides matches, the plan does not,
+and goals are mostly scrambles.
+
+1. **The keeper's throw**: done. Nobody plays or blocks a ball leaving his
+   hands (`SimKeeper.releasing`), and he does not throw through a man in the
+   lane (`THROW_LANE_OPEN`).
+2. **The plan has to change the ball played.** `test_tactics`
+   `_plans_change_the_ball_played` prices the same moments under the press and
+   the block (`SimPlanPick`). It passes on its seed, 11, at the edge: the best
+   ball differs 25% of the time against 25% asked, the direct plan goes long
+   0.22 of the softmax against 0.12 and 7.4 m forward against 4.8. On seed 3
+   the long share is 0.16 against 0.14 and it would fail. The plan
+   now also sets the territory tilt (`territory_weight`), the length tax
+   (`length_tax`), one more or one fewer runner in behind (`extra_behind`) and
+   where the side breaks from (`counter`, `break_depth`). Over twelve matches
+   a side the presets still separate only on distance run, and pass length
+   reads 17.8 m pressing against 18.2 m sitting deep: where a side wins the
+   ball sets its pass length more than its plan does. Next: the press itself
+   (recoveries do not separate), and a plan's off-ball shape, which the
+   counterfactual cannot see.
+3. **Support**: open. `teamwork` lowers the bar to move for the passer
+   (`SimOffBall.hold_margin`), `positioning` weighs the lane in choosing where
+   to stand (`lane_power`), and a drift is re-pointed once the ball has been
+   passed. "No safe pass" over thirty minutes read 37-45% against 45-50%
+   before, on two seeds, and one seed moves by about eight points on its own,
+   so it is not yet shown. A probe a pass from the ball on each man's own
+   bearing put more men in range (2.3 from 1.8) and fewer of them free, and
+   was taken out. The binding facts: a spell on the ball is two to three
+   seconds, and the lane is what fails (about one teammate in range a moment
+   has a man in it). Next: measure over several seeds before changing more.
+4. **Goals, looked at again** (`tools/_goal_story_probe.gd`, thirty matches a
+   pairing): scrambles fell from 46% to 35% of goals between 1.0 sides, most of
+   it the keeper's throw (13 goals to 1). Worked moves did not rise (9.5%,
+   3.8% and 5.7% scored by 1.0 v 1.0, 1.0 v 0.6 and 0.6 v 0.6), and a move
+   still averages one pass. The 1.0 side beat the 0.6 side 131 goals to 16,
+   from 103 to 21. Bookmarks for seeds 1-6 at 1.0 v 1.0 are written; whether
+   a good side's goals look made is the owner's eye.
+5. **A season to play**: `./run.sh season`. Is it fun is the owner's call.
+
 ## The current pass: defence
 
 Opened 2026-09-02 (`PLAN.md` §11.4). Goals are meant to fall as it lands.

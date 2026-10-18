@@ -108,7 +108,7 @@ static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3,
 		var probe := ctx.pitch.clamp_to_pitch(base + ctx.pitch.orient(team, SPACE_PROBES[i]), 1.5)
 		if SimConsts.horizontal_length(probe - ball) > SimOffBall.RANGE:
 			continue
-		var v := SimOffBall.value_of(ctx, p, team, ball, probe, 0.5, SimOffBall.SPACE_LANE_POWER)
+		var v := SimOffBall.value_of(ctx, p, team, ball, probe, 0.5, SimOffBall.lane_power(p))
 		if v > best_value:
 			best_value = v
 			best = probe
@@ -136,7 +136,7 @@ static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3,
 		var lift := POCKET_LIFT
 		if not _anyone_between_the_lines(ctx, team, p.id, pocket):
 			lift = POCKET_LIFT_FIRST
-		var pv := SimOffBall.value_of(ctx, p, team, ball, pocket, 0.5, SimOffBall.SPACE_LANE_POWER) * lift
+		var pv := SimOffBall.value_of(ctx, p, team, ball, pocket, 0.5, SimOffBall.lane_power(p)) * lift
 		if pv > best_value:
 			best_value = pv
 			best = pocket

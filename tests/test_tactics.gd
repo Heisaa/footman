@@ -38,6 +38,7 @@ const MINUTES := 8.0
 func run() -> void:
 	_modifiers_move_in_the_right_direction()
 	_every_tactical_axis_is_a_modifier()
+	_plans_change_the_ball_played()
 	if bands:
 		_plans_are_distinguishable()
 
@@ -53,6 +54,31 @@ func _modifiers_move_in_the_right_direction() -> void:
 	check_greater(block.retention_bias(), press.retention_bias(), "a patient plan values keeping the ball more")
 	check_less(press.future_discount(), block.future_discount(), "a high-tempo plan discounts the future harder")
 	check_less(press.risk_weight(), block.risk_weight(), "and is less afraid of losing the ball")
+
+
+## The same moments on the ball, priced under each plan (`SimPlanPick`): the
+## plan has to change what gets played, and the direct one has to go longer and
+## further forward. A modifier that moves in the right direction and never
+## changes a choice is a plan the player cannot see; the critique of 2026-10-17
+## found `direct_bias` flipping none of 376 decisions.
+##
+## Direct here is the football meaning: the ball forward sooner, and in the air
+## or in behind more often.
+const PICK_MINUTES := 30.0
+const PICK_DIFFERS := 0.25
+const PICK_LONG_RATIO := 1.5
+const PICK_FORWARD_GAP := 2.0
+
+
+func _plans_change_the_ball_played() -> void:
+	var plans: Array[SimTactics] = [SimTactics.high_press_direct(), SimTactics.deep_block_patient()]
+	var r := SimPlanPick.sample(11, PICK_MINUTES, plans)
+	check_greater(float(r.moments), 60.0, "enough moments on the ball to judge (%s)" % r.report())
+	check_greater(r.differs(), PICK_DIFFERS, "the plan changes the ball played (%s)" % r.report())
+	check_greater(r.long_of(0), r.long_of(1) * PICK_LONG_RATIO,
+		"a direct plan goes long or in behind more often (%s)" % r.report())
+	check_greater(r.forward_of(0) - r.forward_of(1), PICK_FORWARD_GAP,
+		"and takes the ball further forward (%s)" % r.report())
 
 
 func _plans_are_distinguishable() -> void:

@@ -168,8 +168,37 @@ static func _hold_and_distribute(ctx: SimContext, k: SimPlayer) -> void:
 	_release(ctx, k, throwing)
 
 
+## How far from the keeper a ball he has let go of is still his release, in
+## metres. Arm's length and a stride: the ball leaving the hand or the boot.
+const RELEASE_CLEAR := 3.0
+
+
+## True while `p` is an opponent of the keeper and the ball is still leaving that
+## keeper's hands.
+##
+## Law 12: a player who plays the ball, or tries to, while the keeper is in the
+## process of releasing it gives away an indirect free kick, and a player who
+## stands where he will block it is preventing the release. Nobody does either,
+## so neither does anyone here. It was 7% of all goals: an attacker who had
+## stood beside the keeper since the catch headed the overarm throw on the tick
+## it left his hand, from fourteen metres, with the goal empty behind them.
+static func releasing(ctx: SimContext, p: SimPlayer) -> bool:
+	var ball := ctx.ball
+	if ctx.hands_release_tick < 0 or ball.last_touch_tick != ctx.hands_release_tick:
+		return false
+	var k := ctx.players[ball.last_touch_player]
+	if not k.is_keeper or k.team == p.team:
+		return false
+	return SimConsts.horizontal_length(ball.pos - k.pos) < RELEASE_CLEAR
+
+
 ## Out of the hands: thrown overarm, or punted.
 static func _release(ctx: SimContext, k: SimPlayer, throwing: bool) -> void:
+	_release_from_hands(ctx, k, throwing)
+	ctx.hands_release_tick = ctx.tick_index
+
+
+static func _release_from_hands(ctx: SimContext, k: SimPlayer, throwing: bool) -> void:
 	if throwing:
 		var mate := _short_option(ctx, k)
 		if mate != null:
@@ -1216,6 +1245,14 @@ static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
 	SimTouch.lofted_pass(ctx, k, target, 2.2, mate.id if mate != null else -1, SimTelemetry.Touch.LOFTED_PASS)
 
 
+## How open the line to a man has to be before the keeper throws to him
+## (`SimOffBall.lane_open`). A throw is flat and fast but it is a throw: a man
+## standing in its line takes it, and the keeper is the only one who cannot get
+## back to the goal behind him. Seed 2 at 1.0 v 1.0 had one thrown twenty-two
+## metres across the face of his own goal, past a forward who scored from it.
+const THROW_LANE_OPEN := 0.9
+
+
 static func _short_option(ctx: SimContext, k: SimPlayer) -> SimPlayer:
 	var best: SimPlayer = null
 	var best_space := 6.0
@@ -1225,6 +1262,8 @@ static func _short_option(ctx: SimContext, k: SimPlayer) -> SimPlayer:
 			continue
 		var d := p.dist_to(k.pos)
 		if d < 6.0 or d > 30.0:
+			continue
+		if SimOffBall.lane_open(ctx, k.pos, p.pos, k.team) < THROW_LANE_OPEN:
 			continue
 		var opponent := ctx.nearest_opponent(p)
 		var space := opponent.dist_to(p.pos) if opponent != null else 25.0

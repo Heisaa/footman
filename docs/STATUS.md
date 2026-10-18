@@ -9,14 +9,19 @@ matters.
 | Phase | State |
 |---|---|
 | 0-4 Physics, decisions, perception, off-ball, keeper, referee, set pieces | done |
-| 5 Tactics, named patterns | done |
+| 5 Tactics, named patterns | built, fails its exit — the two presets separate only on distance run (`./run.sh tactics`), and `test_tactics`' `_plans_change_the_ball_played` passes only at its edge |
 | 6 The look | in progress — figure, 3D view, one panning camera, crowd, animation pass. Not yet judged against its exit, "watchable and charming at 1x", which is the owner's call |
 | 7 Whiteboard and attribution | not started |
 | 8 Accessibility systems | not started |
-| 9 Metagame | data layer only — `world/`: names, epithets, traits, a belief table the screens read instead of the truth. `sim/` reads none of it, height and traits included; `SimSquadGen` still generates its own squads for tests and batches |
+| 9 Metagame | data layer — `world/`: names, epithets, traits, a belief table the screens read instead of the truth. `sim/` reads none of it, height and traits included; `SimSquadGen` still generates its own squads for tests and batches. A thin season in the terminal, `./run.sh season`: your match is the engine, the rest of the division a rough rating model in `tools/season_loop.gd` that ignores plans |
 | 10 Run structure | not started |
 
 ## Current work
+
+- **Does management matter?** From the critique of 2026-10-17: make the plan
+  show on the pitch, give the man on the ball someone to pass to, and play the
+  season to find out whether it is fun. Where it stands is `docs/BACKLOG.md`,
+  *Management*.
 
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.

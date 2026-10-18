@@ -170,6 +170,10 @@ var _accumulator := 0.0
 ## point of watching one is seeing the same moment many times, and five seconds
 ## of football followed by eighty-nine minutes of something else is not that.
 var _scenario: SimScenario = null
+## Each side's plan by name (`SimTactics.by_name`), or empty for the side's own.
+## `./run.sh season` passes them, so the match watched is the match it scores.
+var _home_plan := ""
+var _away_plan := ""
 ## A fixed close view of the passer and receiver, repeated at quarter speed.
 var _study := false
 const AnimationStudy = preload("res://presentation/animation_study.gd")
@@ -376,6 +380,10 @@ func _ready() -> void:
 			match_seed = int(args[i + 1])
 		elif args[i] == "--world" and i + 1 < args.size():
 			world_seed = int(args[i + 1])
+		elif args[i] == "--plan" and i + 1 < args.size():
+			_home_plan = args[i + 1]
+		elif args[i] == "--away-plan" and i + 1 < args.size():
+			_away_plan = args[i + 1]
 		elif args[i] == "--home-club" and i + 1 < args.size():
 			home_club = int(args[i + 1])
 		elif args[i] == "--away-club" and i + 1 < args.size():
@@ -552,6 +560,10 @@ func _match_options(seed_value: int) -> SimRunner.Options:
 	opts.home_quality = quality[0]
 	opts.away_quality = quality[1]
 	opts.scenario = _scenario
+	if _home_plan != "":
+		opts.home_tactics = SimTactics.by_name(_home_plan)
+	if _away_plan != "":
+		opts.away_tactics = SimTactics.by_name(_away_plan)
 	return opts
 
 

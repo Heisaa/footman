@@ -76,6 +76,11 @@ usage: ./run.sh <command> [args]
       [--clubs N]           over eighteen weeks -- with its first week of
       [--rounds N]          fixtures. --clubs and --rounds change that shape.
                             No match runs; it is instant
+  season [--world N]        play a season in the terminal: nine clubs, a plan
+      [--club K] [--weeks W] and watch or skim for your match, the rest of the
+      [--reduced] [--auto]  division on a rough rating model. Your match is the
+                            engine (~30 s skimmed, --reduced is quicker); --auto
+                            takes every default and asks nothing
   strike [--seed N]         where a struck ball actually lands, against where
                             execution_accuracy told the decision layer it would.
                             The two share one error model or they do not. Instant
@@ -568,6 +573,7 @@ case "$cmd" in
 		;;
 	match|diagnose|act-audit|harvest|chains|batch|perf|determinism|aggregate|compare|replay|behind|box|strike|control|scenario|world)
 	               exec "$GODOT" --headless --script res://tools/headless_main.gd -- "$cmd" "$@" ;;
+	season)        exec "$GODOT" --headless --script res://tools/season_loop.gd -- "$@" ;;
 	""|-h|--help)  usage ;;
 	*)             echo "unknown command: $cmd" >&2; usage; exit 2 ;;
 esac

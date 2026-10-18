@@ -258,6 +258,9 @@ var line_x_cache := {}
 ## Per-keeper shot-response state, keyed by player id. Owned by the keeper
 ## module.
 var keeper_state := {}
+## The tick a keeper last let the ball go from his hands, thrown or punted; -1
+## before the first. Read by `SimKeeper.releasing`.
+var hands_release_tick := -1
 
 ## Named tactical patterns currently mid-flight, owned by the pattern module.
 ## Each entry is judged when its window closes, so every firing gets an outcome.

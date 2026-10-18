@@ -471,6 +471,8 @@ static func resolve_contacts(ctx: SimContext) -> void:
 			continue  # Thrown at the shot; `_resolve_blocks` has him.
 		if p.escorting:
 			continue  # Walking it out; the whole point is not to touch it.
+		if SimKeeper.releasing(ctx, p):
+			continue  # Leaving the other keeper's hands; Law 12.
 		# A ball over head height is met with a leap, which arrives further from
 		# where he was standing than a boot does. `SimAerial.contact_range` is the
 		# one place that difference is stated.

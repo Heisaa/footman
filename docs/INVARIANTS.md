@@ -34,6 +34,12 @@ A man reads `traj.at(i, SimTrajectory.bend_read(p))`, a blend by his
 deciding where to go read `points`. The keeper commits his save to the read
 and pays the gap as extra margin (`SimKeeper._shot_response`).
 
+**A plan's prior has to sit among the terms that decide.** `--ablate` prints
+how often each term flips a pick; a plan prior far below the engine's own
+(the length bias, `possession_value`, `set_damp`) is a plan the player cannot
+see however right its direction. `SimPlanPick` (`tools/plan_pick.gd`) reprices
+a moment under two plans and is what `test_tactics` reads.
+
 **Tactics are priors on the decision function, never behaviour switches**
 (`PLAN.md` §5.1). Every concept in `SimTactics` resolves to a modifier on a value
 the decision or movement layer was going to use anyway. Redesign any tactical
@@ -617,6 +623,12 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   slide to.** A goal kick put the back four on the goal line they were defending.
   Restarts pass `SimSetPiece.RESTART_SHAPE_DEPTH`, and the keeper is not an
   outfielder — he takes `SimKeeper.station` instead.
+
+- **A ball leaving the keeper's hands is his until it has left them**
+  (`SimKeeper.releasing`, Law 12). Nobody may play it or block it within
+  `RELEASE_CLEAR` of him. Without it a forward who stood beside the keeper
+  since the catch headed the throw on the tick it left the hand, 7% of all
+  goals. Anything new that lets a man touch the ball asks it too.
 
 - **A keeper carrying the ball needs a limit on the destination, not the step.**
   The target is recomputed every tick from where he now is, so `pos + forward * 6`

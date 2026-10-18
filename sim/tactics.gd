@@ -36,7 +36,8 @@ var width := 0.5
 ## Written by `set_focus`, never by hand -- see it for why the three have to
 ## average to one.
 var attacking_focus := PackedFloat32Array([1.0, 1.0, 1.0])
-## Willingness to counter-attack directly on winning the ball.
+## Willingness to counter-attack directly on winning the ball. Moves where the
+## side breaks from (`break_depth`).
 var counter := 0.5
 
 ## Named patterns installed for this match (PLAN.md §5.3). Phase 5 fills these.
@@ -109,6 +110,42 @@ func direct_bias() -> float:
 ## Multiplier on the expected value of holding or retaining the ball.
 func retention_bias() -> float:
 	return lerpf(1.3, 0.8, directness)
+
+
+## How much more the ball is worth further up the pitch, as a multiplier on
+## `SimPossessionValue.territory`. What makes a plan direct or patient where the
+## decision is actually made: the priors above scale the threat of an option, and
+## that is small beside the value of simply having the ball where it ends up
+## (`--ablate` measured `direct_bias` flipping none of 376 picks and
+## `possession_value` more than a quarter). A direct side counts the metres; a
+## patient side counts the ball, wherever it is. Neutral at 0.5.
+func territory_weight() -> float:
+	return lerpf(0.4, 1.6, directness)
+
+
+## A multiplier on what every metre of a pass costs in its length bias
+## (`SimPassOptions`). The length bias is football's pass-length distribution and
+## one of the strongest priors the engine has (`--ablate`: a fifth of all picks);
+## a plan that leaves it alone cannot make a side play longer, whatever it
+## multiplies the long ball's threat by. Neutral at 0.5.
+func length_tax() -> float:
+	return lerpf(1.6, 0.4, directness)
+
+
+## How many more men the side sends in behind than the ration
+## (`SimOffBall.QUOTA`): one more for a direct plan, one fewer for a patient
+## one. A long ball is only worth playing to somebody running onto it, and a
+## price on the ball cannot make the run. Read beside
+## `SimGameState.extra_runners`, which does the same for the score.
+func extra_behind() -> int:
+	return int(round((directness - 0.5) * 2.0))
+
+
+## Metres deeper a side will break from on winning the ball (`SimTempo`'s
+## `BREAK`): a counter-attacking side goes from its own third, a side that
+## does not counter waits until it is well clear of it. Neutral at 0.5.
+func break_depth() -> float:
+	return lerpf(-12.0, 12.0, counter)
 
 
 ## Distance at which a defender commits to closing the ball carrier down.
@@ -221,6 +258,18 @@ static func high_press_direct() -> SimTactics:
 	t.install(SimPattern.Kind.RUN_IN_BEHIND, 0.8)
 	t.install(SimPattern.Kind.THIRD_MAN_RUN, 0.6)
 	return t
+
+
+## A plan by the name the command line and the season use for it, balanced for
+## anything else.
+static func by_name(name: String) -> SimTactics:
+	match name:
+		"press", "high_press_direct":
+			return high_press_direct()
+		"block", "deep_block_patient":
+			return deep_block_patient()
+		_:
+			return balanced()
 
 
 ## Deep block, patient. The other half of the Phase 5 comparison.

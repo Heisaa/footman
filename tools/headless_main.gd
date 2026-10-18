@@ -148,9 +148,9 @@ func _options(flags: Dictionary) -> SimRunner.Options:
 	if flags.has("away-formation"):
 		o.away_formation = flags["away-formation"]
 	if flags.has("plan"):
-		o.home_tactics = _plan_by_name(flags["plan"])
+		o.home_tactics = SimTactics.by_name(flags["plan"])
 	if flags.has("away-plan"):
-		o.away_tactics = _plan_by_name(flags["away-plan"])
+		o.away_tactics = SimTactics.by_name(flags["away-plan"])
 	# A named situation instead of a kick-off, for any command that builds a
 	# match. `replay --scenario NAME --tick 1` is the one that matters: the
 	# scenario bench's own `--trace` prints what was *played*, and a row that
@@ -162,19 +162,6 @@ func _options(flags: Dictionary) -> SimRunner.Options:
 			printerr("no scenario named '%s'. known: %s" % [
 				flags["scenario"], ", ".join(SimScenarios.names())])
 	return o
-
-
-## Named tactical plans, so a batch can be pointed at one arm of the Phase 5
-## comparison from the command line and the two arms can then be sharded across
-## processes like any other batch.
-static func _plan_by_name(name: String) -> SimTactics:
-	match name:
-		"press", "high_press_direct":
-			return SimTactics.high_press_direct()
-		"block", "deep_block_patient":
-			return SimTactics.deep_block_patient()
-		_:
-			return SimTactics.balanced()
 
 
 # --- Commands ---------------------------------------------------------------

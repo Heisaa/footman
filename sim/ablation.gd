@@ -85,7 +85,8 @@ const T_SET := 21
 const T_DEVELOP := 22
 const T_CURL := 23
 const T_TEMPO := 24
-const TERMS := 25
+const T_TERRITORY_WEIGHT := 25
+const TERMS := 26
 
 const TERM_NAMES := [
 	"bias (every prior)", "possession_value", "territory", "turnover_exposure",
@@ -96,6 +97,7 @@ const TERM_NAMES := [
 	"turnover_stretch", "scan_gain (the dwell)", "set_damp (the beat)",
 	"develop (the run worth waiting for)", "curl (the bent lane)",
 	"tempo phase (settle, probe, attack)",
+	"territory_weight (plan)",
 ]
 
 const TERM_COMPONENT := [
@@ -105,6 +107,7 @@ const TERM_COMPONENT := [
 	C_BIAS,
 	C_SELF, C_SELF, C_SUCCESS,
 	C_SELF, C_SUCCESS,
+	C_SELF,
 	C_SELF,
 ]
 
@@ -134,6 +137,7 @@ const TERM_SLOT := [
 	F_PATTERN, F_LOFTED, F_TOUCH,
 	-1, -1, F_SET,
 	-1, F_CURL,
+	-1,
 	-1,
 ]
 

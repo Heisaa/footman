@@ -104,8 +104,8 @@ const BEHIND_LENGTH := 0.16
 const BEHIND_WORTH := 1.0
 
 
-static func behind_length_bias(distance: float) -> float:
-	return BEHIND_WORTH / (1.0 + maxf(distance - BEHIND_FREE, 0.0) * BEHIND_LENGTH)
+static func behind_length_bias(distance: float, tax: float = 1.0) -> float:
+	return BEHIND_WORTH / (1.0 + maxf(distance - BEHIND_FREE, 0.0) * BEHIND_LENGTH * tax)
 
 
 ## How firmly to strike a ball in behind.

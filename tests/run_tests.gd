@@ -38,6 +38,7 @@ const CASES := [
 	"res://tests/test_clearing_header.gd",
 	"res://tests/test_harvest.gd",
 	"res://tests/test_body_contact.gd",
+	"res://tests/test_keeper_release.gd",
 	"res://tests/test_burst.gd",
 	"res://tests/test_height.gd",
 	"res://tests/test_scan.gd",
