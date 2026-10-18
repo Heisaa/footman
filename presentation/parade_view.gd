@@ -34,6 +34,8 @@ extends Node3D
 ## whole reason this view exists.
 const PER_PAGE := 4
 const SPACING := 1.1
+## Heads only, on a `--try` sheet: shoulders may overlap.
+const TRY_SPACING := 0.78
 ## The frame is at least this tall in metres, so a short rank fills the shot
 ## rather than sitting in the middle of it.
 const FRAME_HEIGHT_MIN := 2.6
@@ -133,6 +135,8 @@ var _brow := -1.0
 var _man := 0
 ## Nobody wears an accessory, for a look at the hair alone.
 var _plain := false
+## A sheet of `SimFaceTry`: column 0 as built, 1-3 the candidates.
+var _try := ""
 var _shot_path := ""
 var _elapsed := 0.0
 
@@ -200,6 +204,8 @@ func _ready() -> void:
 			_man = int(args[i + 1])
 		elif args[i] == "--plain":
 			_plain = true
+		elif args[i] == "--try" and i + 1 < args.size():
+			_try = args[i + 1]
 		elif args[i] == "--shot" and i + 1 < args.size():
 			_shot_path = args[i + 1]
 	# The window is fullscreen by project setting, which is not the frame
@@ -370,7 +376,7 @@ func _build_row() -> void:
 			appearance.brow = clampf(_brow + 0.25 * float(i), 0.0, 1.0)
 		if _plain:
 			appearance.accessory = "none"
-		var at := Vector3((float(i) - float(count - 1) * 0.5) * SPACING, 0.0, 0.0)
+		var at := Vector3((float(i) - float(count - 1) * 0.5) * (TRY_SPACING if _try != "" else SPACING), 0.0, 0.0)
 		# A keeper is dressed as the match dresses him.
 		var node := SimCharacterModel.build(p.appearance_seed, appearance,
 			SimAppearance.keeper_kits(_kits)[p.team] if p.is_keeper else _kits[p.team], p.shirt)
@@ -382,6 +388,8 @@ func _build_row() -> void:
 		_nodes.append(node)
 		_stand(node)
 		SimCharacterModel.set_expression(node, _face)
+		if _try != "":
+			SimFaceTry.apply(node, appearance, _try, i)
 
 		var label := Label3D.new()
 		# The seed is on the caption because it is the handle for feedback: it is
@@ -392,6 +400,9 @@ func _build_row() -> void:
 		# A world man is captioned along the bottom of the overlay instead: a
 		# rank framed for a tall man clips a label under his feet.
 		label.visible = _world < 0
+		if _try != "":
+			label.text = "%d. %s" % [i + 1, SimFaceTry.label(_try, i)]
+			label.visible = true
 		if _hair >= 0:
 			var cut: Dictionary = SimCharacterBuilder.HAIR_LIBRARY[appearance.hair_style]
 			label.text += "\nhair %d: %s" % [appearance.hair_style, cut.get("name", "")]
@@ -411,6 +422,8 @@ func _build_row() -> void:
 		label.outline_size = 12
 		label.no_depth_test = true
 		label.position = at + Vector3(0.0, -0.02, 0.72)
+		if _try != "":
+			label.position = at + Vector3(0.0, appearance.height + 0.06, 0.3)
 		add_child(label)
 		_labels.append(label)
 
@@ -437,7 +450,7 @@ func _stand(node: Node3D) -> void:
 ## being rendered rather than 16:9 assumed — a virtual display hands out
 ## whatever screen it was started with, and the outer man falls off the edge.
 func _frame_row(count: int) -> void:
-	var span: float = float(count) * SPACING + 0.5
+	var span: float = float(count) * (TRY_SPACING if _try != "" else SPACING) + 0.5
 	var view := get_viewport().get_visible_rect().size
 	var aspect: float = view.x / view.y if view.y > 0.0 else 16.0 / 9.0
 	# Whichever is further back: the distance that holds the rank across the
@@ -571,8 +584,27 @@ func _maybe_shoot() -> void:
 		return
 	var path := _shot_path
 	_shot_path = ""
+	if _try != "":
+		_caption.visible = false
+		if _record_label != null:
+			_record_label.visible = false
+		await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(path)
+	var image := get_viewport().get_texture().get_image()
+	if _try != "" and _elevation < 20.0:
+		# The head band only: a sheet of faces is read across, not down.
+		var top := INF
+		var bottom := -INF
+		for node in _nodes:
+			var head := node.find_child("Head", true, false) as Node3D
+			var crown := _camera.unproject_position(head.global_transform * Vector3(0.0, 0.62, 0.0))
+			var chin := _camera.unproject_position(head.global_transform * Vector3(0.0, -0.06, 0.0))
+			top = minf(top, crown.y - 190.0)
+			bottom = maxf(bottom, chin.y)
+		var y0 := clampi(int(top), 0, image.get_height() - 1)
+		var y1 := clampi(int(bottom), y0 + 1, image.get_height())
+		image = image.get_region(Rect2i(0, y0, image.get_width(), y1 - y0))
+	image.save_png(path)
 	print("saved %s: seed %d, men %d-%d of %d" % [
 		path, _seed, _page * PER_PAGE + 1,
 		mini(_page * PER_PAGE + PER_PAGE, _pool.size()), _pool.size(),

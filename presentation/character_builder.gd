@@ -1007,7 +1007,7 @@ static func _pose_eyes(root: Node3D, face: int) -> void:
 		if shut:
 			continue
 		var side := -1.0 if String(bead.name).ends_with("L") else 1.0
-		var x_grid: float = 16.0 + side * float(pose["gap"]) * EYE_SPREAD
+		var x_grid: float = 16.0 + side * float(pose["gap"]) * EYE_SPREAD * float(root.get_meta("eye_gap_k", 1.0))
 		var yaw: float = (x_grid / SimFaceAtlas.GRID - 0.5) * size / radius
 		var pitch: float = (SimFaceAtlas.EYE_ROW - float(pose["y"])) \
 			/ SimFaceAtlas.GRID * size / radius
@@ -1061,15 +1061,15 @@ static func _pose_brows(root: Node3D, face: int) -> void:
 	var pose := SimFaceAtlas.brow_pose(int(root.get_meta("brow_style", 0)), face)
 	var eye: Dictionary = SimFaceAtlas.EYE_STYLES[posmod(
 		int(root.get_meta("eye_style", 0)), SimFaceAtlas.EYE_STYLES.size())]
-	var half: float = pose["half"]
-	var thick: float = pose["thick"]
+	var half: float = float(pose["half"]) * float(root.get_meta("brow_half_k", 1.0))
+	var thick: float = float(pose["thick"]) * float(root.get_meta("brow_thick_k", 1.0))
 	# A brow ridge (`deform_head`) pushes the skull out under the bars, so the
 	# bars stand off by the same amount or they sink into the forehead.
 	var radius: float = head_r * (FACE_SHELL + BROW_PUSH * BROW_BAR_RIDE * float(root.get_meta("brow", 0.0)))
 	# Grid y counts downward from the top of the face and the eye row is the
 	# datum the whole face hangs off, so this is the same arithmetic the face
 	# quad gets, one feature at a time.
-	var y_grid: float = float(eye["y"]) - float(pose["lift"])
+	var y_grid: float = float(eye["y"]) - float(pose["lift"]) - float(root.get_meta("brow_lift_add", 0.0))
 	# `tilt` is the rise at the ends over a run of `half`, which is an angle.
 	var roll: float = atan2(float(pose["tilt"]), maxf(half, 0.001))
 	var size := head_r * FACE_QUAD
@@ -1082,7 +1082,7 @@ static func _pose_brows(root: Node3D, face: int) -> void:
 		if not bar.visible:
 			continue
 		var side := -1.0 if String(bar.name).ends_with("L") else 1.0
-		var x_grid: float = 16.0 + side * float(eye["gap"])
+		var x_grid: float = 16.0 + side * float(eye["gap"]) * float(root.get_meta("eye_gap_k", 1.0))
 		# A place on the face is two angles, not an offset and an angle. Setting
 		# the height as a straight drop is what lifted the brows off the skull:
 		# the head draws in as it rises, and a brow held at the full radius a
