@@ -23,6 +23,9 @@ var _quality := 0.6
 var _plans := ""
 ## Received balls being followed for `AFTER_TICKS`: still ours, and how not.
 var _after: Array[Dictionary] = []
+## The success of the act each passer planted, by passer, until its strike.
+var _said := {}
+var _plant_view := {}
 const AFTER_TICKS := 120
 
 
@@ -75,6 +78,25 @@ func _run(sd: int, minutes: float) -> void:
 					var won := int(e["winner"]) == tg
 					_contests[0 if won else 1] += 1
 					fc["contest"] = "won" if won else "lost"
+			if kind == SimTelemetry.Ev.WINDUP:
+				# What the engine said the ball was worth, off the act he planted.
+				var wp := ctx.players[int(e["p"])]
+				if wp.strike_act.has("c"):
+					_said[wp.id] = float(wp.strike_act["c"].get("success", -1.0))
+					# And whether the man it is for could see it planted: how far
+					# off his hips the passer stood, and how long since he last had
+					# him in his eyes.
+					var rt := int(wp.strike_act["c"].get("target", -1))
+					if rt >= 0 and rt < ctx.players.size():
+						var rr := ctx.players[rt]
+						var to_p := SimConsts.horizontal(wp.pos - rr.pos)
+						var face := SimConsts.horizontal(rr.heading_dir())
+						_plant_view[wp.id] = {
+							"off_hips": rad_to_deg(face.angle_to(to_p)) if to_p.length() > 0.1 else 0.0,
+							"seen_age": float(ctx.tick_index - ctx.seen_ticks[rr.id * ctx.players.size() + wp.id]) * SimConsts.DT \
+								if rr.id * ctx.players.size() + wp.id < ctx.seen_ticks.size() else -1.0,
+							"saw": SimPerception.saw_recently(ctx, rr, wp),
+							"speed": SimConsts.horizontal(rr.vel).length() / maxf(rr.max_speed(), 0.1)}
 			if kind == SimTelemetry.Ev.PASS_ATTEMPT:
 				# A new pass ends whatever was being followed.
 				for c in flying:
@@ -93,7 +115,11 @@ func _run(sd: int, minutes: float) -> void:
 						"rec_intent_0": SimOffBall.KIND_NAMES[SimOffBall.intent_of(ctx, ctx.players[target])],
 						"rec_speed_0": SimConsts.horizontal(ctx.players[target].vel).length(),
 						"marker": _marker(ctx, ctx.players[target], e["from"]),
-						"rec_toward_aim_0": SimConsts.horizontal(ctx.players[target].vel).dot(SimConsts.horizontal(e["to"] - ctx.players[target].pos).normalized())})
+						"rec_toward_aim_0": SimConsts.horizontal(ctx.players[target].vel).dot(SimConsts.horizontal(e["to"] - ctx.players[target].pos).normalized()),
+						"said": float(_said.get(int(e["p"]), -1.0)),
+						"plant_view": _plant_view.get(int(e["p"]), {})})
+					_said.erase(int(e["p"]))
+					_plant_view.erase(int(e["p"]))
 			elif kind == SimTelemetry.Ev.TOUCH and not flying.is_empty():
 				var c: Dictionary = flying[0]
 				if int(e["t"]) <= int(c["tick"]):

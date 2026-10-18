@@ -449,6 +449,16 @@ static func _resolve_blocks(ctx: SimContext) -> void:
 		return
 
 
+## How much further than `CONTROL_RANGE` the man a ground pass was played to
+## reaches for it: he is expecting it, and lunges. Off (0) pending the owner's
+## call, because it is an asymmetry: the defender's leg is not lengthened.
+## Measured at 0.35 over twenty matches, ground passes to a man lost 22.9%
+## against 26.4%, balls to a box runner 42% against 57%, and goals were less
+## often scrambles (28% against 38%); given to everybody contesting a pass
+## instead, the interceptions rose with it and the passes lost 27.8%.
+const RECEIVE_STRETCH := 0.0
+
+
 static func resolve_contacts(ctx: SimContext) -> void:
 	_contenders.clear()
 	_challenge_win.clear()
@@ -484,6 +494,9 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		# where he was standing than a boot does. `SimAerial.contact_range` is the
 		# one place that difference is stated.
 		var reach := SimAerial.contact_range(ball.pos.y)
+		if ball.pos.y <= SimAerial.HEADER_FROM and ball.intended_target == p.id \
+				and ball.last_touch_team == p.team and SimChase.a_pass_in_flight(ctx):
+			reach += RECEIVE_STRETCH
 		if p.dist_sq_to(ball.pos) > reach * reach:
 			continue
 		if not SimTouch.playable_height(p, ball.pos.y):
@@ -777,6 +790,8 @@ static func _resolve_contest(ctx: SimContext) -> void:
 	if not winner.can_touch():
 		return
 	var reach := SimAerial.contact_range(ball.pos.y)
+	if winner == receiver:
+		reach += RECEIVE_STRETCH
 	if winner.dist_sq_to(ball.pos) > reach * reach:
 		return
 	_act(ctx, winner, true)

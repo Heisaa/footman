@@ -216,7 +216,13 @@ different decision.
   `tools/_reception_report.py LOGS` reads the rows of several runs together
   (completion by length and by intent, run to undo, the first 0.3 s).
   `--q Q`, `--plans press,block` (swapped on even seeds), `--errand off` (no
-  receive errand, `SimReceiving.errand_on`).
+  receive errand, `SimReceiving.errand_on`). Each row carries `said`, the
+  price the passer planted it at (-1 first-time), and `plant_view`, whether
+  the man it was for had the passer in his eyes at the plant.
+  `tools/_nopass_map.gd SEED [COUNT] [Q]` draws moments with no pass at 0.8
+  from above, each teammate's best pass and its factors under it;
+  `tools/_pace_bench.gd` prints a ground pass's launch, arrival and flight by
+  length.
   `tools/_receive_trace_probe.gd SEED TICK RECEIVER [TICKS [Q [PLANS]]]` follows one receiver tick
   by tick, gates, pace and steering; `tools/_arrive_bench.gd` holds
   `SimValueField.time_to_arrive` against the body that makes the run;

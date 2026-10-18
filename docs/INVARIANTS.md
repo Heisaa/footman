@@ -329,6 +329,14 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   `curl_swerve` are the push's side; `curl_bow` is the path's. Check a
   predictor against the ball the engine strikes, not a ball it never does.
 
+- **A damp in the price is a claim about the act; check the act reads it.**
+  `SimDecision._apply_set_damp` charged a pass up to half its chance in the
+  first 0.8 s on the ball and nothing in the strike read `readiness`, so the
+  quick pass went as well as the set one and was almost never chosen. And
+  taking a damp off *some* kinds moves the choice between kinds: off the ball
+  to feet alone, the midfielder in `through-ball` played the through ball
+  48% against 98%. `DAMP_PASSES`.
+
 - **Price the ball that is struck, not the ball that is aimed.** Every strike
   carries an error the decision layer knows (`aim_sigma`, `long_sigma`), and a
   term that asks its question on the aimed line alone is certain where the

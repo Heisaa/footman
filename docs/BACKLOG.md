@@ -123,6 +123,27 @@ and goals are mostly scrambles.
    Open for the owner: whether the defence reads the plant too
    (`SimReceiving.DEFENCE_READ`): at the plant, half-way, or the marker
    alone, each lost 28.4-28.8% against 25.8%.
+   **After the receive, measured** (twenty matches of `_reception_probe`, ten
+   press v block, sixty goal stories between 1.0 sides per variant; a
+   reception mean moves about 0.8 points by seed): the man on the ball has no
+   pass the engine prices at 0.8 in 38-55% of moments, half of all lanes a
+   pass away are blocked (54% of those by the presser), and two fifths of
+   wound-up passes are played at a price under 0.6. Taken:
+   `POSSESSION_VALUE` doubled (lost 26.4% to 23.6%). Left as switches, both
+   off, with their numbers: `SimDecision.DAMP_PASSES` (the beat is a price
+   with no act behind it; off, possession lengthens by a third and with the
+   value doubled worked moves were 13% of goals against 8%, but the through
+   ball is priced above what it does and `1v1-chased` stops shooting) and
+   `SimDuel.RECEIVE_STRETCH` (the receiver reaching 0.35 m further: lost
+   22.9%, box-runner balls 42% against 57%, but only because the defender's
+   leg is not lengthened). Tried and taken out: firmer passes (the touch
+   loses more than the lane gains), two men showing at once, an open body or
+   a check of the ball for men a pass away (88% of wound-up passes already
+   go to a man who saw the plant), a step out of the cover shadow (men trail
+   their own targets by about 9 m, so a 1-4 m step never shows), a cooler
+   softmax, and a higher success floor (it cut the final ball). Next: the
+   through ball's price (`pass_success` on `into_space` balls), then
+   `DAMP_PASSES` off; or the rushed strike in the strike.
 4. **Goals, looked at again** (`tools/_goal_story_probe.gd`, thirty matches a
    pairing): scrambles fell from 46% to 35% of goals between 1.0 sides, most of
    it the keeper's throw (13 goals to 1). Worked moves did not rise (9.5%,

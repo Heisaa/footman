@@ -15,7 +15,16 @@ extends RefCounted
 ## books or the engine plays like a team chasing a game in the 94th minute.
 ##
 ## It is an average over the pitch, and `TERRITORY` says where.
-const POSSESSION_VALUE := 0.013
+##
+## 0.013 was goals over possessions, and the ball given away cost too little
+## against the threat a riskier ball bought: two fifths of the wound-up passes
+## in a match were played at a price under 0.6, and arrived about half the
+## time. Doubled, over twenty matches ground passes to a man were lost 23.6%
+## against 26.4% and the long ball to a man completed 71% against 63%, and
+## more of them went to a man who had seen the passer plant (44% against 38%).
+## It is the worth of the ball to a side that means to keep it, which a
+## ninety-minute match of fifty possessions understates.
+const POSSESSION_VALUE := 0.026
 
 ## How much more a possession is worth at the far end of the pitch than at your
 ## own goal line, as a fraction either side of the average above.

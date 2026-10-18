@@ -154,6 +154,10 @@ const TEMP_GOOD := 0.11
 ## (`docs/INVARIANTS.md`); what is cut is the ball that will not arrive, and a
 ## better decision-maker cuts deeper. Not the shot: its `success` is the chance
 ## of a goal, a different currency, and a long shot at 0.05 is a real option.
+##
+## Raised to 0.30-0.45 (with the beat off the passes) it kept the ball longer
+## still and cost the final ball: over sixty matches through-ball assists fell
+## 38 to 30 and scrambles rose from 37% to 46% of goals. Left low.
 const SUCCESS_FLOOR_POOR := 0.05
 const SUCCESS_FLOOR_GOOD := 0.15
 ## And a share floor beside it, low. The success floor cannot see the ball the
@@ -548,9 +552,23 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## is just priced as what it is, and the settling touch or the dwell wins the
 ## first decision instead -- which is the visible beat. `Clear` is exempt,
 ## because the panic hack is precisely an unprepared strike and taking it away
-## leaves a tackled man no way out. One-touch combination football in tight
-## areas is not this term's job: a pre-agreed ball is a decision already made,
-## and the give-and-go and pattern biases still argue for it.
+## leaves a tackled man no way out.
+##
+## **And it is a price with no act behind it.** Nothing in the strike reads
+## `readiness`: a ball played off the first touch is charged up to half its
+## chance and goes exactly as well as a set one, which prices one- and
+## two-touch passing off the list. `DAMP_PASSES` off, over twenty matches 15%
+## more balls went to a man at the same completion and a spell went from
+## 1.18-1.29 passes to 1.37-1.63; with the ball worth more besides
+## (`SimPossessionValue.POSSESSION_VALUE`), worked moves were 13% of sixty
+## matches' goals against 8%. It is left on because the through ball is
+## priced above what it does (`docs/BACKLOG.md`): undamped, a striker through
+## on goal with a man on his shoulder played it off his first touch and never
+## shot (`1v1-chased`, 0% against 18%); and damping the ambitious balls alone
+## had the midfielder in `through-ball` play it 48% against 98%. The way out
+## is the rushed strike in the strike (`SimStrikeModel.aim_sigma`), priced
+## from there, or the through ball priced right.
+const DAMP_PASSES := true
 const PREPARE_SECONDS := 0.8
 ## What a wholly unprepared strike keeps of its accuracy.
 const SET_SUCCESS_FLOOR := 0.5
@@ -580,6 +598,8 @@ static func _apply_set_damp(ctx: SimContext, player: SimPlayer) -> void:
 		match int(c["action"]):
 			Action.GROUND_PASS, Action.LOFTED_PASS, Action.THROUGH_BALL, \
 			Action.CROSS, Action.SHOOT:
+				if not DAMP_PASSES and int(c["action"]) != Action.SHOOT:
+					continue
 				c["success"] = clampf(float(c["success"]) * damp, 0.01, 0.98)
 				# For the debug overlay, printed as `set`.
 				c["set"] = damp
