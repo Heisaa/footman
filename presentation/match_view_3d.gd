@@ -1509,12 +1509,18 @@ func _build_players() -> void:
 		SimAppearance.away_kit(home_colour, _match.ctx.config.seed_value),
 	]
 	var kits := _kits
+	# Nobody could find the keeper: he wore his side's shirt. He wears a colour
+	# no one else on the pitch does, and gloves.
+	var keepers := SimAppearance.keeper_kits(kits)
 	for p in _match.ctx.players:
 		var appearance := SimCharacterModel.appearance_for(p.appearance_seed, p.height)
 		if _hair >= 0:
 			appearance.hair_style = _hair % SimCharacterBuilder.HAIR_LIBRARY.size()
 		var team := p.id if _animation_study and p.id < 2 else p.team
-		var node := SimCharacterModel.build(p.appearance_seed, appearance, kits[team], p.shirt)
+		var node := SimCharacterModel.build(p.appearance_seed, appearance,
+			keepers[team] if p.is_keeper else kits[team], p.shirt)
+		if p.is_keeper:
+			SimCharacterModel.dress_keeper(node)
 		node.set_meta("appearance", appearance)
 		# Who he is, for the poses that differ by it: the keeper throws
 		# overarm rather than a throw-in, and no two men celebrate alike.
@@ -2624,6 +2630,8 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	var airborne := _pose_aerial(node, index, clock, locomotion and not named and kick.x <= 0.0,
 		anim == SimConsts.Anim.HEADER or anim == SimConsts.Anim.JUMP)
 	_pose_look(node, index, clock, kick.x <= 0.0 and ((locomotion and not named) or anim == SimConsts.Anim.HOLD))
+	_fade(node, anim * 16 + (8 if named else 0) + (4 if airborne else 0) + (2 if _curr.in_play else 0)
+		+ (1 if _curr.player_aerial_tick[index] >= 0 else 0), clock)
 	node.position.y += ground
 	if anim == SimConsts.Anim.SLIDE or (named and clock - last_slide < 0.4 and (locomotion or anim == SimConsts.Anim.GET_UP)):
 		_ground_slide(node)
@@ -2641,11 +2649,223 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	if anim == SimConsts.Anim.STUMBLE and kick.x <= 0.0:
 		_pose_stumble_contacts(node, u)
 	_floor_feet(node)
+	_pose_squash(node, index, anim, t, span, touch_kind, touch_age)
 	pose_tail(node, clock)
+	pose_cuffs(node)
 
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
 	)
+	_animate_eyes(node, index, clock, touch_kind, touch_age)
+	_fade_keep(node, clock, ground)
+
+
+## The cross-fade between states. Every pose is computed from nothing each
+## frame, so when the state changed the body jumped to the new pose's first
+## frame unless that pose eased itself in: the anim changing, a named pose
+## taking the body or giving it back, the feet leaving the grass, the ball going
+## dead and the hands going to the hips, a ball in the air forecast for him and
+## then not, the gait restarting its cycle on the foot a cut or a first stride
+## wants. On a change, the last frame's pose is kept as an offset from the new
+## one and eased out over `FADE_SECONDS`: the new pose plays from its first
+## frame with the old one laid over it and fading, and a change during a fade
+## fades from wherever the body had got to.
+##
+## Before the contact solvers, so they still have the legs wherever they hold a
+## foot and a planted foot stays planted. It softens a snap whatever caused it,
+## which where the sim publishes the snap means it hides it rather than fixing
+## it. A jump in the clock or a man put on his spot for a restart starts clean.
+## `pose-audit`'s "snap" counts what is left.
+const FADE_SECONDS := 0.15
+const FADE_JOINTS := ["Spine", "Neck", "ShoulderL", "ShoulderR", "ElbowL", "ElbowR",
+	"HipL", "HipR", "KneeL", "KneeR", "AnkleL", "AnkleR"]
+
+
+func _fade(node: Node3D, state: int, clock: float) -> void:
+	var last: Dictionary = node.get_meta("fade_last", {})
+	var was: int = node.get_meta("fade_state", state)
+	node.set_meta("fade_state", state)
+	if last.is_empty() or clock < float(last["clock"]) or clock - float(last["clock"]) > 0.25 \
+			or SimConsts.horizontal_length(node.position - (last["at"] as Vector3)) > 1.0:
+		node.set_meta("fade", {})
+		return
+	var fade: Dictionary = node.get_meta("fade", {})
+	var spine := _joint(node, "Spine")
+	# The gait's own restarts are changes of state too: a cut or a first
+	# stride puts the cycle on the foot it wants in one frame, and the arms
+	# went with it from one end of their swing to the other.
+	var restart: bool = node.get_meta("gait_restart", false)
+	node.set_meta("gait_restart", false)
+	if state != was or restart:
+		fade = {"start": clock, "root": (last["root"] as Quaternion) * node.quaternion.inverse(),
+			"y": float(last["y"]) - node.position.y}
+		for joint in FADE_JOINTS:
+			var j := _joint(node, joint)
+			if j != null and last.has(joint):
+				fade[joint] = (last[joint] as Quaternion) * j.quaternion.inverse()
+		if spine != null:
+			fade["spine_y"] = float(last["spine_y"]) - spine.position.y
+		node.set_meta("fade", fade)
+	if fade.is_empty():
+		return
+	var d := 1.0 - smoothstep(0.0, FADE_SECONDS, clock - float(fade["start"]))
+	if d <= 0.0:
+		node.set_meta("fade", {})
+		return
+	node.quaternion = Quaternion.IDENTITY.slerp(fade["root"], d) * node.quaternion
+	node.position.y += float(fade["y"]) * d
+	for joint in FADE_JOINTS:
+		if fade.has(joint):
+			var j := _joint(node, joint)
+			j.quaternion = Quaternion.IDENTITY.slerp(fade[joint], d) * j.quaternion
+	if spine != null and fade.has("spine_y"):
+		spine.position.y += float(fade["spine_y"]) * d
+
+
+## What `_fade` fades from: the pose as it was drawn this frame. Called last,
+## with the turf height under him, which the fade works above.
+func _fade_keep(node: Node3D, clock: float, ground: float) -> void:
+	var last := {"clock": clock, "at": node.position, "root": node.quaternion,
+		"y": node.position.y - ground}
+	for joint in FADE_JOINTS:
+		var j := _joint(node, joint)
+		if j != null:
+			last[joint] = j.quaternion
+	var spine := _joint(node, "Spine")
+	last["spine_y"] = spine.position.y if spine != null else 0.0
+	node.set_meta("fade_last", last)
+
+
+## Squash and stretch, on `Spine` for `SQUASH_SECONDS`: down by `SQUASH` and out
+## by half as much, as a header lands, a hard kick's plant foot goes in, and a
+## tackle meets the ball. The register is a toy's and can take it. `_lean`
+## writes only the rotation, so the scale is the only thing here that has to be
+## put back every frame.
+const SQUASH := 0.05
+const SQUASH_SECONDS := 0.1
+
+
+func _pose_squash(node: Node3D, index: int, anim: int, t: float, span: float,
+		touch_kind: int, touch_age: float) -> void:
+	var spine := _joint(node, "Spine")
+	if spine == null:
+		return
+	var age := -1.0
+	if anim == SimConsts.Anim.HEADER and _header_lift(node) > 0.1:
+		age = t - HEADER_LAND * span
+	var plant: int = _curr.player_plant[index]
+	if plant >= 0 and anim == SimConsts.Anim.KICK_HARD:
+		var since := (lerpf(float(_prev.tick), float(_curr.tick), _alpha) - float(plant)) * SimConsts.DT
+		if since >= 0.0 and (age < 0.0 or since < age):
+			age = since
+	if anim == SimConsts.Anim.TACKLE and touch_kind == SimTelemetry.Touch.TACKLE \
+			and touch_age >= 0.0 and (age < 0.0 or touch_age < age):
+		age = touch_age
+	var s := sin(age / SQUASH_SECONDS * PI) if age >= 0.0 and age < SQUASH_SECONDS else 0.0
+	spine.scale = Vector3(1.0 + SQUASH * 0.5 * s, 1.0 - SQUASH * s, 1.0 + SQUASH * 0.5 * s)
+
+
+## The eyes, once the expression has put the beads where they go: a blink now
+## and then, and the pupils on what he is attending to.
+func _animate_eyes(node: Node3D, index: int, clock: float, touch_kind: int, touch_age: float) -> void:
+	# An impact shuts them: a bump, a header, a tackle, going down.
+	var impact := INF
+	var bumped := (lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+		- float(_curr.player_bump_tick[index])) * SimConsts.DT
+	if bumped >= 0.0:
+		impact = bumped
+	if touch_kind == SimTelemetry.Touch.HEADER or touch_kind == SimTelemetry.Touch.TACKLE:
+		if touch_age >= 0.0:
+			impact = minf(impact, touch_age)
+	var anim: int = _curr.player_anim[index]
+	if anim == SimConsts.Anim.FALL or anim == SimConsts.Anim.STUMBLE:
+		impact = minf(impact, clock - float(node.get_meta("anim_started", clock)))
+	var shut := blink(clock, int(node.get_meta("variant", index)))
+	if impact < BLINK_SECONDS:
+		shut = maxf(shut, sin(impact / BLINK_SECONDS * PI))
+	pose_blink(node, shut)
+	# The ball, or the way he is looking when he scans: the head gets so far
+	# (`pose_look`) and the eyes go the rest.
+	var head := _joint(node, "Head")
+	if head == null:
+		return
+	var from := head.global_position
+	var target := _prev.ball_pos.lerp(_curr.ball_pos, _alpha)
+	var scan := scan_weight((lerpf(float(_prev.tick), float(_curr.tick), _alpha)
+		- float(_curr.player_scan_tick[index])) * SimConsts.DT)
+	if scan > 0.0:
+		var away: float = _curr.player_scan_dir[index]
+		target = target.lerp(from + Vector3(cos(away), 0.0, sin(away)) * 10.0, scan)
+	pose_gaze(node, target)
+
+
+## Blinks: how shut his eyes are at `clock`, 0 open to 1 shut. One every
+## `BLINK_EVERY` seconds give or take `BLINK_JITTER`, so two to six apart, on a
+## schedule of each man's own (`variant`), and each lasts `BLINK_SECONDS`.
+const BLINK_SECONDS := 0.1
+const BLINK_EVERY := 4.0
+const BLINK_JITTER := 1.0
+
+
+static func blink(clock: float, variant: int) -> float:
+	var at := clock + float(variant) * 1.37
+	var beat := floori(at / BLINK_EVERY)
+	var shut := 0.0
+	for k in [beat - 1, beat, beat + 1]:
+		var draw := float(hash(Vector2i(variant, k)) & 0xffff) / 65535.0
+		var since := at - (float(k) * BLINK_EVERY + (draw * 2.0 - 1.0) * BLINK_JITTER)
+		if since >= 0.0 and since < BLINK_SECONDS:
+			shut = maxf(shut, sin(since / BLINK_SECONDS * PI))
+	return shut
+
+
+## Squashes each eye bead to a line by `shut`. `SimCharacterBuilder._pose_eyes`
+## writes the bead's scale fresh with every expression, so this is laid on
+## after it, never accumulated. The pupils are children and close with them.
+static func pose_blink(node: Node3D, shut: float) -> void:
+	if shut <= 0.0:
+		return
+	var eyes := _joint(node, "Eyes")
+	if eyes == null:
+		return
+	for child in eyes.get_children():
+		var bead := child as Node3D
+		if bead != null and bead.visible:
+			bead.scale.y *= 1.0 - 0.9 * shut
+
+
+## The pupils on `target`, a point in the world. Each pupil is a child of its
+## bead and sits on the bead's front; it is turned about the bead's middle
+## toward the target, as far as `PUPIL_TURN` sideways and `PUPIL_LIFT` up or
+## down, so it never leaves the white. Its rest -- in towards the nose,
+## `SimCharacterBuilder.PUPIL_IN` -- is kept and turned from, as a whole
+## transform: the procedural pupil is placed by its node, the model's sits at
+## the bead's middle with the offset in its mesh, and turning the transform
+## about that middle moves either.
+const PUPIL_TURN := 0.45
+const PUPIL_LIFT := 0.3
+
+
+static func pose_gaze(node: Node3D, target: Vector3) -> void:
+	var eyes := _joint(node, "Eyes")
+	if eyes == null:
+		return
+	for child in eyes.get_children():
+		var bead := child as Node3D
+		if bead == null or not bead.visible:
+			continue
+		for grand in bead.get_children():
+			var pupil := grand as Node3D
+			if pupil == null or not String(pupil.name).begins_with("Pupil"):
+				continue
+			if not pupil.has_meta("gaze_rest"):
+				pupil.set_meta("gaze_rest", pupil.transform)
+			var to := bead.global_basis.orthonormalized().inverse() \
+				* (target - bead.global_position)
+			var yaw := clampf(atan2(to.x, maxf(to.z, 0.05)), -PUPIL_TURN, PUPIL_TURN)
+			var lift := clampf(atan2(to.y, Vector2(to.x, to.z).length()), -PUPIL_LIFT, PUPIL_LIFT)
+			pupil.transform = Transform3D(Basis.from_euler(Vector3(-lift, yaw, 0.0)), Vector3.ZERO) \
+				* (pupil.get_meta("gaze_rest") as Transform3D)
 
 
 ## The man who won a contest or made a foul leans into the one he met: the
@@ -3006,8 +3226,20 @@ func _pose_look(node: Node3D, index: int, clock: float, allowed: bool) -> void:
 		- float(_curr.player_scan_tick[index])) * SimConsts.DT)
 	if not allowed:
 		scan_age = -1.0
-	pose_look(node, head_turn, pitch, weight, scan_age,
-		angle_difference(_facing(index), _curr.player_scan_dir[index]))
+	# **A look over the shoulder keeps the shoulder it started over.** A scan is
+	# 137 degrees off the hips, so a man turning while he looks takes it past
+	# straight behind, where the angle changes sign: his chest and his head
+	# swung from one shoulder to the other in a frame, which was the largest
+	# jump left in a jog.
+	var scan_turn := angle_difference(_facing(index), _curr.player_scan_dir[index])
+	var scan_tick: int = _curr.player_scan_tick[index]
+	if int(node.get_meta("scan_latched", -1)) != scan_tick:
+		node.set_meta("scan_latched", scan_tick)
+		node.set_meta("scan_side", 1.0 if scan_turn >= 0.0 else -1.0)
+	var side: float = node.get_meta("scan_side", 1.0)
+	if signf(scan_turn) != side and absf(scan_turn) > PI * 0.5:
+		scan_turn += side * TAU
+	pose_look(node, head_turn, pitch, weight, scan_age, scan_turn)
 
 
 ## `turn` and `pitch` are where attention puts the head, `attend` how much of
@@ -3149,6 +3381,33 @@ static func _tail(node: Node3D) -> Node3D:
 				node.set_meta("tail", tail)
 				break
 	return node.get_meta("tail") if node.has_meta("tail") else null
+
+
+## The cuffs (`CuffL`, `CuffR`, `art/toy/figure.py`): a ring of the shorts at
+## each hip, on a node of its own off the figure's root, turned half way between
+## the seat and the leg. The seat is on `Spine` and the leg on the hip, and in a
+## hard kick or a full sprint the two swing apart and skin shows between them;
+## the cuff is the cloth between, the usual answer for a figure made of rigid
+## parts. It goes half way in place as well as in angle, between the hip pivot
+## and where the spine has carried that point of the seat.
+##
+## Called last, once the contact solvers have had the hips. A figure without
+## cuffs -- the procedural one -- is left alone.
+static func pose_cuffs(node: Node3D) -> void:
+	var spine := _joint(node, "Spine")
+	if spine == null:
+		return
+	for tag in ["L", "R"]:
+		var cuff := _joint(node, "Cuff" + tag)
+		var hip := _joint(node, "Hip" + tag)
+		if cuff == null or hip == null:
+			continue
+		if not cuff.has_meta("cuff_rest"):
+			cuff.set_meta("cuff_rest", cuff.position)
+		var rest: Vector3 = cuff.get_meta("cuff_rest")
+		var carried := spine.transform * (rest - Vector3(0.0, _spine_base(node), 0.0))
+		cuff.position = rest.lerp(carried, 0.5)
+		cuff.quaternion = spine.quaternion.slerp(hip.quaternion, 0.5)
 
 
 ## How far into the look he is: 0 facing his front, 1 turned.
@@ -3974,6 +4233,13 @@ const GAIT_JOG_HALF_STANCE := 1.25
 const GAIT_DIP := 0.035
 
 
+## How far the shoulders turn against the legs, per radian of hip swing: about
+## seven degrees each way flat out, where the swing is `GAIT_SWING_MAX`, and
+## three or four at a jog.
+const GAIT_TWIST := 0.13
+const GAIT_TWIST_JOG := 0.07
+
+
 ## A backpedal shortens the stride by this share, and pitches the lean back by
 ## `GAIT_BACKPEDAL_LEAN`: a man running backwards is upright and short-stepping.
 const GAIT_BACKPEDAL_SHORTEN := 0.4
@@ -4118,6 +4384,7 @@ static func _gait_launch(node: Node3D, speed: float, clock: float, allowed: bool
 		var phase: float = node.get_meta("gait_phase", 0.0)
 		node.set_meta("gait_phase", 0.0 if cos(phase) >= 0.0 else PI)
 		node.set_meta("gait_clock", clock)
+		node.set_meta("gait_restart", true)
 	if start < 0.0:
 		return 0.0
 	return smoothstep(0.0, 0.07, clock - start) \
@@ -4173,6 +4440,7 @@ static func _gait_cut(node: Node3D, velocity: Vector3, acceleration: Vector3,
 			node.set_meta("gait_phase", fposmod(-0.7 + (PI if side > 0.0 else 0.0), TAU))
 			node.set_meta("gait_clock", clock)
 			node.set_meta("gait_contacts", {})
+			node.set_meta("gait_restart", true)
 	if start < 0.0:
 		return Vector2.ZERO
 	var age := clock - start
@@ -4267,16 +4535,21 @@ static func pose_gait(node: Node3D, speed: float, phase: float, turn: float, acr
 
 	# Lean into the run, and bank into a turn. Positive x pitches the torso
 	# forward: this was negative, so runners leaned back as they accelerated.
+	# And the shoulders turn against the legs, with the arms: the side whose
+	# arm is forward comes forward. `swing` positive is `ShoulderL`'s arm
+	# forward, and it sits at -x, so a positive yaw. At the match camera a limb
+	# is a few pixels and a pair of shoulders is not.
+	var twist := swing * lerpf(GAIT_TWIST_JOG, GAIT_TWIST, effort)
 	_lean(node, effort * 0.22 * maxf(along, 0.0) - back * GAIT_BACKPEDAL_LEAN + drive * 0.18 + launch * 0.22,
-		turn * 0.25)
+		turn * 0.25, twist)
 	var spine := _joint(node, "Spine")
 	if spine != null:
 		spine.position.y = _spine_base(node) + absf(swing) * 0.02
 	var neck := _joint(node, "Neck")
 	if neck != null:
-		# The head stays up while the torso pitches, so the face keeps facing
-		# where the player is going.
-		neck.rotation = Vector3(-effort * 0.1, 0.0, 0.0)
+		# The head stays up while the torso pitches, and turns back against the
+		# shoulders' twist, so the face keeps facing where the player is going.
+		neck.rotation = Vector3(-effort * 0.1, -twist, 0.0)
 	# The whole figure rides up and down as it runs: up between footfalls, down
 	# over the planted foot, twice a cycle.
 	var planted := cos(phase)

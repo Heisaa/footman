@@ -33,6 +33,15 @@ const REFERENCE_HEIGHT := 1.78
 ## on every export. If the two ever drift the brows drift off the face with them.
 const MODEL_HEAD_R := 0.2869
 
+## How far round an eye bead turns to face along the shell it is posed on, on
+## this head. `_pose_eyes` aims each bead along a radius of a sphere, and the
+## model's face is a rounded box -- at the eye its own surface is turned about
+## half as far as the sphere's -- so a bead turned all the way swings its wide
+## nose-side rim forward out of the face, which is most of the white standing
+## proud in profile. `SimCharacterBuilder.EYE_DEPTH` has the numbers and
+## `tools/_eye_probe.gd` measures them.
+const EYE_TURN := 0.7
+
 ## What fraction of its height the model's own bare skull is, chin to crown.
 ## `art/toy/figure.py:SKULL` is where it comes from: 0.630 to 0.950.
 const MODEL_HEAD_FRACTION := 0.32
@@ -73,8 +82,10 @@ const SLOT_NAMES := {
 	"skin": SLOT_SKIN, "hair": SLOT_HAIR, "boot": SLOT_BOOT,
 }
 
-## Which `AccessoryN` mesh each accessory is. `SimAppearance.ACCESSORIES` holds
-## repeats of "none" to weight the draw, so the list itself is not the index.
+## Which `AccessoryN` mesh each accessory is, in a model that has them -- the
+## distance-field export's. `art/model.py` writes the headband as `BandNN`
+## instead, one per cut. `SimAppearance.ACCESSORIES` holds repeats of "none" to
+## weight the draw, so the list itself is not the index.
 const ACCESSORY_INDEX := {"none": -1, "headband": 0}
 
 ## Set false to draw every figure procedurally whatever is on disk -- the
@@ -158,6 +169,9 @@ static func build(seed_value: int, appearance: SimAppearance, kit: PackedColorAr
 	# The part of a cut that swings on its own node, numbered as the cut is.
 	_choose_variant(root, "Tail", appearance.hair_style)
 	_choose_variant(root, "Accessory", int(ACCESSORY_INDEX.get(appearance.accessory, -1)))
+	# The headband is one per cut, fitted over it (`art/toy/hair.py:band`) and
+	# numbered as the cut is: sized to the skull, it came through the hair.
+	_choose_variant(root, "Band", appearance.hair_style if appearance.accessory == "headband" else -1)
 	_choose_variant(root, "Nose", appearance.nose_style)
 	_dress_nose(root, appearance)
 	_choose_variant(root, "Moustache", appearance.moustache_style)
@@ -171,6 +185,7 @@ static func build(seed_value: int, appearance: SimAppearance, kit: PackedColorAr
 	root.set_meta("eye_style", appearance.eye_style)
 	root.set_meta("mouth_style", appearance.mouth_style)
 	root.set_meta("head_r", MODEL_HEAD_R)
+	root.set_meta("eye_turn", EYE_TURN)
 	_shape_head(root, appearance, body_type)
 	_shape_body(root, appearance, body_type)
 	_chin(root, appearance)
@@ -179,6 +194,27 @@ static func build(seed_value: int, appearance: SimAppearance, kit: PackedColorAr
 	set_expression(root, appearance.face)
 	_number(root, kit, shirt_number)
 	return root
+
+
+## The keeper's gloves: his hands and thumbs in `SimPalette.GLOVES` and a size
+## up, over whichever figure he is. The kit (`SimAppearance.keeper_kit`) is the
+## first thing that finds him at the match camera, where a man is about fifty
+## pixels tall; a pair of pale gloves is the second, and the one the references
+## give him. Scaled about their own middles, as the nose is, or they would grow
+## down the arm from the elbow.
+const GLOVE_SCALE := 1.15
+static func dress_keeper(root: Node3D) -> void:
+	var mat := SimCharacterBuilder.toy_material(SimPalette.GLOVES)
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var n := String(mesh.name).to_lower()
+		if not (n.begins_with("hand") or n.begins_with("thumb")):
+			continue
+		mesh.material_override = mat
+		if mesh.mesh != null:
+			var centre: Vector3 = mesh.transform * mesh.mesh.get_aabb().get_center()
+			mesh.scale *= GLOVE_SCALE
+			mesh.position += (centre - mesh.position) * (1.0 - GLOVE_SCALE)
 
 
 ## The number on the back, the same Label3D the primitives get.
@@ -283,7 +319,7 @@ const GIRTH_MAX := 1.14
 const BUFF_TORSO := 1.04
 const BUFF_LIMB := 1.10
 const BUFF_SHOULDER := 1.28
-const LIMB_MESHES := ["thigh", "shorts_leg", "sock", "upper", "sleeve", "fore", "hand", "thumb"]
+const LIMB_MESHES := ["thigh", "shorts_leg", "cuff", "sock", "upper", "sleeve", "fore", "hand", "thumb"]
 const TORSO_MESHES := ["shirt", "seat", "neck"]
 static func _shape_body(root: Node3D, appearance: SimAppearance, body_type: int) -> void:
 	var girth := lerpf(GIRTH_MIN, GIRTH_MAX, appearance.build)
@@ -294,7 +330,14 @@ static func _shape_body(root: Node3D, appearance: SimAppearance, body_type: int)
 		torso *= BUFF_TORSO
 		limb *= BUFF_LIMB
 	for node in root.find_children("*", "MeshInstance3D", true, false):
-		var stem := String(node.name).split("_")[0]
+		# The name less the `_001` import gives the second of a pair. Cut at the
+		# first underscore instead, `shorts_leg` was `shorts` and the leg of the
+		# shorts never widened with the thigh inside it: on a buff man the thigh
+		# came a centimetre out through it.
+		var stem := String(node.name)
+		var tail := stem.rfind("_")
+		if tail > 0 and stem.substr(tail + 1).is_valid_int():
+			stem = stem.substr(0, tail)
 		var mesh := node as MeshInstance3D
 		if stem in TORSO_MESHES:
 			mesh.scale = Vector3(torso, 1.0, torso)
@@ -302,13 +345,14 @@ static func _shape_body(root: Node3D, appearance: SimAppearance, body_type: int)
 				_taper(mesh, BUFF_SHOULDER)
 		elif stem in LIMB_MESHES:
 			mesh.scale = Vector3(limb, 1.0, limb)
-	# The shoulders sit on the chest and the hips under the seat: out with them.
+	# The shoulders sit on the chest and the hips under the seat: out with them,
+	# and the cuffs with the hips they sit on.
 	for node in root.find_children("*", "Node3D", true, false):
 		var joint := node as Node3D
 		var n := String(joint.name)
 		if n.begins_with("Shoulder"):
 			joint.position.x *= torso * (BUFF_SHOULDER if buff else 1.0)
-		elif n.begins_with("Hip"):
+		elif n.begins_with("Hip") or n.begins_with("Cuff"):
 			joint.position.x *= torso
 
 
@@ -502,7 +546,9 @@ static func _paint(root: Node3D, appearance: SimAppearance, kit: PackedColorArra
 ## not painted plastic. `SimCharacterBuilder.MATTE_ROUGHNESS` has the argument,
 ## and the procedural figure makes the same distinction.
 static func _material_for(slot: int, colours: Dictionary) -> StandardMaterial3D:
-	if slot == SLOT_HAIR or slot == SLOT_BOOT:
+	if slot == SLOT_HAIR:
+		return SimCharacterBuilder.hair_material(colours[slot])
+	if slot == SLOT_BOOT:
 		return SimCharacterBuilder.matte_material(colours[slot])
 	return SimCharacterBuilder.toy_material(colours[slot])
 

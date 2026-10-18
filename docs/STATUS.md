@@ -52,7 +52,11 @@ third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote
 
 `./run.sh scenario --checks`, `./run.sh pose-audit` and `diagnose`'s "Moments
 to watch" (`docs/DIAGNOSTICS.md`). What they found is in `docs/BACKLOG.md`.
-Held scenario checks all pass, and the pose audit passes on seeds 3, 7 and 11.
+Held scenario checks all pass. The pose audit passes on seeds 3 and 7; on seed
+11 three footed strikes of nineteen miss the ball by more than its 25 cm
+("kick missed the ball", 16% against a 10% limit). Its "snap" category counts
+a hand, a boot or the head jumping 35 cm in a frame, 31-39 a minute on all
+three, most of them the strike solver taking the boot to the ball.
 
 ## Waiting on the owner's eye
 

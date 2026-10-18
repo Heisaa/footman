@@ -633,9 +633,10 @@ def deepen(mesh, look, h, hang=0.0):
 
     **Every part on the back of the head goes through this, or it is left
     inside or outside a skull that moved.** The skull, the ears, every cut of
-    hair with its curls and tails, the headband and the beards do; the face
-    patch, the noses and the moustaches are all in front of the ears and it
-    would leave them where they are anyway.
+    hair with its curls and tails and the beards do; the face patch, the noses
+    and the moustaches are all in front of the ears and it would leave them
+    where they are anyway. The headband is fitted over the finished head
+    (`hair.band`), so it needs nothing from here.
 
     One map for all of them, smooth and increasing front to back, so a surface
     that was outside another is still outside it: a rim a millimetre off the
@@ -794,52 +795,6 @@ def _inside_skull(look, h, p):
     return (abs(p[0] / rx) ** e + abs(q / ry) ** e) <= 1.0
 
 
-def extras(look, h, segs, coarse):
-    """[(name, Mesh)] for the parts the seed switches on and off.
-
-    `Accessory0` is the headband, which `SimCharacterModel._choose_variant`
-    shows or does not. It hangs off `Head`, so it turns with it.
-    """
-    hw = look.head_w * h
-    hd = look.head_d * h
-    hh = look.head_h * h
-    out = []
-
-    # The moustache is in `moustaches` now, one mesh per style; its notes on
-    # placement went with it.
-
-    # The headband, cut to the skull at the height it is worn. A ring of one
-    # radius round a head that is narrowing is a halo hanging off the forehead.
-    # **Above the brows and over the hairline**, which is where a headband is
-    # worn -- it pushes the hair up. Set at the skull's own mid-height it lands
-    # across the brows and the man is blindfolded.
-    # **Over the hair, not under it.** A headband is worn on top of a head of
-    # hair and the shells are 1.10 of the skull, so anything sized to the skull
-    # is swallowed.
-    # Sized to sit just off the **skull**, and it follows the skull's own curve
-    # rather than running straight round. At 1.14, out where it would clear a
-    # head of hair, it is a plank laid across a bald man's forehead. Under the
-    # hair on a man who has some is the lesser wrong, and is also what a
-    # headband does.
-    # Thinner than it was (1.055 to 1.075): the tightest cuts sit at 1.11 and
-    # are rolled by three per cent, and at 1.075 the band came through them
-    # on the crown as a yellow patch seen from behind.
-    band = M.tube([M.Ring(h * 0.822, hw * 1.040, hd * 1.040),
-                   M.Ring(h * 0.840, hw * 1.058, hd * 1.058),
-                   M.Ring(h * 0.858, hw * 0.990, hd * 0.990),
-                   M.Ring(h * 0.872, hw * 0.950, hd * 0.950)],
-                  segs, SHIRT, power=skull_power(0.845),
-                  cap_lo=False, cap_hi=False, name="Accessory0")
-    out.append(("Accessory0", deepen(band, look, h)))
-
-    # The cap came out. Sized to clear a head of hair it is a dome over the whole
-    # skull in kit colour, and at any distance that is a hard hat rather than a
-    # cap -- no reference wears one, and the headband is the accessory that
-    # survives. `Accessory1` is deliberately not written: the game's
-    # `ACCESSORY_INDEX` no longer asks for it.
-    return out
-
-
 # --- Arms --------------------------------------------------------------------
 
 def _arms(fig, look, h, w, limb, segs):
@@ -958,6 +913,21 @@ def _legs(fig, look, h, w, limb, segs):
         ], max(segs, 14), SHORTS, power=2.2, name="shorts_leg")
         leg.translate((side * w * 0.310, 0.0, 0.0))
         fig.put("Hip" + tag, leg)
+
+        # The cuff: a short ring of the shorts round the top of the leg, on a
+        # node of its own at the hip pivot that the game turns half as far as
+        # the hip (`SimMatchView3D.pose_cuffs`). **Rigid parts open at a big
+        # angle**: the seat is on the spine and the leg on the hip, and in a
+        # hard kick or a full sprint the leg swings out of the seat and skin
+        # shows between them. At rest the cuff is inside the seat, a hair
+        # outside the leg; turned half way it is the cloth between the two.
+        cuff = M.tube([
+            M.Ring(h * 0.301, w * 0.293, w * 0.283, hard=True),
+            M.Ring(h * 0.324, w * 0.292, w * 0.282),
+            M.Ring(h * 0.346, w * 0.288, w * 0.278),
+        ], max(segs, 14), SHORTS, power=2.2, name="cuff")
+        cuff.translate((side * w * 0.310, 0.0, 0.0))
+        fig.put("Cuff" + tag, cuff)
 
         # Sock: a flat top, level on both legs, and its hoops are two of its own
         # bands. Nothing is laid on it, so nothing can come adrift from it.

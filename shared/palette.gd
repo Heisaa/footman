@@ -39,6 +39,16 @@ const ALL := [
 ## always separate from the background.
 const KIT_COLOURS := [RED, CORAL, ORANGE, AMBER, LEMON, TEAL, SKY, BLUE, NAVY, VIOLET, PLUM, PINK, BROWN, SLATE, INK]
 
+## What a keeper may wear, in the order he reaches for it: colours keepers have
+## worn, and none of them the pitch's -- the reference's keeper is green, and on
+## grass a green keeper is the one man nobody can find.
+## `SimAppearance.keeper_kit` takes the first that neither side's shirt clashes
+## with.
+const KEEPER_COLOURS := [AMBER, PINK, ORANGE, SKY, VIOLET, LEMON, TEAL, CORAL, INK, SLATE]
+
+## A keeper's gloves: the reference's off-white.
+const GLOVES := CHALK
+
 ## Backgrounds behind the stadium: bold flat colour, the warm salmon register of
 ## the reference images.
 const BACKDROPS := [SALMON, CORAL, AMBER, SKY, VIOLET, TEAL, LIME]

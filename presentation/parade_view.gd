@@ -371,7 +371,11 @@ func _build_row() -> void:
 		if _plain:
 			appearance.accessory = "none"
 		var at := Vector3((float(i) - float(count - 1) * 0.5) * SPACING, 0.0, 0.0)
-		var node := SimCharacterModel.build(p.appearance_seed, appearance, _kits[p.team], p.shirt)
+		# A keeper is dressed as the match dresses him.
+		var node := SimCharacterModel.build(p.appearance_seed, appearance,
+			SimAppearance.keeper_kits(_kits)[p.team] if p.is_keeper else _kits[p.team], p.shirt)
+		if p.is_keeper:
+			SimCharacterModel.dress_keeper(node)
 		node.position = at
 		node.rotation.y = deg_to_rad(_turn)
 		add_child(node)
@@ -526,6 +530,7 @@ func _process(delta: float) -> void:
 				var base: float = node.get_meta("spine_y")
 				spine.position.y = base + sin(_elapsed * BREATH_RATE + float(i)) * BREATH_DEPTH
 		SimMatchView3D.pose_tail(node, _elapsed)
+		SimMatchView3D.pose_cuffs(node)
 	_maybe_shoot()
 
 

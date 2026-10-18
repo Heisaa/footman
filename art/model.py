@@ -26,7 +26,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
 
 from figure import cast, rig, studio  # noqa: E402
 from figure.palette import Color  # noqa: E402
@@ -62,6 +64,30 @@ PLACEHOLDER = {
 BODIES = {"standard": 0.50, "giant": 0.72, "sprite": 0.40,
           "heavy": 0.90, "lean": 0.16}
 
+## The hair's shade, baked into a colour attribute of this name and multiplied
+## into the hair colour (`SimCharacterBuilder.hair_material`).
+##
+## **One matte colour is a hat.** A head of hair has a top that catches the sky
+## and an underneath that does not -- the hem, the inside of a long cut, the
+## roots where it meets the skin, the creases between curls -- and at match
+## distance that difference is the volume. The match's SSAO darkens some of it,
+## but only in renderers that have it, and it is the first switch to go for
+## frame time; baked into the vertices it survives both.
+##
+## Two things, multiplied. How much of the space round a point is open: rays
+## over its hemisphere, out to `SHADE_REACH`, against the skull, the ears, the
+## neck and the shirt and the cut itself -- fully closed in keeps `SHADE_FLOOR`.
+## And which way it faces: straight up keeps everything, straight down
+## `SHADE_BELOW`, so the top of a head is lighter than its sides whatever is
+## near it.
+SHADE = "shade"
+SHADE_RAYS = 32
+SHADE_REACH = 0.20
+SHADE_FLOOR = 0.40
+SHADE_BELOW = 0.62
+## How far off its surface a ray starts, so a point never shades itself.
+SHADE_LIFT = 0.002
+
 
 def parse_args(argv):
     p = argparse.ArgumentParser(prog="model.sh", description=__doc__,
@@ -74,7 +100,7 @@ def parse_args(argv):
     p.add_argument("--out", default=DEFAULT_OUT)
     p.add_argument("--name", default="")
     p.add_argument("--extra", type=int, default=-1,
-                   help="which accessory a --shot shows: 0 headband, -1 none")
+                   help="0 puts the headband on a --shot or a --sheet, -1 leaves it off")
     p.add_argument("--tache", type=int, default=0,
                    help="which moustache a --shot wears: 0-2, or -1 for none")
     p.add_argument("--beard", type=int, default=-1,
@@ -110,8 +136,92 @@ def materials():
         bsdf.inputs["Base Color"].default_value = colour.linear()
         bsdf.inputs["Roughness"].default_value = 0.45
         bsdf.inputs["Metallic"].default_value = 0.0
+        if name == "hair":
+            _shaded(mat, colour)
         out[name] = mat
     return out
+
+
+def _shaded(mat, colour):
+    """The hair material multiplies in `SHADE`, so a render shows what the game
+    will. Only where there is one: a mesh without it -- a brow, a moustache --
+    reads black from the attribute, and multiplied in it went black. A shade is
+    never under a quarter, so anything above nothing is a shade."""
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    attr = nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = SHADE
+    there = nodes.new("ShaderNodeMath")
+    there.operation = "GREATER_THAN"
+    there.inputs[1].default_value = 0.01
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+
+    def socket(sockets, identifier):
+        return next(s for s in sockets if s.identifier == identifier)
+
+    socket(mix.inputs, "A_Color").default_value = colour.linear()
+    links.new(attr.outputs["Fac"], there.inputs[0])
+    links.new(there.outputs[0], socket(mix.inputs, "Factor_Float"))
+    links.new(attr.outputs["Color"], socket(mix.inputs, "B_Color"))
+    links.new(socket(mix.outputs, "Result_Color"),
+              nodes["Principled BSDF"].inputs["Base Color"])
+
+
+def _occluders(parts):
+    """`(verts, polygons)` of several meshes in one list, for a `BVHTree`."""
+    verts, polys = [], []
+    for part in parts:
+        base = len(verts)
+        verts.extend(part.verts)
+        polys.extend([[base + i for i in face] for face, _m, _s in part.faces])
+    return verts, polys
+
+
+def _normals(part):
+    """Area-weighted vertex normals. Every part is wound outwards by
+    construction (`toy.mesh.tube`), so these need no solver."""
+    pts = np.asarray(part.verts, dtype=np.float64)
+    out = np.zeros_like(pts)
+    for face, _m, _s in part.faces:
+        poly = pts[face]
+        # Newell's: the polygon's normal times twice its area, any side count.
+        out[face] += np.cross(poly, np.roll(poly, -1, axis=0)).sum(axis=0)
+    length = np.linalg.norm(out, axis=1)
+    length[length < 1e-12] = 1.0
+    return out / length[:, None]
+
+
+def _sky(count):
+    """`count` directions over the hemisphere about +Z, cosine-weighted: a
+    Fibonacci spiral on the unit disc, lifted onto the hemisphere."""
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    out = []
+    for i in range(count):
+        r = math.sqrt((i + 0.5) / count)
+        out.append(Vector((r * math.cos(golden * i), r * math.sin(golden * i),
+                           math.sqrt(max(0.0, 1.0 - r * r)))))
+    return out
+
+
+def bake_shade(part, others):
+    """Sets `part.shade`: `SHADE`'s argument, against `part` and `others`."""
+    verts, polys = _occluders([part] + list(others))
+    tree = BVHTree.FromPolygons(verts, polys)
+    sky = _sky(SHADE_RAYS)
+    up = Vector((0.0, 0.0, 1.0))
+    shade = []
+    for p, n in zip(part.verts, _normals(part)):
+        n = Vector(n)
+        turn = up.rotation_difference(n)
+        start = Vector(p) + n * SHADE_LIFT
+        open_ = sum(1 for d in sky
+                    if tree.ray_cast(start, turn @ d, SHADE_REACH)[0] is None)
+        room = SHADE_FLOOR + (1.0 - SHADE_FLOOR) * open_ / len(sky)
+        facing = SHADE_BELOW + (1.0 - SHADE_BELOW) * (0.5 + 0.5 * n.z)
+        shade.append(room * facing)
+    part.shade = shade
+    return part
 
 
 def joints(skeleton):
@@ -137,6 +247,21 @@ def joints(skeleton):
         nodes[joint.name] = node
         pivots[joint.name] = tuple(joint.pivot)
     return nodes, pivots
+
+
+def cuffs(nodes, pivots):
+    """`CuffL` and `CuffR`: a node at each hip pivot, off `Player` and not off
+    the hip, for `toy.figure`'s cuffs -- the game turns each half way between
+    the seat and the leg. Not in `figure.rig`, because nothing the
+    distance-field route builds hangs on one."""
+    for tag in ("L", "R"):
+        node = bpy.data.objects.new("Cuff" + tag, None)
+        node.empty_display_size = 0.03
+        bpy.context.collection.objects.link(node)
+        node.parent = nodes["Player"]
+        node.location = pivots["Hip" + tag]
+        nodes["Cuff" + tag] = node
+        pivots["Cuff" + tag] = pivots["Hip" + tag]
 
 
 def upload(part, parent, pivot, slots, recalc=True):
@@ -169,6 +294,11 @@ def upload(part, parent, pivot, slots, recalc=True):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(mesh)
         bm.free()
+
+    if part.shade is not None:
+        shade = list(part.shade) + [1.0] * (len(part.verts) - len(part.shade))
+        layer = mesh.color_attributes.new(SHADE, "FLOAT_COLOR", "POINT")
+        layer.data.foreach_set("color", [c for s in shade for c in (s, s, s, 1.0)])
 
     obj = bpy.data.objects.new(part.name, mesh)
     bpy.context.collection.objects.link(obj)
@@ -277,12 +407,13 @@ def main():
 
     if args.sheet:
         clear()
-        sheet(args.sheet, look, args.quality, args.yaw)
+        sheet(args.sheet, look, args.quality, args.yaw, args.extra)
         return
 
     slots = materials()
     skeleton = rig.skeleton(look, look.height)
     nodes, pivots = joints(skeleton)
+    cuffs(nodes, pivots)
     built = toy.build(look, args.quality)
 
     total = 0
@@ -304,10 +435,13 @@ def main():
     # collects every node whose name starts `Hair`, and one that is not `Hair`
     # and a number sends it back to sorting by position.
     cuts = tails = 0
-    for name, part, tail in toy_hair.cuts(
-            look, look.height,
-            max(10, int(round(toy.HAIR_SEGMENTS * args.quality))),
-            max(6, int(round(toy.COARSE * args.quality)))):
+    around = shade_occluders(built)
+    segs = max(10, int(round(toy.HAIR_SEGMENTS * args.quality)))
+    coarse = max(6, int(round(toy.COARSE * args.quality)))
+    worn = {}
+    for name, part, tail in toy_hair.cuts(look, look.height, segs, coarse):
+        shade_cut(name, part, tail, around, look, segs, coarse)
+        worn[int(name[len("Hair"):])] = part
         node = upload(part, nodes["Head"], pivots["Head"], slots)
         node.name = name
         cuts += 1
@@ -350,14 +484,15 @@ def main():
         total += part.tris()
     print("  %-10s 3 moustaches, 3 beards" % "face hair")
 
-    # The accessory, switched by the seed.
-    for name, part in toy.extras(look, look.height,
-                                 max(8, int(round(toy.FINE * args.quality))),
-                                 max(6, int(round(toy.COARSE * args.quality)))):
-        node = upload(part, nodes["Head"], pivots["Head"], slots)
+    # The headband, one per cut and fitted over it (`toy_hair.band`): `BandNN`,
+    # numbered as the cut it is worn with, `Band00` the bald man's. The game
+    # shows the one for his cut when the seed gives him a headband.
+    skull = [p for p in built.parts["Head"] if p.name == "skull"]
+    for name, part in headbands(skull, worn, look.height):
+        node = upload(part, nodes["Head"], pivots["Head"], slots, recalc=False)
         node.name = name
         total += part.tris()
-    print("  %-10s %s" % ("extras", "Accessory0 Eyes"))
+    print("  %-10s %2d, one per cut" % ("Band", len(toy_hair.LIBRARY)))
 
     eye_z = look.height * (toy.CHIN + toy.CROWN) * 0.5 \
         - look.head_h * look.height * 0.06
@@ -386,11 +521,12 @@ def main():
         face = bpy.data.objects.get("Face")
         if face is not None:
             face.hide_render = True
-        # The accessory is worn or it is not, and the moustache is a coin toss.
-        for i in (0,):
-            obj = bpy.data.objects.get("Accessory%d" % i)
+        # The headband is worn or it is not, over the cut on show, and the
+        # moustache is a coin toss.
+        for i in range(len(toy_hair.LIBRARY)):
+            obj = bpy.data.objects.get("Band%02d" % i)
             if obj is not None:
-                obj.hide_render = i != args.extra
+                obj.hide_render = args.extra != 0 or i != args.hair
         for i in range(8):
             obj = bpy.data.objects.get("Moustache%02d" % i)
             if obj is not None:
@@ -408,26 +544,81 @@ def main():
     path = os.path.join(args.out, stem + ".glb")
     # `+Y up` sends Blender -Y to glTF +Z, which is the way this figure already
     # faces and the way the view expects it. Nothing is turned.
+    # The hair's shade goes out as `COLOR_0`, and nothing else does: by name,
+    # so a mesh without it carries no colours at all.
     bpy.ops.export_scene.gltf(
         filepath=path, export_format="GLB", use_selection=False,
         export_apply=True, export_yup=True, export_cameras=False,
-        export_lights=False, export_animations=False)
+        export_lights=False, export_animations=False,
+        export_vertex_color="NAME", export_vertex_color_name=SHADE)
     print("wrote " + path)
 
 
-def sheet(path, look, quality, yaw=0.0):
+def headbands(skull, worn, h):
+    """[(name, Mesh)]: `BandNN` for every cut in the library, fitted over the
+    skull and the cut -- `worn` maps a cut's number to its mesh, and bald has
+    none -- or over the skull alone."""
+    out = []
+    for index in range(len(toy_hair.LIBRARY)):
+        name = "Band%02d" % index
+        over = skull + ([worn[index]] if index in worn else [])
+        out.append((name, toy_hair.band(over, h, name)))
+    return out
+
+
+def shade_occluders(built):
+    """What darkens a head of hair besides the hair: the skull and the ears,
+    the neck and the shirt, at rest."""
+    keep = {"Head": ("skull", "ear"), "Spine": ("shirt", "neck")}
+    return [part for joint, names in keep.items()
+            for part in built.parts.get(joint, []) if part.name in names]
+
+
+def shade_cut(name, part, tail, around, look, segs, coarse):
+    """Bakes a cut and the part of it that swings.
+
+    A ponytail and the cut it is tied to shade each other. A long cut's two
+    parts are shaded as the one cut they are at rest (`toy_hair.whole`): baked
+    apart, each sees the other's edge a centimetre off at the seam and darkens
+    there, or misses it and does not, and either way the seam shows.
+    """
+    index = int(name[len("Hair"):])
+    if toy_hair.LIBRARY[index].get("hang") and tail is not None:
+        one = bake_shade(toy_hair.whole(look, look.height, index, segs, coarse), around)
+        fall = tail[0]
+        assert len(part.verts) == len(one.verts) and len(fall.verts) <= len(one.verts), name
+        part.shade = one.shade[:len(part.verts)]
+        fall.shade = one.shade[:len(fall.verts)]
+        return
+    bake_shade(part, around + ([tail[0]] if tail is not None else []))
+    if tail is not None:
+        bake_shade(tail[0], around + [part])
+
+
+def sheet(path, look, quality, yaw=0.0, extra=-1):
     """Every cut, one head each, in a grid. The only way to tune a library.
 
     Heads only: a rank of whole figures at this count is a row of thumbnails,
     and hair is judged at the size a face is judged at. Built as bare meshes
     side by side rather than as duplicated hierarchies -- nothing here is posed,
-    so none of the rig is needed.
+    so none of the rig is needed. `extra` 0 puts each cut's headband on it.
     """
     from toy import mesh as M
     h = look.height
     slots = materials()
-    cuts = toy_hair.cuts(look, h, max(10, int(round(toy.HAIR_SEGMENTS * quality))),
-                         max(6, int(round(toy.COARSE * quality))))
+    segs = max(10, int(round(toy.HAIR_SEGMENTS * quality)))
+    coarse = max(6, int(round(toy.COARSE * quality)))
+    cuts = toy_hair.cuts(look, h, segs, coarse)
+    # Shaded against the whole man, as the file is, though only heads are drawn.
+    around = shade_occluders(toy.build(look, quality))
+    for name, cut, tail in cuts:
+        shade_cut(name, cut, tail, around, look, segs, coarse)
+    bands = {}
+    if extra == 0:
+        skull = toy.deepen(M.tube(toy.skull_rings(look, h), 20, toy.SKIN,
+                                  power=toy.HEAD_POWER, name="skull"), look, h)
+        worn = {int(name[len("Hair"):]): cut for name, cut, _tail in cuts}
+        bands = dict(headbands([skull], worn, h))
     columns = 6
     gap_x, gap_z = look.head_w * h * 2.9, look.head_h * h * 2.5
     rows = (len(cuts) + columns) // columns
@@ -448,6 +639,8 @@ def sheet(path, look, quality, yaw=0.0):
             head.merge(cut)
         if tail is not None:
             head.merge(tail[0])
+        if "Band" + name[len("Hair"):] in bands:
+            head.merge(bands["Band" + name[len("Hair"):]])
         # Each head turned on its own spot, so `--yaw 180` is a sheet of backs
         # and not a grid seen from behind.
         head.transform(M.rotation_z(-math.radians(yaw)))

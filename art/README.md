@@ -101,8 +101,8 @@ contrast is most of what reads as a football kit.
 | `figure/rig.py` | **The skeleton.** The sixteen joints the game poses by name, where their pivots are, and which moulding is allowed to land on which. Both routes use it. |
 | `toy/mesh.py` | Rings, superellipse sections and the one primitive nearly everything is made of. Pure Python -- a shape can be measured without Blender. |
 | `toy/figure.py` | **The low-poly figure.** Same proportions as `figure/body.py`, assembled instead of moulded. |
-| `toy/hair.py` | The cuts, one mesh each, in `HAIR_LIBRARY` order. |
-| `model.py` | The `.glb` that ships: joints, named materials, hair variants, the face patch and the brows. |
+| `toy/hair.py` | The cuts, one mesh each, in `HAIR_LIBRARY` order, and the headband fitted over each. |
+| `model.py` | The `.glb` that ships: joints, named materials, hair variants with their baked shade, the headbands, the cuffs, the face patch and the brows. |
 | `figure/split.py` | Cuts a moulding a second way, by joint. A Voronoi of bones, with measured clip boxes and an overlap so a bend cannot open a gap. |
 | `export.py` | The `.glb`: joints, materials named for their slot, a triangle budget, and `--shot` to look at what is about to be written. |
 | `figure/mould.py` | Solid → Blender object: mesh, normals, smoothing, vinyl material. |
@@ -420,3 +420,24 @@ contrast is most of what reads as a football kit.
   with an inner wall up inside it, and broken into tongues at the hem (`locks`)
   it is hair. Holding the back out changed what `nape` means on those rows --
   `_across` had been reading the drawn-in depth -- so they were solved again.
+- **A ring worn over a head is fitted to it, not sized for it.** The headband
+  was a ring at the skull's size under shells rolled by several centimetres,
+  so it came through them in fragments; at a size that cleared every shell it
+  was a hoop round a bald man. Cut the skull and the cut at the band's height,
+  take the outermost at every angle, and ride over the lumps by taking the
+  furthest of a few neighbours before averaging them -- `hair.band`, one per cut.
+- **Two parts of one surface are shaded as one surface.** A long cut's head
+  part and its fall cross a centimetre apart at the seam, so occlusion baked on
+  each alone darkened one side of the seam and not the other, and drew it. Both
+  are shaded off the cut in one piece (`hair.whole`), whose vertices they share.
+- **A missing attribute reads black, not absent.** A material that multiplies
+  in an attribute turned every mesh without one black -- the moustache wears
+  `hair` too. The mix is gated on the attribute being there.
+- **An eye bead turned with the sphere it is posed on swings its nose side
+  out of the face.** The face is flatter than the sphere, so the bead's wide
+  inner rim was what stood proud in profile, more than its pole. Flattening
+  the bead takes off less than it seems to and costs more: the brow stands in
+  front of the top of every bead, a lower dome shows less above it, and at
+  half the depth every man scowled. Turned less instead, about a point towards
+  its outer edge, the temple side stays where it was and the nose side comes
+  back.

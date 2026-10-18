@@ -26,6 +26,10 @@ const FLOAT := 0.12
 ## surface, somewhere inside `STRIKE_WINDOW` of the strike tick.
 const STRIKE_GAP := 0.25
 const STRIKE_WINDOW := 6
+## A hand, a boot or the head moving this far in one frame against the man's
+## own position has jumped rather than moved: 21 m/s, past anything a body does
+## except a boot at the strike.
+const SNAP := 0.35
 
 const FOOTED := [
 	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS,
@@ -48,6 +52,7 @@ const CATEGORIES := {
 	"floating": ["standing or walking with both feet off the grass", 0.01],
 	"planted foot moves": ["a foot the gait has planted moving faster than 1 m/s: a slide or a pop", 0.01],
 	"kick missed the ball": ["no boot within 25 cm of the ball around a footed strike", 0.10],
+	"snap": ["a hand, a boot or the head 35 cm from where it was a frame before: a pose that jumped", 0.001],
 }
 
 var seconds := 60.0
@@ -60,6 +65,7 @@ var _last_sole := {}
 var _strikes := {}
 var _recent_gap := {}
 var _last_root := {}
+var _last_reach := {}
 
 
 func _init(audit_seconds: float) -> void:
@@ -86,8 +92,10 @@ func observe(view: SimMatchView3D) -> bool:
 		if _last_root.has(i) and SimConsts.horizontal_length(root - (_last_root[i] as Vector3)) > 1.0:
 			_last_sole.erase("%dL" % i)
 			_last_sole.erase("%dR" % i)
+			_last_reach.erase(i)
 		_last_root[i] = root
 		_joints(view, node, i)
+		_snap(view, node, i, root)
 		_feet(view, node, i)
 		_strike(view, node, i, ball)
 	return float(frames) / float(SimConsts.TICK_HZ) >= seconds or view._match.finished
@@ -122,6 +130,28 @@ func _joints(view: SimMatchView3D, node: Node3D, index: int) -> void:
 	var hips := (hip_l.global_position.y + hip_r.global_position.y) * 0.5
 	var below := hips - head.global_position.y
 	_count("upside down", below > 0.0, below, view, index)
+
+
+## The extremities against the man's own position, frame to frame: the head,
+## each hand -- a quarter of a metre down the forearm from the elbow -- and each
+## ankle. What the eye sees snap is one of these jumping.
+func _snap(view: SimMatchView3D, node: Node3D, index: int, root: Vector3) -> void:
+	var now := PackedVector3Array()
+	for name in ["Head", "ElbowL", "ElbowR", "AnkleL", "AnkleR"]:
+		var joint := SimMatchView3D._joint(node, name)
+		if joint == null:
+			now.append(Vector3.ZERO)
+		elif name.begins_with("Elbow"):
+			now.append(joint.global_transform * Vector3(0.0, -0.25, 0.0) - root)
+		else:
+			now.append(joint.global_position - root)
+	if _last_reach.has(index):
+		var before: PackedVector3Array = _last_reach[index]
+		var most := 0.0
+		for k in now.size():
+			most = maxf(most, now[k].distance_to(before[k]))
+		_count("snap", most > SNAP, most, view, index)
+	_last_reach[index] = now
 
 
 ## A boot's own vertices in the ankle's frame, cached on first use: `all`, a
@@ -274,7 +304,8 @@ func finish(view: SimMatchView3D) -> int:
 		if bad:
 			failed += 1
 		print("  %-22s %8d %8d %7.2f%%  %s%s" % [c, counts[c], n, 100.0 * share,
-			"%.0f%%" % (100.0 * limit) if limit > 0.0 else "none", "   FAIL" if bad else ""])
+			("%.1f%%" if limit < 0.01 else "%.0f%%") % (100.0 * limit) if limit > 0.0 else "none",
+			"   FAIL" if bad else ""])
 		print("  %-22s %s" % ["", CATEGORIES[c][0]])
 		for w in (worst[c] if shown else []):
 			var p: SimPlayer = view._match.ctx.players[int(w[2])]

@@ -483,6 +483,29 @@ static func kit_for(primary: Color) -> PackedColorArray:
 		primary, SimPalette.trim_for(primary), SimPalette.shorts_for(primary)])
 
 
+## A keeper's kit: one colour for the shirt and the shorts, as the reference's
+## keeper wears it, and the socks are the shirt's. The first of
+## `SimPalette.KEEPER_COLOURS` that clashes with none of `shirts` -- both sides',
+## and the other keeper's -- so he is dressed like nobody else on the pitch,
+## which at the match camera is the only way to find him.
+static func keeper_kit(shirts: Array) -> PackedColorArray:
+	for candidate: Color in SimPalette.KEEPER_COLOURS:
+		var free := true
+		for shirt: Color in shirts:
+			free = free and not SimPalette.kits_clash(candidate, shirt)
+		if free:
+			return PackedColorArray([candidate, SimPalette.trim_for(candidate), candidate])
+	return PackedColorArray([SimPalette.INK, SimPalette.CHALK, SimPalette.INK])
+
+
+## Both sides' keepers' kits, for two outfield kits: the home keeper chooses
+## first, and the away keeper avoids him as well.
+static func keeper_kits(kits: Array) -> Array:
+	var shirts := [kits[0][0], kits[1][0]]
+	var home := keeper_kit(shirts)
+	return [home, keeper_kit(shirts + [home[0]])]
+
+
 ## Picks an away kit that will not be mistaken for the home one.
 static func away_kit(home: Color, seed_value: int) -> PackedColorArray:
 	var rng := SimRng.new(seed_value)

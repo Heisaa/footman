@@ -93,10 +93,26 @@ const BROW_FATTER := 1.35
 ## `art/toy/figure.py:EYE_STAND`, which is baked into the model's `Eyes` node
 ## rather than applied here. Same split as the brows.
 const EYE_PROUD := 0.002
-## How round the eye is, front to back. Nearly a ball on this branch: a clay eye
-## is a ball stuck on, and the flat dome the vinyl figure wanted is the shape
-## this register specifically is not.
-const EYE_DEPTH := 0.90
+## How round the eye is, front to back: a bead pressed into the face rather
+## than a ball stuck on it.
+##
+## **Flattened a little, not sunk**, and the flattening is the smaller half of
+## it. At 0.90 the white's pole stood 21-26 mm proud of the face behind it on a
+## built head and 6-9 mm past the face's own profile: side on, two balls on the
+## cheek. Sinking makes the rim flush and the eye a sliver (`art/README.md`), and
+## flattening alone has the same trouble more slowly -- the brow is in front of
+## the top of the bead, so a lower dome leaves more of it under the skin, and at
+## 0.42 every man scowled while the profile had moved two millimetres. The rest is
+## the turn (`SimCharacterModel.EYE_TURN`): -1.5 to 3.5 mm past the profile now,
+## 16-19 proud. `tools/_eye_probe.gd` measures both.
+const EYE_DEPTH := 0.80
+## Where a bead turns about when it turns less than the shell would turn it, in
+## its own half-widths out from its middle towards the temple. About its middle
+## the temple side goes under the skin; about its outer edge its middle goes
+## back with the nose side and the brow cuts the top off. Between, the open eye
+## the front sees is kept and the nose side, which is what a profile sees,
+## comes back.
+const EYE_PIVOT := 0.6
 ## The pupil against the white it sits on.
 const PUPIL_SIZE := 0.46
 ## How much bigger a clay eye is than the drawn oval it replaced.
@@ -441,6 +457,16 @@ static func matte_material(colour: Color) -> StandardMaterial3D:
 	return m
 
 
+## A built head of hair: matte, with the shade the model bakes into its vertex
+## colours multiplied in (`art/model.py:SHADE` has the argument) -- the top
+## lighter than the underneath, whatever the renderer does about creases. A mesh
+## with no colours reads white and keeps its plain colour.
+static func hair_material(colour: Color) -> StandardMaterial3D:
+	var m := matte_material(colour)
+	m.vertex_color_use_as_albedo = true
+	return m
+
+
 ## A second light, opposite the sun and low, and the ambient comes down to pay
 ## for it.
 ##
@@ -701,6 +727,7 @@ static func build(appearance: SimAppearance, kit: PackedColorArray, shirt_number
 		# Mitten hand: one sphere, no fingers, and small. At half again the arm it
 		# was a boxing glove.
 		var hand := _sphere(limb * 1.12, skin, true)
+		hand.name = "Hand" + tag
 		hand.position = Vector3(0.0, -torso_h * 0.5, 0.0)
 		elbow.add_child(hand)
 
@@ -967,6 +994,10 @@ static func _pose_eyes(root: Node3D, face: int) -> void:
 	var radius := head_r * FACE_SHELL
 	var size := head_r * FACE_QUAD
 	var shut: bool = pose["shut"]
+	# How far round each bead turns to face along the shell's radius. A built
+	# face is flatter than the shell (`SimCharacterModel.EYE_TURN`): turned all
+	# the way, the bead swings its nose-side rim out of the face.
+	var turn: float = root.get_meta("eye_turn", 1.0)
 	for child in eyes.get_children():
 		var bead := child as MeshInstance3D
 		if bead == null:
@@ -983,13 +1014,21 @@ static func _pose_eyes(root: Node3D, face: int) -> void:
 		bead.position = Vector3(
 			sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) \
 			* (radius + EYE_PROUD - size / SimFaceAtlas.GRID * EYE_DEPTH * EYE_SWELL * BROW_EYE_SINK * float(root.get_meta("brow", 0.0)))
-		bead.rotation = Vector3(-pitch + BROW_EYE_TILT * float(root.get_meta("brow", 0.0)), yaw, 0.0)
+		var tilt := -pitch + BROW_EYE_TILT * float(root.get_meta("brow", 0.0))
+		bead.rotation = Vector3(tilt, yaw * turn, 0.0)
 		# Flattened front to back: a ball on a cheek is a googly eye, and the
 		# reference eye is a shallow dome with most of it inside the head.
 		var rx := EYE_FLOOR_RX + (float(pose["rx"]) - EYE_FLOOR_RX) * EYE_VARY
 		var ry := EYE_FLOOR_RY + (float(pose["ry"]) - EYE_FLOOR_RY) * EYE_VARY
 		bead.scale = Vector3(
 			rx * EYE_SWELL, ry * EYE_SWELL, EYE_DEPTH * EYE_SWELL)
+		# Turned less about a point towards its outer edge (`EYE_PIVOT`): the
+		# side by the temple stays near where the shell put it and the side by
+		# the nose, the shoulder that stood out in profile, comes back.
+		if turn != 1.0:
+			var edge := Vector3(side * size / SimFaceAtlas.GRID * rx * EYE_SWELL * EYE_PIVOT, 0.0, 0.0)
+			bead.position += Basis.from_euler(Vector3(tilt, yaw, 0.0)) * edge \
+				- Basis.from_euler(Vector3(tilt, yaw * turn, 0.0)) * edge
 
 
 static func _brows(head: Node3D, head_r: float, appearance: SimAppearance) -> void:

@@ -41,16 +41,24 @@ class Mesh:
         self.verts = []
         self.faces = []          # (indices, material, smooth)
         self.uvs = None          # only the face patch has any
+        # A multiplier on the colour, per vertex, or None for none. Only hair
+        # has one: `art/model.py:bake_shade` has the argument.
+        self.shade = None
 
     def add(self, verts, faces, material, smooth=True):
         base = len(self.verts)
         self.verts.extend(verts)
+        if self.shade is not None:
+            self.shade.extend([1.0] * len(verts))
         for face in faces:
             self.faces.append(([base + i for i in face], material, smooth))
         return self
 
     def merge(self, other):
         base = len(self.verts)
+        if self.shade is not None or other.shade is not None:
+            self.shade = (list(self.shade) if self.shade is not None else [1.0] * base) \
+                + (list(other.shade) if other.shade is not None else [1.0] * len(other.verts))
         self.verts.extend(other.verts)
         for face, material, smooth in other.faces:
             self.faces.append(([base + i for i in face], material, smooth))

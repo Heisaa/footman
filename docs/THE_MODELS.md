@@ -86,6 +86,13 @@ colour, so `art/export.py` gives them the shirt's material, and the separate
 sock colour the art kits carry is lost on the way out. Add a seventh slot if a
 kit ever wants its own.
 
+**The hair carries its shade.** Every cut has a colour attribute, `shade`,
+exported as `COLOR_0` and nothing else is (`export_vertex_color` by name), and
+the game's hair material multiplies it into the man's hair colour
+(`SimCharacterBuilder.hair_material`). A mesh wearing `hair` with no colours --
+a brow, a moustache -- reads white and keeps its plain colour.
+`art/model.py:bake_shade` has what the shade is.
+
 **Variants**
 
 - Hair: one mesh per cut, named `Hair0`, `Hair1`, … The seed picks which is
@@ -98,9 +105,12 @@ kit ever wants its own.
   `Beard00..02` (goatee, full, stubble), picked by the seed;
   `SimAppearance._face_hair` pairs them. `Beard02` is stubble and carries a
   material named `stubble`, painted between skin and hair at runtime.
-- Accessories: `Accessory0` is a headband, and it is the only one. A cap was
-  here and came out -- sized to clear a head of hair it covers the whole skull
-  in kit colour and reads as a hard hat. No accessory hides it.
+- The headband: one per cut, `Band00`, `Band01`, … numbered as the cut it is
+  fitted over (`Band00` the bald man's), painted `shirt`. The game shows the
+  one for his cut when the seed gives him a headband, and none otherwise. A
+  file with `AccessoryN` instead -- the distance-field export's -- still has it
+  picked by `ACCESSORY_INDEX`. A cap was here and came out: sized to clear a
+  head of hair it covers the whole skull in kit colour and reads as a hard hat.
 - Face: a mesh named `Face` whose albedo texture the game replaces —
   `SimFaceAtlas` draws all five expressions at runtime, so the model needs a
   face-shaped surface and no face art.
@@ -118,6 +128,12 @@ That means **the first models should be rigid parts, not a skinned skeleton** �
 which is what the toy register wants anyway. A skinned rig is possible but needs
 a poser written against `Skeleton3D` first, and nothing in the view does that
 today. Say so before authoring a skeleton, not after.
+
+Two more the game poses if they are there, `CuffL` and `CuffR`: children of
+`Player` at the hip pivots, each carrying a ring of the shorts that sits inside
+the seat at rest. `SimMatchView3D.pose_cuffs` turns each half way between
+`Spine` and its hip every frame, so the seam between the seat and the leg of the
+shorts never opens. A model without them loses only that.
 
 **Rest angles go in the mesh, never on a node.** `match_view_3d._rotate`
 assigns `rotation` outright and wipes anything the file put there the instant a
@@ -247,5 +263,9 @@ army the day those landed.
 - **Shirt numbers.** The procedural figure builds digits as geometry
   (`ShirtNumber`); a model will most likely want a decal or a texture instead,
   and nothing reads that yet.
-- **The keeper.** No separate body, no gloves, no different kit slot. He is a
-  standard body in the same shirt as everyone else.
+- **The keeper's sleeves.** He has his own kit -- a colour nobody else on the
+  pitch wears, shirt, shorts and socks (`SimAppearance.keeper_kits`) -- and
+  gloves, his `hand` and `thumb` meshes repainted and a size up
+  (`SimCharacterModel.dress_keeper`). He is still a standard body, so he has
+  the outfield man's short sleeves where the reference's keeper wears long
+  ones.

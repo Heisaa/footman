@@ -701,6 +701,19 @@ FALL_TUCK = 0.012
 FALL_LIFT = 0.012
 
 
+def whole(look, h, index, segs, coarse):
+    """A hanging cut in one piece, at rest, with no seam in it.
+
+    What its two parts are shaded off (`art/model.py:shade_cut`). They are built
+    off the same rings in the same order, so the head part has this mesh's
+    vertices one for one and the fall a run of them from the start; a point of
+    either is shaded as the same point of this one, and the shade runs on
+    across the seam.
+    """
+    style = dict(LIBRARY[index], seed=index)
+    return _cut(look, h, style, segs, coarse, "Hair%02d" % index)
+
+
 def _part(ring, i, wall, part):
     """Draws one ring of a hanging cut in and up where `part` is not on show.
 
@@ -799,6 +812,85 @@ def _cut(look, h, style, segs, coarse, name, part=None):
     # and hanging hair is carried back as far as the occiput is, all the way
     # down, or it bends in where the skull does.
     return F.deepen(mesh, look, h, hang=style.get("hang", 0.0))
+
+
+## The headband: where its four rings sit, in fractions of figure height, and
+## how far each stands off whatever it is worn over, in metres -- the edges
+## pressed in, the middle proud by the band's thickness.
+##
+## **Fitted over the cut, one band per cut.** A band sized to the skull is
+## inside every shell, and the shells are rolled by several centimetres, so it
+## came through the hair in yellow fragments on most of the library; sized to
+## clear the biggest shell it is a hoop round a bald man. Fitted to the
+## outermost of skull and hair at every angle, it lies on the skin across the
+## forehead and over the hair at the sides and back, which is how one is worn.
+BAND_AT = (0.822, 0.840, 0.858, 0.872)
+BAND_OFF = (0.001, 0.008, 0.006, -0.004)
+BAND_SEGMENTS = 48
+## How many segments either side each point of the band looks for hair to
+## clear, so it rides over the lumps rather than into them.
+BAND_REACH = 2
+
+
+def band(over, h, name):
+    """The headband worn over `over` -- the skull first, then the cut, both in
+    the figure's space and finished -- as one `Mesh`."""
+    rings = [_band_ring(over, h * at, off) for at, off in zip(BAND_AT, BAND_OFF)]
+    mesh = M.Mesh(name)
+    lower = M.mesh_ring(mesh, rings[0])
+    for loop in rings[1:]:
+        upper = M.mesh_ring(mesh, loop)
+        for s in range(BAND_SEGMENTS):
+            t = (s + 1) % BAND_SEGMENTS
+            mesh.faces.append(([lower[s], lower[t], upper[t], upper[s]], F.SHIRT, True))
+        lower = upper
+    return mesh
+
+
+def _band_ring(over, z, off):
+    """One ring of the band: `off` outside the outermost surface at height `z`,
+    measured round the middle of the skull's own section there."""
+    import numpy as np
+    cuts = [_crossing(mesh, z) for mesh in over]
+    middle = cuts[0].mean(axis=0)
+    pts = np.concatenate([c for c in cuts if len(c)]) - middle
+    at = np.floor((np.arctan2(pts[:, 1], pts[:, 0]) + math.pi)
+                  / math.tau * BAND_SEGMENTS).astype(int) % BAND_SEGMENTS
+    reach = np.hypot(pts[:, 0], pts[:, 1])
+    out = np.zeros(BAND_SEGMENTS)
+    np.maximum.at(out, at, reach)
+    # A bin no edge crossed takes its neighbours'; then the furthest within
+    # `BAND_REACH`, averaged over as many, which keeps every point outside the
+    # hair it was fitted to and leaves no corner where a lump was.
+    for _ in range(BAND_SEGMENTS):
+        empty = out <= 0.0
+        if not empty.any():
+            break
+        out[empty] = np.maximum(np.roll(out, 1), np.roll(out, -1))[empty]
+    span = range(-BAND_REACH, BAND_REACH + 1)
+    out = np.max([np.roll(out, k) for k in span], axis=0)
+    out = np.mean([np.roll(out, k) for k in span], axis=0)
+    loop = []
+    for s in range(BAND_SEGMENTS):
+        a = (s + 0.5) / BAND_SEGMENTS * math.tau - math.pi
+        r = out[s] + off
+        loop.append((middle[0] + r * math.cos(a), middle[1] + r * math.sin(a), z))
+    return loop
+
+
+def _crossing(mesh, z):
+    """Where the edges of `mesh` cross the plane at height `z`, as (x, y)."""
+    import numpy as np
+    pts = np.asarray(mesh.verts, dtype=np.float64)
+    edges = np.array([(a, b) for face, _m, _s in mesh.faces
+                      for a, b in zip(face, face[1:] + face[:1])])
+    if not len(edges):
+        return np.zeros((0, 2))
+    za, zb = pts[edges[:, 0], 2], pts[edges[:, 1], 2]
+    cross = (za - z) * (zb - z) < 0.0
+    a, b = pts[edges[cross, 0]], pts[edges[cross, 1]]
+    t = ((z - za[cross]) / (zb[cross] - za[cross]))[:, None]
+    return (a + (b - a) * t)[:, :2]
 
 
 ## The ponytail: where it is tied, in fractions of figure height; how fat it
