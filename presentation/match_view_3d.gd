@@ -174,6 +174,9 @@ var _scenario: SimScenario = null
 var _study := false
 const AnimationStudy = preload("res://presentation/animation_study.gd")
 var _animation_study := false
+## `--hair N`: every man in cut N, so a cut can be watched moving -- a tail's
+## swing is the one thing about a cut a still cannot show.
+var _hair := -1
 var _animation_group := 0
 var _animation_time := 0.0
 var _animation_clip := -1
@@ -380,6 +383,8 @@ func _ready() -> void:
 		elif args[i] == "--speed" and i + 1 < args.size():
 			_speed = float(args[i + 1])
 			_speed_given = true
+		elif args[i] == "--hair" and i + 1 < args.size():
+			_hair = int(args[i + 1])
 		# Framing overrides, so the three numbers that decide the composition can
 		# be compared from screenshots without an edit-and-rerun cycle.
 		elif args[i] == "--frame-width" and i + 1 < args.size():
@@ -1506,6 +1511,8 @@ func _build_players() -> void:
 	var kits := _kits
 	for p in _match.ctx.players:
 		var appearance := SimCharacterModel.appearance_for(p.appearance_seed, p.height)
+		if _hair >= 0:
+			appearance.hair_style = _hair % SimCharacterBuilder.HAIR_LIBRARY.size()
 		var team := p.id if _animation_study and p.id < 2 else p.team
 		var node := SimCharacterModel.build(p.appearance_seed, appearance, kits[team], p.shirt)
 		node.set_meta("appearance", appearance)
@@ -2634,6 +2641,7 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 	if anim == SimConsts.Anim.STUMBLE and kick.x <= 0.0:
 		_pose_stumble_contacts(node, u)
 	_floor_feet(node)
+	pose_tail(node, clock)
 
 	SimCharacterModel.set_expression(
 		node, SimAppearance.face_for_anim(anim, _curr.player_stamina[index])
@@ -3054,6 +3062,93 @@ const SCAN_CHEST_SHARE := 0.3
 
 static func pose_scan(node: Node3D, age: float, turn: float) -> void:
 	pose_look(node, 0.0, 0.0, 0.0, age, turn)
+
+
+## The part of a cut that hangs on a node of its own -- a ponytail, the fall of
+## a long cut (`art/toy/hair.py`, `TailNN`) -- trails the head instead of being
+## bolted to it. Its end is a weight on a damped spring back to where the head
+## holds it, in world space: it lags a turn of the head or the body, swings on
+## when a man stops, and bounces on the gait's bob because it hangs a little
+## back from the point it is tied at. Under-damped on purpose, so it has weight.
+##
+## The swing is clamped, and softly, so it eases into its limit rather than
+## stopping dead there: the part is a rigid moulding whose top is hidden inside
+## the hair, and swung far enough it would come out of it. The spring itself is
+## let run to twice the limit before it is held, so a hard turn still has its
+## follow-through.
+##
+## Called last, once the head is where it is going to be this frame. `clock` is
+## the view's animation clock; a jump in it (a rewind, a stall) puts the end
+## back where the head holds it rather than flinging it.
+const TAIL_STIFFNESS := 70.0
+const TAIL_DAMPING := 9.0
+const TAIL_SWING_MAX := 0.45
+const TAIL_STEP := 1.0 / 120.0
+
+
+static func pose_tail(node: Node3D, clock: float) -> void:
+	var tail := _tail(node)
+	if tail == null:
+		return
+	var head := tail.get_parent() as Node3D
+	tail.quaternion = Quaternion.IDENTITY
+	var rest: Vector3 = tail.get_meta("tail_rest")
+	var basis := head.global_basis
+	var target := tail.global_position + basis * rest
+	var last: float = node.get_meta("tail_clock", -1.0)
+	var dt := clock - last
+	node.set_meta("tail_clock", clock)
+	if last < 0.0 or dt <= 0.0 or dt > 0.25:
+		node.set_meta("tail_end", target)
+		node.set_meta("tail_vel", Vector3.ZERO)
+		node.set_meta("tail_target", target)
+		return
+	var end: Vector3 = node.get_meta("tail_end")
+	var vel: Vector3 = node.get_meta("tail_vel")
+	var was: Vector3 = node.get_meta("tail_target")
+	node.set_meta("tail_target", target)
+	# Damped against the target's own motion, so a man running steadily does
+	# not trail his hair behind him and one who stops does swing it on.
+	var carried := (target - was) / dt
+	var steps := ceili(dt / TAIL_STEP)
+	var h := dt / float(steps)
+	for k in steps:
+		var aim := was.lerp(target, float(k + 1) / float(steps))
+		vel += (TAIL_STIFFNESS * (aim - end) - TAIL_DAMPING * (vel - carried)) * h
+		end += vel * h
+	var local := basis.inverse() * (end - tail.global_position)
+	if local.length_squared() < 1e-8:
+		return
+	var swing := Quaternion(rest.normalized(), local.normalized())
+	var angle := swing.get_angle()
+	if angle < 1e-5:
+		tail.quaternion = Quaternion.IDENTITY
+	else:
+		if angle > 2.0 * TAIL_SWING_MAX:
+			end = tail.global_position + basis * (Quaternion(swing.get_axis().normalized(), 2.0 * TAIL_SWING_MAX) * rest)
+			vel = carried
+		tail.quaternion = Quaternion(swing.get_axis().normalized(), TAIL_SWING_MAX * tanh(angle / TAIL_SWING_MAX))
+	node.set_meta("tail_end", end)
+	node.set_meta("tail_vel", vel)
+
+
+## The visible `TailNN`, found once, with where its weight hangs from its pivot
+## at rest, in the head's frame: the file's `hang` node under it, or the middle
+## of its mesh for a file that has none.
+static func _tail(node: Node3D) -> Node3D:
+	if not node.has_meta("tail_found"):
+		node.set_meta("tail_found", true)
+		for child in node.find_children("Tail*", "MeshInstance3D", true, false):
+			var tail := child as MeshInstance3D
+			if tail.visible:
+				var rest := tail.get_aabb().get_center()
+				for mark in tail.get_children():
+					if mark is Node3D and String(mark.name).begins_with("hang"):
+						rest = (mark as Node3D).position
+				tail.set_meta("tail_rest", rest)
+				node.set_meta("tail", tail)
+				break
+	return node.get_meta("tail") if node.has_meta("tail") else null
 
 
 ## How far into the look he is: 0 facing his front, 1 turned.

@@ -122,6 +122,7 @@ usage: ./run.sh <command> [args]
       [--small] [--clock-rate R] [--pitch-scale F]
       [--home Q] [--away Q]
       [--debug] [--layers 1,3] [--bookmark S]
+      [--hair N]            every man in cut N, to watch a cut move
       [--from-bookmark seed7-t34210]
       [--scenario NAME]
                             --debug turns on the overlay: what the man on the

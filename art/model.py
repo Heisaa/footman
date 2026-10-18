@@ -297,15 +297,35 @@ def main():
 
     # Every cut in the file, one of them shown. The game picks by index and the
     # rest are hidden, which is why they all have to be here.
-    cuts = 0
-    for name, part in toy_hair.cuts(look, look.height,
-                                    max(10, int(round(toy.HAIR_SEGMENTS * args.quality))),
-                                    max(6, int(round(toy.COARSE * args.quality)))):
+    #
+    # A cut with a part that swings has it as a second mesh, `TailNN`, whose
+    # origin is the point it hangs from: the game turns that node and the part
+    # turns about it. **Not `HairNNTail`**: `SimCharacterModel._choose_variant`
+    # collects every node whose name starts `Hair`, and one that is not `Hair`
+    # and a number sends it back to sorting by position.
+    cuts = tails = 0
+    for name, part, tail in toy_hair.cuts(
+            look, look.height,
+            max(10, int(round(toy.HAIR_SEGMENTS * args.quality))),
+            max(6, int(round(toy.COARSE * args.quality)))):
         node = upload(part, nodes["Head"], pivots["Head"], slots)
         node.name = name
         cuts += 1
         total += part.tris()
-    print("  %-10s %2d cuts" % ("Hair", cuts))
+        if tail is not None:
+            mesh, pivot, weight = tail
+            node = upload(mesh, nodes["Head"], pivot, slots)
+            node.location = tuple(p - q for p, q in zip(pivot, pivots["Head"]))
+            node.name = "Tail" + name[len("Hair"):]
+            # Where its weight hangs, for the game's spring. `hangNN`, never a
+            # name starting `Tail` or `Hair`: `_choose_variant` collects those.
+            hang = bpy.data.objects.new("hang" + name[len("Hair"):], None)
+            bpy.context.collection.objects.link(hang)
+            hang.parent = node
+            hang.location = tuple(w - p for w, p in zip(weight, pivot))
+            tails += 1
+            total += mesh.tris()
+    print("  %-10s %2d cuts, %d tails" % ("Hair", cuts, tails))
 
     # Every nose too, the same way.
     shapes = 0
@@ -352,10 +372,11 @@ def main():
     if args.shot:
         # Every cut is in the file and the game shows one; a render has to do
         # the same or it is eighteen hats at once.
-        for name, _part in toy_hair.cuts(look, look.height, 8, 6):
-            obj = bpy.data.objects.get(name)
-            if obj is not None:
-                obj.hide_render = name != ("Hair%02d" % args.hair)
+        for name, _part, _tail in toy_hair.cuts(look, look.height, 8, 6):
+            for node in (name, "Tail" + name[len("Hair"):]):
+                obj = bpy.data.objects.get(node)
+                if obj is not None:
+                    obj.hide_render = name != ("Hair%02d" % args.hair)
         for name, _part in toy.noses(look, look.height, 6):
             obj = bpy.data.objects.get(name)
             if obj is not None:
@@ -415,7 +436,7 @@ def sheet(path, look, quality, yaw=0.0):
     # five rows the last one sat half under it. Lifted by those rows, the lowest
     # head is where a single head would be and the rest stack above it.
     lift = (rows - 1) * 0.5 * gap_z
-    for i, (name, cut) in enumerate([("Hair00", None)] + cuts):
+    for i, (name, cut, tail) in enumerate([("Hair00", None, None)] + cuts):
         col, row = i % columns, i // columns
         at = ((col - (columns - 1) * 0.5) * gap_x, 0.0,
               -(row - (rows - 1) * 0.5) * gap_z + lift)
@@ -425,6 +446,8 @@ def sheet(path, look, quality, yaw=0.0):
                                      power=toy.HEAD_POWER, name="skull"), look, h))
         if cut is not None:
             head.merge(cut)
+        if tail is not None:
+            head.merge(tail[0])
         # Each head turned on its own spot, so `--yaw 180` is a sheet of backs
         # and not a grid seen from behind.
         head.transform(M.rotation_z(-math.radians(yaw)))

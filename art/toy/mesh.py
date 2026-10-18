@@ -296,6 +296,8 @@ class Ring:
         # `_across`, in the same units, so a lock is a tongue of `nape` and the
         # notch between two is where it is short. None leaves the edge smooth.
         self.locks = None
+        # Added to the height, per point: `lift(u, v)`. None is nothing.
+        self.lift = None
         # `drop` is the widest points falling and it is read off `x` alone, so
         # it carries round to the back corners -- which on a hairline hangs
         # the corners below the middle and turns the nape into an upside-down
@@ -349,7 +351,8 @@ def _loop(ring, segments, power, inset=0.0, warp=0.0):
              * (max(0.0, 1.0 - max(0.0, y / deep) ** 2)
                 if ring.drop_front else 1.0)
              + ring.tilt * (y / deep)
-             - ring.nape * _across(y / deep, ring.point, x / wide, ring.locks))
+             - ring.nape * _across(y / deep, ring.point, x / wide, ring.locks)
+             + (ring.lift(x / wide, y / deep) if ring.lift is not None else 0.0))
             for x, y in pts]
 
 

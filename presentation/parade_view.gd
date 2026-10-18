@@ -518,12 +518,14 @@ func _process(delta: float) -> void:
 			node.rotation.y += deg_to_rad(SPIN_RATE) * delta
 		if _reel >= 0:
 			_play(node, i, delta)
-			continue
-		# A figure that does not move at all reads as a shop dummy, so it breathes.
-		var spine := node.find_child("Spine", true, false) as Node3D
-		if spine != null and node.has_meta("spine_y"):
-			var base: float = node.get_meta("spine_y")
-			spine.position.y = base + sin(_elapsed * BREATH_RATE + float(i)) * BREATH_DEPTH
+		else:
+			# A figure that does not move at all reads as a shop dummy, so it
+			# breathes.
+			var spine := node.find_child("Spine", true, false) as Node3D
+			if spine != null and node.has_meta("spine_y"):
+				var base: float = node.get_meta("spine_y")
+				spine.position.y = base + sin(_elapsed * BREATH_RATE + float(i)) * BREATH_DEPTH
+		SimMatchView3D.pose_tail(node, _elapsed)
 	_maybe_shoot()
 
 

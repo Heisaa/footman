@@ -277,7 +277,7 @@ LIBRARY = [
 ]
 
 
-def _shell(look, h, style, r, lift, back, squash):
+def _shell(look, h, style, r, lift, back, squash, part=None):
     """The rings of one cut's shell.
 
     **The hairline is a rim, not a crossing**, and that is the whole of this
@@ -489,7 +489,11 @@ def _shell(look, h, style, r, lift, back, squash):
             ring.tilt = 0.0
             ring.drop = 0.0
         rings.append(ring)
-    return rings, _wall(rings, h) if hang > 0.0 else 0
+    wall = _wall(rings, h) if hang > 0.0 else 0
+    if part is not None:
+        for i, ring in enumerate(rings):
+            _part(ring, i, wall, part)
+    return rings, wall
 
 
 def _wall(rings, h):
@@ -646,20 +650,92 @@ def _back_shape(t, grow, occiput, fade_back, lean, neck=1.0, part=None, hang=0.0
 
 
 def cuts(look, h, segs, coarse):
-    """[(name, Mesh)] -- every style, in library order, named for its index."""
+    """[(name, Mesh, tail)] -- every style, in library order, named for its
+    index. `tail` is `one`'s: None, or the part that swings on its own node."""
     out = []
     for i, style in enumerate(LIBRARY):
         name = "Hair%02d" % i
         style = dict(style, seed=i)
-        mesh = one(look, h, style, segs, coarse, name)
-        if mesh is not None:
-            out.append((name, mesh))
+        built = one(look, h, style, segs, coarse, name)
+        if built is not None:
+            out.append((name,) + built)
     return out
 
 
 def one(look, h, style, segs, coarse, name):
+    """`(Mesh, tail)` for one cut, or None for bald.
+
+    `tail` is None or `(Mesh, pivot, weight)`: the part of the cut that swings
+    on a node of its own, `TailNN`, about `pivot`, with its weight at `weight`.
+    All in the figure's space.
+
+    **A long cut's fall is its own part**, because hair that hangs below the
+    collar and is bolted to the head swings with every turn of it -- a scan
+    turns the neck seventy-five degrees and took the fall straight through the
+    shoulder. Both parts are built off the one shell, and each is drawn in a
+    little where the other is the one on show (`_part`), so swung apart they
+    show more hair and never a hole.
+    """
     if style.get("r", 0.0) <= 0.0:
         return None
+    if style.get("hang"):
+        mesh = _cut(look, h, style, segs, coarse, name, part="head")
+        fall = _cut(look, h, style, segs, coarse, name, part="fall")
+        return mesh, (fall,) + _hung(fall, h)
+    mesh = _cut(look, h, style, segs, coarse, name)
+    return mesh, _pony(look, h, mesh, style) if style.get("pony") else None
+
+
+## A long cut's fall: how far round the back of the head it is the one on show,
+## in radians off the middle of the back -- all of it to `FALL_ARC`, none past
+## `FALL_EDGE`, a little behind the ears -- and how far each part is drawn in
+## and up, in metres, where the other one is.
+##
+## **Enough to stay hidden, not enough to show as a step.** Each part has to be
+## inside the other wherever it is not the one on show, through the whole swing
+## the game allows it; and where the two cross they are a centimetre apart at
+## most, which under the clay roll is no edge at all.
+FALL_ARC = 1.00
+FALL_EDGE = 1.30
+FALL_TUCK = 0.012
+FALL_LIFT = 0.012
+
+
+def _part(ring, i, wall, part):
+    """Draws one ring of a hanging cut in and up where `part` is not on show.
+
+    The fall is on show below the occiput and round the back; the head, from
+    the occiput up and round the sides and the front. The wall's last ring is
+    the head's at every angle, so the fall's top is always inside the head.
+    """
+    high = min(1.0, max(0.0, wall - i - 0.5))
+    inner = ring.shape
+    tuck = FALL_TUCK / max(ring.ry, 1e-6)
+
+    def fall(u, v):
+        off = abs(math.atan2(u, v))
+        return high * (1.0 - _ease((off - FALL_ARC) / (FALL_EDGE - FALL_ARC)))
+
+    def hidden(u, v):
+        return fall(u, v) if part == "head" else 1.0 - fall(u, v)
+
+    ring.shape = lambda u, v: (inner(u, v) if inner is not None else 1.0) \
+        * (1.0 - tuck * hidden(u, v))
+    ring.lift = lambda u, v: FALL_LIFT * hidden(u, v)
+
+
+def _hung(fall, h):
+    """`(pivot, weight)` for a fall: it turns about the neck's own axis at the
+    occiput, so a turn of the head slides it round the back of the skull
+    rather than out of it, and its weight is the middle of what hangs."""
+    deepest = max(y for _x, y, _z in fall.verts)
+    back = [p for p in fall.verts if p[1] > deepest * 0.6]
+    weight = tuple(sum(p[k] for p in back) / len(back) for k in range(3))
+    return (0.0, 0.0, h * F.REAR_FULL), weight
+
+
+def _cut(look, h, style, segs, coarse, name, part=None):
+    """One cut's mesh -- or, with `part`, one of a hanging cut's two parts."""
     hw = look.head_w * h
     hd = look.head_d * h
     hh = look.head_h * h
@@ -684,7 +760,9 @@ def one(look, h, style, segs, coarse, name):
         style = dict(style, sides=style.get("sides", 0.19) + BURN_DROP)
 
     crown_z = h * F.SKULL[-1][0] + lift
-    rings, wall = _shell(look, h, style, r, lift, back, squash)
+    rings, wall = _shell(look, h, style, r, lift, back, squash, part)
+    if part == "fall":
+        rings = rings[:wall + 1]
     warp = 0.0
     if style.get("locks"):
         segs = int(round(segs * LOCK_SEGMENTS))
@@ -692,14 +770,6 @@ def one(look, h, style, segs, coarse, name):
     mesh = M.tube(rings, segs, HAIR, power=style.get("square", F.HEAD_POWER),
                   name=name, hem=HEM, wall=wall, warp=warp)
 
-    if style.get("pony"):
-        # A tail down the neck, and the tie it hangs from.
-        mesh.merge(M.blob((0.0, hd * 0.98, h * 0.700),
-                          (hw * 0.16, hd * 0.15, hh * 0.52),
-                          coarse, coarse, HAIR, power=2.2, name="pony"))
-        mesh.merge(M.blob((0.0, hd * 1.00, h * 0.772),
-                          (hw * 0.21, hd * 0.20, hh * 0.13),
-                          coarse, coarse // 2, HAIR, name="tie"))
     for i in range(style.get("tufts", 0)):
         turn = (i + 0.5) / max(style.get("tufts", 1), 1)
         mesh.merge(M.blob((hw * 0.34 * (1 if i % 2 else -1),
@@ -729,6 +799,74 @@ def one(look, h, style, segs, coarse, name):
     # and hanging hair is carried back as far as the occiput is, all the way
     # down, or it bends in where the skull does.
     return F.deepen(mesh, look, h, hang=style.get("hang", 0.0))
+
+
+## The ponytail: where it is tied, in fractions of figure height; how fat it
+## is at its fullest, in head half-widths; and where it ends.
+##
+## **It was a twig**: a stalk a sixth of a head wide under a small knob, stood
+## off the back of the head. A tail of hair is gathered thin at the tie, full
+## just below it and tapering to its end, and it hangs from the tie rather than
+## standing off the skull -- the occiput is the widest the head gets, so a tail
+## tied there falls clear of the neck.
+PONY_TIE = 0.80
+PONY_R = 0.30
+PONY_END = 0.60
+## Its radius along it, as a fraction of `PONY_R`: from the tie (0) to the end
+## (1), and a little past it to round the end. The step at 0.008-0.06 is the
+## band it is tied with.
+PONY_PROFILE = ((-0.10, 0.42), (0.0, 0.52), (0.008, 0.80), (0.06, 0.80),
+                (0.07, 0.52), (0.17, 1.0), (0.45, 0.92), (0.75, 0.70),
+                (0.92, 0.50), (1.0, 0.22), (1.03, 0.08))
+
+
+def _pony(look, h, shell, style):
+    """The ponytail, against the finished shell: `(Mesh, pivot)`.
+
+    Built after the shell has been rolled and carried back, so it is tied to
+    the hair that is actually there rather than to a number for where the hair
+    used to be. The pivot is the tie, which is what it swings about.
+    """
+    import numpy as np
+    hw = look.head_w * h
+    tie = h * PONY_TIE
+    back = max(y for x, y, z in shell.verts
+               if abs(x) < hw * 0.10 and abs(z - tie) < h * 0.02)
+    r_max = hw * PONY_R
+    end = h * PONY_END
+    ss, rs = zip(*PONY_PROFILE)
+
+    def at(s):
+        # The band sits on the hair, and only the stub above it goes in; below
+        # it the tail stands out over its first quarter and then falls straight:
+        # the skull goes in under the tie and the tail does not follow it.
+        if s < 0.0:
+            y = back + r_max * (0.15 + 6.5 * s)
+        else:
+            y = back + r_max * (0.15 + 0.6 * _ease(s / 0.25)) - 0.02 * s * s
+        return y, tie - (tie - end) * s
+
+    def grooves(u, v):
+        # Five strands, so the tail is a gathered head of hair and not a rod.
+        a = math.atan2(v, u)
+        dip = sum(math.exp(-(math.remainder(a - math.tau * (k + 0.3) / 5.0, math.tau)
+                             / 0.28) ** 2) for k in range(5))
+        return 1.0 - 0.15 * min(dip, 1.0)
+
+    rings = []
+    for s in sorted(set([s for s, _r in PONY_PROFILE] + [0.97, 0.85, 0.62, 0.32]),
+                    reverse=True):
+        y, z = at(s)
+        r = r_max * float(np.interp(s, ss, rs))
+        ring = M.Ring(z, r, r * 0.82, cy=y, power=2.2)
+        ring.shape = grooves
+        rings.append(ring)
+    mesh = M.tube(rings, 16, HAIR, power=2.2, name="pony")
+    y_mid, z_mid = at(0.5)
+    M.roughen(mesh, style.get("rough", ROLLED) * 0.6, (0.0, y_mid, z_mid),
+              seed=float(style.get("seed", 0)) * 5.1, scale=ROLL_SCALE)
+    weight = tuple(sum(p[k] for p in mesh.verts) / len(mesh.verts) for k in range(3))
+    return mesh, (0.0, back, tie), weight
 
 
 def _curls(mesh, look, h, style, count, coarse):

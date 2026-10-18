@@ -155,6 +155,8 @@ static func build(seed_value: int, appearance: SimAppearance, kit: PackedColorAr
 	root.scale = Vector3.ONE * (appearance.height / REFERENCE_HEIGHT)
 	_paint(root, appearance, kit)
 	_choose_variant(root, "Hair", appearance.hair_style)
+	# The part of a cut that swings on its own node, numbered as the cut is.
+	_choose_variant(root, "Tail", appearance.hair_style)
 	_choose_variant(root, "Accessory", int(ACCESSORY_INDEX.get(appearance.accessory, -1)))
 	_choose_variant(root, "Nose", appearance.nose_style)
 	_dress_nose(root, appearance)
