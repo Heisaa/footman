@@ -353,6 +353,29 @@ and goals are mostly scrambles.
      8 m, against 22 m, 0.55 and 15.5 m) changed nothing in the drill,
      because the striker now shoots first. What reads as early by eye is not
      yet found: a bookmark is wanted.
+     Removing the compressed match's shot appetite
+     (`SimMatchConfig.appetite_off`: the 5.8x bias on any shot over 0.10,
+     there to coax shots out of the old price) barely moved the shot count;
+     the honest price drives it.
+   - **The lofted ball** (owner, seed 7: lofted balls in our half that led
+     to danger; seed 4: a long carry that ended in a 28 m lofted ball back,
+     under a challenge). In the keep-ball drills on the full stack ground
+     balls are honest (0.87 said, 0.92 arrived) and lofted balls are not
+     (0.91, 0.60). Lost a fifth of a second after the strike, 1.5-1.9 m up,
+     to the man pressing the passer: headed on the way up, off his body,
+     or tackled in the backlift. The lofted model had no lane at all.
+     `SimPassModel.lofted_body`: over the stretch until the ball clears a
+     leaping head (`RISING_CLEAR`, 2.6 m) on the flight the strike really
+     makes (it lands short and runs on, `LOFT_RUNON_SHARE`, so it is lower
+     than the priced flight), a body within a head's reach of the line,
+     carried on his run, takes it; and the man on the boot in the backlift
+     (`foot_cut`). `lofted_drop` contests the way down as well. Lofted balls
+     played fell 182 to 100 a 300-trial run and arrived 77%; pass Brier
+     0.095 to 0.085; seed 7's own-half lofted balls in twelve minutes 5 (3
+     lost) to 1. Stack K (all of the above) in matches, 1.0 v 1.0: ground
+     passes 87-88%, lofted 68-77%, 3.3-3.5 passes a controlled spell, 25-30%
+     of spells five passes or more. Keeper throws read 0 of 11 completed:
+     probably bookkeeping, unchecked.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

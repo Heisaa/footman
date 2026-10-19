@@ -182,7 +182,17 @@ func shot_appetite() -> float:
 ## the shot, the chip, the square ball to a man facing goal, and the carry toward
 ## a shot -- asks this rather than the flat one, so the fit stays one object and
 ## the football decides which shot gets taken.
+## Experiment switch: no appetite. The ramp lifted a shot the fitted
+## `expected_goals` under-priced; priced off the act
+## (`SimShotOptions.shot_from_act`) the same shot already reads what the fit's
+## straighter strike and weaker keeper make of it, and the appetite counts it
+## twice. False is the football.
+static var appetite_off := false
+
+
 func shot_appetite_at(quality: float) -> float:
+	if appetite_off:
+		return 1.0
 	# Squared, because the ramp scales both sides of the question. The shot he
 	# could take now and the shot he is carrying toward both ask this, so a
 	# gentle ramp lifts them together and decides nothing; what tells them apart

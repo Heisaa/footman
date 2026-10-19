@@ -948,8 +948,115 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	# a second time on top of the strike's own scatter, which already reads it, the
 	# model said 0.36 for balls that arrived 65% of the time.
 	var contested := aerial_contest(arrival, aerial)
-	SimDecision.note_parts(arrival, 1.0, 1.0, contested, delivered)
-	return clampf(arrival * contested * delivered, 0.0, 0.97)
+	var rising := 1.0
+	# The flight the strike actually makes: a lofted pass touches down short
+	# of its aim and runs on (`SimTouch.LOFT_RUNON_SHARE`), lower and flatter
+	# than a ball landed on it.
+	var air_to := to
+	var air_flight := flight
+	if kind == SimDecision.Action.LOFTED_PASS and (lofted_body or lofted_drop):
+		var whole := SimConsts.horizontal(to - ctx.ball.pos)
+		air_to = ctx.ball.pos + whole * (1.0 - SimTouch.LOFT_RUNON_SHARE)
+		air_flight = SimStrikeModel.lofted_flight(whole.length() * (1.0 - SimTouch.LOFT_RUNON_SHARE))
+	if lofted_body:
+		rising = _rising_survival(ctx, player, air_to, air_flight, windup)
+	if lofted_drop:
+		rising *= _drop_survival(ctx, player, air_to, air_flight, windup, receiver)
+	SimDecision.note_parts(arrival, 1.0, rising, contested, delivered)
+	return clampf(arrival * contested * delivered * rising, 0.0, 0.97)
+
+
+## Experiment switch: a ball in the air is still low for its first metres, and
+## a body standing there takes it (`body_block`, the ground lane's own), over
+## the stretch before it climbs past `RISING_CLEAR`. The keep-ball drills lose
+## a lofted ball priced 0.91 four times in ten, a quarter of them off a body
+## at the boot. False is the football.
+static var lofted_body := false
+## A ball still under a leaping head is still his: the drills lose lofted
+## balls headed 1.5-1.9 m up a fifth of a second after the strike, by the man
+## who was pressing the passer. And a head reaches across the line as a leg
+## does.
+const RISING_CLEAR := 2.6
+const RISING_WIDTH := 0.9
+## Experiment switch: the drop is contested along the ball's way down, not
+## only at its spot. Over the stretch where it falls through `DROP_REACH` (a
+## header with a leap), each opponent's best margin to be under it before it
+## passes (`SimChase.intercept_time`'s question), shared by heading with the
+## man it is for where he can be there too. The drills lose a fifth of lofted
+## balls to an opponent's header. False is the football.
+static var lofted_drop := false
+const DROP_REACH := 2.6
+const DROP_TAU := 0.12
+const DROP_STATIONS := 8
+
+
+static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,
+		receiver: SimPlayer) -> float:
+	var from := ctx.ball.pos
+	var line := SimConsts.horizontal(to - from)
+	var d := line.length()
+	if d < 4.0 or flight <= 0.0:
+		return 1.0
+	var dir := line / d
+	var vx := d / flight
+	var g := 9.81
+	var vy := g * flight * 0.5
+	# Where it comes back down through the reach of a leap.
+	var disc := vy * vy - 2.0 * g * DROP_REACH
+	var start := 0.0
+	if disc > 0.0:
+		start = vx * (vy + sqrt(disc)) / g
+	var r_time := SimValueField.time_to_arrive(receiver, Vector3(to.x, 0.0, to.z), 0.0)
+	var r_margin := flight + windup - r_time
+	var r_air: float = (receiver.attrs.heading + receiver.attrs.jumping) * 0.5
+	var survival := 1.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		if o.dist_to(to) > d + 10.0:
+			continue
+		var best := -INF
+		for k in DROP_STATIONS:
+			var x := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS))
+			var at := from + dir * x
+			var t := x / vx + windup
+			best = maxf(best, t - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o)))
+		var there := 1.0 / (1.0 + exp(-best / DROP_TAU))
+		if there < 0.02:
+			continue
+		var o_air: float = (o.attrs.heading + o.attrs.jumping) * 0.5
+		# Under it first wins it outright; under it together, the leap decides.
+		var first := 1.0 / (1.0 + exp(-(best - r_margin) / DROP_TAU))
+		var duel: float = o_air / maxf(o_air + r_air, 0.01)
+		survival *= 1.0 - there * lerpf(duel, 1.0, first)
+	return survival
+
+
+static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float) -> float:
+	var from := ctx.ball.pos
+	var line := SimConsts.horizontal(to - from)
+	var d := line.length()
+	if d < 1.0 or flight <= 0.0:
+		return 1.0
+	var dir := line / d
+	var vx := d / flight
+	var g := 9.81
+	var vy := g * flight * 0.5
+	var low := d
+	var disc := vy * vy - 2.0 * g * RISING_CLEAR
+	if disc > 0.0:
+		low = minf(vx * (vy - sqrt(disc)) / g, d)
+	var survival := 1.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch:
+			continue
+		# And the man on the boot during the wind-up, as a ball on the floor
+		# is charged (`foot_cut`): a lofted ball's backlift is the longest.
+		survival *= 1.0 - maxf(body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx),
+			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
+	return survival
 
 
 ## The aerial ability's share of a lofted ball's success: nothing where the drop
@@ -1230,6 +1337,7 @@ static var space_meeting := false
 ## strike, and the race in `cut_chance` charges those men a reaction they
 ## never needed. False is the football.
 static var lane_body := false
+## See `_rising_survival`.
 ## How far off the ball's line a body still takes it: the body and the ball,
 ## and a falloff beyond for the man still moving.
 const BODY_LINE := 0.41
@@ -1239,7 +1347,7 @@ const BODY_STOPS := 0.9
 
 
 static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector3, journey: float,
-		speed: float, windup: float) -> float:
+		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0) -> float:
 	if not o.on_pitch or o.down:
 		return 0.0
 	var v := SimConsts.horizontal(o.vel)
@@ -1254,11 +1362,14 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 		along = SimConsts.horizontal(p - from).dot(dir)
 		if along <= 0.0 or along >= journey:
 			return 0.0
-		t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
+		if air_speed > 0.0:
+			t = along / air_speed
+		else:
+			t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
 	var p := at + v * t
 	var rel := SimConsts.horizontal(p - from)
 	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)
-	return BODY_STOPS * clampf(1.0 - (lateral - BODY_LINE) / BODY_FALLOFF, 0.0, 1.0)
+	return BODY_STOPS * clampf(1.0 - (lateral - width) / BODY_FALLOFF, 0.0, 1.0)
 ## And with it, the strike of a led ball met on its road is charged as a ball
 ## to feet: across the line only, the length being a step earlier or later.
 static var struck_meeting := false

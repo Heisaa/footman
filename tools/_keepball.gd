@@ -131,6 +131,7 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		var flying := -1.0
 		var flying_parts: Array = []
 		var pass_tick := 0
+		var flying_aim := Vector3.ZERO
 		while ctx.tick_index - start < end_ticks and lost == "":
 			var before := ev.size()
 			m.tick()
@@ -177,7 +178,10 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 						if flying >= 0.0 and ctx.players[int(e["p"])].team != team:
 							_calib.append([flying, 0.0])
 							if _dump and not flying_parts.is_empty():
-								print("PASS " + JSON.stringify({"p": flying, "y": 0, "parts": flying_parts, "how": kind, "drill": name,
+								var rcv := ctx.players[ctx.ball.intended_target] if ctx.ball.intended_target >= 0 else null
+								print("PASS " + JSON.stringify({"p": flying, "y": 0, "parts": flying_parts, "how": kind, "drill": name, "trial": t,
+									"ball_y": ctx.ball.pos.y, "rec_d": rcv.dist_to(ctx.ball.pos) if rcv != null else -1.0,
+									"aim_d": SimConsts.horizontal_length(ctx.ball.pos - flying_aim),
 									"at": SimConsts.horizontal_length(ctx.ball.pos - ctx.ball.last_touch_pos), "secs": float(ctx.tick_index - pass_tick) * SimConsts.DT}))
 							flying = -1.0
 						elif flying >= 0.0 and int(e.get("kind", -1)) != SimTelemetry.Touch.GROUND_PASS \
@@ -213,6 +217,7 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 							flying = -1.0
 							flying_parts = []
 							pass_tick = ctx.tick_index
+							flying_aim = e.get("to", Vector3.ZERO)
 							if said.has(pid):
 								flying = said[pid]
 								said.erase(pid)
