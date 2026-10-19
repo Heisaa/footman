@@ -444,6 +444,14 @@ const CLOSE_DOWN_FRACTION := 0.55
 const CLOSE_DOWN_MAX := 15.0
 ## Inside this, he stops narrowing the angle and goes for the ball.
 const SMOTHER_RANGE := 5.0
+## Experiment switch: a patient keeper -- comes for a man through only inside
+## `PATIENT_RANGE`, by `PATIENT_FRACTION` of the way, never past
+## `PATIENT_MAX`. The owner watched the keeper go too early. False is the
+## football.
+static var patient := false
+const PATIENT_RANGE := 16.0
+const PATIENT_FRACTION := 0.4
+const PATIENT_MAX := 8.0
 
 
 ## Where to stand when somebody is through on goal, or Vector3.INF if nobody is.
@@ -473,7 +481,7 @@ static func _one_on_one(ctx: SimContext, k: SimPlayer) -> Vector3:
 	var goal := ctx.pitch.own_goal(k.team)
 	var to_goal := SimConsts.horizontal(goal - carrier.pos)
 	var range_to_goal: float = to_goal.length()
-	if range_to_goal > ONE_ON_ONE_RANGE or range_to_goal < 0.5:
+	if range_to_goal > (PATIENT_RANGE if patient else ONE_ON_ONE_RANGE) or range_to_goal < 0.5:
 		return Vector3.INF
 	var dir := to_goal / range_to_goal
 	# Running at the goal, not across the face of it. A man carrying it along the
@@ -494,8 +502,9 @@ static func _one_on_one(ctx: SimContext, k: SimPlayer) -> Vector3:
 
 	if range_to_goal <= SMOTHER_RANGE:
 		return ctx.ball.ground_pos()
-	var limit: float = minf(CLOSE_DOWN_MAX, ctx.pitch.penalty_depth - 1.0)
-	var advance: float = minf(range_to_goal * CLOSE_DOWN_FRACTION * lerpf(0.8, 1.15, k.attrs.command), limit)
+	var limit: float = minf(PATIENT_MAX if patient else CLOSE_DOWN_MAX, ctx.pitch.penalty_depth - 1.0)
+	var advance: float = minf(range_to_goal * (PATIENT_FRACTION if patient else CLOSE_DOWN_FRACTION)
+		* lerpf(0.8, 1.15, k.attrs.command), limit)
 	return goal - dir * advance
 
 

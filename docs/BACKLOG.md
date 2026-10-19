@@ -347,7 +347,12 @@ and goals are mostly scrambles.
      goals off moves of 3, 4, 5, 8 and 14 passes; 0.6 v 0.6 4.9 goals.
      Left: pocket shots now struck into blocks (68%), 3v2 still lost 84%,
      and the keeper (owner: comes too early), 9 m off his line in
-     1v1-clear before the shot was priced right.
+     1v1-clear before the shot was priced right. With it he meets the strike
+     about 4 m out and dives 0.3-0.7 s after it, never before;
+     `SimKeeper.patient` (out only inside 16 m, by 0.4 of the way, at most
+     8 m, against 22 m, 0.55 and 15.5 m) changed nothing in the drill,
+     because the striker now shoots first. What reads as early by eye is not
+     yet found: a bookmark is wanted.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
