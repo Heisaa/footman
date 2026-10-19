@@ -324,8 +324,8 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 ## the keeper beaten by `_shot_response`'s numbers (`SimKeeper.beaten_chance`),
 ## and the bodies in the way as before. The attack drill (`tools/_attack.gd`)
 ## has shots priced 0.13 scoring 0.42-0.49: the curve is real football's, the
-## keeper is not. False is the football.
-static var shot_from_act := false
+## keeper is not. On since 2026-10-19; false is the fitted curve.
+static var shot_from_act := true
 
 
 static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,

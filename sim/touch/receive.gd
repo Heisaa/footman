@@ -173,8 +173,9 @@ const CUSHION_BEST := 0.8
 ## clamped away.
 ## Experiment switch: the touch carries part of his own run with it -- the
 ## foot is moving with him -- so a man taking it at pace sets it where he will
-## be rather than where he was. False is the football.
-static var touch_with_run := false
+## be rather than where he was. On since 2026-10-19; false is the engine
+## before it.
+static var touch_with_run := true
 
 
 static func first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> void:

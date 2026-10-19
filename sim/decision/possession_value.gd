@@ -25,8 +25,9 @@ extends RefCounted
 ## It is the worth of the ball to a side that means to keep it, which a
 ## ninety-minute match of fifty possessions understates.
 const POSSESSION_VALUE := 0.026
-## Experiment switch on `POSSESSION_VALUE`; 1 is the football.
-static var value_scale := 1.0
+## Scale on `POSSESSION_VALUE`: 4 since 2026-10-19, the ball worth keeping
+## (`docs/BACKLOG.md`, Management 3); 1 is the engine before it.
+static var value_scale := 4.0
 ## Experiment switch: the ball handed over, alone -- the other side's
 ## possession value inside a candidate's `loss`. 1 is the football.
 static var turnover_scale := 1.0

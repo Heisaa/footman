@@ -408,10 +408,12 @@ static var through_on_road := false
 ## who arrives with the ball crosses its line in the last stride, and a stride
 ## out is a miss. False is the football.
 static var early := false
-## Experiment switches: the led ball paced for its step too, and no led ball
-## at all -- every ground ball met where `meet` meets a ball to feet.
+## Experiment switches: the led ball paced for its step too (off), and no led
+## ball at all -- every ground ball met where `meet` meets a ball to feet (on
+## since 2026-10-19: the step through had the receiver run a line beside the
+## ball, `tools/_keepball.gd` 3v1 22% to 48% kept).
 static var through_paced := false
-static var no_through := false
+static var no_through := true
 const EARLY := 0.4
 
 

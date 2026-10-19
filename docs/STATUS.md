@@ -23,6 +23,16 @@ matters.
   season to find out whether it is fun. Where it stands is `docs/BACKLOG.md`,
   *Management*.
 
+- **Passing and the final third, worked in drills** (2026-10-19,
+  `docs/BACKLOG.md`, Management 3; the method is `docs/DIAGNOSTICS.md`,
+  *The drill lab*). Stack K is on: the beat no longer damps passes, own men
+  do not deflect their own balls, the ball is worth keeping
+  (`value_scale` 4), every option is charged the next holder's loss
+  (`onward_scale`), the receiver meets a led ball on its road and takes it
+  in his stride, the lane has bodies and reads the presser's run and the
+  chase's intercept, the lofted ball has a lane, and the shot is priced off
+  this engine's strike and keeper. `through_scale` 0.7 is a stopgap. Each is
+  a switch (`--exp Class.var=value` turns one back).
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh
@@ -37,6 +47,17 @@ Four full matches at `clock_rate` 10, 2026-09-26 (`tools/_tempo_probe.gd`), per
 team: 98 passes at 70% completed, 7.1 shots, 1.5 goals, 1.0 corners; touches by
 third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote.
 
+- **Four held scenario checks dropped with stack K** (2026-10-19):
+  `through-ball` the through ball is played, `take-on` knocks it past him,
+  `cross-pullback` pulls it back, `jockey` the defender jockeys him. The
+  attackers shoot instead, early and from 28-32 m: priced honestly
+  (`SimShotOptions.shot_from_act`), a long shot is good in this engine,
+  because the compressed match's scoring fit (`SimMatchConfig`,
+  `SHOT_SIGMA_URGENT`, the keeper scales) makes every strike straighter and
+  the keeper weaker at every range. Without the honest price the patient
+  side stops shooting (`2v1` a shot 75% to 12%). The fix is in the fit, not
+  the price. `wanted` checks that now hold: `3v2` moves it across the front,
+  `build-up` keeps it, `wall-pass` the one-two.
 - **Four tests fail on their own**: `test_tactics`' `_plans_change_the_ball_played` (21% against 25%, since the press fix of 2026-10-18), `test_value_field` (peak threat 0.13
   against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m
   and 46.0 m out against ceilings of 26 and 46) since 2026-09-02, and

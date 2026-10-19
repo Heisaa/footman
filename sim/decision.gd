@@ -371,8 +371,8 @@ static var follow_relative := false
 ## teammate he could find from that point, by how clear the line to him is and
 ## how free he is (`outlet_quality`). A man about to be shut down with a wall
 ## to play off is cheap to give it to; one with nobody is the turnover he is.
-## 0 is the football.
-static var onward_scale := 0.0
+## 1 since 2026-10-19; 0 is the engine before it.
+static var onward_scale := 1.0
 ## Experiment switch: the hold is worth at least the ball itself where he
 ## stands (`SimPossessionValue.possession_value`), not only the best option
 ## a moment later. False is the football.
@@ -433,8 +433,11 @@ static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3) -
 	return best
 
 
-## Experiment switches on the price as the score reads it; 1 is the football.
-static var through_scale := 1.0
+## Scales on the price as the score reads it. `through_scale` at 0.7 since
+## 2026-10-19 is a stopgap for a through ball priced above what it does
+## (said 0.48-0.65, arrived 0.30-0.43); the fix belongs in `pass_success`'s
+## into-space branch. 1 is the price unscaled.
+static var through_scale := 0.7
 static var ground_fail_scale := 1.0
 static var _scores := PackedFloat32Array()
 static var _weights := PackedFloat32Array()
@@ -679,14 +682,13 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## more balls went to a man at the same completion and a spell went from
 ## 1.18-1.29 passes to 1.37-1.63; with the ball worth more besides
 ## (`SimPossessionValue.POSSESSION_VALUE`), worked moves were 13% of sixty
-## matches' goals against 8%. It is left on because the through ball is
-## priced above what it does (`docs/BACKLOG.md`): undamped, a striker through
-## on goal with a man on his shoulder played it off his first touch and never
-## shot (`1v1-chased`, 0% against 18%); and damping the ambitious balls alone
-## had the midfielder in `through-ball` play it 48% against 98%. The way out
-## is the rushed strike in the strike (`SimStrikeModel.aim_sigma`), priced
-## from there, or the through ball priced right.
-static var DAMP_PASSES := true
+## matches' goals against 8%. It was left on because the through ball was
+## priced above what it did and `1v1-chased` stopped shooting undamped. Off
+## since 2026-10-19: the shot is priced off the act
+## (`SimShotOptions.shot_from_act`) and `1v1-chased` shoots again, and the
+## through ball is held down by `through_scale` (`docs/BACKLOG.md`,
+## Management 3). The shot keeps its beat; this is the passes'.
+static var DAMP_PASSES := false
 const PREPARE_SECONDS := 0.8
 ## Experiment switch: the share of `PREPARE_SECONDS` the best-prepared man is
 ## spared, read off his first touch and his decisions. 0 is the football.

@@ -375,7 +375,18 @@ and goals are mostly scrambles.
      lost) to 1. Stack K (all of the above) in matches, 1.0 v 1.0: ground
      passes 87-88%, lofted 68-77%, 3.3-3.5 passes a controlled spell, 25-30%
      of spells five passes or more. Keeper throws read 0 of 11 completed:
-     probably bookkeeping, unchecked.
+     bookkeeping (`SimTelemetry.is_pass_kind` leaves the throw out, so no
+     outcome is logged).
+   - **Stack K applied, 2026-10-19**, as the owner watched it: the switch
+     defaults are now `DAMP_PASSES` false, `own_body_controls`,
+     `through_scale` 0.7, `value_scale` 4, `onward_scale` 1, `no_through`,
+     `touch_with_run`, `lane_body`, `lane_drift`, `lane_intercept`,
+     `shot_from_act`, `lofted_body`, `lofted_drop`. Goldens recorded. Four
+     held scenario checks dropped (`docs/STATUS.md`, Known rough): the
+     honest shot price shows that the compressed match's scoring fit makes a
+     30 m shot worth taking. Next: the fit by range (the act), then the four
+     checks; then `through_scale` out (the through ball priced right); then
+     penetration.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

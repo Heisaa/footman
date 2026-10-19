@@ -970,8 +970,8 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 ## a body standing there takes it (`body_block`, the ground lane's own), over
 ## the stretch before it climbs past `RISING_CLEAR`. The keep-ball drills lose
 ## a lofted ball priced 0.91 four times in ten, a quarter of them off a body
-## at the boot. False is the football.
-static var lofted_body := false
+## at the boot. On since 2026-10-19; false is the engine before it.
+static var lofted_body := true
 ## A ball still under a leaping head is still his: the drills lose lofted
 ## balls headed 1.5-1.9 m up a fifth of a second after the strike, by the man
 ## who was pressing the passer. And a head reaches across the line as a leg
@@ -983,8 +983,8 @@ const RISING_WIDTH := 0.9
 ## header with a leap), each opponent's best margin to be under it before it
 ## passes (`SimChase.intercept_time`'s question), shared by heading with the
 ## man it is for where he can be there too. The drills lose a fifth of lofted
-## balls to an opponent's header. False is the football.
-static var lofted_drop := false
+## balls to an opponent's header. On since 2026-10-19; false is the engine before it.
+static var lofted_drop := true
 const DROP_REACH := 2.6
 const DROP_TAU := 0.12
 const DROP_STATIONS := 8
@@ -1321,8 +1321,8 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 static var driven_lane_scale := 1.0
 ## Experiment switch: the man in the lane carried on his own velocity through
 ## his reaction (`cut_chance`), and from there to the ball without a turn
-## charged for pace that is taking him the same way. False is the football.
-static var lane_drift := false
+## charged for pace that is taking him the same way. On since 2026-10-19; false is the engine before it.
+static var lane_drift := true
 ## Experiment switch: a ball led into space is contested where the receiver
 ## meets it on its road (`meeting`, the receive's own `meet`), as a ball to
 ## feet is, and not at its aim point -- he takes it on the way, and the man
@@ -1335,8 +1335,8 @@ static var space_meeting := false
 ## (`SimTouch.body_contact`). The keep-ball drills lose most of their balls
 ## within a few metres of the boot, a deflection a median 0.08 s after the
 ## strike, and the race in `cut_chance` charges those men a reaction they
-## never needed. False is the football.
-static var lane_body := false
+## never needed. On since 2026-10-19; false is the engine before it.
+static var lane_body := true
 ## See `_rising_survival`.
 ## How far off the ball's line a body still takes it: the body and the ball,
 ## and a falloff beyond for the man still moving.
@@ -1379,8 +1379,8 @@ static var struck_meeting := false
 ## of the planned line -- the earliest station on the ball's road his leg
 ## (`SimChase.leg_point`) gets to in time -- rather than the one station at the
 ## foot of the perpendicular. The best margin over the road goes through the
-## same logistic. False is the football.
-static var lane_intercept := false
+## same logistic. On since 2026-10-19; false is the engine before it.
+static var lane_intercept := true
 const LANE_STATIONS := 16
 
 

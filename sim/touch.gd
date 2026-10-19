@@ -1115,8 +1115,9 @@ const BODY_MIN_SPEED := 1.0
 
 ## Experiment switch: the ball does not come off the body of the man a pass
 ## was played to, nor of a teammate a carry runs into; the contact rules own
-## both. False is the football.
-static var own_body_controls := false
+## both. On since 2026-10-19 (`docs/BACKLOG.md`, Management 3); false is the
+## engine before it.
+static var own_body_controls := true
 
 
 static func body_contact(ctx: SimContext) -> void:
