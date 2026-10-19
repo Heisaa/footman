@@ -209,6 +209,11 @@ static func build(seed_value: int, appearance: SimAppearance, kit: PackedColorAr
 ## pixels tall; a pair of pale gloves is the second, and the one the references
 ## give him. Scaled about their own middles, as the nose is, or they would grow
 ## down the arm from the elbow.
+##
+## The glove replaces the painted surface material rather than sitting over it
+## as a `material_override`: with both, freeing the hand dropped its surface
+## material while the renderer still tracked it, and closing the game printed
+## `Parameter "material" is null` four times a keeper.
 const GLOVE_SCALE := 1.15
 static func dress_keeper(root: Node3D) -> void:
 	var mat := SimCharacterBuilder.toy_material(SimPalette.GLOVES)
@@ -217,7 +222,11 @@ static func dress_keeper(root: Node3D) -> void:
 		var n := String(mesh.name).to_lower()
 		if not (n.begins_with("hand") or n.begins_with("thumb")):
 			continue
-		mesh.material_override = mat
+		if mesh.get_surface_override_material_count() > 0:
+			for slot in mesh.get_surface_override_material_count():
+				mesh.set_surface_override_material(slot, mat)
+		else:
+			mesh.material_override = mat
 		if mesh.mesh != null:
 			var centre: Vector3 = mesh.transform * mesh.mesh.get_aabb().get_center()
 			mesh.scale *= GLOVE_SCALE
