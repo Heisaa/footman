@@ -317,6 +317,18 @@ and goals are mostly scrambles.
      the drills to rondo 38%, 4v2 50%, 3v1 62%, 3v2 22%, deflections about
      halved. Left: the presser's leg in the first few metres, and the
      0.6-0.8 balls (0.73 said, 0.55 arrived).
+     With the body, the two that did nothing alone now work: `lane_drift`
+     (the presser carried on his run through his reaction) and
+     `lane_intercept` (the chase's own earliest station). Stack H (G +
+     `lane_body` + `lane_drift` + `lane_intercept`): pass Brier 0.095, 0.8+
+     balls 0.92 said and 0.93 arrived, 0.6-0.8 0.73 and 0.83; balls cut out
+     in the rondo 12-18 to 4; kept rondo 47%, 4v2 47%, 3v1 54%, 3v2 30%. The
+     biggest loss is now a carry. In matches (eight seeds of 30 minutes):
+     1.0 v 0.6, the 1.0 side completes 86% at 3.75 passes a controlled spell
+     against the 0.6 side's 75% and 2.6; 1.0 v 1.0, 80-82% and 3.2. Shots
+     3-4 a side and about two goals a match: the honest price keeps the
+     ball and the side still does not get through. Penetration is next, and
+     it is movement.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
