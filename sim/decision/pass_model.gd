@@ -567,7 +567,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# sits back down onto it, and a man standing right in front of the striker or
 	# right on the receiver can still take it.
 	if driven:
-		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE)
+		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE * driven_lane_scale)
 	# The line is handed to the accuracy estimate, not just its length, so the ball
 	# the passer would have to hit blind off his back foot is priced as the harder
 	# ball it is. Without it the engine happily selects a pass it then scuffs, and
@@ -1190,7 +1190,15 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		+ lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	if margin <= -0.9:
 		return 0.0
-	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), 0.0, 0.995)
+	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / (LANE_TAU * lane_tau_scale))), 0.0, 0.995)
+
+
+## Experiment switches on the lane: the share of `SimDecision.DRIVEN_LANE`'s
+## credit a driven ball gets (the lane drill, `tools/_lane_drill.gd`, has a
+## driven 15 m ball passing the man in it at 0.4-0.95 m, at his leg), and
+## `LANE_TAU` scaled, sharper below 1. 1 is the football for both.
+static var driven_lane_scale := 1.0
+static var lane_tau_scale := 1.0
 
 
 ## `SimDuel.in_reach_arc` for a man stood at `at` facing `face`.

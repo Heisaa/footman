@@ -255,6 +255,24 @@ and goals are mostly scrambles.
      presser stepping in during the backswing fell 20 to 8 and balls cut out
      rose 17 to 37. Nothing moved overall. What is left is the lane: which
      ball is picked and where the defence reads it.
+   - **The lane drill** (`tools/_lane_drill.gd`): a passer, the man it is for
+     at 10-25 m, one defender at a share of the way along and a distance off
+     the line, standing or walking in, facing either man. The passer plays
+     the ground ball the engine offers, its price kept; then who touched it.
+     At 15 m the price is soft where the ball is a step: a man half a metre
+     off the middle priced 0.54 and took it 10 in 10, two metres off priced
+     0.86 and never got there. Two causes. The best ball was driven, and
+     `SimDecision.DRIVEN_LANE` credits it 40% of a clear lane for being in
+     the air -- it passed the man at 0.4-0.95 m, at his leg
+     (`SimPassModel.driven_lane_scale`). And `LANE_TAU` is wide
+     (`lane_tau_scale`). Both off and sharpened to 0.4, the 15 m cells
+     agree to within about 0.1. At 10 m a man a metre off still reads 0.84
+     and takes it 7 in 10; at 25 m a man three metres off the middle reads
+     0.96 and takes it 7 in 10: the race in `cut_chance` is wrong at both
+     ends. Sharpened before the race is right, the keep-ball drills got
+     worse (rondo 39% to 31%, more balls cut out): a confident price is
+     only worth having if it is a true one. Next: the race clock, cell by
+     cell in this drill.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
