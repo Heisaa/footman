@@ -1071,7 +1071,8 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		var cut := cut_chance(ctx, player, o, o.pos, from, dir, length, journey, travel, bow, speed,
+		var at := o.pos if not lane_drift else o.pos + SimConsts.horizontal(o.vel) * windup
+		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed,
 			SimReceiving.defence_head(ctx, player, o, windup))
 		survival *= 1.0 - maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 	return clampf(survival, 0.0, 1.0)
@@ -1111,6 +1112,12 @@ static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3) -> 
 static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
 		length: float, journey: float, travel: float, bow: float = 0.0, speed: float = 0.0,
 		head: float = 0.0) -> float:
+	var drift := 0.0
+	if lane_drift:
+		# He does not stand still while he reacts: the run he is on carries
+		# him through it, into the lane or out of it.
+		drift = maxf(SimValueField.reaction_of(o) - head, 0.0)
+		at = at + SimConsts.horizontal(o.vel) * drift
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
 	if along <= 0.5 or along >= journey:
@@ -1174,7 +1181,8 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 	if gap > 1e-3:
 		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE * SimLegs.reach(o, point, ball_time), gap)
 	var opp_time := SimValueField.time_to_arrive_from(o, at, meet,
-		maxf(SimValueField.reaction_of(o) - head, 0.0))
+		maxf(SimValueField.reaction_of(o) - head, 0.0)) if not lane_drift \
+		else drift + _arrive_on_the_move(o, at, meet)
 	opp_time += facing_cost(ctx, passer, o, at, meet)
 	# A man on the floor or off balance plays nothing until he is up: the
 	# contact rule skips him while `recovery_ticks` runs (`SimDuel.resolve_contacts`),
@@ -1198,6 +1206,19 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 ## driven 15 m ball passing the man in it at 0.4-0.95 m, at his leg), and
 ## `LANE_TAU` scaled, sharper below 1. 1 is the football for both.
 static var driven_lane_scale := 1.0
+## Experiment switch: the man in the lane carried on his own velocity through
+## his reaction (`cut_chance`), and from there to the ball without a turn
+## charged for pace that is taking him the same way. False is the football.
+static var lane_drift := false
+
+
+static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3) -> float:
+	var d := SimConsts.horizontal(meet - at)
+	var dist := d.length()
+	if dist < 0.05:
+		return 0.0
+	var v_along := clampf(SimConsts.horizontal(o.vel).dot(d / dist), 0.0, o.max_speed())
+	return SimValueField.arrive_time(dist, v_along, maxf(o.max_speed(), 1.0), maxf(o.max_accel(), 0.5))
 static var lane_tau_scale := 1.0
 
 

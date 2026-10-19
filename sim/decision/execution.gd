@@ -285,6 +285,42 @@ static func _plant_anim(player: SimPlayer) -> void:
 		float(player.strike_at - player.strike_act["plant_tick"]) * SimConsts.DT + 0.25)
 
 
+## Experiment switch: the late look. At the strike, a floor pass whose lane
+## has shut since it was chosen -- a man stepped into it during the wind-up
+## -- is pulled out of, with a chance that is the passer's reading of the
+## game, once per `LATE_LOOK_AGAIN`; he decides again from the ball at his
+## feet. False is the football.
+static var late_look := false
+const LATE_LOOK_FLOOR := 0.6
+const LATE_LOOK_AGAIN := 0.5
+
+
+static func _looks_again(ctx: SimContext, p: SimPlayer) -> bool:
+	var c: Dictionary = p.strike_act.get("c", {})
+	if c.is_empty():
+		return false
+	var action := int(c["action"])
+	if action != SimDecision.Action.GROUND_PASS and action != SimDecision.Action.THROUGH_BALL:
+		return false
+	if float(ctx.tick_index - p.relook_tick) * SimConsts.DT < LATE_LOOK_AGAIN:
+		return false
+	var from := ctx.ball.pos
+	var to: Vector3 = c["point"]
+	var dist := SimConsts.horizontal_length(to - from)
+	var travel := SimDecision._pass_travel(ctx, dist, p.team)
+	var lane := SimPassModel.lane_survival(ctx, p, from, to, travel, SimPassModel.FEET_TAIL)
+	if lane >= LATE_LOOK_FLOOR:
+		return false
+	var reads := clampf(p.attrs.decisions * 0.5 + p.attrs.technique * 0.5, 0.0, 1.0)
+	if not ctx.rng.chance(reads):
+		return false
+	p.relook_tick = ctx.tick_index
+	cancel_windup(ctx, p)
+	p.touch_cooldown = 0.0
+	ctx.tallies.decision.late_looks += 1
+	return true
+
+
 ## Lets go of a queued strike: the ball was taken, or the body thrown.
 static func cancel_windup(ctx: SimContext, player: SimPlayer) -> void:
 	if player.strike_at < 0:
@@ -369,6 +405,8 @@ static func tick_windups(ctx: SimContext) -> bool:
 		if ctx.tick_index >= int(p.strike_act.get("plant_tick", 0)):
 			_plant_anim(p)
 		if ctx.tick_index >= p.strike_at:
+			if late_look and not restart and _looks_again(ctx, p):
+				continue
 			fire(ctx, p, 0.0)
 			return true
 	return false

@@ -271,8 +271,24 @@ and goals are mostly scrambles.
      0.96 and takes it 7 in 10: the race in `cut_chance` is wrong at both
      ends. Sharpened before the race is right, the keep-ball drills got
      worse (rondo 39% to 31%, more balls cut out): a confident price is
-     only worth having if it is a true one. Next: the race clock, cell by
-     cell in this drill.
+     only worth having if it is a true one.
+     The grid misled. `--why` prints the race per ball: in the 10 m cell
+     the defender was jockeying at the passer and his run carried him into
+     the lane through his reaction, which the lane does not read
+     (`lane_drift` carries him on his velocity through the wind-up and the
+     reaction: no better). With `--settle S` the passer holds it first, so
+     the man is moving when the ball is chosen, and his spot in the table
+     stops meaning much -- the "3 m off" ball at 25 m found him 5-6 m off at
+     the strike. `--random N` draws the geometry and scores the price by
+     Brier: 1000 balls, 0.107 against 0.134 for the base rate, and the best
+     recalibration of the price (`a=1.5`) only reaches 0.103. The lane is
+     calibrated on average; what it lacks is resolution, and no variant
+     (`driven_lane_scale`, `lane_tau_scale`, `lane_drift`) moved the score
+     beyond noise. The late look (`SimExecution.late_look`: at the strike a
+     floor pass whose lane has fallen under 0.6 is pulled out of, by the
+     passer's reading) fires 6-17 times in 100 trials and moved nothing:
+     the balls cut out read as open even at the strike. The act and the lane
+     part company after the strike, in how the defender goes to it.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

@@ -99,6 +99,7 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 	var how := {}
 	var lost_trials := []
 	var nutmegs := 0
+	var looks := 0
 	for t in trials:
 		var sc := make(name)
 		var opts := SimRunner.Options.new()
@@ -192,6 +193,7 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 			ToolBoard.sheet(ctx, frames, path)
 			print("    drew %s (%s)" % [ProjectSettings.globalize_path(path), lost])
 		nutmegs += ctx.tallies.touch.nutmegs
+		looks += ctx.tallies.decision.late_looks
 		var held := float(ctx.tick_index - start) * SimConsts.DT
 		secs += held
 		if lost == "":
@@ -206,7 +208,7 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		hl += " %s %d," % [k, how[k]]
 	print("  %-6s  %3.0f%%  %5.1f  %5.1f  %4.0f%%  %s" % [name, 100.0 * kept / trials, secs / trials,
 		float(passes) / trials, 100.0 * passes / maxf(attempts, 1), hl])
-	if nutmegs > 0:
-		print("          nutmegs %d" % nutmegs)
+	if nutmegs > 0 or looks > 0:
+		print("          nutmegs %d, late looks %d" % [nutmegs, looks])
 	if _list:
 		print("          lost: %s" % ", ".join(lost_trials))
