@@ -21,6 +21,9 @@ var _heights: Array = []
 var _why := false
 var _settle := 0.0
 var _random := 0
+var _replays := 0
+var _feat := {}
+var _reseed := -1
 
 
 func _initialize() -> void:
@@ -46,6 +49,7 @@ func _initialize() -> void:
 			"--why": _why = true
 			"--settle": _settle = float(v)
 			"--random": _random = int(v)
+			"--replays": _replays = int(v)
 	print("lane drill, %d trials a cell, passer and receiver %.2f, defender %.2f facing the %s, moving %.1f m/s" % [
 		trials, _att, _def, _facing, _moving])
 	if _random > 0:
@@ -146,6 +150,8 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var passer := ctx.players[int(ids["p"])]
+	if _reseed >= 0:
+		ctx.rng.set_seed(_reseed)
 	if _settle > 0.0:
 		# He keeps it a moment, so the man in the lane is already on the move
 		# when the ball is chosen, as he is in a match.
@@ -167,6 +173,15 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 				and (best.is_empty() or float(c["success"]) > float(best["success"])):
 			best = c
 			parts = SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS)
+	if _why:
+		for ci in options.size():
+			var c: Dictionary = options[ci]
+			if SimDecision.is_pass(int(c["action"])) and int(c.get("target", -1)) == int(ids["r"]):
+				var pp := SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS)
+				print("      cand %s succ %.2f  driven %s trivela %s curl %s  parts %.2f %.2f %.2f %.2f %.2f  set %s" % [
+					["hold","dribble","ground","lofted","through","cross"][mini(int(c["action"]), 5)], float(c["success"]),
+					str(c.get("driven", false)), str(c.get("trivela", false)), str(c.get("curl", "-")),
+					pp[0], pp[1], pp[2], pp[3], pp[4], str(c.get("set", "-"))])
 	if _parts_once and not best.is_empty():
 		_parts_once = false
 		print("      parts: space %.2f in time %.2f lane %.2f struck %.2f  -> %.2f  (driven %s, pace %.1f, point %.1f m from him)" % [
@@ -175,6 +190,25 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 			SimConsts.horizontal_length(best["point"] - ctx.players[int(ids["r"])].pos)])
 	if best.is_empty():
 		return {}
+	# The situation as he chooses: the defender against the planned line.
+	var dman0 := ctx.players[int(ids["d"])]
+	var line_from := SimConsts.horizontal(ctx.ball.pos)
+	var line: Vector3 = SimConsts.horizontal(best["point"] - ctx.ball.pos)
+	var line_len := line.length()
+	var ldir := line / maxf(line_len, 0.01)
+	var lat := Vector3(-ldir.z, 0.0, ldir.x)
+	var drel := SimConsts.horizontal(dman0.pos - line_from)
+	var dside := drel.dot(lat)
+	var bi := options.find(best)
+	var bp := SimDecision.cand_parts.slice(bi * SimDecision.PARTS, (bi + 1) * SimDecision.PARTS)
+	_feat = {"parts": [bp[0], bp[1], bp[2], bp[3], bp[4]], "set": float(best.get("set", 1.0)),
+		"len": line_len, "d_along": drel.dot(ldir) / maxf(line_len, 0.01), "d_off": absf(dside),
+		"v_toward": -signf(dside) * SimConsts.horizontal(dman0.vel).dot(lat),
+		"v_back": -SimConsts.horizontal(dman0.vel).dot(ldir),
+		"faces_ball": SimConsts.horizontal(dman0.heading_dir()).dot(-drel.normalized()) if drel.length() > 0.1 else 1.0,
+		"errand": SimMovement.ERRAND_NAMES[dman0.errand], "react": SimValueField.reaction_of(dman0),
+		"driven": bool(best.get("driven", false)), "pace": float(best.get("pace", 0.0)),
+		"windup": SimExecution.windup_of(ctx, passer, best)}
 	SimExecution.execute(ctx, passer, best, false)
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
@@ -276,19 +310,42 @@ func _random_run(n: int) -> void:
 	var count := 0
 	var buckets := {}
 	var facings := ["passer", "receiver", "across"]
+	var noise_sum := 0.0
+	var noise_n := 0
+	var price_sum := 0.0
 	for i in n:
 		var length := rng.randf_range(8.0, 28.0)
 		var along := rng.randf_range(0.15, 0.85)
 		var off := rng.randf_range(0.0, 4.0) * (1.0 if rng.randf() < 0.5 else -1.0)
 		_facing = facings[rng.randi() % 3]
 		_settle = rng.randf_range(0.0, 0.5)
+		if _replays > 0:
+			var outs := 0.0
+			var said := 0.0
+			var k := 0
+			for r in _replays:
+				_reseed = 777 + r
+				var rr := _trial(length, along, off, 20000 + i)
+				if rr.is_empty():
+					continue
+				outs += 1.0 if rr["ours"] else 0.0
+				said += float(rr["said"])
+				k += 1
+			_reseed = -1
+			if k > 1:
+				var q := outs / k
+				# The unbiased within-geometry variance: what no price could predict.
+				noise_sum += q * (1.0 - q) * k / (k - 1)
+				price_sum += said / k
+				noise_n += 1
+			continue
 		var res := _trial(length, along, off, 20000 + i)
 		if res.is_empty():
 			continue
 		var p := float(res["said"])
 		var y := 1.0 if res["ours"] else 0.0
 		if _rows:
-			print("ROW %.4f %d %.2f %.2f %.2f %s %.2f" % [p, int(y), length, along, absf(off), _facing, _settle])
+			print("FEAT " + JSON.stringify({"p": p, "y": y, "f": _feat}))
 		brier += (p - y) * (p - y)
 		count += 1
 		var b := mini(int(p * 10.0), 9)
@@ -297,6 +354,9 @@ func _random_run(n: int) -> void:
 		row[1] += p
 		row[2] += y
 		buckets[b] = row
+	if noise_n > 0:
+		print("replayed geometries %d: irreducible Brier (outcome variance within a geometry) %.4f" % [noise_n, noise_sum / noise_n])
+		return
 	print("random lane drill: %d balls, Brier %.4f" % [count, brier / maxf(count, 1)])
 	var keys := buckets.keys()
 	keys.sort()

@@ -21,6 +21,12 @@ what is next. Read `docs/INVARIANTS.md` before changing `sim/`.
   (~17 s). All need no eye.
 - Debugging: a value knob cannot create an option that was never generated.
   Check where the chain broke first (`docs/DIAGNOSTICS.md`).
+- How well a side plays is worked on in drills, not matches: name the
+  behaviour as an outcome in a set situation, score it with
+  `tools/_keepball.gd` or `tools/_lane_drill.gd`, read single trials
+  (`--trace`, `--draw`), audit the price against the act part by part, change
+  behind a switch (`--exp Class.var=value`, off and bit-identical by default),
+  and confirm in matches last. `docs/DIAGNOSTICS.md`, *The drill lab*.
 - Tests assert the mechanism, not a number downstream of it.
 - Docs describe the current state in plain words. History goes in commit
   messages.

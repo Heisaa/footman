@@ -1118,6 +1118,8 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		# him through it, into the lane or out of it.
 		drift = maxf(SimValueField.reaction_of(o) - head, 0.0)
 		at = at + SimConsts.horizontal(o.vel) * drift
+	if lane_intercept:
+		return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift)
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
 	if along <= 0.5 or along >= journey:
@@ -1210,6 +1212,47 @@ static var driven_lane_scale := 1.0
 ## his reaction (`cut_chance`), and from there to the ball without a turn
 ## charged for pace that is taking him the same way. False is the football.
 static var lane_drift := false
+
+
+## Experiment switch: the lane asks the chase's question (`SimChase.intercept_time`)
+## of the planned line -- the earliest station on the ball's road his leg
+## (`SimChase.leg_point`) gets to in time -- rather than the one station at the
+## foot of the perpendicular. The best margin over the road goes through the
+## same logistic. False is the football.
+static var lane_intercept := false
+const LANE_STATIONS := 16
+
+
+static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3,
+		dir: Vector3, length: float, journey: float, bow: float, speed: float, head: float, drift: float) -> float:
+	var rel := SimConsts.horizontal(at - from)
+	var lat_dir := Vector3(-dir.z, 0.0, dir.x)
+	var side: float = rel.dot(lat_dir)
+	# Nobody further off the road than he could cover in the whole journey.
+	if absf(side) > 14.0:
+		return 0.0
+	var reaction := maxf(SimValueField.reaction_of(o) - head, 0.0)
+	var best := -INF
+	for k in LANE_STATIONS:
+		var along := lerpf(0.5, journey, (float(k) + 0.5) / float(LANE_STATIONS))
+		var u := along / length
+		var point := from + dir * along + lat_dir * (-4.0 * bow * u * (1.0 - u))
+		var ball_time := ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 \
+			else along / maxf(length, 0.1)
+		var to := SimConsts.horizontal(at - point)
+		var gap := to.length()
+		var meet := point if gap <= SimConsts.CONTROL_RANGE else point + to / gap * SimConsts.CONTROL_RANGE
+		var opp_time: float
+		if lane_drift:
+			opp_time = drift + _arrive_on_the_move(o, at, meet)
+		else:
+			opp_time = SimValueField.time_to_arrive_from(o, at, meet, reaction)
+		opp_time += facing_cost(ctx, passer, o, at, meet) + float(o.recovery_ticks) * SimConsts.DT
+		best = maxf(best, ball_time - opp_time)
+	var margin := best + lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
+	if margin <= -0.9:
+		return 0.0
+	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / (LANE_TAU * lane_tau_scale))), 0.0, 0.995)
 
 
 static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3) -> float:

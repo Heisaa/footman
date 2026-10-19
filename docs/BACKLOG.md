@@ -289,6 +289,16 @@ and goals are mostly scrambles.
      passer's reading) fires 6-17 times in 100 trials and moved nothing:
      the balls cut out read as open even at the strike. The act and the lane
      part company after the strike, in how the defender goes to it.
+     Asking the chase's own question of the planned line
+     (`SimPassModel.lane_intercept`: the earliest station his leg makes,
+     `SimChase.leg_point`) scored 0.106: no better. Replayed with only the
+     random stream changed (`--replays 6`), the same geometry ends
+     differently with a variance of 0.051, so about two thirds of the price's
+     error is predictable and missed. By feature (`--rows`): with the
+     defender 4-9 m off the line the ball is priced 0.82 and arrives 97%;
+     the lane part reads 0.99 there, and what pulls it down is `space`
+     (0.59-0.70 with nobody near the meeting point) and `struck` (0.79-0.91
+     for a 1.0 passer at 11 m). A sure ball reads as a gamble. Next: why.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

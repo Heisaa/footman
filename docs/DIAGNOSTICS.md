@@ -8,6 +8,57 @@ to something visible is measuring for its own sake.
 normalised per 90. Do not pass `--reduced` when measuring decision cadence: that
 tier strides the layer being measured.
 
+## The drill lab: start here for anything about how well a side plays
+
+Whole matches are the wrong first instrument for a mechanism. A change is
+diluted across thousands of interacting decisions, and bugs a man can see in
+one second -- a receiver jogging beside a ball he cannot reach, a man running
+past his own touch, a free pass priced as a gamble -- survive months of match
+statistics. Set a small situation, run it many times, score it in seconds,
+read single trials, then go back to a match only to confirm.
+
+The method, in order:
+
+1. **Name the behaviour as an outcome in a set situation.** "A 1.0 side keeps
+   the ball against 0.6 in a 3v1"; "a pass priced 0.9 arrives nine times in
+   ten". Skill is defined by these, not by a match figure.
+2. **Score it in a drill**, 100 trials in about a minute:
+   - `tools/_keepball.gd` -- rondo, 4v2, 3v1, 3v2; kept to the clock or not,
+     and how each loss went (our last act > their winning one).
+   - `tools/_lane_drill.gd` -- passer, receiver, one defender: the price of
+     the ball against who touched it. `--random N` scores the price by Brier
+     over drawn geometry; `--replays K` measures the noise no price can see
+     (the floor to aim at); `--rows` dumps each ball with the situation as
+     the passer chose it, for residuals by feature.
+3. **Read single trials before changing anything.** `--trace N` prints the
+   touches, every decision with its candidates, and the receiver's gates;
+   `--draw N` writes the trial as a contact sheet (`tools/board.gd`);
+   `_lane_drill.gd --why` prints the race per ball. Most findings came from
+   one trace, not a table.
+4. **Audit the price against the act, part by part.** The decision layer
+   prices each option with the models that resolve it (`docs/INVARIANTS.md`);
+   when a ball priced 0.8 arrives 97% of the time, find which part said
+   "maybe" (`SimDecision.cand_parts`: space, in time, lane, control, struck)
+   and why. A sure ball must read as sure before a good side can be made to
+   trust it.
+5. **Change behind a switch.** A `static var` on the class, off by default and
+   bit-identical when off (compare `SimTelemetry.digest` on two seeds before
+   and after). Flip it from the command line with `--exp Class.var=value,...`
+   (`tools/experiments.gd`), which `diagnose`, `replay`, `view3d` and the
+   probes take. Record each switch's numbers in `docs/BACKLOG.md`, worked or
+   not.
+6. **Confirm in matches last**, at the default clock: `tools/_quality_probe.gd`
+   (passes a *controlled* spell, completion by kind, how spells end) over eight
+   seeds of 30 minutes, then a clip (`./run.sh clip ... --exp ...`) for the
+   owner's eye.
+
+What made the engine hard to move is that its terms were each calibrated
+alone against match figures and disagree with each other: the hold, the pass
+and the carry are priced by different rules, and several parts of the price
+are each a little pessimistic, so a sure ball reads 0.8. Prefer one shared
+model over a new term on one option: every term added to one option's price
+has so far unbalanced it against the others.
+
 ## Checks that need no eye
 
 - **`./run.sh scenario --checks`** (~50 s): every scenario and drill, 8 fixed
