@@ -19,6 +19,7 @@ const FOLLOW_TICKS := 360
 
 var _rows: Array[Dictionary] = []
 var _quality := 0.6
+var _away := -1.0
 ## "press,block": the home plan and the away one, swapped on even seeds.
 var _plans := ""
 ## Received balls being followed for `AFTER_TICKS`: still ours, and how not.
@@ -42,8 +43,11 @@ func _initialize() -> void:
 				for s in args[i + 1].split(","):
 					seeds.append(int(s))
 			"--minutes": minutes = float(args[i + 1])
+			"--exp": ToolExperiments.apply(args[i + 1])
 			"--errand": SimReceiving.errand_on = args[i + 1] != "off"
 			"--plans": _plans = args[i + 1]
+			"--noise": SimStrikeModel.noise_scale = float(args[i + 1])
+			"--away": _away = float(args[i + 1])
 	for sd in seeds:
 		_run(int(sd), minutes)
 	_summary()
@@ -55,7 +59,7 @@ func _run(sd: int, minutes: float) -> void:
 	opts.seed_value = sd
 	opts.minutes = minutes
 	opts.home_quality = _quality
-	opts.away_quality = _quality
+	opts.away_quality = _quality if _away < 0.0 else _away
 	if _plans != "":
 		var names := _plans.split(",")
 		opts.home_tactics = SimTactics.by_name(names[0] if sd % 2 == 1 else names[1])

@@ -21,6 +21,8 @@ var ft_layoff := 0
 ## Balls that ran into a body that did not choose to play them
 ## (`SimTouch.body_contact`).
 var deflections := 0
+## Balls through a man's legs (`SimLegs`, an experiment).
+var nutmegs := 0
 var foot_strikes := 0
 var foot_off_foot := 0
 var foot_cost_sum := 0.0

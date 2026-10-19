@@ -6,6 +6,11 @@ extends RefCounted
 # --- Error model ------------------------------------------------------------
 
 
+## Experiment switch: every strike's aim and weight error scaled by this, in
+## the ball struck and in the price alike. 1 is the football.
+static var noise_scale := 1.0
+
+
 ## Angular error, in radians, for an action. Every source of difficulty in the
 ## game funnels through this function.
 ##
@@ -37,7 +42,7 @@ static func aim_sigma(ctx: SimContext, player: SimPlayer, skill: float, distance
 	sigma *= lerpf(1.25, 0.9, player.attrs.composure)
 	sigma *= body_penalty(player, dir)
 	sigma /= maxf(player.fatigue_factor(), 0.5)
-	return sigma
+	return sigma * noise_scale
 
 
 ## How much having to play the ball away from the way the body is pointing
@@ -424,7 +429,7 @@ static func facing_control(player: SimPlayer, dir: Vector3) -> float:
 
 ## Multiplicative weight error on a struck ball.
 static func weight_sigma(player: SimPlayer, skill: float) -> float:
-	return lerpf(0.19, 0.055, clampf((skill + player.attrs.technique) * 0.5, 0.0, 1.0))
+	return lerpf(0.19, 0.055, clampf((skill + player.attrs.technique) * 0.5, 0.0, 1.0)) * noise_scale
 
 
 ## The base aim error of each strike, in one place, because the model and the

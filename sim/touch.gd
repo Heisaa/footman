@@ -449,6 +449,28 @@ const WINDUP_AIR_TO := 45.0
 static func windup_for(kind: int, distance: float, power: float, first_time: bool) -> float:
 	if first_time:
 		return 0.0
+	if quick_release > 0.0:
+		return _windup_raw(kind, distance, power) * _release_scale
+	return _windup_raw(kind, distance, power)
+
+
+## Experiment switch: a better striker of the ball gets it away quicker -- the
+## wind-up shortened by `quick_release` times his skill, for the man whose
+## decision this is (`set_releaser`, called as his decision begins and as his
+## strike is wound up, so the price and the act read one number). 0 is the
+## football.
+static var quick_release := 0.0
+static var _release_scale := 1.0
+
+
+static func set_releaser(player: SimPlayer) -> void:
+	if quick_release <= 0.0:
+		return
+	var skill := clampf((player.attrs.passing + player.attrs.technique) * 0.5, 0.0, 1.0)
+	_release_scale = 1.0 - quick_release * skill
+
+
+static func _windup_raw(kind: int, distance: float, power: float) -> float:
 	match kind:
 		SimTelemetry.Touch.SHOT:
 			return lerpf(WINDUP_SHOT_SOFT, WINDUP_SHOT_HARD, clampf(power, 0.0, 1.0))
@@ -1091,6 +1113,12 @@ const BODY_GRACE := 0.25
 const BODY_MIN_SPEED := 1.0
 
 
+## Experiment switch: the ball does not come off the body of the man a pass
+## was played to, nor of a teammate a carry runs into; the contact rules own
+## both. False is the football.
+static var own_body_controls := false
+
+
 static func body_contact(ctx: SimContext) -> void:
 	var ball := ctx.ball
 	if ball.last_touch_tick == ctx.tick_index or SimKeeper.ball_in_hands(ctx):
@@ -1131,6 +1159,9 @@ static func body_contact(ctx: SimContext) -> void:
 			continue
 		if ball.pos.y > tall or ball.pos.y + step.y > tall:
 			continue
+		if own_body_controls and p.team == ball.last_touch_team and (p.id == ball.intended_target
+				or ball.last_touch_kind == SimTelemetry.Touch.DRIBBLE):
+			continue
 		# The closest the ball's path this tick comes to him.
 		var rel := SimConsts.horizontal(p.pos - ball.pos)
 		var along := 0.0
@@ -1139,6 +1170,11 @@ static func body_contact(ctx: SimContext) -> void:
 			along = clampf(rel.dot(flat) / len_sq, 0.0, 1.0)
 		var gap := SimConsts.horizontal_length(ball.pos + flat * along - p.pos)
 		if gap > BODY_RADIUS + SimConsts.BALL_RADIUS or along > nearest:
+			continue
+		if p.team != ball.last_touch_team and SimLegs.through(p, ball.pos + flat * along, ball.vel):
+			if p.nutmeg_until < ctx.tick_index:
+				ctx.tallies.touch.nutmegs += 1
+			p.nutmeg_until = ctx.tick_index + int(SimLegs.THROUGH_LOST * float(SimConsts.TICK_HZ))
 			continue
 		# The ball coming into him, on its own pace. A man running onto a
 		# ball is chasing it, which the touch model owns: counted on the

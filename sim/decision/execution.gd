@@ -137,6 +137,7 @@ const STRIKE_CARRY := 2.0
 ## The seconds of wind-up this candidate takes, or 0 for a strike that goes at
 ## once. `SimTouch.windup_for` is the one function; this maps the candidate onto it.
 static func windup_of(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
+	SimTouch.set_releaser(player)
 	var ft := bool(c.get("first_time", false))
 	var from := ctx.ball.pos
 	match int(c["action"]):

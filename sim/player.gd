@@ -265,6 +265,11 @@ var struck_windup := 0.0
 ## rushed: `SimStrikeModel.aim_sigma` and `strike_scale` read it while
 ## `SimExecution.fire` holds it, and it is zero otherwise.
 var rushed := 0.0
+## The stride, 0 to 1 over a full cycle of two steps (`SimLegs`). Advanced
+## only while `SimLegs.enabled`.
+var gait := 0.0
+## The tick until which a ball that went through his legs is not his (`SimLegs`).
+var nutmeg_until := -1
 ## On the floor: sliding, or down after a slide, a dive or a fall. The soft
 ## separation (`SimMatch._separate_players`) does not push him -- the men
 ## standing over him step round -- because it did, and the owner watched a

@@ -171,6 +171,12 @@ const CUSHION_BEST := 0.8
 ## A damping impulse opposing the incoming ball. What is left over is the loose
 ## ball -- and a large share of the game's drama comes from here, so it is never
 ## clamped away.
+## Experiment switch: the touch carries part of his own run with it -- the
+## foot is moving with him -- so a man taking it at pace sets it where he will
+## be rather than where he was. False is the football.
+static var touch_with_run := false
+
+
 static func first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> void:
 	_resolve_first_touch(ctx, player, intent_dir)
 	var incoming := ctx.ball.vel
@@ -237,6 +243,8 @@ static func first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3)
 	var vel := horiz.lerp(dir * horiz.length(), quality)
 	vel.y = kept.y
 	vel += dir * settle
+	if touch_with_run:
+		vel += SimConsts.horizontal(player.vel) * lerpf(0.3, 0.85, quality)
 	vel.y = minf(vel.y * 0.35, 2.0)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.first_touch, 2.0, 0.16, dir)
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, 0.14, 0.0)

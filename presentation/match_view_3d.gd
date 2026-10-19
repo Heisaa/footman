@@ -352,6 +352,11 @@ var _speed_step := 3
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	# Experiment switches on `sim/` statics, as `./run.sh diagnose --exp` takes
+	# them (`tools/experiments.gd`), so a flipped switch can be watched.
+	var exp_at := args.find("--exp")
+	if exp_at >= 0 and exp_at + 1 < args.size():
+		ToolExperiments.apply(args[exp_at + 1])
 	if args.has("--study"):
 		_study = true
 		_scenario = SimScenarios.plant_pass()

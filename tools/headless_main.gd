@@ -42,6 +42,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var command := args[0] if args.size() > 0 else "match"
 	var flags := _parse_flags(args)
+	ToolExperiments.apply(flags.get("exp", ""))
 
 	match command:
 		"match":

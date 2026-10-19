@@ -45,7 +45,15 @@ static func arrival_pace(ctx: SimContext, distance: float, team: int) -> float:
 	# slope is what the earlier change was about -- a long ball outrunning the men
 	# -- so the slope stays where it was put and the floor under it moves:
 	# 4.2 + 0.19 d puts ten metres at 6.1 m/s and about a second, twenty at 8.0.
-	return clampf(4.2 + distance * 0.19, 4.2, 12.0) * lerpf(0.9, 1.2, SimTempo.tempo_of(ctx, team))
+	var crisp := 1.0
+	if pace_skill != 0.0:
+		crisp = maxf(1.0 + pace_skill * (SimPossessionValue.team_skill(ctx, team) - 0.6) / 0.4, 0.5)
+	return clampf(4.2 + distance * 0.19, 4.2, 12.0) * lerpf(0.9, 1.2, SimTempo.tempo_of(ctx, team)) * crisp
+
+
+## Experiment switch: a side that can pass and take it plays the ball firmer,
+## `1 + pace_skill * (skill - 0.6) / 0.4` on the arrival pace. 0 is the football.
+static var pace_skill := 0.0
 
 
 ## What share of the receiver's top speed a ball in behind should still be doing
@@ -1087,7 +1095,7 @@ static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3) -> 
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = clampf(rel.dot(dir), 0.0, SimConsts.CONTROL_RANGE)
 	var closest := from + dir * along
-	if SimConsts.horizontal_length(at - closest) > SimConsts.CONTROL_RANGE:
+	if SimConsts.horizontal_length(at - closest) > SimConsts.CONTROL_RANGE * SimLegs.reach(o, closest):
 		return 0.0
 	var face := SimConsts.horizontal(o.heading_dir())
 	if face.length_squared() > 1e-6 and not _bearing_in_arc(face, at, closest):
@@ -1164,7 +1172,7 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 	var gap := toward.length()
 	var meet := point
 	if gap > 1e-3:
-		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE, gap)
+		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE * SimLegs.reach(o, point, ball_time), gap)
 	var opp_time := SimValueField.time_to_arrive_from(o, at, meet,
 		maxf(SimValueField.reaction_of(o) - head, 0.0))
 	opp_time += facing_cost(ctx, passer, o, at, meet)

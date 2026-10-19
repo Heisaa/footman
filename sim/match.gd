@@ -163,6 +163,8 @@ func tick() -> void:
 	for p in ctx.players:
 		if p.on_pitch:
 			p.locomote(dt)
+	if SimLegs.enabled:
+		SimLegs.advance(ctx, dt)
 	_separate_players()
 
 	if ctx.in_play:
@@ -206,6 +208,8 @@ func _tick_profiled(dt: float) -> void:
 	for p in ctx.players:
 		if p.on_pitch:
 			p.locomote(dt)
+	if SimLegs.enabled:
+		SimLegs.advance(ctx, dt)
 	t = _stage("locomotion", t)
 	_separate_players()
 	t = _stage("separation", t)

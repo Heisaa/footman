@@ -144,6 +144,120 @@ and goals are mostly scrambles.
    softmax, and a higher success floor (it cut the final ball). Next: the
    through ball's price (`pass_success` on `into_space` balls), then
    `DAMP_PASSES` off; or the rushed strike in the strike.
+   **Overshoot, then degrade** (2026-10-19): the aim is a good side that
+   almost never gives the ball away, made worse afterwards. Measured with
+   `tools/_quality_probe.gd` (passes a *controlled* spell, eight seeds of 30
+   minutes, 1.0 v 0.6 unless said), switches set with `--exp
+   Class.var=value` (`tools/experiments.gd`; `diagnose`, `replay`,
+   `view3d` and the probes take it). Every switch is off, and off is
+   bit-identical to the engine.
+   - Execution is not the ceiling: `SimStrikeModel.noise_scale` 0 (no aim
+     or weight error for anyone) moved the 1.0 side's ground passes 79% to
+     82% and its spell length not at all (2.60 against 2.49 on the stack
+     below).
+   - The price is wrong both ways, and both push the same way
+     (`_reception_probe`, chosen balls): ground passes said 0.51 arrived
+     0.78, said 0.71 arrived 0.90; through balls said 0.48-0.65 arrived
+     0.30-0.43. 21% of the 1.0 side's passes were through balls. The
+     under-priced ground ball is mostly `DAMP_PASSES`: after his controlling
+     touch a man's 0.95 pass reads 0.58, he carries for half a second, and
+     the presser arrives (`replay --seed 5 --tick 1562 --home 1.0 --away
+     0.6`). `SimDecision.prepare_skill` spares the better-prepared man the
+     beat instead; it did no better than the switch off.
+   - The ball comes off our own bodies about once in two deflections
+     (`tools/_deflection_probe.gd`): a carry into a teammate, or a pass off
+     the man it was for. `SimTouch.own_body_controls` hands both to the
+     contact rules; the own-side ricochets go to zero.
+   - Stack A: `DAMP_PASSES` off, `own_body_controls`, through balls priced
+     at 0.7 (`SimDecision.through_scale`). Then the ball handed over made
+     dearer, alone (`SimPossessionValue.turnover_scale`) or with having it
+     (`value_scale`). Passes a controlled spell, base / A / A+value 4 /
+     A+turnover 4: 1.0 v 1.0 1.9 / - / 3.35 / 4.0; 1.0 v 0.6, the 1.0
+     side 1.74 / 2.14 / 3.20 / -, the 0.6 side 1.82 / 2.04 / 2.36 / -. 5+
+     pass spells 1.0 v 1.0 9% to 29%; completion 71% to 81%. Possession
+     now separates by quality. Spells still last 6-7 s whatever the switch.
+   - What it costs: shots and goals. 1.0 v 1.0 goals 4.1 to 2.2-2.6 a
+     match, 0.6 v 0.6 3.75 to 0.4 (A+value 4); shots exempt from the
+     turnover price did not bring them back. The patient side keeps it and
+     does not get through: the man on the ball has a 0.85 pass in 70% of
+     decisions, and 1.7 teammates within 15 m. Next is penetration, which
+     is movement, not a price.
+   - Tried and no better: a cooler ground-ball fail (`ground_fail_scale`),
+     possession worth more to a better side (`value_skill`: a weaker side's
+     ball is then cheap to give away), firmer passes from a better side
+     (`SimPassModel.pace_skill`, +0.1 passes a spell).
+   - The owner watched C (A + value 4) and D (A + turnover 4), seed 2, 1.0 v
+     1.0: C reads calm and intentional, D pinball -- afraid to lose it, and
+     unable to see that the man it is given to is about to lose it. Which is
+     the model's: `receiver_time` reaches only the ball's worth, through his
+     touch (`receiver_touch`, at most 28%). Measured
+     (`tools/_follow_loss_probe.gd`): a ball that reaches a man with no time
+     is lost inside 2 s about 38% of the time, under half a second 30%,
+     under one 22%; almost no pass reaches a man with more than 1.5 s.
+     Charged on the pass (`SimDecision.follow_scale`), passes a spell fell
+     3.35 to 1.9 on C: every pass paid it and the hold and the carry did
+     not, so he kept it. Charged only beyond what keeping it costs him
+     (`follow_relative`), 2.5. Each term added to one option's one-step
+     price leaves the others unbalanced.
+   - Two ways on from here. A state value: what having the ball at a point
+     *with this much time* is worth, read the same by every option -- the
+     pass at the receiver's arrival, the carry where it ends, the hold
+     where he is when it does. And the owner's (2026-10-19): define skill
+     as outcomes in set situations -- a few men, one geometry, many trials
+     on the scenario bench -- and iterate on one until a 1.0 side does what
+     we want before going back to whole matches.
+   - **The keep-ball lab** (`tools/_keepball.gd`): `rondo` (5v2) and three
+     open drills in midfield (4v2, 3v1, 3v2), nobody else on but the keepers,
+     ours 1.0 against theirs 0.6, kept to 12 s or not; 100 trials in about
+     a minute. `--trace N` prints trial N's touches, decisions and the
+     receiver's gates; `--draw N` writes it as a contact sheet
+     (`tools/board.gd`). Kept, base: rondo 15%, 4v2 20%, 3v1 27%, 3v2 12%.
+     The attackers are not told it is keep-ball, so they also attack.
+     Found by it, each a switch:
+     - A ball led along a run (`receive_through`) has him make for a step
+       past its point along *his* run. Across the ball's road that target
+       is a metre or two beside it, and he jogs alongside a ball he cannot
+       reach; on a ball that dies at its point he waits three metres beyond
+       it. `SimReceiving.no_through` meets every ground ball where `meet`
+       meets a ball to feet: 3v1 22% to 48%. (`through_on_road`,
+       `through_paced`, `early`: worse.)
+     - A man taking a ball at a sprint sets it where he wants to go, not
+       where he will be, and runs on past it; a second later it is behind
+       him and theirs. `SimReceive.touch_with_run` carries part of his own
+       velocity into the touch: 3v1 48% to 58%.
+     - A free receiver plays a 0.64 ball first time because the hold is
+       priced as the best option a moment later, and all of them were poor;
+       having the ball, free, was worth nothing. `SimDecision.hold_keeps`
+       floors it at the ball's own worth: 3v2 19% to 30%, the rest flat.
+     - Contest weights (`SimDuel.duel_sharpness`) and a body screening the
+       ball (`body_blocks`) moved nothing: the drill's losses after a touch
+       were the defender alone in reach of a ball the touch left loose, not
+       contests.
+     Stack G (C + `onward_scale` 1 + `no_through` + `touch_with_run`), 100
+     trials: rondo 39%, 4v2 45%, 3v1 57%, 3v2 19%. In matches it holds C's
+     possession (1.0 v 1.0: 3.4 passes a controlled spell, completion 81%)
+     and gives back goals, 3.75 a match against C's 2.6. Left in the drills:
+     passes cut out or off the lone defender's body.
+   - **Two legs** (`SimLegs`, `enabled`): a stride phase (`SimPlayer.gait`)
+     advanced by the ground covered; a running man's planted foot reaches
+     `PLANTED_REACH` (0.4 m) until it lifts and his free one the whole
+     `CONTROL_RANGE`; a stance width by errand (jockeying, closing, lunging
+     open the feet); and a low ball crossing between open feet front to back
+     goes through (`through`, tallied as `nutmegs`) and is not his for
+     `THROUGH_LOST`. The contact rule, the body and the lane
+     (`cut_chance`, `foot_cut`, at the ball's arrival) read the same legs; the
+     nutmeg is not priced. About 4 nutmegs in 90 match-minutes at 1.0 v 1.0,
+     about one per 100 drill trials. It moved neither the drills nor
+     possession: with a shorter reach the ball meets the body instead
+     (`leg_reach`, the momentum-shaped reach alone, the same).
+   - Quicker release for the better passer (`SimTouch.quick_release`, the
+     wind-up shortened by skill, priced and struck alike): in 3v2 balls off a
+     presser stepping in during the backswing fell 20 to 8 and balls cut out
+     rose 17 to 37. Nothing moved overall. What is left is the lane: which
+     ball is picked and where the defence reads it.
+   `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
+   `tools/_support_probe.gd` counts safe passes a decision;
+   `tools/_pass_death_probe.gd` says where a lost ground ball died.
 4. **Goals, looked at again** (`tools/_goal_story_probe.gd`, thirty matches a
    pairing): scrambles fell from 46% to 35% of goals between 1.0 sides, most of
    it the keeper's throw (13 goals to 1). Worked moves did not rise (9.5%,
