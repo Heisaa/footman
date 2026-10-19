@@ -262,6 +262,9 @@ var receive_struck := -1
 var receive_point := Vector3.INF
 var receive_speed := 0.0
 var receive_through := Vector3.ZERO
+## The pass being received is met on the run through its point whatever
+## `SimReceiving.no_through` says: a through ball (`SimReceiving.through_met`).
+var receive_led := false
 var receive_news := PackedInt32Array()
 ## The tick each side last sprang its offside trap.
 var trap_tick := PackedInt32Array([-100000, -100000])

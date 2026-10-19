@@ -343,6 +343,14 @@ const MARK_PRELUDE := SimConsts.TICK_HZ * 5
 ## the window stays alive and can say how far it has got: a mark late in a match
 ## is a hundred thousand ticks away, and the sim has no way to jump to one.
 const SEEK_BUDGET_MS := 12
+## `--seek-ms N`: the budget for a recorded clip, where a frame's wall time is
+## not the viewer's and a long seek would otherwise be minutes of footage.
+var _seek_budget_ms := SEEK_BUDGET_MS
+## `--mark-speed S`: the speed the run-up to a mark plays at (a `SPEED_LADDER`
+## value), quarter speed unless asked.
+var _mark_speed_step := 1
+## `--play-through`: the mark is not a pause; play carries on past it.
+var _play_through := false
 
 ## Slow motion is worth more than any panel here: most of what looks wrong is two
 ## seconds long at 1x. Stepped through with `[` and `]`.
@@ -357,6 +365,16 @@ func _ready() -> void:
 	var exp_at := args.find("--exp")
 	if exp_at >= 0 and exp_at + 1 < args.size():
 		ToolExperiments.apply(args[exp_at + 1])
+	_play_through = args.has("--play-through")
+	var seek_at := args.find("--seek-ms")
+	if seek_at >= 0 and seek_at + 1 < args.size():
+		_seek_budget_ms = int(args[seek_at + 1])
+	var speed_at := args.find("--mark-speed")
+	if speed_at >= 0 and speed_at + 1 < args.size():
+		var want := float(args[speed_at + 1])
+		for i in SPEED_LADDER.size():
+			if is_equal_approx(float(SPEED_LADDER[i]), want):
+				_mark_speed_step = i
 	if args.has("--study"):
 		_study = true
 		_scenario = SimScenarios.plant_pass()
@@ -491,6 +509,9 @@ func _ready() -> void:
 	_pitch = SimRunner.pitch_for(_match_options(match_seed))
 	_build_world()
 	_start_match(match_seed)
+	# `--clean`: a bookmark watched without the debug panels, for a clip reel.
+	if args.has("--clean"):
+		_debug = false
 	if _debug:
 		_build_debug()
 	if _mark_tick >= 0:
@@ -1742,7 +1763,7 @@ func _process(delta: float) -> void:
 	if _mark_tick >= 0 and _curr.tick >= _mark_tick:
 		_marked_at = _mark_tick
 		_mark_tick = -1
-		_paused = true
+		_paused = not _play_through
 	# A scenario plays itself out and starts again on the next seed. The quality
 	# ladder is deliberately not walked: the situation is the variable being
 	# watched, and changing the squads under it every repeat would be a second.
@@ -2258,7 +2279,7 @@ func _load_bookmark(arg: String) -> void:
 
 ## Fast-forwards toward the mark, a frame's worth at a time.
 func _run_seek() -> void:
-	var deadline := Time.get_ticks_msec() + SEEK_BUDGET_MS
+	var deadline := Time.get_ticks_msec() + _seek_budget_ms
 	while _match.ctx.tick_index < _seek_target and not _match.finished:
 		_prev.copy_from(_curr)
 		_match.tick()
@@ -2267,10 +2288,13 @@ func _run_seek() -> void:
 		if Time.get_ticks_msec() >= deadline:
 			return
 	_seek_target = -1
+	# For a recorded clip (`tools/reel.sh`): the frame the run-up starts on.
+	if not _seek_is_rewind:
+		print("run-up from frame %d" % Engine.get_frames_drawn())
 	# Quarter speed for the run-up to a mark. A rewind is not a run-up: the owner
 	# has just been watching at some speed and wants the same football back.
 	if not _seek_is_rewind:
-		_set_speed(1)
+		_set_speed(_mark_speed_step)
 	elif _overlay != null and _pin_held >= 0:
 		_overlay.pinned = _pin_held
 	_seek_is_rewind = false

@@ -173,8 +173,8 @@ const KEEPER_SAVE_URGENT := 0.7
 const KEEPER_REACH_URGENT := 0.75
 
 
-func shot_appetite() -> float:
-	return lerpf(1.0, SHOT_APPETITE_URGENT, urgency())
+func shot_appetite(distance: float = NAN) -> float:
+	return lerpf(1.0, SHOT_APPETITE_URGENT, _fit(distance))
 
 
 ## The appetite a shot of this quality earns. `quality` is expected goals, on the
@@ -190,7 +190,7 @@ func shot_appetite() -> float:
 static var appetite_off := false
 
 
-func shot_appetite_at(quality: float) -> float:
+func shot_appetite_at(quality: float, distance: float = NAN) -> float:
 	if appetite_off:
 		return 1.0
 	# Squared, because the ramp scales both sides of the question. The shot he
@@ -199,19 +199,41 @@ func shot_appetite_at(quality: float) -> float:
 	# is how fast it rises between the two. Measured on `1v1-clear`, a linear
 	# ramp moved the shot in by a metre and moving the knee out made it worse.
 	var share := clampf(quality / SHOT_APPETITE_KNEE, 0.0, 1.0)
-	return lerpf(1.0, shot_appetite(), share * share)
+	return lerpf(1.0, shot_appetite(distance), share * share)
 
 
-func shot_sigma_scale() -> float:
-	return lerpf(1.0, SHOT_SIGMA_URGENT, urgency())
+## Experiment switch: the fit by range. Flat, the straighter strike and the
+## weaker keeper are paid on every shot, so a strike from thirty metres is
+## worth what the format meant a chance in the box to be worth, and priced
+## off the act (`SimShotOptions.shot_from_act`) the long shot is taken; the
+## appetite then pays it again, in full on anything over its knee. On, all
+## four are paid in full on a shot struck from `fit_near` or closer, in
+## proportion out to `fit_far`, and not at all beyond: the format's goals
+## come from its chances, and a strike from distance is the real-time
+## engine's. `distance` is from where the ball is struck to the goal; NAN
+## (a caller that does not know it) pays the fit in full, as before. On since
+## 2026-10-19; false is the flat fit.
+static var fit_by_range := true
+static var fit_near := 16.0
+static var fit_far := 30.0
 
 
-func keeper_save_scale() -> float:
-	return lerpf(1.0, KEEPER_SAVE_URGENT, urgency())
+func _fit(distance: float) -> float:
+	if not fit_by_range or is_nan(distance):
+		return urgency()
+	return urgency() * clampf((fit_far - distance) / maxf(fit_far - fit_near, 0.01), 0.0, 1.0)
 
 
-func keeper_reach_scale() -> float:
-	return lerpf(1.0, KEEPER_REACH_URGENT, urgency())
+func shot_sigma_scale(distance: float = NAN) -> float:
+	return lerpf(1.0, SHOT_SIGMA_URGENT, _fit(distance))
+
+
+func keeper_save_scale(distance: float = NAN) -> float:
+	return lerpf(1.0, KEEPER_SAVE_URGENT, _fit(distance))
+
+
+func keeper_reach_scale(distance: float = NAN) -> float:
+	return lerpf(1.0, KEEPER_REACH_URGENT, _fit(distance))
 
 
 ## Recording the positional trace costs memory and time; batch runs turn it off.

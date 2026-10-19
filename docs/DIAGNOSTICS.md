@@ -25,6 +25,16 @@ The method, in order:
 2. **Score it in a drill**, 100 trials in about a minute:
    - `tools/_keepball.gd` -- rondo, 4v2, 3v1, 3v2; kept to the clock or not,
      and how each loss went (our last act > their winning one).
+   - `tools/_attack.gd` -- the final third (2v1 to 4v3, the 1v1s, shot-edge,
+     pocket, through-ball, cut-back): how each move ended, the shot's price
+     against what it scored, how far out it was struck, and two tables over
+     every row: shots by range with the price's parts against the act's
+     (bodies, on target, keeper beaten), and every pass's price against
+     arrival. `--trace N --row NAME`, `--draw N`.
+   - `tools/_through_drill.gd` -- a passer, a runner on the shoulder of two
+     centre-backs, their keeper, the geometry drawn per trial: the through
+     ball the engine offers, price and parts against who touched it first.
+     `--json` dumps each ball for residuals by part and feature.
    - `tools/_lane_drill.gd` -- passer, receiver, one defender: the price of
      the ball against who touched it. `--random N` scores the price by Brier
      over drawn geometry; `--replays K` measures the noise no price can see
@@ -49,8 +59,14 @@ The method, in order:
    not.
 6. **Confirm in matches last**, at the default clock: `tools/_quality_probe.gd`
    (passes a *controlled* spell, completion by kind, how spells end) over eight
-   seeds of 30 minutes, then a clip (`./run.sh clip ... --exp ...`) for the
-   owner's eye.
+   seeds of 30 minutes, then a clip for the owner's eye. A reel of the
+   moments that bear on the question beats the first minute of a match:
+   `tools/_moments.gd --seed N --minutes 90 --bookmarks --exp ...` lists
+   every through ball and shot by tick and bookmarks each under
+   `bookmarks/reel/` (90 minutes, the view's length, or the ticks drift);
+   `tools/reel.sh OUT.mp4 "EXP" "seedN-tT|caption" ...` records each from
+   five seconds before its tick at real speed, without the debug panels,
+   captions it and joins them.
 
 What made the engine hard to move is that its terms were each calibrated
 alone against match figures and disagree with each other: the hold, the pass

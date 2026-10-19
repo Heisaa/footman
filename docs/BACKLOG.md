@@ -387,6 +387,119 @@ and goals are mostly scrambles.
      30 m shot worth taking. Next: the fit by range (the act), then the four
      checks; then `through_scale` out (the through ball priced right); then
      penetration.
+   - **The fit by range** (`SimMatchConfig.fit_by_range`, off; `fit_near` 16
+     m, `fit_far` 30 m): the straighter strike, the weaker keeper and the
+     appetite are paid in full on a shot struck from 16 m or closer, in
+     proportion out to 30 m and not at all beyond. The strike reads its own
+     distance, the keeper the distance it was struck from
+     (`ball.last_touch_pos`), and the price the same through
+     `beaten_chance`; the appetite reads the distance of whatever shot an
+     option is worth (the shot, the carry toward one, the square ball). In
+     the attack drill (`tools/_attack.gd`, 60 trials a row, all rows) shots
+     from 24 m or further fell from 259 of 431 to 88 of 334, and goals
+     25% to 18% of trials. 90-minute matches at 1.0 v 0.6, seeds 2 and 3
+     (`tools/_moments.gd`): shots 23 and 23 to 9 and 7, from 22 m or
+     further 17 and 17 to 3 and 2, goals 5 and 11 to 2 and 2. The
+     compressed match's goals were coming from long shots.
+     - The price against the act by range (`_attack.gd`'s table, the fit
+       on): close in, on target said 0.93 and did 0.77-0.88; past 28 m the
+       bodies said 0.85 got through and 0.59 did; the keeper beaten at 20-24
+       m said 0.26 and did 0.48.
+     - `take-on` still fails, and not on range: the wide man's square ball
+       into the box reads gain 3.17 (`square_xg` times the appetite's 5.7)
+       at a success of 0.37, so it beats the knock past the full-back every
+       time. `SimMatchConfig.appetite_off` on top brings `take-on` back
+       (25%) and costs `1v1-chased` its shot (100% to 38%; in the attack
+       drill goals 37% to 13%): a 21 m shot priced 0.2 loses to keeping the
+       ball, and the keeper 6-8 m off his line prices the carry in at
+       0.13-0.24, so he creeps sideways. Appetite on or off is the owner's.
+   - **The through ball's receive** (`tools/_through_drill.gd`: a passer, a
+     runner on the shoulder of two centre-backs, their keeper; the geometry
+     drawn per trial; the through ball the engine offers, price against who
+     touched it first). Priced 0.02 on average, arrived 44%, Brier 0.369
+     against 0.246 for the base rate, and 16% ran out of play. One trace
+     (trial 7) is the fault: `SimReceiving.announce` takes ground passes
+     only, so a man not already on a run in behind takes a through ball as
+     a loose ball, and the chase stops him to meet a ball struck at his pace
+     to a point 13 m past him; it goes by him a metre away at 16 m/s.
+     `SimReceiving.through_met` (off) announces it and has him meet it on
+     the run at its point: out of play 64 to 7 in 400, arrived 51%, and the
+     price gained resolution -- said 0.47 arrived 96%, a lane over 0.9
+     arrived 100%. The ball is under-priced, not over-priced: the match
+     figure behind `through_scale` (said 0.48-0.65, arrived 0.30-0.43) was
+     this act failing.
+     - `SimPassModel.through_struck` (off) prices its strike as a ball to
+       feet, the length a stride either way: `struck` read 0.74 on balls
+       that all arrived, now 1.00. Brier 0.380 to 0.352.
+     - Left: `lane` is too sharp at the bottom (read 0.01 arrives 25%, 0.19
+       arrives 42%) and `space` adds nothing beside it (Brier of `lane`
+       alone 0.231, `space` alone 0.230, the product 0.293, `sqrt` of the
+       product 0.213). The ball is lost as it passes the centre-backs,
+       0.6-1.6 s after the strike. `lane_intercept`, `lane_body` and
+       `lane_drift` off each moved it a little and none fixed it
+       (`lane_intercept` off: Brier 0.305, but a lane over 0.9 then arrives
+       56%).
+     - With the fit by range, `through_met`, `through_struck` and
+       `through_scale` 1, the scenario checks against stack K
+       (`--against`): `through-ball` played 0% to 88%, the runner found 0%
+       to 75%, `jockey` 38/12% to 88/75%, `cross-pullback` holds, nothing
+       held drops by two standard errors; `take-on` fails (2% at 40
+       trials). Attack drill `through-ball` goals 10% to 32%. Matches:
+       through balls 2 to 7-8 a match at 1.0 v 0.6, about half reach the
+       man. Reels for the owner: `runs/clips/reel-2026-10-19-off.mp4` (the
+       long shots now) and `-on.mp4` (the same seeds, switches on).
+   - **Penetration: the `block` drill** (`tools/_attack.gd --rows block`):
+     six of ours against a settled back four 18 m out and two holding
+     midfielders, the ball with a midfielder 35 m out. Scored on shots and a
+     man in behind (a touch of ours, before any shot, by a man deeper than
+     every outfield player of theirs), with the share of ticks a man of ours
+     is on a run in behind and, by role, what beat the run when it was on
+     his list (`SimOffBall.choice_probe`). Stack K: the carrier shoots at
+     once from 30 m (51 of 58 shots from 22 m or further, 55% blocked), a
+     man in behind in 1 of 60. With the fit by range and the through-ball
+     switches: 27 shots, 8 long, a man in behind 7 of 60, lost 53% -- a
+     U round the block and then a 0.25 ball into the box the appetite
+     prices at 3.1 goals.
+     - A man of ours is on a run in behind 1% of ticks. When it is on the
+       striker's list it scores 0.051 against holding his station's 0.070
+       and the box run wins 37-40 times in 43; on a wide man's 0.007
+       against 0.072, and he holds width. Holding, showing, drifting and
+       width are scored by `value_of`, which carries the possession value
+       `value_scale` 4 made four times larger; the run in behind and the
+       box run are threat alone. `SimOffBall.behind_kept` (off) adds the
+       possession at the point to the run in behind: the striker's run
+       0.078 against 0.070, 4% of ticks on a run, outcomes unmoved.
+     - The box run with the ball 35 m out centrally is the striker's
+       default, and `BOX_EASE` holds it 6 m short while the ball is on the
+       floor -- at the line. The run in behind, too, holds onside at the
+       line until the pass is agreed. So a man gets in behind only when the
+       carrier picks the through ball, and its lane is too sharp at the
+       bottom (the through-ball drill above). Next: the lane at the bottom,
+       then whether the box run wants the ease with no cross coming.
+   - **In matches** (`_quality_probe`, eight seeds of 30 minutes; "on" is
+     the fit by range, `through_met`, `through_struck`, `through_scale` 1;
+     "+b" adds `behind_kept`). 1.0 v 1.0, both sides together: goals a 90
+     4.5 / 2.6 / 4.9, shots 19.8 / 10.1 / 12.7, through balls played 2 /
+     19 / 18 (79% / 61% completed), passes a controlled spell 3.4 / 3.7 /
+     3.4. 1.0 v 0.6, the 1.0 side: goals 4.1 / 2.6 / 3.75, shots 17.2 /
+     11.6 / 15.0, through balls 2 / 16 / 17 (88% / 82%), passes a 90 101 /
+     106 / 131; the 0.6 side's goals 0.75 / 0.38 / 0.75. About a dozen goals
+     a variant, so a goal count moves about 3.5 by chance. The owner
+     watched "on" (`reel-2026-10-19-on.mp4`): the play reads beautiful.
+     Sixteen more seeds (9-24), "on" against "+b": 1.0 v 1.0 goals a 90
+     2.4 / 3.6 (13 / 19 goals), shots 10.5 / 12.7; 1.0 v 0.6 the 1.0 side
+     2.25 / 3.56 (12 / 19), the 0.6 side 0.38 / 0.19. Over all 24 seeds,
+     39 goals against 61, about two standard errors. Keep-ball drills
+     unmoved (rondo 48%, 4v2 42%, 3v1 55/58%, 3v2 28%); scenario checks
+     the same as "on"; the `block` drill at 100 trials unmoved (a man in
+     behind 9 / 8): the box run still wins the striker's choice 95 times
+     in 111. Where the extra goals come from in matches is not yet read.
+   - **Stack L applied, 2026-10-19**, after the owner watched
+     `reel-2026-10-19-onb.mp4`: `fit_by_range`, `through_met`,
+     `through_struck`, `behind_kept` on and `through_scale` 1. Goldens
+     recorded; scenario checks saved to `runs/stack-l.json` for `--against`.
+     Held checks failing: `take-on` (the appetite) and `2v1` "draws the
+     defender" at 8 trials.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

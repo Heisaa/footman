@@ -181,6 +181,10 @@ usage: ./run.sh <command> [args]
       [view3d args]           1152x648, runs/clips/<time>.mp4. The rest goes to
                             the view: --from-bookmark seed7-t34210, --seed N,
                             --animation-study --group 11, --scenario NAME.
+                            For a bookmark in a clip: --clean (no panels),
+                            --play-through (no pause at the mark),
+                            --mark-speed 1 (the run-up's speed), --seek-ms N
+                            (seek faster); tools/reel.sh uses all four.
                             Software GL renders about 16 frames a second, so
                             a clip takes about twice its own length. Needs
                             ffmpeg.
@@ -487,7 +491,7 @@ case "$cmd" in
 		"${display[@]}" "$GODOT" --rendering-driver opengl3 \
 			--write-movie "$avi" --fixed-fps "$fps" --quit-after "$frames" \
 			res://presentation/match_3d.tscn -- --windowed 1152x648 ${rest+"${rest[@]}"} 2>&1 \
-			| grep -E 'render time|scenario|kick-off' || true
+			| grep -E 'render time|scenario|kick-off|run-up from' || true
 		[ -s "$avi" ] || { echo "no frames were written" >&2; exit 1; }
 		scale=()
 		[ -z "$size" ] || scale=(-vf "scale=${size/x/:}")

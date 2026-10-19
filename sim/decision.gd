@@ -433,11 +433,11 @@ static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3) -
 	return best
 
 
-## Scales on the price as the score reads it. `through_scale` at 0.7 since
-## 2026-10-19 is a stopgap for a through ball priced above what it does
-## (said 0.48-0.65, arrived 0.30-0.43); the fix belongs in `pass_success`'s
-## into-space branch. 1 is the price unscaled.
-static var through_scale := 0.7
+## Scales on the price as the score reads it. `through_scale` is 1, the price
+## unscaled: the 0.7 it held for a day covered a through ball that arrived
+## 0.30-0.43 at a price of 0.48-0.65, which was the receive failing
+## (`SimReceiving.through_met`), not the price.
+static var through_scale := 1.0
 static var ground_fail_scale := 1.0
 static var _scores := PackedFloat32Array()
 static var _weights := PackedFloat32Array()
@@ -686,8 +686,9 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## priced above what it did and `1v1-chased` stopped shooting undamped. Off
 ## since 2026-10-19: the shot is priced off the act
 ## (`SimShotOptions.shot_from_act`) and `1v1-chased` shoots again, and the
-## through ball is held down by `through_scale` (`docs/BACKLOG.md`,
-## Management 3). The shot keeps its beat; this is the passes'.
+## through ball is met on the run (`SimReceiving.through_met`,
+## `docs/BACKLOG.md`, Management 3). The shot keeps its beat; this is the
+## passes'.
 static var DAMP_PASSES := false
 const PREPARE_SECONDS := 0.8
 ## Experiment switch: the share of `PREPARE_SECONDS` the best-prepared man is

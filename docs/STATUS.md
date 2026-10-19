@@ -31,8 +31,15 @@ matters.
   (`onward_scale`), the receiver meets a led ball on its road and takes it
   in his stride, the lane has bodies and reads the presser's run and the
   chase's intercept, the lofted ball has a lane, and the shot is priced off
-  this engine's strike and keeper. `through_scale` 0.7 is a stopgap. Each is
-  a switch (`--exp Class.var=value` turns one back).
+  this engine's strike and keeper. Stack L is on with it (2026-10-19, the
+  owner watched it): the compressed match's scoring fit is paid by range
+  (`SimMatchConfig.fit_by_range`), the through ball is met on the run
+  (`SimReceiving.through_met`) and its strike priced as a ball to feet
+  (`SimPassModel.through_struck`), `through_scale` is 1, and the run in
+  behind is scored with the ball's worth there like every other off-ball
+  option (`SimOffBall.behind_kept`). Each is a switch (`--exp
+  Class.var=value` turns one back). Next is penetration (the `block` drill)
+  and the keeper's timing.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh
@@ -47,17 +54,20 @@ Four full matches at `clock_rate` 10, 2026-09-26 (`tools/_tempo_probe.gd`), per
 team: 98 passes at 70% completed, 7.1 shots, 1.5 goals, 1.0 corners; touches by
 third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote.
 
-- **Four held scenario checks dropped with stack K** (2026-10-19):
-  `through-ball` the through ball is played, `take-on` knocks it past him,
-  `cross-pullback` pulls it back, `jockey` the defender jockeys him. The
-  attackers shoot instead, early and from 28-32 m: priced honestly
-  (`SimShotOptions.shot_from_act`), a long shot is good in this engine,
-  because the compressed match's scoring fit (`SimMatchConfig`,
-  `SHOT_SIGMA_URGENT`, the keeper scales) makes every strike straighter and
-  the keeper weaker at every range. Without the honest price the patient
-  side stops shooting (`2v1` a shot 75% to 12%). The fix is in the fit, not
-  the price. `wanted` checks that now hold: `3v2` moves it across the front,
-  `build-up` keeps it, `wall-pass` the one-two.
+- **`take-on` fails its held check** ("knocks it past him"; stack L,
+  2026-10-19). The compressed match's shot appetite (`SimMatchConfig`,
+  `SHOT_APPETITE_URGENT`) makes the wide man's square ball into the box
+  worth 3.2 goals at a 0.37 chance, so it beats the knock past the
+  full-back. `appetite_off` brings it back and costs `1v1-chased` its shot.
+  The appetite is the owner's call. `2v1`'s "draws the defender and
+  passes to the free man" fails at the default 8 trials (0 of 8) and holds
+  22-35% at 40: the carrier shoots or plays the through ball first.
+  `wanted` checks that hold: `3v2` moves
+  it across the front, `build-up` keeps it, `wall-pass` the one-two.
+- **Goals came from long shots** under stack K; stack L takes them out and
+  gets most of them back from closer in (24 seeds of 30 minutes, 1.0 v 1.0:
+  about 4.0 goals a 90 against stack K's 4.5 on eight seeds, with two thirds
+  of the shots). Seed 3 at 1.0 v 0.6 lost all seven of its through balls.
 - **Four tests fail on their own**: `test_tactics`' `_plans_change_the_ball_played` (21% against 25%, since the press fix of 2026-10-18), `test_value_field` (peak threat 0.13
   against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m
   and 46.0 m out against ceilings of 26 and 46) since 2026-09-02, and

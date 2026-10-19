@@ -238,7 +238,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var square_xg := SimShotOptions.expected_goals(ctx, mate, lead,
 					ctx.pitch.target_goal(player.team))
 				var square: float = square_xg * SQUARE_CONVERT \
-					* ctx.config.shot_appetite_at(square_xg)
+					* ctx.config.shot_appetite_at(square_xg,
+						SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead))
 				for_a_shot = square > gain
 				gain = maxf(gain, square)
 			# The wall pass: a ball into a man ahead, with the passer's marker on
@@ -365,7 +366,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					var d_xg := SimShotOptions.expected_goals(ctx, mate, lead,
 						ctx.pitch.target_goal(player.team))
 					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT
-						* ctx.config.shot_appetite_at(d_xg))
+						* ctx.config.shot_appetite_at(d_xg,
+							SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead)))
 				d_gain = maxf(d_gain, one_two)
 				SimDecision.note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
 				SimDecision.note_factor(SimAblation.F_ARRIVAL, d_arrival)
@@ -923,7 +925,8 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	# What it is worth is what *his* shot is worth, not what the grass is. A point
 	# thirteen metres out reads much like any other patch of the D on the map, and
 	# the difference — that he is facing goal and nobody is — is the whole act.
-	var gain: float = best_worth * SQUARE_CONVERT * ctx.config.shot_appetite_at(best_worth)
+	var gain: float = best_worth * SQUARE_CONVERT * ctx.config.shot_appetite_at(best_worth,
+		SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - point))
 	var call := SimPassModel.call_bias(ctx, mate)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, point)
 	SimDecision.note_factor(SimAblation.F_CALL, call)

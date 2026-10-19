@@ -91,7 +91,9 @@ static func announce(ctx: SimContext, passer: SimPlayer, c: Dictionary, seconds:
 		ctx.receive_news.resize(n)
 	ctx.receive_news.fill(-1)
 	ctx.receive_for = -1
-	if int(c["action"]) != SimDecision.Action.GROUND_PASS:
+	ctx.receive_led = false
+	var through_ball := int(c["action"]) == SimDecision.Action.THROUGH_BALL and through_met
+	if int(c["action"]) != SimDecision.Action.GROUND_PASS and not through_ball:
 		return
 	var tid := int(c.get("target", -1))
 	if tid < 0 or tid >= n:
@@ -111,7 +113,13 @@ static func announce(ctx: SimContext, passer: SimPlayer, c: Dictionary, seconds:
 	ctx.receive_speed = ctx.ballistics.ground_pass_speed(maxf(length, 0.6), float(c.get("pace", 0.0)), ctx.env)
 	# Led along his run: the point well in front of him, which way he meets it.
 	ctx.receive_through = Vector3.ZERO
-	if bool(c.get("into_space", false)):
+	if through_ball:
+		# Struck at his pace to a point solved on his run (`behind_aim`): he
+		# runs onto it there, through it.
+		var ahead := SimConsts.horizontal(ctx.receive_point - mate.pos)
+		ctx.receive_through = ahead.normalized() * THROUGH if ahead.length() > 0.1 else Vector3.ZERO
+		ctx.receive_led = true
+	elif bool(c.get("into_space", false)):
 		var ahead := SimConsts.horizontal(ctx.receive_point - mate.pos)
 		if ahead.length() > THROUGH_AHEAD:
 			ctx.receive_through = ahead.normalized() * THROUGH
@@ -374,7 +382,7 @@ static func steer(ctx: SimContext, p: SimPlayer) -> void:
 		line_path(ctx, from, ctx.receive_point, ctx.receive_speed, left)
 	else:
 		forecast_path(ctx, p)
-	var led := ctx.receive_through != Vector3.ZERO and not no_through
+	var led := ctx.receive_through != Vector3.ZERO and (not no_through or ctx.receive_led)
 	var met := meet(ctx, p, 0.0, led)
 	if is_inf(met.x):
 		met = Vector4(ctx.receive_point.x, 0.0, ctx.receive_point.z, 1.0)
@@ -414,6 +422,15 @@ static var early := false
 ## ball, `tools/_keepball.gd` 3v1 22% to 48% kept).
 static var through_paced := false
 static var no_through := true
+## Experiment switch: the through ball is a receive too. Off, it is not
+## announced, and a man not already on a run in behind takes it as a loose
+## ball: the chase sends him to the first grass on its road he can reach,
+## so he checks his run and the ball, struck to a point ten metres past him
+## at his pace, goes by him at 16 m/s (`tools/_through_drill.gd`, trial 7).
+## On, he learns it at the plant like a ground pass and meets it on the run
+## at its point, whatever `no_through` says of led ground balls. On since
+## 2026-10-19; false is the loose-ball chase.
+static var through_met := true
 const EARLY := 0.4
 
 

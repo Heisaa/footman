@@ -39,6 +39,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		return
 	var aim := pick_shot_aim(ctx, player, goal)
 	var quality := expected_goals(ctx, player, from, aim, first_time)
+	var parts: Dictionary = last_parts.duplicate() if keep_parts else {}
 	# Not every sight of goal is a shot, and the floor is here to keep a hopeless
 	# attempt out of the softmax rather than to decide anything: a candidate
 	# nobody would ever take still widens the spread of scores, and the spread is
@@ -93,7 +94,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	# every first-time shot, which charged a layoff struck back up its own line
 	# the same as a ball forced square at pace.
 	var set_sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
-		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
+		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(distance), line)
 	var sigma := set_sigma * SimTouch.volley_sigma(player, from.y) \
 		* (SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), line) if first_time else 1.0)
 	var struck := 1.0
@@ -155,9 +156,11 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		# and the carry is what got played.
 		# `shot_appetite` is 1.0 at real time and only leaves it under compression:
 		# see `SimMatchConfig`, "the compressed match's scoring fit".
-		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality),
+		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality, distance),
 		"power": power,
 	})
+	if keep_parts:
+		SimDecision.candidates[-1]["parts"] = parts
 	if curl != 0.0:
 		SimDecision.candidates[-1]["curl"] = curl
 		if trivela:
@@ -337,7 +340,7 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, power, first_time)
 	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, d,
-		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(),
+		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(d),
 		SimStrikeModel.faced_line(player, line, windup))
 	if delay > 0.0:
 		# Struck later, against the pressure that will be on him then.
@@ -349,9 +352,17 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
 		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d)
 	var q := on * beat
-	q *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
-	q *= pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
+	var lunge := SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
+	var corridor := pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
+	q *= lunge * corridor
+	if keep_parts:
+		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": corridor}
 	return clampf(q, 0.002, 0.92)
+
+
+## For the instruments: `_goals_from_act` leaves its parts in `last_parts`.
+static var keep_parts := false
+static var last_parts := {}
 
 
 ## How closed down he will be at `from` after `seconds`: 1.5, the pressure
@@ -427,7 +438,7 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 	if first_time:
 		var line := goal - from
 		var set_sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
-			SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
+			SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(distance), line)
 		var at := Vector3(goal.x, ctx.pitch.goal_height * 0.5, 0.0)
 		struck = clampf(SimStrikeModel.on_target(ctx, from, at,
 			set_sigma * SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), line),
@@ -450,7 +461,7 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 		"gain": 1.0,
 		"loss": loss,
 		"first_time": first_time,
-		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality),
+		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality, distance),
 		"power": 0.4,
 	})
 	if first_time:

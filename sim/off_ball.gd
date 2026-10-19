@@ -54,6 +54,19 @@ extends RefCounted
 ## Where each kind of offer goes is `SimOfferPoints`, in `sim/off_ball/`.
 
 enum { NONE, SHOW, SPACE, BEHIND, BOX, DECOY, SECOND, WIDE }
+## For the instruments: called with (ctx, player, scores, weights, kind) at
+## every off-ball choice. Unset in a match.
+static var choice_probe := Callable()
+## Experiment switch: the run in behind is worth the ball there, as every
+## option `value_of` scores is -- the threat and the possession, at the
+## `retain` the drift and the station get. Off, it is the threat alone, and
+## holding the station carries a possession value `SimPossessionValue
+## .value_scale` 4 made four times larger: in the attack drill's `block` the
+## striker's run scored 0.051 against holding's 0.070, a wide man's 0.007
+## against 0.072, and a man of ours was on a run in behind 1% of ticks. On
+## since 2026-10-19; false is the threat alone.
+static var behind_kept := true
+const BEHIND_RETAIN := 0.5
 
 const KIND_NAMES := ["none", "show", "space", "behind", "box", "decoy", "second", "wide"]
 
@@ -656,7 +669,10 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		# whether *he* beats them to it if he sets off this instant.
 		var race := _race(ctx, p, behind)
 		var lane := lane_open(ctx, ball, behind, team)
-		_scores[BEHIND] = ctx.value.xt_at(team, behind, ctx.pitch) * race * lane \
+		var behind_worth := ctx.value.xt_at(team, behind, ctx.pitch)
+		if behind_kept:
+			behind_worth += SimPossessionValue.possession_value(ctx, team, behind) * BEHIND_RETAIN
+		_scores[BEHIND] = behind_worth * race * lane \
 			* ctx.tactics(team).direct_bias() * ctx.tactics(team).focus_at(behind.z, ctx.pitch)
 		_points[BEHIND] = behind
 
@@ -780,6 +796,8 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	for i in KIND_NAMES.size():
 		_weights[i] = 0.0 if is_inf(_scores[i]) else exp((_scores[i] - best) / temperature)
 	var kind: int = maxi(ctx.rng.weighted_index(_weights), 0)
+	if choice_probe.is_valid():
+		choice_probe.call(ctx, p, _scores, _weights, kind)
 	# Counted before the NONE return, because "he held still" is one of the six
 	# answers and dropping it makes every share below add up against the wrong
 	# denominator.

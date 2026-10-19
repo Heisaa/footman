@@ -619,7 +619,9 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 
 	# Reach envelope: an ellipsoid that grows over the dive duration, sized by
 	# height and agility.
-	var reach := reach_at(ctx, k, dive_time)
+	# How far out it was struck, for the fit (`SimMatchConfig.fit_by_range`).
+	var struck_from := SimConsts.horizontal_length(ctx.ball.last_touch_pos - ctx.pitch.own_goal(k.team))
+	var reach := reach_at(ctx, k, dive_time, struck_from)
 	# On the floor from the last one: a body in the way, not a dive.
 	if k.recovery_ticks > 0:
 		reach *= PARRY_DOWN_REACH
@@ -648,7 +650,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		return
 
 	var closeness: float = 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0)
-	var save_chance := save_odds(ctx, k, closeness, ball_speed)
+	var save_chance := save_odds(ctx, k, closeness, ball_speed, struck_from)
 	k.anim_dive_at = at
 	k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 	if not ctx.rng.chance(save_chance):
@@ -689,21 +691,24 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 ## quarters of shots on target are kept out, which is what the real save
 ## percentage looks like. One function for the save and its price
 ## (`beaten_chance`).
-static func save_odds(ctx: SimContext, k: SimPlayer, closeness: float, ball_speed: float) -> float:
+static func save_odds(ctx: SimContext, k: SimPlayer, closeness: float, ball_speed: float,
+		distance: float = NAN) -> float:
 	var save_chance: float = clampf(0.78 + closeness * 0.20, 0.0, 0.97)
 	save_chance *= lerpf(0.75, 1.12, k.attrs.handling)
 	save_chance *= clampf(1.2 - ball_speed / 85.0, 0.75, 1.12)
-	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
-	return save_chance * ctx.config.keeper_save_scale()
+	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit";
+	# `distance` is how far out the shot was struck.
+	return save_chance * ctx.config.keeper_save_scale(distance)
 
 
-## His reach `dive_time` seconds into a dive, before the floor's cut.
-static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float) -> float:
+## His reach `dive_time` seconds into a dive, before the floor's cut, against
+## a shot struck `distance` out.
+static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float, distance: float = NAN) -> float:
 	var extension: float = clampf(dive_time / DIVE_TIME, 0.0, 1.0)
 	var reach: float = lerpf(REACH_STANDING, REACH_DIVING, extension) * k.reach_scale()
 	reach *= lerpf(0.85, 1.15, k.attrs.agility)
 	# 1.0 at real time: `SimMatchConfig`, "the compressed match's scoring fit".
-	return reach * ctx.config.keeper_reach_scale()
+	return reach * ctx.config.keeper_reach_scale(distance)
 
 
 ## The keeper's half of a shot, priced before it is struck: the chance a ball
@@ -731,7 +736,7 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 	var left := Vector3.UP.cross(along)
 	var at := from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
 	var dive_time := _priced_dive_time(k, u * length / maxf(speed, 1.0), windup)
-	var reach := reach_at(ctx, k, dive_time)
+	var reach := reach_at(ctx, k, dive_time, length)
 	if k.recovery_ticks > 0:
 		reach *= PARRY_DOWN_REACH
 	var read_at := _priced_read(k, at, left, speed, curl, dive_time)
@@ -750,7 +755,7 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 		var margin := sqrt(side * side + dy * dy) + misread
 		var p := 1.0
 		if margin <= reach:
-			p = 1.0 - save_odds(ctx, k, 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0), speed)
+			p = 1.0 - save_odds(ctx, k, 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0), speed, length)
 		beaten += float(w[1]) * clampf(p, 0.0, 1.0)
 	return beaten
 

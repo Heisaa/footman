@@ -100,6 +100,7 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 				ctx.tallies.decision.note_rare(SimDecisionTally.RARE_TRIVELA if c.get("trivela", false) else SimDecisionTally.RARE_BEND, true)
 			SimTouch.ground_pass(ctx, player, c["point"], c["pace"], c["target"], SimTelemetry.Touch.THROUGH_BALL,
 				xv, ft, float(c.get("curl", NAN)), bool(c.get("trivela", false)))
+			SimReceiving.struck(ctx, player, int(c["target"]))
 		SimDecision.Action.LOFTED_PASS:
 			SimTouch.lofted_pass(ctx, player, c["point"], c["flight"], c["target"], SimTelemetry.Touch.LOFTED_PASS,
 				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.LOFT_CURL, SimStrikeModel.LOFT_CURL_SIGMA), xv, ft)

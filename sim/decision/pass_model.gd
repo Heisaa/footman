@@ -578,7 +578,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# only the first of them can be the wrong *length*. See `SimStrikeModel.LONG_NONE`.
 	# On the body the wind-up leaves him with, not the one he has now
 	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
-	var met_on_road := into_space and space_meeting and struck_meeting
+	var met_on_road := into_space and ((space_meeting and struck_meeting) or (through_struck and not runs_on))
 	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
 		SimStrikeModel.GROUND_AIM_BASE * aim_scale, tolerance, faced,
 		SimStrikeModel.LONG_GROUND if into_space and not met_on_road else SimStrikeModel.LONG_NONE)
@@ -1373,6 +1373,13 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 ## And with it, the strike of a led ball met on its road is charged as a ball
 ## to feet: across the line only, the length being a step earlier or later.
 static var struck_meeting := false
+## And the through ball (`runs_on` false), met on the run at its point once
+## `SimReceiving.through_met` has him run onto it: its strike charged as a
+## ball to feet, the length a stride earlier or later. Off, the length error
+## and the scatter round the point (`landed`) read 0.74 on balls that all
+## arrived (`tools/_through_drill.gd`, lane 0.9 and over). On since
+## 2026-10-19.
+static var through_struck := true
 
 
 ## Experiment switch: the lane asks the chase's question (`SimChase.intercept_time`)

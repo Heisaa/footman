@@ -947,7 +947,7 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	# The scale is 1.0 at real time: `SimMatchConfig`, "the compressed match's
 	# scoring fit".
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, distance,
-		SHOT_AIM_BASE * ctx.config.shot_sigma_scale(), line)
+		SHOT_AIM_BASE * ctx.config.shot_sigma_scale(distance), line)
 	if trivela:
 		sigma *= TRIVELA_SIGMA
 	# Struck first-time, priced like the pass: the turn the moving ball needs to
