@@ -498,7 +498,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# with his back to the passer is charged the wind-up on top.
 	var late := 0.0 if SimReceiving.warned_by(ctx, receiver, player, windup) else windup
 	var space: float
-	if into_space:
+	if into_space and not space_meeting:
 		space = ctx.value.control_at_pass(
 			ctx, to, player.team, travel + windup, receiver.id, player.id, true)
 	else:
@@ -578,9 +578,10 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# only the first of them can be the wrong *length*. See `SimStrikeModel.LONG_NONE`.
 	# On the body the wind-up leaves him with, not the one he has now
 	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
+	var met_on_road := into_space and space_meeting and struck_meeting
 	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
 		SimStrikeModel.GROUND_AIM_BASE * aim_scale, tolerance, faced,
-		SimStrikeModel.LONG_GROUND if into_space else SimStrikeModel.LONG_NONE)
+		SimStrikeModel.LONG_GROUND if into_space and not met_on_road else SimStrikeModel.LONG_NONE)
 	# A ball along the floor has no `control` term. See `receiver_touch`: whether
 	# the man takes it cleanly is not whether the ball reaches him, and it is
 	# priced on what the pass is worth instead.
@@ -595,7 +596,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# 64%. To feet the miss is the ball running past a standing man, and the
 	# pass to feet was already calibrated, so it stays as it was.
 	var delivered := struck
-	if into_space and space > 1e-4:
+	if into_space and space > 1e-4 and not met_on_road:
 		delivered = clampf(landed(ctx, player, to, travel + windup, space,
 			SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
 				SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced) * distance,
@@ -1074,7 +1075,10 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var at := o.pos if not lane_drift else o.pos + SimConsts.horizontal(o.vel) * windup
 		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed,
 			SimReceiving.defence_head(ctx, player, o, windup))
-		survival *= 1.0 - maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
+		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
+		if lane_body:
+			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
+		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
 
 
@@ -1212,6 +1216,52 @@ static var driven_lane_scale := 1.0
 ## his reaction (`cut_chance`), and from there to the ball without a turn
 ## charged for pace that is taking him the same way. False is the football.
 static var lane_drift := false
+## Experiment switch: a ball led into space is contested where the receiver
+## meets it on its road (`meeting`, the receive's own `meet`), as a ball to
+## feet is, and not at its aim point -- he takes it on the way, and the man
+## who would have to race him to the point is not running there. False is the
+## football.
+static var space_meeting := false
+## Experiment switch: the lane has bodies. A man whose body is on the ball's
+## line when it gets to him -- carried there on his own velocity through the
+## wind-up and the flight, no reaction needed -- blocks it
+## (`SimTouch.body_contact`). The keep-ball drills lose most of their balls
+## within a few metres of the boot, a deflection a median 0.08 s after the
+## strike, and the race in `cut_chance` charges those men a reaction they
+## never needed. False is the football.
+static var lane_body := false
+## How far off the ball's line a body still takes it: the body and the ball,
+## and a falloff beyond for the man still moving.
+const BODY_LINE := 0.41
+const BODY_FALLOFF := 0.35
+## The share of balls a body on the line stops rather than lets past.
+const BODY_STOPS := 0.9
+
+
+static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector3, journey: float,
+		speed: float, windup: float) -> float:
+	if not o.on_pitch or o.down:
+		return 0.0
+	var v := SimConsts.horizontal(o.vel)
+	var at := o.pos + v * windup
+	# Where along the line he is met: his station along it, moved by his own
+	# run over the time the ball takes to get there. Two passes are enough for
+	# a man walking at the ball.
+	var t := 0.0
+	var along := 0.0
+	for _i in 2:
+		var p := at + v * t
+		along = SimConsts.horizontal(p - from).dot(dir)
+		if along <= 0.0 or along >= journey:
+			return 0.0
+		t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
+	var p := at + v * t
+	var rel := SimConsts.horizontal(p - from)
+	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)
+	return BODY_STOPS * clampf(1.0 - (lateral - BODY_LINE) / BODY_FALLOFF, 0.0, 1.0)
+## And with it, the strike of a led ball met on its road is charged as a ball
+## to feet: across the line only, the length being a step earlier or later.
+static var struck_meeting := false
 
 
 ## Experiment switch: the lane asks the chase's question (`SimChase.intercept_time`)

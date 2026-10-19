@@ -298,7 +298,25 @@ and goals are mostly scrambles.
      defender 4-9 m off the line the ball is priced 0.82 and arrives 97%;
      the lane part reads 0.99 there, and what pulls it down is `space`
      (0.59-0.70 with nobody near the meeting point) and `struck` (0.79-0.91
-     for a 1.0 passer at 11 m). A sure ball reads as a gamble. Next: why.
+     for a 1.0 passer at 11 m). A sure ball reads as a gamble.
+     Both were the receiver on the move: a ball led into space is raced at
+     its aim point, where he takes it on its road. `space_meeting` and
+     `struck_meeting` price it at the meeting, as a ball to feet: the lane
+     drill's top buckets came honest (0.86 said, 0.87 arrived) -- and the
+     keep-ball drills got worse (rondo 39% to 27%, the 0.8+ balls 0.93 said
+     and 0.85 arrived). One defender chasing the passer is not play.
+   - **Price against arrival inside the keep-ball drills** (`_keepball.gd`
+     prints it; `--dump on` writes each pass with its parts): the
+     instrument to trust. Stack G: 0.8+ balls 0.92 said, 0.91 arrived;
+     0.6-0.8 balls 0.73 said, 0.53 arrived; Brier 0.122. Nearly every lost
+     ball dies at the passer's feet: off a body a median 0.08 s after the
+     strike, cut out 0.3 s after. The lane had no body: a man on the line is
+     hit whether or not he has reacted, and the race charged him a reaction.
+     `SimPassModel.lane_body` (his body, carried on his velocity through the
+     wind-up and the flight, on the ball's line) takes Brier to 0.111 and
+     the drills to rondo 38%, 4v2 50%, 3v1 62%, 3v2 22%, deflections about
+     halved. Left: the presser's leg in the first few metres, and the
+     0.6-0.8 balls (0.73 said, 0.55 arrived).
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

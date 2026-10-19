@@ -201,7 +201,12 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 	var dside := drel.dot(lat)
 	var bi := options.find(best)
 	var bp := SimDecision.cand_parts.slice(bi * SimDecision.PARTS, (bi + 1) * SimDecision.PARTS)
+	var rman0 := ctx.players[int(ids["r"])]
 	_feat = {"parts": [bp[0], bp[1], bp[2], bp[3], bp[4]], "set": float(best.get("set", 1.0)),
+		"d_point": SimConsts.horizontal_length(best["point"] - dman0.pos),
+		"r_point": SimConsts.horizontal_length(best["point"] - rman0.pos),
+		"r_speed": SimConsts.horizontal_length(rman0.vel), "r_errand": SimMovement.ERRAND_NAMES[rman0.errand],
+		"d_react": dman0.reaction,
 		"len": line_len, "d_along": drel.dot(ldir) / maxf(line_len, 0.01), "d_off": absf(dside),
 		"v_toward": -signf(dside) * SimConsts.horizontal(dman0.vel).dot(lat),
 		"v_back": -SimConsts.horizontal(dman0.vel).dot(ldir),

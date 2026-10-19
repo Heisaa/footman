@@ -14,6 +14,9 @@ extends SceneTree
 var _trace := -1
 var _draw := -1
 var _list := false
+## Every pass the attackers played, all drills: [price, arrived].
+var _calib: Array = []
+var _dump := false
 
 
 func _initialize() -> void:
@@ -34,11 +37,13 @@ func _initialize() -> void:
 			"--trace": _trace = int(args[i + 1])
 			"--draw": _draw = int(args[i + 1])
 			"--list": _list = args[i + 1] != "off"
+			"--dump": _dump = args[i + 1] != "off"
 	var names := ["rondo", "4v2", "3v1", "3v2"] if drill == "all" else [drill]
 	print("keep-ball, %d trials, ours %.2f v theirs %.2f, %.0f s" % [trials, att, def, seconds])
 	print("  drill    kept   secs  passes  compl   lost by (ours > theirs)")
 	for n in names:
 		_drill(n, trials, att, def, seconds)
+	_report_calib()
 	quit()
 
 
@@ -121,6 +126,11 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		var end_ticks := int(seconds / SimConsts.DT)
 		var frames := []
 		var target := -1
+		var said := {}
+		var said_parts := {}
+		var flying := -1.0
+		var flying_parts: Array = []
+		var pass_tick := 0
 		while ctx.tick_index - start < end_ticks and lost == "":
 			var before := ev.size()
 			m.tick()
@@ -162,6 +172,21 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 				match int(e["ev"]):
 					SimTelemetry.Ev.TOUCH:
 						var kind := SimTelemetry.touch_name(int(e.get("kind", -1)))
+						if flying >= 0.0 and int(e["p"]) != ctx.ball.last_touch_player or (flying >= 0.0 and int(e["t"]) > 0 and false):
+							pass
+						if flying >= 0.0 and ctx.players[int(e["p"])].team != team:
+							_calib.append([flying, 0.0])
+							if _dump and not flying_parts.is_empty():
+								print("PASS " + JSON.stringify({"p": flying, "y": 0, "parts": flying_parts, "how": kind, "drill": name,
+									"at": SimConsts.horizontal_length(ctx.ball.pos - ctx.ball.last_touch_pos), "secs": float(ctx.tick_index - pass_tick) * SimConsts.DT}))
+							flying = -1.0
+						elif flying >= 0.0 and int(e.get("kind", -1)) != SimTelemetry.Touch.GROUND_PASS \
+								and int(e.get("kind", -1)) != SimTelemetry.Touch.THROUGH_BALL \
+								and int(e.get("kind", -1)) != SimTelemetry.Touch.LOFTED_PASS:
+							_calib.append([flying, 1.0])
+							if _dump and not flying_parts.is_empty():
+								print("PASS " + JSON.stringify({"p": flying, "y": 1, "parts": flying_parts, "how": "", "drill": name}))
+							flying = -1.0
 						if ctx.players[int(e["p"])].team == team:
 							ours = kind
 						elif lost == "":
@@ -169,10 +194,34 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 						if t == _trace:
 							print("    t%.2f #%d %s %s" % [(ctx.tick_index - start) * SimConsts.DT, int(e["p"]),
 								"ours" if ctx.players[int(e["p"])].team == team else "THEIRS", kind])
+					SimTelemetry.Ev.WINDUP:
+						var wp := ctx.players[int(e["p"])]
+						if wp.team == team and wp.strike_act.has("c"):
+							said[wp.id] = float(wp.strike_act["c"].get("success", -1.0))
+							var ci := SimDecision.candidates.find(wp.strike_act["c"])
+							if ci >= 0:
+								var pp := SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS)
+								said_parts[wp.id] = [pp[0], pp[1], pp[2], pp[3], pp[4],
+									int(wp.strike_act["c"]["action"]), bool(wp.strike_act["c"].get("into_space", false)),
+									bool(wp.strike_act["c"].get("driven", false)),
+									SimConsts.horizontal_length(wp.strike_act["c"].get("point", wp.pos) - wp.pos)]
 					SimTelemetry.Ev.PASS_ATTEMPT:
 						target = int(e.get("target", -1))
 						if int(e["team"]) == team:
 							attempts += 1
+							var pid := int(e["p"])
+							flying = -1.0
+							flying_parts = []
+							pass_tick = ctx.tick_index
+							if said.has(pid):
+								flying = said[pid]
+								said.erase(pid)
+								flying_parts = said_parts.get(pid, [])
+								said_parts.erase(pid)
+							elif SimDecision._last_pick >= 0 and SimDecision._last_pick < SimDecision.candidates.size():
+								var lc: Dictionary = SimDecision.candidates[SimDecision._last_pick]
+								if SimDecision.is_pass(int(lc["action"])):
+									flying = float(lc.get("success", -1.0))
 					SimTelemetry.Ev.PASS_OUTCOME:
 						if int(e["team"]) == team and bool(e.get("ok", false)):
 							passes += 1
@@ -212,3 +261,27 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		print("          nutmegs %d, late looks %d" % [nutmegs, looks])
 	if _list:
 		print("          lost: %s" % ", ".join(lost_trials))
+
+
+## Price against arrival for every pass the attackers played: arrived is the
+## next touch being ours.
+func _report_calib() -> void:
+	if _calib.is_empty():
+		return
+	var brier := 0.0
+	var b := {}
+	for row in _calib:
+		brier += (row[0] - row[1]) * (row[0] - row[1])
+		var k := mini(int(row[0] * 5.0), 4)
+		var acc: Array = b.get(k, [0, 0.0, 0.0])
+		acc[0] += 1
+		acc[1] += row[0]
+		acc[2] += row[1]
+		b[k] = acc
+	var line := ""
+	var keys := b.keys()
+	keys.sort()
+	for k in keys:
+		var acc: Array = b[k]
+		line += "  %.1f+: n %d said %.2f got %.2f" % [k / 5.0, acc[0], acc[1] / acc[0], acc[2] / acc[0]]
+	print("  passes priced: %d, Brier %.4f\n %s" % [_calib.size(), brier / _calib.size(), line])
