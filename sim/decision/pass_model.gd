@@ -566,7 +566,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# the ball is only up for the middle of the flight: it leaves the floor and
 	# sits back down onto it, and a man standing right in front of the striker or
 	# right on the receiver can still take it.
-	if driven:
+	if driven and not lane_height:
 		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE * driven_lane_scale)
 	# The line is handed to the accuracy estimate, not just its length, so the ball
 	# the passer would have to hit blind off his back foot is priced as the harder
@@ -1184,7 +1184,7 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 			SimReceiving.defence_head(ctx, player, o, windup))
 		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 		if lane_body:
-			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
+			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup, BODY_LINE, 0.0, bow != 0.0))
 		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
 
@@ -1277,6 +1277,8 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 	var ball_time := travel * (along / length)
 	if speed > 0.0:
 		ball_time = ctx.ballistics.ground_travel_time(along, speed, ctx.env)
+		if lane_height and ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0) > SimChase.LEG_HEIGHT:
+			return 0.0
 	# When does the ball get there, and when could they?
 	#
 	# "Could they" is not "could they stand on that spot". A defender a metre
@@ -1347,7 +1349,7 @@ const BODY_STOPS := 0.9
 
 
 static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector3, journey: float,
-		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0) -> float:
+		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0, lifted: bool = false) -> float:
 	if not o.on_pitch or o.down:
 		return 0.0
 	var v := SimConsts.horizontal(o.vel)
@@ -1366,6 +1368,11 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 			t = along / air_speed
 		else:
 			t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
+	# Over his head there (`lane_height`): a driven ball's skim, not the
+	# lofted ball's rise, which `_rising_survival` bounds itself.
+	if lane_height and air_speed <= 0.0 and speed > 0.0 \
+			and ctx.ballistics.ground_height_at(speed, along, ctx.env, lifted) > LANE_BODY_TOP:
+		return 0.0
 	var p := at + v * t
 	var rel := SimConsts.horizontal(p - from)
 	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)
@@ -1388,6 +1395,17 @@ static var through_struck := true
 ## foot of the perpendicular. The best margin over the road goes through the
 ## same logistic. On since 2026-10-19; false is the engine before it.
 static var lane_intercept := true
+## Experiment switch: the lane asks how high the ball is where each man would
+## meet it (`SimBallistics.ground_height_at`, the engine's own strike): a leg
+## only under `SimChase.LEG_HEIGHT`, the chase's own, and a body only under
+## `LANE_BODY_TOP`; and the driven ball's flat credit (`DRIVEN_LANE`, 40% of a
+## clear lane) goes, since the height now says it. A roller never leaves the
+## leg, so only a driven ball changes. Off, a through ball struck at 18 m/s --
+## 1.0-1.3 m up past the centre-backs -- was priced as a roller, and a man
+## the lane rated 0.93 to cut it touched it first 52% of the time
+## (`tools/_through_drill.gd`). False is the flat credit.
+static var lane_height := false
+const LANE_BODY_TOP := 1.8
 const LANE_STATIONS := 16
 
 
@@ -1407,20 +1425,43 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		var point := from + dir * along + lat_dir * (-4.0 * bow * u * (1.0 - u))
 		var ball_time := ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 \
 			else along / maxf(length, 0.1)
-		var to := SimConsts.horizontal(at - point)
-		var gap := to.length()
-		var meet := point if gap <= SimConsts.CONTROL_RANGE else point + to / gap * SimConsts.CONTROL_RANGE
-		var opp_time: float
-		if lane_drift:
-			opp_time = drift + _arrive_on_the_move(o, at, meet)
-		else:
-			opp_time = SimValueField.time_to_arrive_from(o, at, meet, reaction)
-		opp_time += facing_cost(ctx, passer, o, at, meet) + float(o.recovery_ticks) * SimConsts.DT
-		best = maxf(best, ball_time - opp_time)
+		# Over his leg here: the station is not his to cut (`lane_height`).
+		if lane_height and speed > 0.0 \
+				and ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0) > SimChase.LEG_HEIGHT:
+			continue
+		var ball_y := SimConsts.BALL_RADIUS
+		if SimChase.one_reach and speed > 0.0:
+			ball_y = ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
+		best = maxf(best, ball_time - station_reach(ctx, passer, o, at, point, ball_y, reaction, drift))
 	var margin := best + lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	if margin <= -0.9:
 		return 0.0
 	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / (LANE_TAU * lane_tau_scale))), 0.0, 0.995)
+
+
+## How long a man standing at `at` takes to get to the ball at `point`, `ball_y`
+## up: his leg to it (`CONTROL_RANGE` short of the spot) under
+## `SimChase.LEG_HEIGHT`, his body on the line above it, nobody over
+## `LANE_BODY_TOP` (INF). Carried on his run through `drift`
+## (`lane_drift`), turned (`facing_cost`), and up off the floor. The one
+## answer the lane prices a pass with (`_cut_by_intercept`) and, with
+## `SimChase.one_reach`, the chase sends a man into the lane on
+## (`SimChase._add_lane_legs`). `ball_y` is read only with `one_reach`.
+static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, point: Vector3,
+		ball_y: float, reaction: float, drift: float) -> float:
+	var to := SimConsts.horizontal(at - point)
+	var gap := to.length()
+	var meet := point if gap <= SimConsts.CONTROL_RANGE else point + to / gap * SimConsts.CONTROL_RANGE
+	if SimChase.one_reach and ball_y > SimChase.LEG_HEIGHT:
+		if ball_y > LANE_BODY_TOP:
+			return INF
+		meet = Vector3(point.x, 0.0, point.z)
+	var opp_time: float
+	if lane_drift:
+		opp_time = drift + _arrive_on_the_move(o, at, meet)
+	else:
+		opp_time = SimValueField.time_to_arrive_from(o, at, meet, reaction)
+	return opp_time + facing_cost(ctx, passer, o, at, meet) + float(o.recovery_ticks) * SimConsts.DT
 
 
 static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3) -> float:

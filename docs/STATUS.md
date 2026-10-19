@@ -37,9 +37,11 @@ matters.
   (`SimReceiving.through_met`) and its strike priced as a ball to feet
   (`SimPassModel.through_struck`), `through_scale` is 1, and the run in
   behind is scored with the ball's worth there like every other off-ball
-  option (`SimOffBall.behind_kept`). Each is a switch (`--exp
-  Class.var=value` turns one back). Next is penetration (the `block` drill)
-  and the keeper's timing.
+  option (`SimOffBall.behind_kept`). And the lane price and the chase ask
+  one function whether a man gets to the ball (`SimChase.one_reach`,
+  `SimPassModel.station_reach`), with the ball's height off the strike.
+  Each is a switch (`--exp Class.var=value` turns one back). Next is
+  penetration (the box run in the `block` drill) and the keeper's timing.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh

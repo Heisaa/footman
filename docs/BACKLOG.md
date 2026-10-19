@@ -500,6 +500,53 @@ and goals are mostly scrambles.
      recorded; scenario checks saved to `runs/stack-l.json` for `--against`.
      Held checks failing: `take-on` (the appetite) and `2v1` "draws the
      defender" at 8 trials.
+   - **The through ball's lane, after stack L** (`_through_drill.gd`, 400
+     balls; Brier 0.348 against 0.250 for the base rate). Asked again with
+     each defender left out, a defender the lane rates over 0.8 to cut it
+     touches it first 52% of the time (0-1 m off the line 72%, 3-5 m off
+     41%). Split by what the chase gave him a fifth of a second after the
+     strike: sent (`chase`, 119 of 213) he takes it 80%; left marking (90 of
+     213) 14%. The lane is right about the man who goes and wrong about the
+     man the chase does not send, because the two ask whether he gets there
+     with different models: in trial 1 the lane says 0.97 and
+     `SimChase.intercept_time`, at the same moment, 3 s. Next: one function
+     for both.
+     - Tried, off: `SimChase.legs_by_meeting` (the lane legs raced against
+       where the receiver means to meet it, not his earliest grass): no
+       change. `SimPassOptions.through_driven` (priced as the driven ball
+       its pace makes it, nearly all of them): Brier 0.312, the block drill's
+       goals 8% to 17%, but in matches at 1.0 v 1.0 through balls 18 to 33
+       a 90 at 61% to 55% completed and goals 13 to 9 (eight seeds): the
+       flat driven credit over-prices the bottom (read 0.46, arrived 32%).
+       `SimPassModel.lane_height` (a leg only where the ball is under 0.6 m,
+       a body under 1.8 m, off the engine's own strike; the bent ball's
+       `BEND_LIFT` included): Brier 0.302 but arrived 50% to 43%, and the
+       keep-ball drills worse (4v2 42% to 32%, Brier 0.085 to 0.090). Every
+       through ball in the drill is bent and so lifted (vy 3.4 m/s), up to
+       1.3 m over its first fifteen metres and back under a leg by the line.
+     - **One reach** (`SimChase.one_reach`, off): one function,
+       `SimPassModel.station_reach`, says how long a man takes to get a leg
+       to the ball at a station -- under `SimChase.LEG_HEIGHT` -- or his body
+       above it, nobody over `LANE_BODY_TOP`; drifted, turned and up off the
+       floor. The lane prices with it, reading the strike's height off the
+       ground table (`SimBallistics.ground_height_at`, the bent ball lifted);
+       the chase sends a man into the lane of their pass on it, along the
+       real forecast, up to where the receiver means to meet it. Through
+       ball drill (the breakdown now passes the candidate's bend and matches
+       the priced lane within 0.01): Brier 0.348 to 0.302, arrived 50% to
+       45%; of the defenders the lane rates sure, left marking 61 to 28, and
+       a sure cut taken 55% to 60%. Keep-ball at 100 trials unmoved (rondo
+       55/54%, 4v2 49/46%, 3v1 52/55%, 3v2 30/34%; Brier 0.083/0.085).
+       Scenario checks against stack L: nothing moved. Sixteen seeds: 1.0 v
+       1.0 goals 23 to 17, through balls 43 at 70% to 49 at 65%; 1.0 v 0.6
+       the 1.0 side 22 to 23 goals, through balls 35 at 80% to 40 at 72%.
+       Seed 3 at 1.0 v 0.6, which lost all seven of its through balls,
+       gets six of seven to the man. Left: a man the lane rates sure and
+       the chase sends takes it 72%, so the per-man logistic is still too
+       confident on a fast, bent ball. On by default since 2026-10-19, after
+       the owner watched `reel-2026-10-19-onereach.mp4`; goldens recorded,
+       scenario checks saved to `runs/stack-m.json`, `take-on` the one held
+       check failing.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

@@ -265,6 +265,11 @@ var receive_through := Vector3.ZERO
 ## The pass being received is met on the run through its point whatever
 ## `SimReceiving.no_through` says: a through ball (`SimReceiving.through_met`).
 var receive_led := false
+## When the receiver, steering for it, means to meet the ball: seconds of the
+## ball's forecast from the tick it was asked (`SimReceiving.steer`), and the
+## tick. INF when nobody is.
+var receive_meet_in := INF
+var receive_meet_tick := -1
 var receive_news := PackedInt32Array()
 ## The tick each side last sprang its offside trap.
 var trap_tick := PackedInt32Array([-100000, -100000])

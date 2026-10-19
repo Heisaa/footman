@@ -20,6 +20,10 @@ var _trace := -1
 var _draw := -1
 ## Seconds he holds it before the ball is chosen.
 const SETTLE := 0.4
+## Ticks after the strike the chase's assignment is read.
+const SENT_TICKS := 12
+## The tick of a traced trial at which #13's reach is walked sample by sample.
+const TRACE_REACH_TICK := 24
 
 
 func _initialize() -> void:
@@ -137,6 +141,26 @@ func _trial(t: int) -> Dictionary:
 		"r_point": SimConsts.horizontal_length(point - runner.pos),
 		"pace": float(best.get("pace", 0.0)),
 	}
+	# The lane, part by part: the real `lane_survival` asked again with each
+	# defender left out, so his share is what the lane would gain without him.
+	var dist := SimConsts.horizontal_length(point - ctx.ball.pos)
+	var speed := ctx.ballistics.ground_pass_speed(dist, float(best.get("pace", 0.0)), ctx.env)
+	var travel := ctx.ballistics.ground_travel_time(dist, speed, ctx.env)
+	var windup := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, dist, 0.0, false)
+	var sigma := SimStrikeModel.aim_sigma(ctx, passer, passer.attrs.passing, dist,
+		SimStrikeModel.GROUND_AIM_BASE, SimStrikeModel.faced_line(passer, point - ctx.ball.pos, windup))
+	var bow := SimBallistics.curl_bow(float(best["curl"]), speed, dist) if best.has("curl") else 0.0
+	var lane_all := SimPassModel.lane_survival(ctx, passer, ctx.ball.pos, point, travel, SimPassModel.LANE_TAIL,
+		-1, bow, speed, sigma, windup)
+	var takes := []
+	for p in ctx.players:
+		if p.on_pitch and p.team != runner.team:
+			var without := SimPassModel.lane_survival(ctx, passer, ctx.ball.pos, point, travel, SimPassModel.LANE_TAIL,
+				p.id, bow, speed, sigma, windup)
+			var rel := SimConsts.horizontal(p.pos - ctx.ball.pos)
+			var ldir := SimConsts.horizontal(point - ctx.ball.pos).normalized()
+			takes.append({"id": p.id, "keeper": p.is_keeper, "take": 1.0 - lane_all / maxf(without, 1e-6),
+				"along": rel.dot(ldir), "off": absf(rel.x * -ldir.z + rel.z * ldir.x)})
 	var d_best := INF
 	for p in ctx.players:
 		if p.on_pitch and p.team != runner.team and not p.is_keeper:
@@ -147,6 +171,7 @@ func _trial(t: int) -> Dictionary:
 	var start := ctx.tick_index
 	var struck := false
 	var how := "nobody"
+	var taker := -1
 	var ours := false
 	var secs := 0.0
 	var strike_tick := -1
@@ -155,11 +180,35 @@ func _trial(t: int) -> Dictionary:
 		var before := ev.size()
 		if t == _draw and (ctx.tick_index - start) % 12 == 0:
 			frames.append(ToolBoard.snapshot(ctx, runner.id))
-		if t == _trace and (ctx.tick_index - start) % 12 == 0:
+		if t == _trace and (ctx.tick_index - start) % 6 == 0:
 			print("    +%.2f ball (%.1f, %.1f) %.1f m/s | runner (%.1f, %.1f) %.1f m/s %s, %.1f m from it | point %.1f m from runner" % [
 				float(ctx.tick_index - start) * SimConsts.DT, ctx.ball.pos.x, ctx.ball.pos.z, SimConsts.horizontal_length(ctx.ball.vel),
 				runner.pos.x, runner.pos.z, SimConsts.horizontal_length(runner.vel), SimMovement.ERRAND_NAMES[runner.errand],
 				runner.dist_to(ctx.ball.pos), SimConsts.horizontal_length(point - runner.pos)])
+			print("          race: runner earliest %.2f s, means to meet %.2f s; ball news to #13..: %s" % [
+				SimChase.intercept_time(ctx, runner), ctx.receive_meet_in - float(ctx.tick_index - ctx.receive_meet_tick) * SimConsts.DT,
+				str(ctx.players.filter(func(o): return o.on_pitch and o.team != runner.team and not o.is_keeper).map(
+					func(o): return "#%d %.2f s role %d" % [o.id, SimChase.intercept_time(ctx, o), ctx.chase_role[o.id]]))])
+			if ctx.tick_index - start == TRACE_REACH_TICK:
+				var o13 := ctx.players[13]
+				var traj := ctx.trajectory_now()
+				var read := SimTrajectory.bend_read(o13)
+				var news := SimDuel.ball_news_age(ctx, o13)
+				print("          #13 reaction %.2f news %.2f passing %s count %d" % [o13.reaction, news, str(SimChase.a_pass_in_flight(ctx)), traj.count])
+				for i in range(0, mini(traj.count, 120), 6):
+					var smp := traj.at(i, read)
+					var lp := SimChase.leg_point(o13, smp, true)
+					var re := maxf(o13.reaction - maxf(news, 0.0), 0.0)
+					var at := o13.pos + SimConsts.horizontal(o13.vel) * re
+					print("            i%d t %.2f ball (%.1f, %.1f, y %.2f) leg (%.1f, %.1f) %.1f m away, arrive %.2f, station_reach %.2f" % [i, traj.time_of_index(i),
+						smp.x, smp.z, smp.y, lp.x, lp.z, SimConsts.horizontal_length(lp - o13.pos),
+						SimValueField.time_to_arrive(o13, lp, re),
+						SimPassModel.station_reach(ctx, passer, o13, at, Vector3(smp.x, 0.0, smp.z), smp.y, re, re)])
+			for o in ctx.players:
+				if o.on_pitch and o.team != runner.team and not o.is_keeper:
+					print("          #%d (%.1f, %.1f) %.1f m/s %s, %.1f m from the ball, facing %.0f deg off it" % [o.id, o.pos.x, o.pos.z,
+						SimConsts.horizontal_length(o.vel), SimMovement.ERRAND_NAMES[o.errand], o.dist_to(ctx.ball.pos),
+						rad_to_deg(SimConsts.horizontal(o.heading_dir()).angle_to(SimConsts.horizontal(ctx.ball.pos - o.pos)))])
 		m.tick()
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
@@ -171,15 +220,26 @@ func _trial(t: int) -> Dictionary:
 					"ours" if by.team == runner.team else "THEIRS", SimTelemetry.touch_name(int(e.get("kind", -1))),
 					ctx.ball.pos.x, ctx.ball.pos.z])
 			if by == passer and not struck:
+				if t == _trace:
+					print("    struck: vel (%.1f, %.2f, %.1f), curl %s, pace %.1f, loft for its speed %.2f" % [ctx.ball.vel.x, ctx.ball.vel.y, ctx.ball.vel.z,
+						str(best.get("curl", "-")), float(best.get("pace", 0.0)), SimBallistics.drive_loft(SimConsts.horizontal_length(ctx.ball.vel))])
 				struck = true
 				strike_tick = ctx.tick_index
 				continue
 			if not struck:
 				continue
 			ours = by.team == runner.team
+			taker = by.id
 			how = "ours" if ours else ("keeper" if by.is_keeper else "defender")
 			secs = float(ctx.tick_index - strike_tick) * SimConsts.DT
 			break
+		# Who the chase sent, a beat after the strike: the act's answer to the
+		# lane's question.
+		if struck and ctx.tick_index - strike_tick == SENT_TICKS:
+			for tk in takes:
+				var o := ctx.players[int(tk["id"])]
+				tk["role"] = ctx.chase_role[o.id]
+				tk["errand"] = SimMovement.ERRAND_NAMES[o.errand]
 		if struck and not ctx.pitch.in_bounds(ctx.ball.pos):
 			how = "out"
 			break
@@ -193,7 +253,8 @@ func _trial(t: int) -> Dictionary:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://runs/story"))
 		ToolBoard.sheet(ctx, frames, path)
 		print("    drew %s (%s)" % [ProjectSettings.globalize_path(path), how])
-	var r := {"said": float(best["success"]), "ours": ours, "how": how, "secs": secs,
+	var r := {"t": t, "said": float(best["success"]), "ours": ours, "how": how, "secs": secs, "lane_all": lane_all, "takes": takes,
+		"taker": taker,
 		"space": parts[SimDecision.PART_SPACE], "lane": parts[SimDecision.PART_LANE],
 		"struck": parts[SimDecision.PART_STRUCK], "g": g, "f": feat}
 	if _json:

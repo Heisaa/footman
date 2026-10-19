@@ -266,6 +266,63 @@ const LANE_LEGS := 2
 ## dead heat with the receiver is the receiver's ball and the chaser's contest,
 ## not a ball cut out on its way.
 const LANE_LEG_MARGIN := 0.15
+## Experiment switch: the lane legs race the receiver to where he means to
+## meet the ball (`SimReceiving.steer`), not to the earliest point of its
+## road he could reach. Off, a centre-back 2.2 m off a through ball's line
+## that the lane prices at 0.97 was never sent, because the runner -- who
+## meets it ten metres further on -- could in principle have had it first
+## (`tools/_through_drill.gd`, trial 1: a defender priced over 0.8 touched
+## the ball first 52% of the time). False is the earliest point.
+static var legs_by_meeting := false
+## Experiment switch: who goes into the lane of their pass is asked the
+## lane's own question (`SimPassModel.station_reach`) along the ball's
+## forecast, heights and all, up to where its receiver means to meet it --
+## the function the pass was priced with. Off, the chase asked
+## `intercept_time` and a centre-back the lane rated 0.97 to cut a through
+## ball was given three seconds and left marking: a defender priced over 0.8
+## took the ball 80% of the time when sent, 14% when not
+## (`tools/_through_drill.gd`). With it the lane prices a ball in the air
+## above a leg as the body's, and over `LANE_BODY_TOP` as nobody's. On since
+## 2026-10-19; false is the two models apart.
+static var one_reach := true
+
+
+## `_add_lane_legs` on `SimPassModel.station_reach`: a man is sent if he gets
+## to some point of the ball's road before it does, and before its receiver
+## means to meet it.
+static func _add_lane_legs_by_reach(ctx: SimContext, team: int, rec: SimPlayer) -> void:
+	var striker := ctx.players[ctx.ball.last_touch_player]
+	var traj := ctx.trajectory_now()
+	var until := INF
+	if SimReceiving.receiving(ctx, rec) and ctx.receive_meet_tick >= 0:
+		until = ctx.receive_meet_in - float(ctx.tick_index - ctx.receive_meet_tick) * SimConsts.DT
+	else:
+		until = intercept_time(ctx, rec)
+	var added := 0
+	for pid in _rank_ids:
+		if added >= LANE_LEGS:
+			return
+		if ctx.chase_role[pid] == SimMovement.CHASE_PRIMARY:
+			continue
+		var o := ctx.players[pid]
+		var reaction := o.reaction
+		var news := SimDuel.ball_news_age(ctx, o)
+		if news >= 0.0 and not is_inf(news):
+			reaction = maxf(o.reaction - news, 0.0)
+		var drift := reaction if SimPassModel.lane_drift else 0.0
+		var at := o.pos + SimConsts.horizontal(o.vel) * drift
+		var read := SimTrajectory.bend_read(o)
+		for i in INTERCEPT_SAMPLES:
+			if i >= traj.count:
+				break
+			var t := traj.time_of_index(i)
+			if t + LANE_LEG_MARGIN >= until:
+				break
+			var s := traj.at(i, read)
+			if SimPassModel.station_reach(ctx, striker, o, at, Vector3(s.x, 0.0, s.z), s.y, reaction, drift) <= t:
+				ctx.chase_role[pid] = SimMovement.CHASE_PRIMARY
+				added += 1
+				break
 
 
 ## The other exception to the cap: their pass, rolling past a man who can get
@@ -294,7 +351,16 @@ static func _add_lane_legs(ctx: SimContext, team: int, receiver: int) -> void:
 	var striker := ball.last_touch_player
 	if striker < 0 or ctx.players[striker].dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
 		return
+	if one_reach:
+		_add_lane_legs_by_reach(ctx, team, rec)
+		return
 	var rec_t := intercept_time(ctx, rec)
+	# Raced against where he means to meet it, not the earliest grass he could:
+	# a man running onto a through ball meets it at its point, and the
+	# centre-back it rolls past on the way gets there first.
+	if legs_by_meeting and SimReceiving.receiving(ctx, rec) and ctx.receive_meet_tick >= 0:
+		rec_t = maxf(rec_t, ctx.receive_meet_in
+			- float(ctx.tick_index - ctx.receive_meet_tick) * SimConsts.DT)
 	var added := 0
 	for pid in _rank_ids:
 		if added >= LANE_LEGS:

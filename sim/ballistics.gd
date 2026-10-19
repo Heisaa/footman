@@ -170,6 +170,10 @@ class GroundTable:
 	## zero if it stopped short.
 	var time := PackedFloat32Array()
 	var pace := PackedFloat32Array()
+	## And its height there: a driven ball skims (`drive_loft`); the bent one
+	## is struck with `BEND_LIFT` on top and climbs higher.
+	var height := PackedFloat32Array()
+	var height_lifted := PackedFloat32Array()
 	## Per launch speed: where it stopped and when.
 	var range := PackedFloat32Array()
 	var stop_time := PackedFloat32Array()
@@ -196,6 +200,8 @@ static func _build_table(env: SimEnv) -> GroundTable:
 	t.cols = int(round(TABLE_DIST_MAX / TABLE_DIST_STEP)) + 1
 	t.time.resize(t.speeds * t.cols)
 	t.pace.resize(t.speeds * t.cols)
+	t.height.resize(t.speeds * t.cols)
+	t.height_lifted.resize(t.speeds * t.cols)
 	t.range.resize(t.speeds)
 	t.stop_time.resize(t.speeds)
 	var ball := SimBall.new()
@@ -208,10 +214,12 @@ static func _build_table(env: SimEnv) -> GroundTable:
 		var row := i * t.cols
 		t.time[row] = 0.0
 		t.pace[row] = v
+		t.height[row] = SimConsts.BALL_RADIUS
 		var col := 1
 		var elapsed := 0.0
 		var last_x := 0.0
 		var last_v := v
+		var last_y := SimConsts.BALL_RADIUS
 		while elapsed < TABLE_MAX_SECONDS:
 			ball.integrate(SimConsts.DT, flat)
 			elapsed += SimConsts.DT
@@ -221,9 +229,11 @@ static func _build_table(env: SimEnv) -> GroundTable:
 				var f := (x - last_x) / maxf(ball.pos.x - last_x, 1e-6)
 				t.time[row + col] = lerpf(elapsed - SimConsts.DT, elapsed, f)
 				t.pace[row + col] = lerpf(last_v, speed, f)
+				t.height[row + col] = lerpf(last_y, ball.pos.y, f)
 				col += 1
 			last_x = ball.pos.x
 			last_v = speed
+			last_y = ball.pos.y
 			if ball.grounded and ball.ground_speed() < 1e-3:
 				break
 		t.range[i] = ball.pos.x
@@ -231,8 +241,39 @@ static func _build_table(env: SimEnv) -> GroundTable:
 		while col < t.cols:
 			t.time[row + col] = elapsed
 			t.pace[row + col] = 0.0
+			t.height[row + col] = SimConsts.BALL_RADIUS
 			col += 1
+		_lifted_row(t, flat, v, row)
 	return t
+
+
+## The bent ball's heights for one launch speed: the driven strike with
+## `BEND_LIFT` on top, as `SimTouch.ground_pass` makes it. A roller is never
+## bent, and is left at the radius.
+static func _lifted_row(t: GroundTable, flat: SimEnv, v: float, row: int) -> void:
+	for c in t.cols:
+		t.height_lifted[row + c] = SimConsts.BALL_RADIUS
+	var loft := drive_loft(v)
+	if loft <= 0.0:
+		return
+	var ball := SimBall.new()
+	ball.reset(Vector3(0.0, SimConsts.BALL_RADIUS, 0.0))
+	ball.launch(Vector3(v, loft + BEND_LIFT, 0.0), Vector3(0.0, 0.0, v / SimConsts.BALL_RADIUS * drive_backspin(loft)))
+	var col := 1
+	var last_x := 0.0
+	var last_y := SimConsts.BALL_RADIUS
+	var elapsed := 0.0
+	while elapsed < TABLE_MAX_SECONDS and col < t.cols:
+		ball.integrate(SimConsts.DT, flat)
+		elapsed += SimConsts.DT
+		while col < t.cols and ball.pos.x >= float(col) * TABLE_DIST_STEP:
+			var f := (float(col) * TABLE_DIST_STEP - last_x) / maxf(ball.pos.x - last_x, 1e-6)
+			t.height_lifted[row + col] = lerpf(last_y, ball.pos.y, f)
+			col += 1
+		last_x = ball.pos.x
+		last_y = ball.pos.y
+		if ball.grounded and ball.ground_speed() < 1e-3:
+			break
 
 
 ## Bilinear read of one of the per-speed, per-distance arrays.
@@ -288,6 +329,21 @@ func ground_pace_after(speed: float, distance: float, env: SimEnv) -> float:
 	if distance > TABLE_DIST_MAX:
 		return 0.0
 	return _read(t, t.pace, speed, distance)
+
+
+## How high a ground pass struck at `speed` is `distance` along: the ball's
+## radius for a roller, up to a metre and more over a driven ball's first
+## skim. Read off the nearest speed's row, not between two, so a hop is not
+## averaged with the trough of its neighbour.
+func ground_height_at(speed: float, distance: float, env: SimEnv, lifted: bool = false) -> float:
+	var t := _table_for(env)
+	if distance > TABLE_DIST_MAX:
+		return SimConsts.BALL_RADIUS
+	var arr := t.height_lifted if lifted else t.height
+	var i := clampi(int(round((speed - TABLE_SPEED_MIN) / TABLE_SPEED_STEP)), 0, t.speeds - 1)
+	var fd: float = clampf(distance / TABLE_DIST_STEP, 0.0, float(t.cols - 1))
+	var d := mini(int(fd), t.cols - 2)
+	return lerpf(arr[i * t.cols + d], arr[i * t.cols + d + 1], fd - float(d))
 
 
 ## Distance a ground pass struck at `speed` will run before stopping.

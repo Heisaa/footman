@@ -387,6 +387,8 @@ static func steer(ctx: SimContext, p: SimPlayer) -> void:
 	if is_inf(met.x):
 		met = Vector4(ctx.receive_point.x, 0.0, ctx.receive_point.z, 1.0)
 	var point := Vector3(met.x, 0.0, met.z)
+	ctx.receive_meet_in = met.w
+	ctx.receive_meet_tick = ctx.tick_index
 	var gap := p.dist_to(point)
 	var when := maxf(met.w - meet_margin, 0.2)
 	p.move_speed_cap = clampf(gap / when * 1.15, p.max_speed() * 0.35, p.max_speed())
