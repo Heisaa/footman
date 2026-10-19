@@ -45,15 +45,7 @@ static func arrival_pace(ctx: SimContext, distance: float, team: int) -> float:
 	# slope is what the earlier change was about -- a long ball outrunning the men
 	# -- so the slope stays where it was put and the floor under it moves:
 	# 4.2 + 0.19 d puts ten metres at 6.1 m/s and about a second, twenty at 8.0.
-	var crisp := 1.0
-	if pace_skill != 0.0:
-		crisp = maxf(1.0 + pace_skill * (SimPossessionValue.team_skill(ctx, team) - 0.6) / 0.4, 0.5)
-	return clampf(4.2 + distance * 0.19, 4.2, 12.0) * lerpf(0.9, 1.2, SimTempo.tempo_of(ctx, team)) * crisp
-
-
-## Experiment switch: a side that can pass and take it plays the ball firmer,
-## `1 + pace_skill * (skill - 0.6) / 0.4` on the arrival pace. 0 is the football.
-static var pace_skill := 0.0
+	return clampf(4.2 + distance * 0.19, 4.2, 12.0) * lerpf(0.9, 1.2, SimTempo.tempo_of(ctx, team))
 
 
 ## What share of the receiver's top speed a ball in behind should still be doing
@@ -498,7 +490,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# with his back to the passer is charged the wind-up on top.
 	var late := 0.0 if SimReceiving.warned_by(ctx, receiver, player, windup) else windup
 	var space: float
-	if into_space and not space_meeting:
+	if into_space:
 		space = ctx.value.control_at_pass(
 			ctx, to, player.team, travel + windup, receiver.id, player.id, true)
 	else:
@@ -566,8 +558,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# the ball is only up for the middle of the flight: it leaves the floor and
 	# sits back down onto it, and a man standing right in front of the striker or
 	# right on the receiver can still take it.
-	if driven and not lane_height:
-		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE * driven_lane_scale)
+	if driven:
+		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE)
 	# The line is handed to the accuracy estimate, not just its length, so the ball
 	# the passer would have to hit blind off his back foot is priced as the harder
 	# ball it is. Without it the engine happily selects a pass it then scuffs, and
@@ -578,7 +570,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# only the first of them can be the wrong *length*. See `SimStrikeModel.LONG_NONE`.
 	# On the body the wind-up leaves him with, not the one he has now
 	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
-	var met_on_road := into_space and ((space_meeting and struck_meeting) or (through_struck and not runs_on))
+	var met_on_road := into_space and through_struck and not runs_on
 	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
 		SimStrikeModel.GROUND_AIM_BASE * aim_scale, tolerance, faced,
 		SimStrikeModel.LONG_GROUND if into_space and not met_on_road else SimStrikeModel.LONG_NONE)
@@ -1184,7 +1176,7 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 			SimReceiving.defence_head(ctx, player, o, windup))
 		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 		if lane_body:
-			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup, BODY_LINE, 0.0, bow != 0.0))
+			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
 		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
 
@@ -1277,8 +1269,6 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 	var ball_time := travel * (along / length)
 	if speed > 0.0:
 		ball_time = ctx.ballistics.ground_travel_time(along, speed, ctx.env)
-		if lane_height and ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0) > SimChase.LEG_HEIGHT:
-			return 0.0
 	# When does the ball get there, and when could they?
 	#
 	# "Could they" is not "could they stand on that spot". A defender a metre
@@ -1313,24 +1303,13 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		+ lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	if margin <= -0.9:
 		return 0.0
-	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / (LANE_TAU * lane_tau_scale))), 0.0, 0.995)
+	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), 0.0, 0.995)
 
 
-## Experiment switches on the lane: the share of `SimDecision.DRIVEN_LANE`'s
-## credit a driven ball gets (the lane drill, `tools/_lane_drill.gd`, has a
-## driven 15 m ball passing the man in it at 0.4-0.95 m, at his leg), and
-## `LANE_TAU` scaled, sharper below 1. 1 is the football for both.
-static var driven_lane_scale := 1.0
 ## Experiment switch: the man in the lane carried on his own velocity through
 ## his reaction (`cut_chance`), and from there to the ball without a turn
 ## charged for pace that is taking him the same way. On since 2026-10-19; false is the engine before it.
 static var lane_drift := true
-## Experiment switch: a ball led into space is contested where the receiver
-## meets it on its road (`meeting`, the receive's own `meet`), as a ball to
-## feet is, and not at its aim point -- he takes it on the way, and the man
-## who would have to race him to the point is not running there. False is the
-## football.
-static var space_meeting := false
 ## Experiment switch: the lane has bodies. A man whose body is on the ball's
 ## line when it gets to him -- carried there on his own velocity through the
 ## wind-up and the flight, no reaction needed -- blocks it
@@ -1349,7 +1328,7 @@ const BODY_STOPS := 0.9
 
 
 static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector3, journey: float,
-		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0, lifted: bool = false) -> float:
+		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0) -> float:
 	if not o.on_pitch or o.down:
 		return 0.0
 	var v := SimConsts.horizontal(o.vel)
@@ -1368,19 +1347,11 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 			t = along / air_speed
 		else:
 			t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
-	# Over his head there (`lane_height`): a driven ball's skim, not the
-	# lofted ball's rise, which `_rising_survival` bounds itself.
-	if lane_height and air_speed <= 0.0 and speed > 0.0 \
-			and ctx.ballistics.ground_height_at(speed, along, ctx.env, lifted) > LANE_BODY_TOP:
-		return 0.0
 	var p := at + v * t
 	var rel := SimConsts.horizontal(p - from)
 	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)
 	return BODY_STOPS * clampf(1.0 - (lateral - width) / BODY_FALLOFF, 0.0, 1.0)
-## And with it, the strike of a led ball met on its road is charged as a ball
-## to feet: across the line only, the length being a step earlier or later.
-static var struck_meeting := false
-## And the through ball (`runs_on` false), met on the run at its point once
+## Experiment switch: the through ball (`runs_on` false), met on the run at its point once
 ## `SimReceiving.through_met` has him run onto it: its strike charged as a
 ## ball to feet, the length a stride earlier or later. Off, the length error
 ## and the scatter round the point (`landed`) read 0.74 on balls that all
@@ -1395,16 +1366,7 @@ static var through_struck := true
 ## foot of the perpendicular. The best margin over the road goes through the
 ## same logistic. On since 2026-10-19; false is the engine before it.
 static var lane_intercept := true
-## Experiment switch: the lane asks how high the ball is where each man would
-## meet it (`SimBallistics.ground_height_at`, the engine's own strike): a leg
-## only under `SimChase.LEG_HEIGHT`, the chase's own, and a body only under
-## `LANE_BODY_TOP`; and the driven ball's flat credit (`DRIVEN_LANE`, 40% of a
-## clear lane) goes, since the height now says it. A roller never leaves the
-## leg, so only a driven ball changes. Off, a through ball struck at 18 m/s --
-## 1.0-1.3 m up past the centre-backs -- was priced as a roller, and a man
-## the lane rated 0.93 to cut it touched it first 52% of the time
-## (`tools/_through_drill.gd`). False is the flat credit.
-static var lane_height := false
+## Over this a ball is past a standing man's body (`station_reach`).
 const LANE_BODY_TOP := 1.8
 const LANE_STATIONS := 16
 
@@ -1425,10 +1387,6 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		var point := from + dir * along + lat_dir * (-4.0 * bow * u * (1.0 - u))
 		var ball_time := ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 \
 			else along / maxf(length, 0.1)
-		# Over his leg here: the station is not his to cut (`lane_height`).
-		if lane_height and speed > 0.0 \
-				and ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0) > SimChase.LEG_HEIGHT:
-			continue
 		var ball_y := SimConsts.BALL_RADIUS
 		if SimChase.one_reach and speed > 0.0:
 			ball_y = ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
@@ -1436,7 +1394,7 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	var margin := best + lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	if margin <= -0.9:
 		return 0.0
-	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / (LANE_TAU * lane_tau_scale))), 0.0, 0.995)
+	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), 0.0, 0.995)
 
 
 ## How long a man standing at `at` takes to get to the ball at `point`, `ball_y`
@@ -1471,7 +1429,6 @@ static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3) -> flo
 		return 0.0
 	var v_along := clampf(SimConsts.horizontal(o.vel).dot(d / dist), 0.0, o.max_speed())
 	return SimValueField.arrive_time(dist, v_along, maxf(o.max_speed(), 1.0), maxf(o.max_accel(), 0.5))
-static var lane_tau_scale := 1.0
 
 
 ## `SimDuel.in_reach_arc` for a man stood at `at` facing `face`.

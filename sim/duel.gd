@@ -497,8 +497,6 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		if ball.pos.y <= SimAerial.HEADER_FROM and ball.intended_target == p.id \
 				and ball.last_touch_team == p.team and SimChase.a_pass_in_flight(ctx):
 			reach += RECEIVE_STRETCH
-		if leg_reach and ball.last_touch_player != p.id:
-			reach *= momentum_reach(p, ball.pos)
 		if SimLegs.enabled and ball.last_touch_player != p.id:
 			if p.nutmeg_until > ctx.tick_index:
 				continue
@@ -634,60 +632,6 @@ static func _bump(ctx: SimContext, a: SimPlayer, b: SimPlayer) -> void:
 	b.anim_bump_from = -along
 
 
-## Experiment switches. `duel_sharpness`: skill decides a contest on the floor
-## by `exp((skill - 0.5) / duel_sharpness)` on top of the linear weight, so a
-## 1.0 man against a 0.6 one wins most of them; 0 is the football.
-## `body_blocks`: a challenger whose line to the ball runs through the body of
-## the man on it is screened by it (`_body_screen`); false is the football.
-static var duel_sharpness := 0.0
-## Experiment switch: the reach of a moving man is shaped by where he is going.
-## Along his run a leg goes out the whole `CONTROL_RANGE`; against it, at full
-## pace, `REACH_AGAINST` of it -- he is on the wrong foot. False is the football.
-static var leg_reach := false
-const REACH_AGAINST := 0.45
-
-
-static func momentum_reach(p: SimPlayer, at: Vector3) -> float:
-	var v := SimConsts.horizontal(p.vel)
-	var speed := v.length()
-	var to := SimConsts.horizontal(at - p.pos)
-	if speed < 0.5 or to.length_squared() < 1e-4:
-		return 1.0
-	var along := (v / speed).dot(to.normalized())
-	var pace := clampf(speed / maxf(p.max_speed(), 1.0), 0.0, 1.0)
-	return lerpf(1.0, lerpf(REACH_AGAINST, 1.0, (along + 1.0) * 0.5), pace)
-static var body_blocks := false
-## The body a challenger has to get round, in metres, and what he keeps of his
-## weight with the ball right behind it.
-const BODY_SCREEN_RADIUS := 0.35
-const BODY_SCREEN_KEEP := 0.12
-
-
-## How much of his weight a challenger keeps for the body of the man on the
-## ball standing between him and it: 1 with a clear line, `BODY_SCREEN_KEEP`
-## with the ball square behind the body. Read off the man who last touched it,
-## if he is one of ours and near it.
-static func _body_screen(ctx: SimContext, p: SimPlayer) -> float:
-	var ball := ctx.ball
-	var hid := ball.last_touch_player
-	if hid < 0 or hid >= ctx.players.size():
-		return 1.0
-	var h := ctx.players[hid]
-	if h.team == p.team or not h.on_pitch or h.dist_to(ball.pos) > SimConsts.CONTROL_RANGE:
-		return 1.0
-	var a := SimConsts.horizontal(p.pos)
-	var b := SimConsts.horizontal(ball.pos)
-	var seg := b - a
-	var len2 := seg.length_squared()
-	if len2 < 1e-6:
-		return 1.0
-	var u := clampf((SimConsts.horizontal(h.pos) - a).dot(seg) / len2, 0.0, 1.0)
-	if u <= 0.0 or u >= 1.0:
-		return 1.0
-	var off := (SimConsts.horizontal(h.pos) - (a + seg * u)).length()
-	return lerpf(BODY_SCREEN_KEEP, 1.0, clampf(off / BODY_SCREEN_RADIUS, 0.0, 1.0))
-
-
 static func _resolve_contest(ctx: SimContext) -> void:
 	var n := _contenders.size()
 	if _weights.size() != n:
@@ -742,10 +686,6 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		w *= clampf(1.35 - p.dist_to(ball.pos) / SimAerial.contact_range(ball.pos.y) * 0.5, 0.5, 1.35)
 		# And challenging the man rather than the ball is harder, worst from behind.
 		w *= _challenge_win[i]
-		if duel_sharpness > 0.0 and not aerial:
-			w *= exp((skill - 0.5) / duel_sharpness)
-		if body_blocks and not aerial and not holder and not receiving:
-			w *= _body_screen(ctx, p)
 		_weights[i] = maxf(w, 0.01)
 
 	var winner_index: int = ctx.rng.weighted_index(_weights)

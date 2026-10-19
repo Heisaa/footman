@@ -328,46 +328,12 @@ static func switch_lift(ctx: SimContext, player: SimPlayer, mate: SimPlayer,
 ## Scratch candidate list, reused so the decision path allocates as little as
 ## possible. Candidates are dictionaries; there are rarely more than 30.
 static var candidates: Array[Dictionary] = []
-## Experiment switch: a pass that arrives is still lost if the man it reaches
-## is closed down before he can play it. Measured
-## (`tools/_follow_loss_probe.gd`, sixteen half-matches): lost inside 2 s of
-## his first touch about 38% of the time when he had no time at the arrival,
-## 30% with under half a second, 22% with under one, near 10% past it, and a
-## good first touch about a quarter less. Charged as a share of `success` so a
-## ball passed to a man about to lose it is priced as the turnover it is. 0
-## is the football.
-static var follow_scale := 0.0
-
-
-static func follow_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
-	var action := int(c["action"])
-	if action != Action.GROUND_PASS and action != Action.THROUGH_BALL and action != Action.LOFTED_PASS:
-		return 0.0
-	var tid := int(c.get("target", -1))
-	if tid < 0:
-		return 0.0
-	var point: Vector3 = c["point"]
-	var arrive: float = float(c["flight"]) if c.has("flight") \
-		else _pass_travel(ctx, SimConsts.horizontal_length(point - ctx.ball.pos), player.team)
-	var rt := SimPassModel.receiver_time(ctx, player, point, arrive)
-	var ft: float = ctx.players[tid].attrs.first_touch
-	var theirs := clampf(0.36 - 0.18 * rt, 0.04, 0.42) * lerpf(1.25, 0.8, ft)
-	if follow_relative:
-		# Against what keeping it costs him: his own time, the same curve.
-		var mine_t: float = ctx.time_free[player.id] if player.id < ctx.time_free.size() else INF
-		var mine := clampf(0.36 - 0.18 * mine_t, 0.04, 0.42) * lerpf(1.25, 0.8, player.attrs.first_touch)
-		theirs = maxf(theirs - mine, 0.0)
-	return theirs * follow_scale
-
-
-static var follow_relative := false
-
-
 ## Experiment switch: every option charged, the same way, the chance that
 ## whoever has the ball after it loses it before he can play it on -- the
 ## receiver at the pass's arrival, the man himself where his carry or hold
-## leaves him. Read off the time he will have there (`receiver_time`, the
-## measured curve `follow_loss` uses) and the way out he will have: the best
+## leaves him. Read off the time he will have there (`receiver_time`; a man
+## with no time at the arrival lost it inside 2 s 38% of the time,
+## `tools/_follow_loss_probe.gd`) and the way out he will have: the best
 ## teammate he could find from that point, by how clear the line to him is and
 ## how free he is (`outlet_quality`). A man about to be shut down with a wall
 ## to play off is cheap to give it to; one with nobody is the turnover he is.
@@ -433,12 +399,6 @@ static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3) -
 	return best
 
 
-## Scales on the price as the score reads it. `through_scale` is 1, the price
-## unscaled: the 0.7 it held for a day covered a through ball that arrived
-## 0.30-0.43 at a price of 0.48-0.65, which was the receive failing
-## (`SimReceiving.through_met`), not the price.
-static var through_scale := 1.0
-static var ground_fail_scale := 1.0
 static var _scores := PackedFloat32Array()
 static var _weights := PackedFloat32Array()
 static var aim_weights := PackedFloat32Array()
@@ -497,7 +457,6 @@ static var _uncontrolled := false
 ## caller, and nothing in `sim/` uses it.
 static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	candidates.clear()
-	SimTouch.set_releaser(player)
 	var incoming := ctx.ball.vel.length()
 	_uncontrolled = incoming > 5.0 and ctx.ball.last_touch_player != player.id
 	# Both are situational facts about this moment rather than about any one
@@ -548,12 +507,6 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		ablate: int = -1, undo: float = 1.0) -> float:
 	var tactics := ctx.tactics(player.team)
 	var success: float = c["success"]
-	if c["action"] == Action.THROUGH_BALL and through_scale != 1.0:
-		success *= through_scale
-	elif c["action"] == Action.GROUND_PASS and ground_fail_scale != 1.0:
-		success = 1.0 - (1.0 - success) * ground_fail_scale
-	if follow_scale > 0.0:
-		success *= 1.0 - follow_loss(ctx, player, c)
 	if onward_scale > 0.0:
 		success *= 1.0 - onward_loss(ctx, player, c)
 	var gain: float = c["gain"] * delay
@@ -601,8 +554,7 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 			tactics.territory_weight())
 	else:
 		gain *= bias
-	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate) \
-		* (SimPossessionValue.turnover_scale if c["action"] != Action.SHOOT else 1.0)
+	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
 	loss *= exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate)
@@ -691,14 +643,6 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## passes'.
 static var DAMP_PASSES := false
 const PREPARE_SECONDS := 0.8
-## Experiment switch: the share of `PREPARE_SECONDS` the best-prepared man is
-## spared, read off his first touch and his decisions. 0 is the football.
-static var prepare_skill := 0.0
-
-
-static func prepare_seconds(player: SimPlayer) -> float:
-	var skill := clampf((player.attrs.first_touch + player.attrs.decisions) * 0.5, 0.0, 1.0)
-	return PREPARE_SECONDS * (1.0 - prepare_skill * skill * skill)
 
 
 ## What a wholly unprepared strike keeps of its accuracy.
@@ -720,7 +664,7 @@ static func readiness(ctx: SimContext, player: SimPlayer) -> float:
 ## generation, so every builder stays ignorant of it; the recorded factor keeps
 ## the chain able to take it back out exactly (`SimAblation.T_SET`).
 static func _apply_set_damp(ctx: SimContext, player: SimPlayer) -> void:
-	var ready := clampf(readiness(ctx, player) / prepare_seconds(player), 0.0, 1.0)
+	var ready := clampf(readiness(ctx, player) / PREPARE_SECONDS, 0.0, 1.0)
 	if ready >= 1.0:
 		return
 	var damp := lerpf(SET_SUCCESS_FLOOR, 1.0, ready)
@@ -988,7 +932,7 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 					SimAblation.T_RISK: risk = 1.0
 					SimAblation.T_RISK_HALF: risk = 0.0
 	var loss: float = (float(c["loss"]) + SimPossessionValue.possession_value(
-		ctx, SimConsts.other_team(player.team), c["end"], ablate) * SimPossessionValue.turnover_scale) * exposure \
+		ctx, SimConsts.other_team(player.team), c["end"], ablate)) * exposure \
 		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
 	var continuation := 0.0
 	if best_index >= 0:

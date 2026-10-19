@@ -35,7 +35,7 @@ matters.
   owner watched it): the compressed match's scoring fit is paid by range
   (`SimMatchConfig.fit_by_range`), the through ball is met on the run
   (`SimReceiving.through_met`) and its strike priced as a ball to feet
-  (`SimPassModel.through_struck`), `through_scale` is 1, and the run in
+  (`SimPassModel.through_struck`), and the run in
   behind is scored with the ball's worth there like every other off-ball
   option (`SimOffBall.behind_kept`). And the lane price and the chase ask
   one function whether a man gets to the ball (`SimChase.one_reach`,

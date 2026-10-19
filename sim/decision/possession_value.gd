@@ -28,10 +28,6 @@ const POSSESSION_VALUE := 0.026
 ## Scale on `POSSESSION_VALUE`: 4 since 2026-10-19, the ball worth keeping
 ## (`docs/BACKLOG.md`, Management 3); 1 is the engine before it.
 static var value_scale := 4.0
-## Experiment switch: the ball handed over, alone -- the other side's
-## possession value inside a candidate's `loss`. 1 is the football.
-static var turnover_scale := 1.0
-
 ## How much more a possession is worth at the far end of the pitch than at your
 ## own goal line, as a fraction either side of the average above.
 ##
@@ -120,38 +116,7 @@ static func possession_value(ctx: SimContext, team: int, point: Vector3, ablate:
 	var tilt := 0.0 if ablate == SimAblation.T_TERRITORY else territory(ctx)
 	if ablate != SimAblation.T_TERRITORY_WEIGHT:
 		tilt *= weight
-	return POSSESSION_VALUE * value_scale * _skill_scale(ctx, team) * (1.0 + tilt * progress)
-
-
-## Experiment switch: how much more the ball is worth to a side that can keep
-## it, as `1 + value_skill * (skill - 0.6) / 0.4` on its outfielders' mean
-## passing and first touch. 0 is the football.
-static var value_skill := 0.0
-static var _skill_ctx: SimContext = null
-static var _skill := [0.6, 0.6]
-
-
-static func _skill_scale(ctx: SimContext, team: int) -> float:
-	if value_skill == 0.0:
-		return 1.0
-	return maxf(1.0 + value_skill * (team_skill(ctx, team) - 0.6) / 0.4, 0.25)
-
-
-## A side's outfielders' mean passing and first touch. Experiment use only.
-static func team_skill(ctx: SimContext, team: int) -> float:
-	if _skill_ctx != ctx:
-		_skill_ctx = ctx
-		for t in 2:
-			var sum := 0.0
-			var n := 0
-			for pid in ctx.team_players[t]:
-				var p := ctx.players[pid]
-				if p.is_keeper:
-					continue
-				sum += (p.attrs.passing + p.attrs.first_touch) * 0.5
-				n += 1
-			_skill[t] = sum / maxf(n, 1)
-	return float(_skill[team])
+	return POSSESSION_VALUE * value_scale * (1.0 + tilt * progress)
 
 
 ## What a turnover costs beyond the ball, as a multiplier on every `loss`.

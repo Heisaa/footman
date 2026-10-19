@@ -547,6 +547,23 @@ and goals are mostly scrambles.
        the owner watched `reel-2026-10-19-onereach.mp4`; goldens recorded,
        scenario checks saved to `runs/stack-m.json`, `take-on` the one held
        check failing.
+   - **Switches removed, 2026-10-19**, each measured no better (the numbers
+     are in the entries above): `follow_scale`, `follow_relative`,
+     `turnover_scale`, `value_skill`, `pace_skill`, `ground_fail_scale`,
+     `prepare_skill`, `through_scale`, `space_meeting`, `struck_meeting`,
+     `driven_lane_scale`, `lane_tau_scale`, `late_look`, `through_on_road`,
+     `early`, `through_paced`, `quick_release`, `duel_sharpness`,
+     `body_blocks`, `leg_reach`, `legs_by_meeting`, `through_driven`,
+     `lane_height`. Bit-identical without them. The ground table's heights
+     (`SimBallistics.ground_height_at`) stay; `station_reach` reads them.
+   - **The legs, next** (`SimLegs`, off): measured as nothing because
+     nothing read them. Three places they would: the figure's walk cycle
+     driven off `SimPlayer.gait`, so the planted foot is where the sim's is
+     and the touch is on the foot that made it (`pose-audit`'s "kick missed
+     the ball", 16% on seed 11, is that mismatch); the strike's release
+     waiting on a planted standing foot, the physical beat `DAMP_PASSES`
+     priced with no act behind it; and the first touch on the free foot.
+     The animation first.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

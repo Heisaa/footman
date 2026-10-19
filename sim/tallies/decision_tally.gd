@@ -194,8 +194,6 @@ var tally_dummy := 0
 ## them, and wind-ups cancelled -- the ball taken, or the body thrown.
 var tally_windup := 0
 var tally_rushed := 0
-## Passes pulled out of at the strike (`SimExecution.late_look`, an experiment).
-var late_looks := 0
 var tally_cancelled := 0
 var tally_shield := 0
 var tally_feint := 0

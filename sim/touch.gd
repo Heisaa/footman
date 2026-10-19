@@ -449,25 +449,7 @@ const WINDUP_AIR_TO := 45.0
 static func windup_for(kind: int, distance: float, power: float, first_time: bool) -> float:
 	if first_time:
 		return 0.0
-	if quick_release > 0.0:
-		return _windup_raw(kind, distance, power) * _release_scale
 	return _windup_raw(kind, distance, power)
-
-
-## Experiment switch: a better striker of the ball gets it away quicker -- the
-## wind-up shortened by `quick_release` times his skill, for the man whose
-## decision this is (`set_releaser`, called as his decision begins and as his
-## strike is wound up, so the price and the act read one number). 0 is the
-## football.
-static var quick_release := 0.0
-static var _release_scale := 1.0
-
-
-static func set_releaser(player: SimPlayer) -> void:
-	if quick_release <= 0.0:
-		return
-	var skill := clampf((player.attrs.passing + player.attrs.technique) * 0.5, 0.0, 1.0)
-	_release_scale = 1.0 - quick_release * skill
 
 
 static func _windup_raw(kind: int, distance: float, power: float) -> float:

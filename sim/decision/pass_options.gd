@@ -18,13 +18,6 @@ const FREE_SIDE_RANGE := 4.5
 ## valuable because they end up further forward, and they are much harder than
 ## the value function alone admits.
 const THROUGH_BALL_BIAS := 0.55
-## Experiment switch: the through ball priced as the driven ball its pace
-## makes it. Over `SimBallistics.DRIVE_FROM` (11 m/s), which is nearly every
-## through ball, the strike skims: in the through-ball drill it passed the
-## centre-backs 1.0-1.3 m up, over a leg, while its lane was priced as a
-## roller's and a defender it rated 0.93 to cut it out touched it first 52%
-## of the time. False is the roller.
-static var through_driven := false
 const LOFTED_BIAS := 0.30
 
 
@@ -528,15 +521,12 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					SimPassModel.LANE_TAIL)
 				var t_bow: float = float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0
 				var t_set := 0.0
-				# Struck at the pace it is, it skims (`SimBallistics.drive_loft`):
-				# priced as the driven ball the strike makes, not a roller.
-				var t_driven := through_driven and SimBallistics.drive_loft(t_speed) > 0.0
 				if uncontrolled:
 					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
-						t_driven, t_bow, SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
+						false, t_bow, SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
 							0.0, false), false)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
-					t_driven, t_bow, t_windup, false,
+					false, t_bow, t_windup, false,
 					SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), target - from) if uncontrolled else 1.0)
 				if bool(t_bend["trivela"]):
 					t_success *= SimDecision.TRIVELA_CONTROL

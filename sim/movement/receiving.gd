@@ -392,37 +392,15 @@ static func steer(ctx: SimContext, p: SimPlayer) -> void:
 	var gap := p.dist_to(point)
 	var when := maxf(met.w - meet_margin, 0.2)
 	p.move_speed_cap = clampf(gap / when * 1.15, p.max_speed() * 0.35, p.max_speed())
-	if early:
-		# There first and set: the pace that has him there with `EARLY` of
-		# the time in hand, at least a run.
-		p.move_speed_cap = clampf(gap / maxf(when * (1.0 - EARLY), 0.15), p.max_speed() * 0.6, p.max_speed())
 	if led:
-		var step := _through(ctx)
-		point += step
-		# Met on the run: the pace is for the point and the step past it
-		# together, so he is not still short of the road when the ball is on it.
-		if through_paced and step != Vector3.ZERO:
-			p.move_speed_cap = clampf((gap + step.length()) / when * 1.15, p.max_speed() * 0.35, p.max_speed())
+		point += ctx.receive_through
 	p.move_target = point
 	p.move_deadband = 0.25
 
 
-## Experiment switch: the step through a led ball's point is taken along the
-## ball's road, by the share of his run that goes that way, rather than along
-## his run. Run across the road, the old step put his target a metre or two
-## beside it and he ran alongside the ball out of reach (`tools/_keepball.gd`
-## 3v1, trial 0). False is the football.
-static var through_on_road := false
-## Experiment switch: he goes to meet it at the pace that has him there with
-## this share of the time to spare, not at the pace that just makes it. A man
-## who arrives with the ball crosses its line in the last stride, and a stride
-## out is a miss. False is the football.
-static var early := false
-## Experiment switches: the led ball paced for its step too (off), and no led
-## ball at all -- every ground ball met where `meet` meets a ball to feet (on
-## since 2026-10-19: the step through had the receiver run a line beside the
-## ball, `tools/_keepball.gd` 3v1 22% to 48% kept).
-static var through_paced := false
+## Experiment switch: no led ball -- every ground ball met where `meet` meets
+## a ball to feet (on since 2026-10-19: the step through had the receiver run
+## a line beside the ball, `tools/_keepball.gd` 3v1 22% to 48% kept).
 static var no_through := true
 ## Experiment switch: the through ball is a receive too. Off, it is not
 ## announced, and a man not already on a run in behind takes it as a loose
@@ -433,25 +411,6 @@ static var no_through := true
 ## at its point, whatever `no_through` says of led ground balls. On since
 ## 2026-10-19; false is the loose-ball chase.
 static var through_met := true
-const EARLY := 0.4
-
-
-static func _through(ctx: SimContext) -> Vector3:
-	if not through_on_road:
-		return ctx.receive_through
-	# A ball that dies at its point is not run through: the step past it is
-	# grass the ball never reaches. Asked of the road last built -- the
-	# forecast once struck -- by whether it carries on beyond the point.
-	if ctx.receive_struck >= 0 and _aim_k >= _path.size() - 2:
-		return Vector3.ZERO
-	var origin := SimConsts.horizontal(ctx.ball.last_touch_pos) if ctx.receive_struck >= 0 \
-		else SimConsts.horizontal(ctx.ball.pos)
-	var road := SimConsts.horizontal(ctx.receive_point - origin)
-	if road.length_squared() < 1e-6:
-		return ctx.receive_through
-	road = road.normalized()
-	var share := clampf(ctx.receive_through.normalized().dot(road), 0.0, 1.0)
-	return road * THROUGH * share
 
 
 ## Whether the man a ground pass is aimed at is set for it: on its road and
