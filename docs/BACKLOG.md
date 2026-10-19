@@ -327,8 +327,27 @@ and goals are mostly scrambles.
      1.0 v 0.6, the 1.0 side completes 86% at 3.75 passes a controlled spell
      against the 0.6 side's 75% and 2.6; 1.0 v 1.0, 80-82% and 3.2. Shots
      3-4 a side and about two goals a match: the honest price keeps the
-     ball and the side still does not get through. Penetration is next, and
-     it is movement.
+     ball and the side still does not get through.
+   - **The final third** (`tools/_attack.gd`: 2v1, 3v2, a 4v3 from 30 m,
+     both 1v1s, shot-edge, pocket, through-ball, cut-back; outcome, the
+     shot's price against the best seen in the move, the keeper at the
+     strike). The shot was priced at a third to a half of what it scored:
+     pocket and through-ball 0.13 against 0.42-0.49, 4v3 0.24 against 0.48,
+     1v1-clear 0.29 against 0.43. `expected_goals` is a curve fitted to
+     real shots; the engine's own keeper enters only as a ratio between
+     strikes. A forward told a near-certain chance is one in eight passes it
+     up -- 3v2 shot in 3 trials of 80. `SimShotOptions.shot_from_act` prices
+     it off the engine: on target by the strike's own aim error, past the
+     keeper by `beaten_chance`, past the bodies as before. Row by row the
+     price and the scoring agree (0.26/0.25, 0.33/0.35, 0.45/0.44,
+     0.42/0.39, 0.42/0.43); shots in 4v3 23 to 54, the cut-back 22 to 72,
+     `1v1-chased` shoots again (10 to 72); moves lost in 4v3 70% to 32%.
+     With stack H, in matches: 1.0 v 1.0 7-11 shots a side and 5.6 goals a
+     match; 1.0 v 0.6 17 shots to 3, 6.75 goals to 0.75, the good side's
+     goals off moves of 3, 4, 5, 8 and 14 passes; 0.6 v 0.6 4.9 goals.
+     Left: pocket shots now struck into blocks (68%), 3v2 still lost 84%,
+     and the keeper (owner: comes too early), 9 m off his line in
+     1v1-clear before the shot was priced right.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

@@ -253,6 +253,8 @@ const SHOT_SPENT := 0.80
 ## the bodies in front of it to read.
 static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
 		first_time := false, delay := 0.0) -> float:
+	if shot_from_act:
+		return _goals_from_act(ctx, player, from, aim, first_time, delay)
 	var goal := ctx.pitch.target_goal(player.team)
 	var dx := absf(goal.x - from.x)
 	var dz := absf(from.z)
@@ -314,6 +316,42 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	base *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
 	base *= pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
 	return clampf(base, 0.002, 0.92)
+
+
+## Experiment switch: the chance of a goal read off this engine's own strike
+## and keeper rather than a curve fitted to real shots -- the strike on target
+## with the aim error `SimTouch.shot` will charge (`SimStrikeModel.on_target`),
+## the keeper beaten by `_shot_response`'s numbers (`SimKeeper.beaten_chance`),
+## and the bodies in the way as before. The attack drill (`tools/_attack.gd`)
+## has shots priced 0.13 scoring 0.42-0.49: the curve is real football's, the
+## keeper is not. False is the football.
+static var shot_from_act := false
+
+
+static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
+		first_time: bool, delay: float) -> float:
+	var goal := ctx.pitch.target_goal(player.team)
+	var d: float = maxf(SimConsts.horizontal_length(goal - from), 1.0)
+	var line := aim - from
+	var power := shot_power(d)
+	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, power, first_time)
+	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, d,
+		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(),
+		SimStrikeModel.faced_line(player, line, windup))
+	if delay > 0.0:
+		# Struck later, against the pressure that will be on him then.
+		var later := _pressure_after(ctx, player, from, delay)
+		sigma *= (1.0 + 0.16 * maxf(later, ctx.pressure_on(player))) / (1.0 + 0.16 * ctx.pressure_on(player))
+	var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) == SimAttributes.FOOT_RIGHT else -1.0
+	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
+	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD)
+	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
+		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d)
+	var q := on * beat
+	q *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
+	q *= pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
+	return clampf(q, 0.002, 0.92)
 
 
 ## How closed down he will be at `from` after `seconds`: 1.5, the pressure
