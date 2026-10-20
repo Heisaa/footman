@@ -496,8 +496,10 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# receiver is there -- not the road and then the point again (`space`),
 	# which charged the same centre-backs twice.
 	var contest := one_contest and into_space and not runs_on
-	# Where a through ball to feet is met (`feet_priced`).
+	# Where a through ball to feet is met (`feet_priced`), and where any ball to
+	# feet is met for his race alone (`feet_time_at_meet`).
 	var met_at := Vector4(INF, 0.0, INF, 0.0)
+	var time_at := Vector4(INF, 0.0, INF, 0.0)
 	if contest:
 		space = 1.0
 		_point_time = maxf(SimValueField.time_to_arrive(receiver, to, receiver.reaction + late) - windup, 0.0)
@@ -513,6 +515,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 			met.w, receiver.id, player.id, false)
 		if not runs_on:
 			met_at = met
+		elif feet_time_at_meet:
+			time_at = met
 	# The man marking the receiver of a ball into space is not at the point the
 	# line above asks about. He is priced where the ball passes him: a ball led
 	# along the run goes by the receiver's marker, and `lane_survival` charges
@@ -553,9 +557,10 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# what it still owns is the receiver adjusting the last stride onto a lead
 	# point, which the share-of-weights form cannot state about him alone.
 	var in_time := 1.0
-	if not into_space and not is_inf(met_at.x):
-		var at := Vector3(met_at.x, 0.0, met_at.z)
-		in_time = _in_time(met_at.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
+	var raced := met_at if not is_inf(met_at.x) else time_at
+	if not into_space and not is_inf(raced.x):
+		var at := Vector3(raced.x, 0.0, raced.z)
+		in_time = _in_time(raced.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
 			SimConsts.horizontal_length(at - receiver.pos))
 	elif not into_space:
 		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction + late)
@@ -593,6 +598,13 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# the facing model shows up only as passes going astray -- never as a player
 	# choosing to turn, or to give it to the man he can see instead.
 	var tolerance := pass_tolerance(distance) * (SPACE_TOLERANCE if into_space else 1.0)
+	# A ball to feet a little off its line is a ball he steps across to: he
+	# meets the struck road, not the aimed one (`SimReceiving.forecast_path`).
+	if struck_reach and not into_space and distance > 1.0:
+		var line := SimConsts.horizontal(to - from) / distance
+		var across := Vector3(-line.z, 0.0, line.x)
+		tolerance = maxf(tolerance, SimConsts.CONTROL_RANGE
+			+ SimValueField.reach_in(receiver, across, travel + windup - receiver.reaction - late))
 	# A ball into space is aimed at grass and a ball to feet is aimed at a man, so
 	# only the first of them can be the wrong *length*. See `SimStrikeModel.LONG_NONE`.
 	# On the body the wind-up leaves him with, not the one he has now
@@ -1453,6 +1465,18 @@ static var one_contest := false
 ## other balls Brier 0.093 to 0.107). On since 2026-10-20; false prices it as
 ## the run onto it.
 static var feet_priced := true
+## Experiment switch: the strike of a ball to feet is charged only past what
+## the receiver can step across to in its flight (`struck`): he meets the
+## struck road, not the aimed one. Off, the tolerance was a standing man's
+## (`pass_tolerance`): in matches 103 passes with `struck` at 0.73-0.98 and
+## every other part clear all arrived. False is the standing man.
+static var struck_reach := false
+## Experiment switch: the receiver's race (`_in_time`) for every ball to feet
+## asked where he meets it (`meeting`), as `feet_priced` asks it of the through
+## ball, not at its point. The lane stays run to the point. Off, in matches
+## `in_time` at 0.87-0.97 with every other part clear arrived 97-100%. False is
+## the point.
+static var feet_time_at_meet := false
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0

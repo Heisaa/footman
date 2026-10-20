@@ -6,7 +6,11 @@ extends SceneTree
 ## outcome, so prices of different acts can be compared with each other.
 ##
 ##   godot --headless --script res://tools/_act_price_probe.gd -- [--seeds 1,2] [--minutes 30]
-##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...]
+##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...] [--dump]
+##
+## `--dump` writes every pass as `PASS {json}`: its price's parts
+## (`SimDecision.cand_parts`), onward loss, length, whether first time or
+## into space, the press on the passer and on the receiver, and its fate.
 ##
 ## The press is the nearest opponent to the ball: within `NEAR` and closing on
 ## it at `CLOSING` m/s or more, or within `NEAR` at all, or further.
@@ -19,6 +23,7 @@ const ACTS := ["HOLD", "DRIBBLE", "SET", "GROUND_PASS", "LOFTED_PASS", "THROUGH_
 var _acts: Array = []
 var _open := {}
 var _deciding: SimPlayer = null
+var _dump := false
 
 
 func _initialize() -> void:
@@ -36,6 +41,7 @@ func _initialize() -> void:
 			"--home": home = float(v)
 			"--away": away = float(v)
 			"--exp": ToolExperiments.apply(v)
+			"--dump": _dump = true
 	SimDecision.probe = func(_ctx: SimContext, p: SimPlayer) -> void: _deciding = p
 	for sd in seeds:
 		_match(int(sd), minutes, home, away)
@@ -78,8 +84,23 @@ func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
 				var to_ball := SimConsts.horizontal(ctx.ball.pos - o.pos)
 				d = to_ball.length()
 				closing = SimConsts.horizontal(o.vel).dot(to_ball / maxf(d, 1e-3))
+			var extra := {}
+			if _dump and SimDecision.is_pass(int(c["action"])):
+				var ci := SimDecision._last_pick
+				var pp := SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS)
+				var tid := int(c.get("target", -1))
+				var rd := 99.0
+				if tid >= 0:
+					var ro := ctx.nearest_to(ctx.players[tid].pos, SimConsts.other_team(_deciding.team))
+					rd = ro.dist_to(ctx.players[tid].pos) if ro != null else 99.0
+				extra = {"a": SimDecision.Action.keys()[int(c["action"])], "p": float(c["success"]),
+					"parts": Array(pp), "onward": SimDecision.onward_loss(ctx, _deciding, c),
+					"len": SimConsts.horizontal_length(c.get("point", ctx.ball.pos) - ctx.ball.pos),
+					"ft": bool(c.get("first_time", false)), "space": bool(c.get("into_space", false)),
+					"driven": bool(c.get("driven", false)), "d": d, "close": closing, "rd": rd,
+					"tick": ctx.tick_index, "seed": seed_value}
 			_open[_deciding.team] = [SimDecision.Action.keys()[int(c["action"])], float(c.get("success", -1.0)),
-				d, closing, -1.0, _deciding.team]
+				d, closing, -1.0, _deciding.team, extra]
 
 
 ## Settles a side's open decision: kept (1), lost (0), or dropped (-1, a
@@ -93,6 +114,10 @@ func _close(team: int, kept: float) -> void:
 		return
 	r[4] = kept
 	_acts.append(r)
+	if _dump and not (r[6] as Dictionary).is_empty():
+		var x: Dictionary = r[6]
+		x["y"] = kept
+		print("PASS " + JSON.stringify(x))
 
 
 func _report(home: float, away: float) -> void:

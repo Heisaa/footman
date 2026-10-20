@@ -962,6 +962,30 @@ and goals are mostly scrambles.
      90% under a presser closing; at 1.0 v 0.6 0.78 and 92%, 0.69 and 81%.
      The hold reads 0.89-0.90 and keeps 99-100%, the through ball unpressed
      0.63-0.72 and 83-91%.
+   - **The ground pass in matches, by part** (`_act_price_probe.gd --dump`,
+     eight seeds of 30 minutes at 1.0 v 1.0 and 1.0 v 0.6, 769 passes): said
+     0.77 and kept 90%. Of the charge on a ball to feet, `lane` carried 52%,
+     `struck` 23%, `in_time` 20%, `space` 2%. With the other parts at 0.95 or
+     more: `space` at 0.70-0.93 kept 36 of 36 (keep-ball 168 of 168),
+     `struck` at 0.73-0.98 kept 103 of 103, `in_time` at 0.87-0.97 kept
+     97-100%; `lane` ordered them (0.60 kept 83%, 0.87 91%, 0.93 96%).
+     `SimPassModel.struck_reach` (off): a ball to feet a little off its line
+     is one he steps across to -- he meets the struck road
+     (`SimReceiving.forecast_path`) -- so its strike is charged only past his
+     reach plus how far he moves across in its flight, not a standing man's
+     `pass_tolerance`. `struck` is then 1.0 on 629 of 812 passes and where it
+     is not it tells (0.87 kept 82%). `SimPassModel.feet_time_at_meet` (off):
+     the receiver's race asked where he meets the ball, as `feet_priced` asks
+     it of the through ball, the lane still run to the point (run to the
+     meeting it made the ordinary pass worse); `in_time` then orders (0.66
+     kept 73%, 0.87 85%, 0.94 90%). Both: keep-ball pass Brier 0.112 to
+     0.099, kept 34/47/41/30% to 38/53/42/33%; in matches the ground pass
+     unpressed 0.84 and 94% to 0.85 and 93%, under a presser 0.73 and 90% to
+     0.75 and 88%; `_quality_probe.gd` the 1.0 side against 0.6 passed 99 to
+     89 a 90 and scored 12 to 13, between 1.0 sides goals 7 to 9. The pass
+     still reads 0.79 against 90% kept, with `lane`, `in_time` and `struck`
+     each about right alone: they partly measure one difficulty, and their
+     product counts it more than once.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
