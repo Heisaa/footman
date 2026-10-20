@@ -158,7 +158,8 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 					var c: Dictionary = SimDecision.candidates[SimDecision._last_pick]
 					var press := _press_on(ctx, _deciding)
 					_act_open = [int(c["action"]), float(c.get("success", -1.0)), press[0], press[1],
-						ctx.challenge_on(_deciding), c.get("parts", {})]
+						ctx.challenge_on(_deciding), c.get("parts", {}), SimDecision.onward_loss(ctx, _deciding, c),
+						"%s/%d" % [name, t], _deciding.id]
 				_deciding = null
 			if t == _draw and (ctx.tick_index - start) % 15 == 0:
 				frames.append(ToolBoard.snapshot(ctx, target))
@@ -303,9 +304,9 @@ func _close_act(kept: float) -> void:
 	if _act_open.is_empty():
 		return
 	var r: Array = _act_open.slice(0, 5) + [kept]
-	if _dump and not (_act_open[5] as Dictionary).is_empty():
+	if _dump:
 		print("ACT " + JSON.stringify({"a": SimDecision.Action.keys()[int(r[0])], "p": r[1], "d": r[2], "close": r[3],
-			"chal": r[4], "y": kept, "parts": _act_open[5]}))
+			"chal": r[4], "y": kept, "parts": _act_open[5], "onward": _act_open[6], "trial": _act_open[7], "who": _act_open[8]}))
 	_acts.append(r)
 	_act_open = []
 

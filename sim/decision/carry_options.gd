@@ -520,6 +520,12 @@ static var debug_parts := false
 ## in keep-ball a carry under a presser within 4 m said 0.66 and was kept 92%,
 ## said 0.4-0.6 kept 90%. On since 2026-10-20; false is the three.
 static var carry_contest := true
+## Experiment switch, with `carry_contest`: the race to the landing back, as
+## what it is in the act -- a man there first contests the ball itself, and
+## wins it on `SimDuel.ball_share` -- rather than as a lost ball. Without it,
+## `wall-pass` carried straight at the defender in front, priced 0.83-0.88,
+## and lost it. False is the challenge alone.
+static var carry_race := false
 
 
 static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
@@ -667,6 +673,9 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# of whether the ball goes where he meant it to.
 		if carry_contest:
 			success *= (1.0 - SimDuel.take_chance(ctx, player, challenger, when)) * SimExecution.carry_facing(player, dir)
+			# And the man who is at the touch first contests the ball itself.
+			if carry_race:
+				success *= 1.0 - (1.0 - escape) * SimDuel.ball_share(ctx, player, challenger)
 		else:
 			success *= open_skill * press * escape * SimExecution.carry_facing(player, dir)
 		# And it is only a carry if the ball is still on the field afterwards.
@@ -716,6 +725,8 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 			"end": target,
 			"dir": dir,
 			"escape": escape,
+			"landing": landing,
+			"when": when,
 			"away": SimCarryModel.awayness(challenger, player, dir),
 			"success": clampf(success, 0.0, 0.98),
 			"gain": c_gain,

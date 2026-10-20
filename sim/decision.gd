@@ -343,6 +343,12 @@ static var onward_scale := 1.0
 ## stands (`SimPossessionValue.possession_value`), not only the best option
 ## a moment later. False is the football.
 static var hold_keeps := false
+## Experiment switch: a carry's onward loss is the man on him taking it at his
+## next decision, where the carry leaves him (`_carry_onward`), not the
+## receiver's clock and outlet `onward_loss` reads for everyone else. In
+## keep-ball a carry under pressure was charged 1.4% for the next decision,
+## which lost it 10.6%. False is the shared reading.
+static var carry_onward := false
 
 
 static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
@@ -361,11 +367,32 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 				else _pass_travel(ctx, SimConsts.horizontal_length(point - ctx.ball.pos), player.team)
 		Action.DRIBBLE, Action.FEINT, Action.SET, Action.HOLD:
 			after = float(c.get("seconds", player.touch_cooldown_length()))
+			if carry_onward and action == Action.DRIBBLE and c.has("landing"):
+				return clampf(_carry_onward(ctx, player, c) * onward_scale, 0.0, 0.9)
 		_:
 			return 0.0
 	var t := SimPassModel.receiver_time(ctx, player, point, after)
 	var base := clampf(0.36 - 0.18 * t, 0.04, 0.42) * lerpf(1.25, 0.8, holder.attrs.first_touch)
 	return clampf(base * (1.0 - outlet_quality(ctx, holder, point)) * onward_scale, 0.0, 0.9)
+
+
+## Where a carry leaves him, he decides again with the man on him following
+## him there: his take over the next touch's time, as the carry itself
+## was priced (`SimDuel.take_chance`). `carry_onward`.
+static func _carry_onward(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
+	var challenger := ctx.nearest_challenger(player)
+	if challenger == null:
+		return 0.0
+	var landing: Vector3 = c["landing"]
+	var when := float(c.get("when", player.touch_cooldown_length()))
+	# He follows: as far along the carry as he can run in its time, which for a
+	# man pressing is the whole of it -- he is still on him.
+	var moved := SimConsts.horizontal(landing - player.pos)
+	var along := moved.length()
+	var at := challenger.pos
+	if along > 1e-3:
+		at += moved / along * minf(along, SimValueField.reach_in(challenger, moved, when))
+	return SimDuel.take_chance(ctx, player, challenger, when, landing, at)
 
 
 ## The best way out a man at `point` would have: over his teammates, how clear

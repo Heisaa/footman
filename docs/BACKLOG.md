@@ -928,6 +928,40 @@ and goals are mostly scrambles.
      30% to 55%, the one-two played 20% to 8%, carries 84 to 168 and passes
      17 to 7 -- the carrier runs at the defender rather than bouncing it off
      the striker, and is still pressed when he decides again.
+   - **What a carry is worth, and the one-two.** A carry's onward loss
+     (`SimDecision.onward_loss`) read the receiver's clock and his best
+     outlet at the carry's horizon: under pressure it charged 1.4% for his
+     next decision, which lost the ball 10.6% (keep-ball, `--acts`, the next
+     act of ours after a kept one). Holds (5.9% against 8.4%) and passes
+     (4.3% against 5.7%) were near. `SimDecision.carry_onward` (off) asks it
+     of the man on him at his next decision, where the carry leaves him and
+     with the man following (`_carry_onward`, `SimDuel.take_chance` from
+     there): it orders the next loss (charged 0.00 lost 7%, 0.04 12%, 0.08
+     14%, 0.12 18%) but reads about 0.07 under, and moved no row.
+     `SimCarryOptions.carry_race` (off): the race to the touch, which
+     `carry_contest` dropped, back as what it is in the act -- a man there
+     first contests the ball itself (`SimDuel.ball_share`). Keep-ball kept
+     34/47/41/30% to 38/49/46/34%, `wall-pass` lost 55% to 42%; a pressed
+     carry said 0.77 and kept 94% (0.87 and 93% without it). Both with
+     `carry_onward`: 39/43/48/29%. In `wall-pass` the one-two is played 5-8%
+     whatever the carry's price: the carry past the defender is worth 0.243
+     at its horizon against the pass to the striker's 0.078 (success 0.71
+     against 0.68), the pass valued as a ball to a man with his back to
+     goal and its return ball nowhere. Conditioning the carry's reward on
+     surviving the man over the whole run (`carry_horizon`: the take over a
+     second is about 0.16) left it at 8%; taken out. The one-two needs its
+     return valued; it was played 20% only while the carry was under-priced.
+   - **The lofted pass is priced right in matches.** Keep-ball reads it high
+     (0.93 kept 78% unpressed, 0.92 and 72% pressed), but over eight matches
+     of 30 minutes (`_act_price_probe.gd`, both sides, all switches above
+     at their defaults) it said 0.75 and kept 69% unpressed and 0.75 and 78%
+     within 4 m at 1.0 v 1.0, 0.74 and 85%, 0.67 and 74% at 1.0 v 0.6, about
+     25 balls a band: the drill's short lofted balls in a crowd, not the
+     match's. What the same tables show instead is the ground pass priced
+     low everywhere: at 1.0 v 1.0 said 0.84 and kept 94% unpressed, 0.73 and
+     90% under a presser closing; at 1.0 v 0.6 0.78 and 92%, 0.69 and 81%.
+     The hold reads 0.89-0.90 and keeps 99-100%, the through ball unpressed
+     0.63-0.72 and 83-91%.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

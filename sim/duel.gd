@@ -823,14 +823,19 @@ static func contest_weight(ctx: SimContext, p: SimPlayer, holder: bool, receivin
 ## (`_add_challengers`), and a challenge wins on the weights `_resolve_contest`
 ## draws from, the carrier holding it with dribbling and strength. Time spent
 ## getting inside the radius is time not spent challenging.
-static func take_chance(ctx: SimContext, carrier: SimPlayer, challenger: SimPlayer, seconds: float) -> float:
+## `carrier_at` and `challenger_at` ask it of where they will be instead of
+## where they stand (`SimDecision.onward_loss`: where a carry leaves him).
+static func take_chance(ctx: SimContext, carrier: SimPlayer, challenger: SimPlayer, seconds: float,
+		carrier_at: Vector3 = Vector3.INF, challenger_at: Vector3 = Vector3.INF) -> float:
 	if challenger == null or seconds <= 0.0 or not challenger.on_pitch:
 		return 0.0
-	var to := SimConsts.horizontal(challenger.pos - carrier.pos)
+	var from := carrier.pos if is_inf(carrier_at.x) else carrier_at
+	var at := challenger.pos if is_inf(challenger_at.x) else challenger_at
+	var to := SimConsts.horizontal(at - from)
 	var d := to.length()
 	var window := seconds
 	if d > CHALLENGE_RADIUS:
-		window -= SimValueField.time_to_arrive(challenger, carrier.pos + to / d * CHALLENGE_RADIUS,
+		window -= SimValueField.time_to_arrive_from(challenger, at, from + to / d * CHALLENGE_RADIUS,
 			SimValueField.reaction_of(challenger))
 	window -= float(challenger.recovery_ticks) * SimConsts.DT
 	if window <= 0.0:
@@ -844,6 +849,17 @@ static func take_chance(ctx: SimContext, carrier: SimPlayer, challenger: SimPlay
 		near, lerpf(CHALLENGE_WEIGHT_BEHIND, CHALLENGE_WEIGHT_FRONT, frontness))
 	var his := contest_weight(ctx, carrier, true, false, false, 0.0, 0.0, 1.0)
 	return commits * theirs / (theirs + his)
+
+
+## The share of a contest for the ball itself, not the man, that `challenger`
+## wins against `carrier` when they meet at it together (`contest_weight`, with
+## no challenge discount). What arriving first at a carrier's touch is worth.
+static func ball_share(ctx: SimContext, carrier: SimPlayer, challenger: SimPlayer) -> float:
+	if challenger == null:
+		return 0.0
+	var theirs := contest_weight(ctx, challenger, false, false, false, challenger.speed(), 0.5, 1.0)
+	var his := contest_weight(ctx, carrier, true, false, false, 0.0, 0.5, 1.0)
+	return theirs / (theirs + his)
 
 
 static func _closing_speed(p: SimPlayer, ball: SimBall) -> float:
