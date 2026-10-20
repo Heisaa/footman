@@ -9,8 +9,9 @@ extends SceneTree
 ##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...] [--dump]
 ##
 ## `--dump` writes every pass as `PASS {json}`: its price's parts
-## (`SimDecision.cand_parts`), onward loss, length, whether first time or
-## into space, the press on the passer and on the receiver, and its fate.
+## (`SimDecision.cand_parts`), onward loss, length and metres toward goal,
+## gain, loss and score, whether first time or into space, the press on the
+## passer and on the receiver, and its fate.
 ##
 ## A foul ends the act: kept for the side fouled, lost for the side that
 ## fouled. Any other restart drops it, which says nothing about the act.
@@ -105,7 +106,11 @@ func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
 					"len": SimConsts.horizontal_length(c.get("point", ctx.ball.pos) - ctx.ball.pos),
 					"ft": bool(c.get("first_time", false)), "space": bool(c.get("into_space", false)),
 					"driven": bool(c.get("driven", false)), "d": d, "close": closing, "rd": rd,
-					"tick": ctx.tick_index, "seed": seed_value}
+					"tick": ctx.tick_index, "seed": seed_value,
+					"fwd": (c.get("point", ctx.ball.pos) - ctx.ball.pos).x * ctx.pitch.attack_dir(_deciding.team),
+					"gain": float(c.get("gain", 0.0)), "loss": float(c.get("loss", 0.0)),
+					"score": SimDecision.score_of(ctx, _deciding, c),
+					"x": ctx.ball.pos.x * ctx.pitch.attack_dir(_deciding.team)}
 			_open[_deciding.team] = [SimDecision.Action.keys()[int(c["action"])], float(c.get("success", -1.0)),
 				d, closing, -1.0, _deciding.team, extra]
 

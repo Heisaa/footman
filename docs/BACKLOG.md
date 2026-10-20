@@ -988,6 +988,27 @@ and goals are mostly scrambles.
      still reads 0.79 against 90% kept, with `lane`, `in_time` and `struck`
      each about right alone: they partly measure one difficulty, and their
      product counts it more than once.
+   - **Long back passes, with `struck_reach` and `feet_time_at_meet`.** The
+     owner on a reel of passes with both on (`runs/clips/pass_switches.mp4`):
+     mostly good, but longer, riskier passes back once a build-up is
+     established (clips 3 and 5) do not make sense -- lost, it is lost in a
+     worse place, and kept it gives up the attack. Over sixteen matches of
+     30 minutes (`_act_price_probe.gd --dump`, which now writes each pass's
+     metres toward goal, gain, loss and score): ground passes of 20 m or more
+     going back 40 to 81 with both on, kept 95% to 91%, said 0.84; forward
+     20 m or more 162 to 179. The risk is priced -- a long back pass lost
+     costs `loss` 0.039 against a long forward one's 0.007, and its arrival
+     is if anything still priced low -- but keeping the ball anywhere earns
+     the side its possession value, and nothing charges for giving up an
+     attack already under way: expected threat is a map of the grass, so
+     going 25 m back from a settled position in their half pays only the
+     grass's difference, not the defence getting to reorganise. The two
+     switches stay off until that is valued.
+   - **Free kicks in the instruments.** `_moments.gd --carries` and
+     `--pressed` captioned a carrier fouled as lost when his side later lost
+     the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every
+     restart. Both now end the act at a foul, kept for the side fouled. The
+     carry numbers above, taken before, are a little pessimistic for it.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
