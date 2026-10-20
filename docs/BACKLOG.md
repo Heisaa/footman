@@ -836,6 +836,39 @@ and goals are mostly scrambles.
      closing at 3.8 m/s, charged down. The quick release with the ball
      behind him was what kept those balls; without it he passes later,
      under pressure the price reads as none.
+   - **The presser in the wind-up** (`SimPassModel.press_windup`). The
+     lane gave every defender's start the wind-up's delay, and the presser
+     already running at the ball was read only by `foot_cut`, at his
+     position carried on his velocity, all or nothing. Now his race to the
+     ball over the wind-up is one more way the lane is cut (`press_cut`): a
+     logistic on the wind-up less his time to reach it, his recovery added,
+     no reaction if he is closing. Keep-ball, 300 trials a drill
+     (`--dump on` now writes the press on each pass): Brier 0.0956 to
+     0.0920; a presser closing at 4 m/s or more said 0.80 and arrived 72%,
+     with it 0.77 and 73%; kept 44/44/49/31% to 43/45/50/31% (rondo, 4v2,
+     3v1, 3v2). A presser within 1.5 m was still read high (said 0.73,
+     arrived 53%): those were lofted balls, whose rising stretch
+     (`_rising_survival`) never read him. With it there as well: Brier
+     0.0893, a presser within 1.5 m said 0.67 and arrived 66%, 1.5-2.5 m
+     0.72 and 71%, closing at 4 m/s or more 0.75 and 74%; kept
+     43/43/49/28%. The attack rows and the lane drill do not move (other
+     balls 0.106 to 0.108); scenario checks: nothing moved.
+     In matches (`_moments.gd --pressed`, four seeds of 90 minutes at 1.0 v
+     1.0, the press read at the wind-up and a ball taken in it counted as
+     not arriving): off, 63 such passes, said 0.91 and arrived 62%, said
+     0.70 and 38%, 13 taken in the wind-up, Brier 0.309; on, 25 played,
+     2 taken in the wind-up, Brier 0.289. Read at the strike instead, the
+     same passes looked under-priced: the presser who had not got there yet
+     is the one the strike still finds closing.
+     `_quality_probe.gd`, eight seeds of 30 minutes: between 1.0 sides
+     passes a spell 3.84 and 3.40 to 2.27 and 2.47, controlled spells of
+     five passes or more 42% and 38% to 28% and 27%, spells 162 to 227,
+     shots 5.2 to 11.7 a 90 for both, goals 7 to 11; the 1.0 side against
+     0.6 shot 12.4 to 7.1 a 90 and scored 11 to 11, the 0.6 side passed
+     110 to 92 a 90. Spells end lost more (66 to 88 between 1.0 sides):
+     what the side does instead of the pass into the press is next.
+     On since 2026-10-20 (the owner on a reel of eight such passes); scenario
+     checks against the defaults before: nothing moved.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

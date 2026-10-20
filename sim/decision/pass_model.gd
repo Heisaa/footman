@@ -1073,8 +1073,11 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 			continue
 		# And the man on the boot during the wind-up, as a ball on the floor
 		# is charged (`foot_cut`): a lofted ball's backlift is the longest.
-		survival *= 1.0 - maxf(body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx),
+		var taken := maxf(body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx),
 			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
+		if press_windup and windup > 0.0:
+			taken = maxf(taken, press_cut(o, from, windup))
+		survival *= 1.0 - taken
 	return survival
 
 
@@ -1204,8 +1207,28 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 		if lane_body:
 			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
+		if press_windup and windup > 0.0:
+			taken = maxf(taken, press_cut(o, from, windup))
 		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
+
+
+## The presser's race to the ball while it is wound up: his chance of being
+## within reach of it before the strike, from where he is and the pace he has.
+## A man already closing on it pays no reaction -- he is pressing, not reading
+## the wind-up. `press_windup`.
+static func press_cut(o: SimPlayer, ball: Vector3, windup: float) -> float:
+	if not o.on_pitch:
+		return 0.0
+	# Off his feet or getting up, he starts when he is up -- inside a wind-up
+	# of half a second, as often as not.
+	var up := float(maxi(o.recovery_ticks, o.commit_ticks if o.down or o.commit_airborne else 0)) * SimConsts.DT
+	var to_ball := SimConsts.horizontal(ball - o.pos)
+	var d := to_ball.length()
+	var closing := SimConsts.horizontal(o.vel).dot(to_ball / maxf(d, 1e-3))
+	var re := 0.0 if closing > PRESS_CLOSING else SimValueField.reaction_of(o)
+	var t := up + SimValueField.time_to_reach(o, Vector3(ball.x, 0.0, ball.z), re)
+	return PRESS_TAKES / (1.0 + exp(-(windup - t) / PRESS_WIDTH))
 
 
 ## The ball's first stretch, still inside the striker's reach: a man with a
@@ -1351,6 +1374,19 @@ static var lane_body := true
 ## the decision was going 2.3-3.2 m/s for the lane from the strike and reached
 ## it 0.1-0.3 s before the price had him there. False is the drift.
 static var lane_unseen := false
+## Experiment switch: a presser who gets within reach of the ball while it is
+## wound up takes it (`press_cut`), as one more way the lane is cut, the ground
+## ball's and the lofted ball's rising stretch (`_rising_survival`) alike. Off, only
+## `foot_cut` read him, at his position carried on his velocity: in keep-ball
+## (`tools/_keepball.gd --dump`, 300 trials a drill) a pass with a presser
+## closing at 4 m/s or more said 0.80 and arrived 72%; with it 0.75 and 74%,
+## Brier 0.0956 to 0.0893, possession unchanged. In matches such a pass said
+## 0.91 arrived 62% (`tools/_moments.gd --pressed`). On since 2026-10-20;
+## false is `foot_cut` alone.
+static var press_windup := true
+const PRESS_CLOSING := 1.0
+const PRESS_TAKES := 0.9
+const PRESS_WIDTH := 0.1
 ## See `_rising_survival`.
 ## How far off the ball's line a body still takes it: the body and the ball,
 ## and a falloff beyond for the man still moving.
