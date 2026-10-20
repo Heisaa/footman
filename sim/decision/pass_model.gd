@@ -495,6 +495,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# receiver is there -- not the road and then the point again (`space`),
 	# which charged the same centre-backs twice.
 	var contest := one_contest and into_space and not runs_on
+	# Where a through ball to feet is met (`feet_priced`).
+	var met_at := Vector4(INF, 0.0, INF, 0.0)
 	if contest:
 		space = 1.0
 		_point_time = maxf(SimValueField.time_to_arrive(receiver, to, receiver.reaction + late) - windup, 0.0)
@@ -508,6 +510,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 		var met := meeting(ctx, from, to, travel, windup, receiver, late)
 		space = ctx.value.control_at_pass(ctx, Vector3(met.x, 0.0, met.z), player.team,
 			met.w, receiver.id, player.id, false)
+		if not runs_on:
+			met_at = met
 	# The man marking the receiver of a ball into space is not at the point the
 	# line above asks about. He is priced where the ball passes him: a ball led
 	# along the run goes by the receiver's marker, and `lane_survival` charges
@@ -548,7 +552,11 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# what it still owns is the receiver adjusting the last stride onto a lead
 	# point, which the share-of-weights form cannot state about him alone.
 	var in_time := 1.0
-	if not into_space:
+	if not into_space and not is_inf(met_at.x):
+		var at := Vector3(met_at.x, 0.0, met_at.z)
+		in_time = _in_time(met_at.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
+			SimConsts.horizontal_length(at - receiver.pos))
+	elif not into_space:
 		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction + late)
 		in_time = _in_time(travel + windup + 0.3 - receiver_time,
 			SimConsts.horizontal_length(to - receiver.pos))
@@ -556,8 +564,11 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var faced := SimStrikeModel.faced_line(player, to - from, windup)
 	# The tail is left to `space`, which the one contest has not got: there
 	# the lane runs the whole road, or the last six metres go unpriced.
-	var lane := lane_survival(ctx, player, from, to, travel,
-		0.0 if contest else LANE_TAIL if into_space else FEET_TAIL, -1, bow,
+	# A through ball to feet's lane stops where he meets it.
+	var tail := 0.0 if contest else LANE_TAIL if into_space else FEET_TAIL
+	if not is_inf(met_at.x):
+		tail += SimConsts.horizontal_length(to - Vector3(met_at.x, 0.0, met_at.z))
+	var lane := lane_survival(ctx, player, from, to, travel, tail, -1, bow,
 		ctx.ballistics.ground_speed_for_time(distance, travel, ctx.env),
 		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
 			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced), windup)
@@ -1396,6 +1407,15 @@ static var lane_intercept := true
 ## 0.29, and in `block` a through ball on the list read 0.19-0.21 and was
 ## played one time in twenty. False is the two terms.
 static var one_contest := false
+## Experiment switch: the through ball struck to the feet of a runner there
+## first (`SimReceiving.early_to_feet`) priced as the ball to feet he meets it
+## as: the contest, his race (`_in_time`) and the lane, each where he meets it
+## (`meeting`) -- he checks back and takes it 10-15 m short of its point, in
+## front of the line, and the road beyond is nobody's. The lane to the meeting
+## for every ball to feet made the ordinary pass worse (`tools/_attack.gd`,
+## other balls Brier 0.093 to 0.107). On since 2026-10-20; false prices it as
+## the run onto it.
+static var feet_priced := true
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0

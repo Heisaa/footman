@@ -521,12 +521,15 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var t_bend := _bend(ctx, player, from, target, t_speed, t_travel,
 					SimPassModel.LANE_TAIL)
 				var t_bow: float = float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0
+				# Struck to his feet, he meets it as a ball to feet
+				# (`SimReceiving.early_to_feet`), and it is priced as one.
+				var t_space := not (t_early and SimReceiving.early_to_feet and SimPassModel.feet_priced)
 				var t_set := 0.0
 				if uncontrolled:
-					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
+					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
 						false, t_bow, SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
 							0.0, false), false)
-				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, true,
+				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
 					false, t_bow, t_windup, false,
 					SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), target - from) if uncontrolled else 1.0)
 				if bool(t_bend["trivela"]):

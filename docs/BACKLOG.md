@@ -749,6 +749,46 @@ and goals are mostly scrambles.
      for the base rate, arrived 60%. Both drills now split the through ball by
      how the receiver meets it (`SimReceiving.announce`): to feet, on a run in
      behind, led.
+   - **The through ball to feet, priced as one** (`SimPassModel.feet_priced`). With `early_to_feet` the runner there first checks back and takes
+     it as a ball to feet, 10-15 m short of its point and often in front of
+     the line; the price still read it as a run onto it. On the defaults the
+     to-feet balls were 244 of the drill's 295, said 0.18 and arrived 61%
+     (Brier 0.403); in five attack rows (`through-ball`, `block`, `4v3`,
+     `3v2`, `pocket`, 100 trials each) 42 played, said 0.48 and all 42 arrived.
+     On, it is priced as a ball to feet with the contest, his race
+     (`_in_time`) and the lane each asked where he meets it (`meeting`), not
+     at its point. The drill: Brier 0.376 to 0.252, to-feet 0.403 to 0.253.
+     The attack rows: through balls 200 to 266 played, Brier 0.178 to 0.140,
+     to-feet 42 to 118 played, Brier 0.276 to 0.132 (said 0.71, arrived 0.87;
+     said 0.87, arrived 0.97). `block` goals 2% to 9%, lost 72% to 54%, a
+     through ball on the list priced 0.18 to 0.45 and played 28 to 93 times;
+     `4v3` 26% to 29%; the others held. Asked as a ball to feet but with the
+     lane and the race still run to the point, the drill read 0.408; with the
+     lane to the meeting, 0.250. The lane to the meeting for every ball to
+     feet made the ordinary pass worse (other balls Brier 0.093 to 0.107,
+     balls said 0.49 arrived 24%), so it is the through ball's alone.
+     What is left is the race at the meeting. In the drill the top of the
+     price is flat (said 0.68, arrived 69%), and the balls lost are taken by
+     the centre-back marking the runner, a tick before it reaches him (trial
+     132: priced at `space` 0.99, the runner 1.13 s to the meeting against
+     the centre-back's 1.79 s; in the act the centre-back was there in about
+     1.0 s). Two terms are in that gap: the aimed contest charges the marker
+     `AIMED_STEP_IN` (0.55 s) though he is running along the road, and
+     `time_to_arrive` has the runner, going 4.9 m/s forward, turn back to a
+     point behind him at no cost (the turn the race predictor does not model,
+     below). The runner in behind is not mispriced the way the backlog had
+     it: in the attack rows his balls said 0.73 and arrived 0.85 (Brier
+     0.142), with or without the switch.
+     In matches (`_quality_probe.gd`, eight seeds of 30 minutes): the 1.0
+     side against 0.6 completed 22 of 23 through balls against 14 of 17,
+     shot 13.1 to 12.4 a 90 and scored 8 to 11; the 0.6 side 0 to 1.
+     Between 1.0 sides through balls 20/24 to 27/40 for both, shots 7.2 to
+     5.2 a 90 for both, goals 6 to 7. Struck to feet is rare in matches: one
+     through ball in twelve on seed 1 over 90 minutes, five over seeds 1-3
+     (`_moments.gd` now tags each through ball with its price and whether it
+     was struck to feet). Their reel: `runs/clips/through_feet_priced.mp4`.
+     The owner on it: looks good. On since 2026-10-20; scenario checks
+     against the defaults before: nothing moved.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
