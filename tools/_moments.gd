@@ -1,6 +1,6 @@
 extends SceneTree
 ## The moments of a match that bear on one question, for a clip reel: every
-## through ball (who got it) and every shot (how far out, how it ended), by
+## through ball (its price, whether struck to feet, who got it) and every shot (how far out, how it ended), by
 ## tick. `--bookmarks` writes each as `bookmarks/reel/seedN-tT.md` for
 ## `./run.sh clip --from-bookmark res://bookmarks/reel/seedN-tT --exp ...`; the clip starts
 ## `MARK_PRELUDE` (5 s) before the tick.
@@ -41,6 +41,8 @@ func _initialize() -> void:
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var through := {}   # tick of the strike -> [team, passer, target]
 	var pending := -1
+	# Per passer, the choice he is winding up (`strike_act` is gone by the touch).
+	var wound := {}
 	var rows: Array = []
 	# Per man: the last tick he was at pace near the ball, his way then and his
 	# pace; and the tick of his last turn listed.
@@ -72,6 +74,10 @@ func _initialize() -> void:
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
 			match int(e["ev"]):
+				SimTelemetry.Ev.WINDUP:
+					var wp := ctx.players[int(e["p"])]
+					if wp.strike_act.has("c"):
+						wound[wp.id] = wp.strike_act["c"]
 				SimTelemetry.Ev.TOUCH:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
@@ -82,11 +88,14 @@ func _initialize() -> void:
 							got = "his" if by.id == int(th[2]) else "ours"
 						if by.is_keeper and by.team != int(th[0]):
 							got = "their keeper"
-						rows.append([pending, "through ball, team %d, #%d to #%d: %s" % [th[0], th[1], th[2], got]])
+						rows.append([pending, "through ball, team %d, #%d to #%d%s, said %.2f: %s" % [th[0], th[1], th[2],
+							" to feet" if th[3] else "", th[4], got]])
 						pending = -1
 					if kind == SimTelemetry.Touch.THROUGH_BALL:
 						pending = ctx.tick_index
-						through[pending] = [by.team, by.id, ctx.ball.intended_target]
+						var c: Dictionary = wound.get(by.id, {})
+						through[pending] = [by.team, by.id, ctx.ball.intended_target,
+							bool(c.get("to_feet", false)), float(c.get("success", -1.0))]
 				SimTelemetry.Ev.SHOT:
 					rows.append([ctx.tick_index, "shot, team %d, #%d from %.0f m, their keeper %.0f m off his line" % [
 						int(e["team"]), int(e["p"]), float(e["dist"]), float(e.get("k_off", -1.0))]])

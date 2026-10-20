@@ -736,6 +736,19 @@ and goals are mostly scrambles.
      8; crosses 5 to 10 and 6 to 10 played. Seed 1 at 1.0 v 0.6 over 90
      minutes (`_moments.gd`): no shot from beyond 27 m, where the reel
      with `one_contest` and `lane_unseen` had two from 36-38 m.
+   - **The through-ball drill was scoring offside balls as arrived.** Its
+     runner was placed half a metre onside at up to 7 m/s, and over the
+     0.4 s settle he crossed the line: at the decision he was beyond it in
+     161 of 297 trials (the passer saw 95 of them), and the drill counted his
+     touch as the ball arriving. Every drill figure above is inflated by it.
+     Now he is set back by what his run gains on the line over the settle
+     and a wind-up, and a ball flagged at the strike scores as `offside`, not
+     arrived: 20 of 295 still are, every one of them onside at the decision
+     and beyond the line at the strike (the price does not see the wind-up
+     carry him off). On the defaults the drill reads Brier 0.376 against 0.240
+     for the base rate, arrived 60%. Both drills now split the through ball by
+     how the receiver meets it (`SimReceiving.announce`): to feet, on a run in
+     behind, led.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

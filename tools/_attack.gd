@@ -69,7 +69,8 @@ var _pending: SimPlayer = null
 ## act's: unblocked, on target of those, goals of those].
 const BANDS := [12.0, 16.0, 20.0, 24.0, 28.0]
 var _by_range := {}
-## Every pass of ours, through balls apart: [said, arrived, space, lane, struck].
+## Every pass of ours, through balls apart and by how the receiver meets them
+## (`_through_kind`): [said, arrived, space, lane, struck].
 var _passes := {"through": [], "other": []}
 
 
@@ -412,7 +413,7 @@ func _trial(name: String, t: int) -> Dictionary:
 							if ci >= 0 else PackedFloat32Array([-1, -1, -1, -1, -1])
 						said_pass[wp.id] = [float(c.get("success", 0.0)), int(c["action"]) == SimDecision.Action.THROUGH_BALL,
 							pp[SimDecision.PART_SPACE], pp[SimDecision.PART_LANE], pp[SimDecision.PART_STRUCK],
-							c.get("point", Vector3.INF), int(c.get("target", -1))]
+							c.get("point", Vector3.INF), int(c.get("target", -1)), _through_kind(ctx, c)]
 						if _balls.size() == 2 and int(c["action"]) == SimDecision.Action.THROUGH_BALL:
 							_priced[wp.id] = _race(ctx, wp, c)
 					if wp.team == team and wp.strike_act.has("c") and int(wp.strike_act["c"]["action"]) == SimDecision.Action.SHOOT:
@@ -478,8 +479,12 @@ func _trial(name: String, t: int) -> Dictionary:
 						if _balls.size() == 2 and flying[1] and flying[0] >= _balls[0] and flying[0] < _balls[1]:
 							_touch_kind = tk
 							_print_ball(ctx, t, flying, by, start)
-						_passes["through" if flying[1] else "other"].append(
-							[flying[0], 1.0 if by.team == team else 0.0, flying[2], flying[3], flying[4]])
+						var row := [flying[0], 1.0 if by.team == team else 0.0, flying[2], flying[3], flying[4]]
+						_passes["through" if flying[1] else "other"].append(row)
+						if flying[1]:
+							if not _passes.has(flying[7]):
+								_passes[flying[7]] = []
+							_passes[flying[7]].append(row)
 						flying = []
 					if by.team != team and done == "":
 						if shot_tick >= 0:
@@ -567,8 +572,8 @@ func _race(ctx: SimContext, passer: SimPlayer, c: Dictionary) -> Dictionary:
 ## road (from the strike to its point) and the point itself.
 func _print_ball(ctx: SimContext, t: int, f: Array, by: SimPlayer, start: int) -> void:
 	var point: Vector3 = f[5]
-	var from: Vector3 = f[7]
-	var at: Dictionary = f[8]
+	var from: Vector3 = f[8]
+	var at: Dictionary = f[9]
 	var road := SimConsts.horizontal_length(point - from)
 	var dir := (point - from) / maxf(road, 1e-6)
 	dir.y = 0.0
@@ -584,11 +589,11 @@ func _print_ball(ctx: SimContext, t: int, f: Array, by: SimPlayer, start: int) -
 	var rec_gap := SimConsts.horizontal_length(rec.pos - ctx.ball.pos) if rec != null else -1.0
 	var rec_stood: Vector3 = at.get(f[6], Vector3.ZERO)
 	print("    t%-3d said %.2f (space %.2f lane %.2f)  %.1f m road, %.1f s in | %s #%d %s, %s: %.1f m along, %.1f m off, %.1f m from the point | he stood %.1f m along, %+.1f m off, moved %.1f m | receiver %.1f m from the ball, stood %.1f m from the point" % [
-		t, f[0], f[2], f[3], road, (ctx.tick_index - f[9]) * SimConsts.DT,
+		t, f[0], f[2], f[3], road, (ctx.tick_index - f[10]) * SimConsts.DT,
 		"ours" if by.team == ctx.players[f[6]].team else "THEIRS", by.id, SimRole.NAMES[by.role], where,
 		along, off, to_point, s_along, s_off, SimConsts.horizontal_length(by.pos - stood),
 		rec_gap, SimConsts.horizontal_length(rec_stood - point)])
-	var priced: Dictionary = f[10]
+	var priced: Dictionary = f[11]
 	if by.team != ctx.players[f[6]].team and priced.has(by.id):
 		var r: Dictionary = priced[by.id]
 		var st: Array = r["best"]
@@ -619,11 +624,23 @@ func _print_ball(ctx: SimContext, t: int, f: Array, by: SimPlayer, start: int) -
 		print(hm)
 
 
+## How the receiver meets a through ball, as the act decides it
+## (`SimReceiving.announce`): struck to his feet at the spot, met from the strike
+## on a run in behind, or led onto on the run.
+static func _through_kind(ctx: SimContext, c: Dictionary) -> String:
+	if bool(c.get("to_feet", false)):
+		return "  to feet"
+	var tid := int(c.get("target", -1))
+	if tid >= 0 and SimOffBall.is_running_in_behind(ctx, ctx.players[tid]):
+		return "  in behind"
+	return "  led"
+
+
 ## Price against arrival for every pass of ours: arrived is the next touch
 ## being ours. By price, with the parts' means.
 func _report_passes() -> void:
-	for kind in ["through", "other"]:
-		var rows: Array = _passes[kind]
+	for kind in ["through", "  to feet", "  in behind", "  led", "other"]:
+		var rows: Array = _passes.get(kind, [])
 		if rows.is_empty():
 			continue
 		var brier := 0.0

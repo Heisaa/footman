@@ -4,7 +4,8 @@ extends SceneTree
 ## drawn per trial. The passer plays the through ball the engine offers to the
 ## runner -- its price and parts recorded off the candidate -- and the drill
 ## runs until somebody other than the passer touches it. Price against
-## arrival (the runner's touch first), by price and by how it was lost.
+## arrival (the runner's touch first, and onside at the strike), by price, by
+## how the receiver meets it and by how it was lost.
 ##
 ##   godot --headless --script res://tools/_through_drill.gd -- [--trials 300] [--att 1.0] [--def 0.6]
 ##       [--exp Class.var=v,...] [--rows] [--trace N]
@@ -20,6 +21,8 @@ var _trace := -1
 var _draw := -1
 ## Seconds he holds it before the ball is chosen.
 const SETTLE := 0.4
+## About a through ball's wind-up, for placing the runner onside at the strike.
+const WINDUP := 0.35
 ## The ball came this close to the runner and he never touched it: it went
 ## past him (`_report`).
 const PASSED_GAP := 1.2
@@ -92,8 +95,12 @@ func _trial(t: int) -> Dictionary:
 			cb.pos = mid + Vector3(0.0, 0.0, (float(i) - 0.5) * float(g["gap"]))
 			cb.vel = Vector3(dir * float(g["drop"]), 0.0, 0.0)
 			SimScenarios._face(cb, from)
-		# Onside by half a metre, on his way.
-		runner.pos = mid + Vector3(-dir * 0.5, 0.0, float(g["run_z"]) * float(g["gap"]) * 0.5)
+		# Onside by half a metre at the strike, on his way: set back by what his
+		# run gains on the line's drop over the settle and a wind-up. Placed
+		# half a metre on, he was beyond the line at the decision in 54% of
+		# trials.
+		var gains := maxf(float(g["run_v"]) - float(g["drop"]), 0.0) * (SETTLE + WINDUP)
+		runner.pos = mid + Vector3(-dir * (0.5 + gains), 0.0, float(g["run_z"]) * float(g["gap"]) * 0.5)
 		runner.vel = Vector3(dir * float(g["run_v"]), 0.0, 0.0)
 		SimScenarios._face(runner, runner.pos + Vector3(dir, 0.0, 0.0))
 		SimScenarios._face(passer, runner.pos)
@@ -169,6 +176,24 @@ func _trial(t: int) -> Dictionary:
 		if p.on_pitch and p.team != runner.team and not p.is_keeper:
 			d_best = minf(d_best, SimConsts.horizontal_length(point - p.pos))
 	feat["d_point"] = d_best
+	if t == _trace and bool(best.get("to_feet", false)):
+		# The price's meeting (`SimPassModel.meeting`) and the contest it asks
+		# there: each man's time to it as the aimed contest reads him.
+		var late := 0.0 if SimReceiving.warned_by(ctx, runner, passer, windup) else windup
+		var met := SimPassModel.meeting(ctx, ctx.ball.pos, point, travel, windup, runner, late)
+		var mp := Vector3(met.x, 0.0, met.z)
+		print("    priced meeting (%.1f, %.1f), ball there %.2f s, %.1f m short of the point; threat sample %d of %d; space %.2f" % [
+			met.x, met.z, met.w, SimConsts.horizontal_length(point - mp), SimReceiving._threat_k, SimReceiving.SAMPLES,
+			ctx.value.control_at_pass(ctx, mp, runner.team, met.w, runner.id, passer.id, false)])
+		for p in ctx.players:
+			if p.on_pitch and (p == runner or (p.team != runner.team and not p.is_keeper)):
+				print("      #%d %.1f m from it, %.2f s%s" % [p.id, SimConsts.horizontal_length(p.pos - mp),
+					SimValueField.time_to_reach(p, mp, 0.0 if p == runner else SimValueField.reaction_of(p))
+					+ (0.0 if p == runner else SimValueField.AIMED_STEP_IN), " (receiver, floored at the ball)" if p == runner else " (+ step-in)"])
+	var off_now := SimReferee.would_be_offside(ctx, runner.team, runner.pos)
+	var off_seen := SimReferee.would_be_offside(ctx, runner.team, SimPerception.believed_pos(ctx, passer, runner))
+	var kind := "to feet" if bool(best.get("to_feet", false)) else \
+		"in behind" if SimOffBall.is_running_in_behind(ctx, runner) else "led"
 	SimExecution.execute(ctx, passer, best, false)
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
@@ -178,6 +203,7 @@ func _trial(t: int) -> Dictionary:
 	var ours := false
 	var secs := 0.0
 	var strike_tick := -1
+	var offside := false
 	var frames := []
 	# The runner's nearest pass to the ball in flight, and what the contact
 	# rule said of it there (`SimDuel`): the ball that went past him.
@@ -219,6 +245,8 @@ func _trial(t: int) -> Dictionary:
 						SimConsts.horizontal_length(o.vel), SimMovement.ERRAND_NAMES[o.errand], o.dist_to(ctx.ball.pos),
 						rad_to_deg(SimConsts.horizontal(o.heading_dir()).angle_to(SimConsts.horizontal(ctx.ball.pos - o.pos)))])
 		m.tick()
+		if struck and ctx.offside_pending == runner.id:
+			offside = true
 		if struck:
 			var to_point := SimConsts.horizontal_length(point - ctx.ball.pos)
 			if to_point < float(at_point["d"]):
@@ -255,12 +283,18 @@ func _trial(t: int) -> Dictionary:
 						str(best.get("curl", "-")), float(best.get("pace", 0.0)), SimBallistics.drive_loft(SimConsts.horizontal_length(ctx.ball.vel))])
 				struck = true
 				strike_tick = ctx.tick_index
+				offside = ctx.offside_pending == runner.id
 				continue
 			if not struck:
 				continue
 			ours = by.team == runner.team
 			taker = by.id
 			how = "ours" if ours else ("keeper" if by.is_keeper else "defender")
+			# The flag went up at the strike (`SimReferee.on_pass`) and is
+			# given when he plays it: not a ball that arrived.
+			if by == runner and offside:
+				ours = false
+				how = "offside"
 			secs = float(ctx.tick_index - strike_tick) * SimConsts.DT
 			break
 		# Who the chase sent, a beat after the strike: the act's answer to the
@@ -284,7 +318,7 @@ func _trial(t: int) -> Dictionary:
 		ToolBoard.sheet(ctx, frames, path)
 		print("    drew %s (%s)" % [ProjectSettings.globalize_path(path), how])
 	var r := {"t": t, "said": float(best["success"]), "ours": ours, "how": how, "secs": secs, "lane_all": lane_all, "takes": takes,
-		"taker": taker,
+		"taker": taker, "kind": kind, "off_now": off_now, "off_seen": off_seen, "off_struck": offside,
 		"space": parts[SimDecision.PART_SPACE], "lane": parts[SimDecision.PART_LANE],
 		"struck": parts[SimDecision.PART_STRUCK], "g": g, "f": feat, "near": near, "at_point": at_point}
 	if _json:
@@ -334,6 +368,20 @@ func _report(rows: Array, none: int) -> void:
 		var a: Array = b[k]
 		var n := float(a[0])
 		print("    %.1f+ %4d   %.2f  %.2f |  %.2f  %.2f  %.2f" % [k / 5.0, a[0], a[1] / n, a[2] / n, a[3] / n, a[4] / n, a[5] / n])
+	# By how the receiver meets it (`SimReceiving.announce`).
+	var kinds := {}
+	for r in rows:
+		var y := 1.0 if r["ours"] else 0.0
+		var acc: Array = kinds.get(r["kind"], [0, 0.0, 0.0, 0.0])
+		acc[0] += 1
+		acc[1] += r["said"]
+		acc[2] += y
+		acc[3] += (r["said"] - y) * (r["said"] - y)
+		kinds[r["kind"]] = acc
+	for k in kinds:
+		var a: Array = kinds[k]
+		var n := float(a[0])
+		print("    %-9s n %3d  said %.2f got %.2f  Brier %.3f" % [k, a[0], a[1] / n, a[2] / n, a[3] / n])
 	var line := "    ended:"
 	for h in hows:
 		line += "  %s %d" % [h, hows[h]]
@@ -344,7 +392,7 @@ func _report(rows: Array, none: int) -> void:
 	var shorts := 0.0
 	for r in rows:
 		var n: Dictionary = r["near"]
-		if r["ours"] or float(n["gap"]) > PASSED_GAP:
+		if r["ours"] or r["how"] == "offside" or float(n["gap"]) > PASSED_GAP:
 			continue
 		passed += 1
 		shorts += float(n["short"])

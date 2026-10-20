@@ -30,11 +30,15 @@ The method, in order:
      against what it scored, how far out it was struck, and two tables over
      every row: shots by range with the price's parts against the act's
      (bodies, on target, keeper beaten), and every pass's price against
-     arrival. `--trace N --row NAME`, `--draw N`.
+     arrival, the through ball split as the drill below splits it.
+     `--trace N --row NAME`, `--draw N`.
    - `tools/_through_drill.gd` -- a passer, a runner on the shoulder of two
      centre-backs, their keeper, the geometry drawn per trial: the through
-     ball the engine offers, price and parts against who touched it first.
-     `--json` dumps each ball for residuals by part and feature.
+     ball the engine offers, price and parts against who touched it first
+     (a ball flagged offside at the strike is not arrived), split by how the
+     receiver meets it: to feet, on a run in behind, led. `--json` dumps each
+     ball for residuals by part and feature; `--trace N` on a ball to feet
+     prints the price's meeting and each man's time to it.
    - `tools/_long_shot_drill.gd` -- a shooter alone from 22-38 m, their
      keeper: the shot the engine offers, its price and parts (on, beat, the
      bend) against on target, the keeper beaten and goals, by range.
