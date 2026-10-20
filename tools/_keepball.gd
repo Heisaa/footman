@@ -6,6 +6,8 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_keepball.gd -- [--drill rondo|4v2|3v1|3v2|all] [--trials 40]
 ##       [--att 1.0] [--def 0.6] [--seconds 12] [--exp Class.var=v,...] [--trace N]
+##       [--dump on]: every pass as `PASS {json}`, its price's parts and, from the
+##       wind-up, the press on it (`_press_at`), and how it was lost
 ##
 ## Per drill: the share of trials kept to the clock, mean seconds kept,
 ## passes completed a trial, pass completion, and how the lost ones went --
@@ -188,7 +190,8 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 								and int(e.get("kind", -1)) != SimTelemetry.Touch.LOFTED_PASS:
 							_calib.append([flying, 1.0])
 							if _dump and not flying_parts.is_empty():
-								print("PASS " + JSON.stringify({"p": flying, "y": 1, "parts": flying_parts, "how": "", "drill": name}))
+								print("PASS " + JSON.stringify({"p": flying, "y": 1, "parts": flying_parts, "how": "", "drill": name,
+									"at": SimConsts.horizontal_length(ctx.ball.pos - ctx.ball.last_touch_pos)}))
 							flying = -1.0
 						if ctx.players[int(e["p"])].team == team:
 							ours = kind
@@ -208,6 +211,7 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 									int(wp.strike_act["c"]["action"]), bool(wp.strike_act["c"].get("into_space", false)),
 									bool(wp.strike_act["c"].get("driven", false)),
 									SimConsts.horizontal_length(wp.strike_act["c"].get("point", wp.pos) - wp.pos)]
+								said_parts[wp.id].append_array(_press_at(ctx, wp))
 					SimTelemetry.Ev.PASS_ATTEMPT:
 						target = int(e.get("target", -1))
 						if int(e["team"]) == team:
@@ -264,6 +268,22 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		print("          nutmegs %d" % nutmegs)
 	if _list:
 		print("          lost: %s" % ", ".join(lost_trials))
+
+
+## The press on a strike being wound up, appended to `--dump`'s parts: the
+## nearest opponent's distance from the ball, his pace toward it, the wind-up's
+## seconds, and the ball's angle off the striker's hips.
+static func _press_at(ctx: SimContext, wp: SimPlayer) -> Array:
+	var o := ctx.nearest_to(ctx.ball.pos, SimConsts.other_team(wp.team))
+	var d := 99.0
+	var closing := 0.0
+	if o != null:
+		var to_ball := SimConsts.horizontal(ctx.ball.pos - o.pos)
+		d = to_ball.length()
+		closing = SimConsts.horizontal(o.vel).dot(to_ball / maxf(d, 1e-3))
+	var hb := SimConsts.horizontal(ctx.ball.pos - wp.pos)
+	return [d, closing, float(wp.strike_act.get("seconds", 0.0)),
+		rad_to_deg(SimConsts.horizontal(wp.heading_dir()).angle_to(hb)) if hb.length() > 0.05 else 0.0]
 
 
 ## Price against arrival for every pass the attackers played: arrived is the

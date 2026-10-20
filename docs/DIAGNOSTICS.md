@@ -76,7 +76,9 @@ The method, in order:
    moments that bear on the question beats the first minute of a match:
    `tools/_moments.gd --seed N --minutes 90 --bookmarks --exp ...` lists
    every through ball and shot (with `--turns`, every turn near the ball
-   instead; with `--cuts`, every cut of 60-120 degrees) by tick and bookmarks each under
+   instead; with `--cuts`, every cut of 60-120 degrees; with `--pressed`,
+   every pass wound up with a presser closing, its price and fate; with
+   `--waits`, every wind-up stretched to come round the ball) by tick and bookmarks each under
    `bookmarks/reel/` (90 minutes, the view's length, or the ticks drift);
    `tools/reel.sh OUT.mp4 "EXP" "seedN-tT|caption" ...` records each from
    five seconds before its tick at real speed, without the debug panels,

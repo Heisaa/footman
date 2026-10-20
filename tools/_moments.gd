@@ -10,6 +10,12 @@ extends SceneTree
 ##       [--turns]: the turns instead -- a man within `TURN_NEAR` of the ball
 ##       going from `TURN_FROM` or faster to running the other way, 120
 ##       degrees or more, inside `TURN_WITHIN`
+##       [--pressed]: the passes instead that were wound up with an opponent
+##       within `PRESS_NEAR` of the ball closing on it at `PRESS_CLOSING` or
+##       more, their price and who touched the ball next: theirs in the
+##       wind-up is a pass that did not arrive
+##       [--waits]: the strikes instead whose wind-up was stretched for him to
+##       come round the ball (`SimExecution.plant_wait`), by how much
 ##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
 ##       whose run, at `CUT_FROM` or faster, is 60-120 degrees off where it
 ##       was `CUT_OVER` before, the tick listed where the cut began
@@ -18,6 +24,8 @@ extends SceneTree
 const TURN_NEAR := 4.0
 const TURN_FROM := 4.5
 const TURN_WITHIN := 1.2
+const PRESS_NEAR := 2.0
+const PRESS_CLOSING := 3.0
 const CUT_FROM := 3.0
 const CUT_OVER := 0.6
 
@@ -32,6 +40,11 @@ func _initialize() -> void:
 	var bookmarks := false
 	var turns := false
 	var cuts := false
+	var pressed := false
+	var waits := false
+	# `--pressed`: the pass wound up and then in flight, [tick, line, team,
+	# passer, struck] until the touch that settles it.
+	var press_pending: Array = []
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -43,6 +56,8 @@ func _initialize() -> void:
 			"--bookmarks": bookmarks = true
 			"--turns": turns = true
 			"--cuts": cuts = true
+			"--pressed": pressed = true
+			"--waits": waits = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var ev: Array[Dictionary] = ctx.telemetry.events
@@ -61,7 +76,7 @@ func _initialize() -> void:
 	while not m.finished:
 		var before := ev.size()
 		m.tick()
-		if cuts:
+		if cuts and not pressed and not waits:
 			for p in ctx.players:
 				if not p.on_pitch or p.is_keeper:
 					continue
@@ -110,9 +125,38 @@ func _initialize() -> void:
 					var wp := ctx.players[int(e["p"])]
 					if wp.strike_act.has("c"):
 						wound[wp.id] = wp.strike_act["c"]
+						var act := int(wp.strike_act["c"]["action"])
+						if pressed and press_pending.is_empty() and SimDecision.is_pass(act):
+							var o := ctx.nearest_to(ctx.ball.pos, SimConsts.other_team(wp.team))
+							if o != null:
+								var tb := SimConsts.horizontal(ctx.ball.pos - o.pos)
+								var closing := SimConsts.horizontal(o.vel).dot(tb.normalized())
+								if tb.length() <= PRESS_NEAR and closing >= PRESS_CLOSING:
+									press_pending = [ctx.tick_index, "pressed %s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f" % [
+										SimDecision.Action.keys()[act].to_lower(), wp.team, wp.id, o.id, tb.length(), closing,
+										float(wp.strike_act["seconds"]), float(wp.strike_act["c"].get("success", -1.0))], wp.team, wp.id, false]
+						var stretched := float(wp.strike_act["seconds"]) - SimExecution._windup_for(ctx, wp.strike_act["c"])
+						if waits and stretched > 0.15:
+							rows.append([ctx.tick_index, "wait, team %d, #%d winds up %.2f s, %.2f s of it to come round the ball" % [
+								wp.team, wp.id, float(wp.strike_act["seconds"]), stretched]])
 				SimTelemetry.Ev.TOUCH:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
+					if pressed and not press_pending.is_empty():
+						var mine := by.team == int(press_pending[2])
+						if not bool(press_pending[4]):
+							if by.id == int(press_pending[3]) and SimTelemetry.is_pass_kind(kind):
+								press_pending[4] = true
+							elif not mine:
+								rows.append([press_pending[0], "%s: theirs in the wind-up, %s" % [press_pending[1], SimTelemetry.touch_name(kind)]])
+								press_pending = []
+							else:
+								press_pending = []  # let go: not the pass it was priced as
+						else:
+							rows.append([press_pending[0], "%s: %s" % [press_pending[1], "ours" if mine else "theirs, " + SimTelemetry.touch_name(kind)]])
+							press_pending = []
+					if pressed or waits:
+						continue
 					if pending >= 0 and kind != SimTelemetry.Touch.THROUGH_BALL:
 						var th: Array = through[pending]
 						var got := "theirs"
@@ -129,6 +173,8 @@ func _initialize() -> void:
 						through[pending] = [by.team, by.id, ctx.ball.intended_target,
 							bool(c.get("to_feet", false)), float(c.get("success", -1.0))]
 				SimTelemetry.Ev.SHOT:
+					if pressed or waits:
+						continue
 					rows.append([ctx.tick_index, "shot, team %d, #%d from %.0f m, their keeper %.0f m off his line" % [
 						int(e["team"]), int(e["p"]), float(e["dist"]), float(e.get("k_off", -1.0))]])
 					rows[-1].append(e)
