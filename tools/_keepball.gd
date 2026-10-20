@@ -6,6 +6,8 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_keepball.gd -- [--drill rondo|4v2|3v1|3v2|all] [--trials 40]
 ##       [--att 1.0] [--def 0.6] [--seconds 12] [--exp Class.var=v,...] [--trace N]
+##       [--acts on]: every decision of ours priced against whether we had the
+##       ball at our next decision (`_report_acts`), by action and the press on it
 ##       [--dump on]: every pass as `PASS {json}`, its price's parts and, from the
 ##       wind-up, the press on it (`_press_at`), and how it was lost
 ##
@@ -19,6 +21,12 @@ var _list := false
 ## Every pass the attackers played, all drills: [price, arrived].
 var _calib: Array = []
 var _dump := false
+## `--acts`: every decision of ours, [action, success, press metres, closing,
+## challenge, kept], and the one still open, and who is deciding this tick.
+var _acts_on := false
+var _acts: Array = []
+var _act_open: Array = []
+var _deciding: SimPlayer = null
 
 
 func _initialize() -> void:
@@ -40,12 +48,17 @@ func _initialize() -> void:
 			"--draw": _draw = int(args[i + 1])
 			"--list": _list = args[i + 1] != "off"
 			"--dump": _dump = args[i + 1] != "off"
+			"--acts": _acts_on = args[i + 1] != "off"
 	var names := ["rondo", "4v2", "3v1", "3v2"] if drill == "all" else [drill]
 	print("keep-ball, %d trials, ours %.2f v theirs %.2f, %.0f s" % [trials, att, def, seconds])
 	print("  drill    kept   secs  passes  compl   lost by (ours > theirs)")
+	if _acts_on:
+		SimDecision.probe = func(_ctx: SimContext, p: SimPlayer) -> void: _deciding = p
+		SimCarryOptions.debug_parts = true
 	for n in names:
 		_drill(n, trials, att, def, seconds)
 	_report_calib()
+	_report_acts()
 	quit()
 
 
@@ -133,9 +146,20 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		var flying_parts: Array = []
 		var pass_tick := 0
 		var flying_aim := Vector3.ZERO
+		_act_open = []
+		_deciding = null
 		while ctx.tick_index - start < end_ticks and lost == "":
 			var before := ev.size()
 			m.tick()
+			if _acts_on and _deciding != null:
+				if _deciding.team == team and SimDecision._last_pick >= 0 \
+						and SimDecision._last_pick < SimDecision.candidates.size():
+					_close_act(1.0)
+					var c: Dictionary = SimDecision.candidates[SimDecision._last_pick]
+					var press := _press_on(ctx, _deciding)
+					_act_open = [int(c["action"]), float(c.get("success", -1.0)), press[0], press[1],
+						ctx.challenge_on(_deciding), c.get("parts", {})]
+				_deciding = null
 			if t == _draw and (ctx.tick_index - start) % 15 == 0:
 				frames.append(ToolBoard.snapshot(ctx, target))
 			if t == _trace and ctx.ball.intended_target < 0 and (ctx.tick_index - start) % 4 == 0 \
@@ -193,6 +217,8 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 								print("PASS " + JSON.stringify({"p": flying, "y": 1, "parts": flying_parts, "how": "", "drill": name,
 									"at": SimConsts.horizontal_length(ctx.ball.pos - ctx.ball.last_touch_pos)}))
 							flying = -1.0
+						if _acts_on and ctx.players[int(e["p"])].team != team:
+							_close_act(0.0)
 						if ctx.players[int(e["p"])].team == team:
 							ours = kind
 						elif lost == "":
@@ -234,6 +260,8 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 						if int(e["team"]) == team and bool(e.get("ok", false)):
 							passes += 1
 					SimTelemetry.Ev.OUT_OF_PLAY:
+						if _acts_on:
+							_close_act(0.0)
 						if lost == "":
 							lost = "%s > out" % ours
 					SimTelemetry.Ev.FOUL:
@@ -268,6 +296,52 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		print("          nutmegs %d" % nutmegs)
 	if _list:
 		print("          lost: %s" % ", ".join(lost_trials))
+
+
+## `--acts`: settles the decision still open as kept (1) or lost (0).
+func _close_act(kept: float) -> void:
+	if _act_open.is_empty():
+		return
+	var r: Array = _act_open.slice(0, 5) + [kept]
+	if _dump and not (_act_open[5] as Dictionary).is_empty():
+		print("ACT " + JSON.stringify({"a": SimDecision.Action.keys()[int(r[0])], "p": r[1], "d": r[2], "close": r[3],
+			"chal": r[4], "y": kept, "parts": _act_open[5]}))
+	_acts.append(r)
+	_act_open = []
+
+
+## The nearest opponent to the ball: his distance from it and his pace toward it.
+static func _press_on(ctx: SimContext, p: SimPlayer) -> Array:
+	var o := ctx.nearest_to(ctx.ball.pos, SimConsts.other_team(p.team))
+	if o == null:
+		return [99.0, 0.0]
+	var to_ball := SimConsts.horizontal(ctx.ball.pos - o.pos)
+	return [to_ball.length(), SimConsts.horizontal(o.vel).dot(to_ball / maxf(to_ball.length(), 1e-3))]
+
+
+## `--acts`: price against the ball being ours at our next decision, by action
+## and by the press on him when he chose it.
+func _report_acts() -> void:
+	if _acts.is_empty():
+		return
+	print("  every decision of ours: price against having the ball at our next decision")
+	var bands := [["no press", 4.0, 99.0, -99.0], ["press 2-4 m", 2.0, 4.0, -99.0],
+		["press <2 m", 0.0, 2.0, -99.0], ["<4 m closing 3+", 0.0, 4.0, 3.0]]
+	for act in [SimDecision.Action.HOLD, SimDecision.Action.DRIBBLE, SimDecision.Action.SET,
+			SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS]:
+		var line := "    %-12s" % SimDecision.Action.keys()[act].to_lower()
+		for b in bands:
+			var n := 0
+			var said := 0.0
+			var got := 0.0
+			for r in _acts:
+				if int(r[0]) == act and float(r[1]) >= 0.0 and float(r[2]) >= float(b[1]) \
+						and float(r[2]) < float(b[2]) and float(r[3]) >= float(b[3]):
+					n += 1
+					said += float(r[1])
+					got += float(r[5])
+			line += " | %s n %4d %s" % [b[0], n, "said %.2f got %.2f" % [said / n, got / n] if n > 0 else "        -        "]
+		print(line)
 
 
 ## The press on a strike being wound up, appended to `--dump`'s parts: the

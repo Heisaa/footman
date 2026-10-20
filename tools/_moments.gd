@@ -14,6 +14,9 @@ extends SceneTree
 ##       within `PRESS_NEAR` of the ball closing on it at `PRESS_CLOSING` or
 ##       more, their price and who touched the ball next: theirs in the
 ##       wind-up is a pass that did not arrive
+##       [--carries]: the carries instead played with an opponent within
+##       `PRESS_NEAR` of the ball closing at `PRESS_CLOSING` or more, their
+##       price and who touched the ball next
 ##       [--waits]: the strikes instead whose wind-up was stretched for him to
 ##       come round the ball (`SimExecution.plant_wait`), by how much
 ##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
@@ -41,6 +44,9 @@ func _initialize() -> void:
 	var turns := false
 	var cuts := false
 	var pressed := false
+	var carries := false
+	# `--carries`: the carry being played, [tick, line, team, carrier].
+	var carry_pending: Array = []
 	var waits := false
 	# `--pressed`: the pass wound up and then in flight, [tick, line, team,
 	# passer, struck] until the touch that settles it.
@@ -57,6 +63,7 @@ func _initialize() -> void:
 			"--turns": turns = true
 			"--cuts": cuts = true
 			"--pressed": pressed = true
+			"--carries": carries = true
 			"--waits": waits = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
@@ -142,6 +149,22 @@ func _initialize() -> void:
 				SimTelemetry.Ev.TOUCH:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
+					if carries:
+						if not carry_pending.is_empty() and by.id != int(carry_pending[3]):
+							rows.append([carry_pending[0], "%s: %s" % [carry_pending[1],
+								"ours" if by.team == int(carry_pending[2]) else "theirs, " + SimTelemetry.touch_name(kind)]])
+							carry_pending = []
+						if kind == SimTelemetry.Touch.DRIBBLE and carry_pending.is_empty():
+							var o := ctx.nearest_to(e["from"] as Vector3, SimConsts.other_team(by.team))
+							var c: Dictionary = SimDecision.candidates[SimDecision._last_pick] \
+								if SimDecision._last_pick >= 0 and SimDecision._last_pick < SimDecision.candidates.size() else {}
+							if o != null and int(c.get("action", -1)) == SimDecision.Action.DRIBBLE:
+								var tb := SimConsts.horizontal((e["from"] as Vector3) - o.pos)
+								var closing := SimConsts.horizontal(o.vel).dot(tb.normalized())
+								if tb.length() <= PRESS_NEAR and closing >= PRESS_CLOSING:
+									carry_pending = [ctx.tick_index, "pressed carry, team %d, #%d, #%d %.1f m off closing %.1f m/s, said %.2f" % [
+										by.team, by.id, o.id, tb.length(), closing, float(c.get("success", -1.0))], by.team, by.id]
+						continue
 					if pressed and not press_pending.is_empty():
 						var mine := by.team == int(press_pending[2])
 						if not bool(press_pending[4]):
@@ -155,7 +178,7 @@ func _initialize() -> void:
 						else:
 							rows.append([press_pending[0], "%s: %s" % [press_pending[1], "ours" if mine else "theirs, " + SimTelemetry.touch_name(kind)]])
 							press_pending = []
-					if pressed or waits:
+					if pressed or waits or carries:
 						continue
 					if pending >= 0 and kind != SimTelemetry.Touch.THROUGH_BALL:
 						var th: Array = through[pending]
@@ -173,7 +196,7 @@ func _initialize() -> void:
 						through[pending] = [by.team, by.id, ctx.ball.intended_target,
 							bool(c.get("to_feet", false)), float(c.get("success", -1.0))]
 				SimTelemetry.Ev.SHOT:
-					if pressed or waits:
+					if pressed or waits or carries:
 						continue
 					rows.append([ctx.tick_index, "shot, team %d, #%d from %.0f m, their keeper %.0f m off his line" % [
 						int(e["team"]), int(e["p"]), float(e["dist"]), float(e.get("k_off", -1.0))]])

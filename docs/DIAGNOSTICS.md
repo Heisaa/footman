@@ -44,6 +44,10 @@ The method, in order:
      bend) against on target, the keeper beaten and goals, by range.
      `--straight` strikes it without its curl, `--why` replays the price's
      keeper, `--rows` each shot.
+   - `tools/_act_price_probe.gd` -- matches, every decision of a side priced
+     against whether it still has the ball at its next one, by act and the
+     press on him: the one outcome every act's price can be read against.
+     `_keepball.gd --acts on` is the same in the drills.
    - `tools/_turn_bench.gd` -- one man at a pace asked for a spot 5 m off at
      0-180 degrees: how far past the turn he runs, how wide it swings him,
      when he is back level, steered onto the spot and driven through it,
@@ -78,7 +82,9 @@ The method, in order:
    every through ball and shot (with `--turns`, every turn near the ball
    instead; with `--cuts`, every cut of 60-120 degrees; with `--pressed`,
    every pass wound up with a presser closing, its price and fate; with
-   `--waits`, every wind-up stretched to come round the ball) by tick and bookmarks each under
+   `--waits`, every wind-up stretched to come round the ball; with
+   `--carries`, every carry under a closing presser and how the run ended)
+   by tick and bookmarks each under
    `bookmarks/reel/` (90 minutes, the view's length, or the ticks drift);
    `tools/reel.sh OUT.mp4 "EXP" "seedN-tT|caption" ...` records each from
    five seconds before its tick at real speed, without the debug panels,
