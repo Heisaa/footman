@@ -14,6 +14,8 @@ extends SceneTree
 ##       within `PRESS_NEAR` of the ball closing on it at `PRESS_CLOSING` or
 ##       more, their price and who touched the ball next: theirs in the
 ##       wind-up is a pass that did not arrive
+##       [--long]: with `--pressed`'s fate, every ground pass of `LONG` metres
+##       or more instead of the pressed ones
 ##       [--carries]: the carries instead played with an opponent within
 ##       `PRESS_NEAR` of the ball closing at `PRESS_CLOSING` or more, their
 ##       price and who touched the ball next
@@ -28,6 +30,7 @@ const TURN_NEAR := 4.0
 const TURN_FROM := 4.5
 const TURN_WITHIN := 1.2
 const PRESS_NEAR := 2.0
+const LONG := 20.0
 const PRESS_CLOSING := 3.0
 const CUT_FROM := 3.0
 const CUT_OVER := 0.6
@@ -44,6 +47,7 @@ func _initialize() -> void:
 	var turns := false
 	var cuts := false
 	var pressed := false
+	var long_only := false
 	var carries := false
 	# `--carries`: the carry being played, [tick, line, team, carrier].
 	var carry_pending: Array = []
@@ -63,6 +67,9 @@ func _initialize() -> void:
 			"--turns": turns = true
 			"--cuts": cuts = true
 			"--pressed": pressed = true
+			"--long":
+				pressed = true
+				long_only = true
 			"--carries": carries = true
 			"--waits": waits = true
 	var m := SimRunner.build(opts)
@@ -138,8 +145,11 @@ func _initialize() -> void:
 							if o != null:
 								var tb := SimConsts.horizontal(ctx.ball.pos - o.pos)
 								var closing := SimConsts.horizontal(o.vel).dot(tb.normalized())
-								if tb.length() <= PRESS_NEAR and closing >= PRESS_CLOSING:
-									press_pending = [ctx.tick_index, "pressed %s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f" % [
+								var length := SimConsts.horizontal_length(wp.strike_act["c"].get("point", ctx.ball.pos) - ctx.ball.pos)
+								var wanted := length >= LONG and act == SimDecision.Action.GROUND_PASS if long_only \
+									else tb.length() <= PRESS_NEAR and closing >= PRESS_CLOSING
+								if wanted:
+									press_pending = [ctx.tick_index, ("%.0f m " % length if long_only else "pressed ") + "%s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f" % [
 										SimDecision.Action.keys()[act].to_lower(), wp.team, wp.id, o.id, tb.length(), closing,
 										float(wp.strike_act["seconds"]), float(wp.strike_act["c"].get("success", -1.0))], wp.team, wp.id, false]
 						var stretched := float(wp.strike_act["seconds"]) - SimExecution._windup_for(ctx, wp.strike_act["c"])
@@ -195,6 +205,17 @@ func _initialize() -> void:
 						var c: Dictionary = wound.get(by.id, {})
 						through[pending] = [by.team, by.id, ctx.ball.intended_target,
 							bool(c.get("to_feet", false)), float(c.get("success", -1.0))]
+				SimTelemetry.Ev.FOUL:
+					# A foul ends the act: the side fouled keeps the ball.
+					var fouled := SimConsts.other_team(int(e["team"]))
+					if carries and not carry_pending.is_empty():
+						rows.append([carry_pending[0], "%s: %s" % [carry_pending[1],
+							"ours, free kick won" if fouled == int(carry_pending[2]) else "theirs, free kick given away"]])
+						carry_pending = []
+					if pressed and not press_pending.is_empty():
+						rows.append([press_pending[0], "%s: %s" % [press_pending[1],
+							"ours, free kick won" if fouled == int(press_pending[2]) else "theirs, free kick given away"]])
+						press_pending = []
 				SimTelemetry.Ev.SHOT:
 					if pressed or waits or carries:
 						continue

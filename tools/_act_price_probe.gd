@@ -12,6 +12,9 @@ extends SceneTree
 ## (`SimDecision.cand_parts`), onward loss, length, whether first time or
 ## into space, the press on the passer and on the receiver, and its fate.
 ##
+## A foul ends the act: kept for the side fouled, lost for the side that
+## fouled. Any other restart drops it, which says nothing about the act.
+##
 ## The press is the nearest opponent to the ball: within `NEAR` and closing on
 ## it at `CLOSING` m/s or more, or within `NEAR` at all, or further.
 
@@ -70,6 +73,10 @@ func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
 					# Their touch settles our open decision as lost.
 					var by := ctx.players[int(e["p"])]
 					_close(SimConsts.other_team(by.team), 0.0)
+				SimTelemetry.Ev.FOUL:
+					# The side fouled keeps it; the side that fouled gave it away.
+					_close(SimConsts.other_team(int(e["team"])), 1.0)
+					_close(int(e["team"]), 0.0)
 				SimTelemetry.Ev.SET_PIECE:
 					_close(0, -1.0)
 					_close(1, -1.0)
