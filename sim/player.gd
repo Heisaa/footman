@@ -68,6 +68,19 @@ const OFF_AXIS_ACCEL := 0.5
 ## Past this angle between the run and the hips, the gait is a shuffle rather
 ## than a stride: forty-five degrees, where a step across becomes a side-step.
 const SHUFFLE_ANGLE := 0.79
+## Experiment switch: a turn of more than `PLANT_ANGLE` is planted, not run:
+## he brakes to `PLANT_SPEED`, under `TURN_PIVOT`, on a planted foot that
+## stops him `PLANT_BRAKE` times harder than braking in a run, and turns the
+## rest on the spot. Off, a reversal is held at the hairpin ceiling
+## (`TURN_SWING`), about 2.1 m/s, which is over the pivot, so from 5 m/s he
+## carried 2.3 m/s round an arc 1.3 m past the turn and 1.5 m wide and was
+## back level with it after 1.07 s (`tools/_turn_bench.gd`); the owner: he
+## continues too far, with a very wide turning circle. On since
+## 2026-10-20; false is the arc.
+static var planted_turn := true
+const PLANT_ANGLE := 2.1
+const PLANT_SPEED := 1.0
+const PLANT_BRAKE := 1.5
 
 var id := -1
 var team := SimConsts.TEAM_HOME
@@ -638,6 +651,9 @@ func locomote(dt: float) -> void:
 	# the whole match fell from 2.4 m/s to 0.6 and the touch count with it.
 	if cur_speed > TURN_PIVOT and absf(turn_needed) > TURN_COMMIT:
 		target_speed = minf(target_speed, cur_speed)
+	var planted := planted_turn and absf(turn_needed) > PLANT_ANGLE and cur_speed > PLANT_SPEED
+	if planted:
+		target_speed = minf(target_speed, PLANT_SPEED)
 
 	var was_speed := cur_speed
 	var run := atan2(new_dir.z, new_dir.x)
@@ -649,7 +665,7 @@ func locomote(dt: float) -> void:
 			push *= lerpf(1.0, OFF_AXIS_ACCEL, absf(angle_difference(facing, run)) / PI)
 		cur_speed = minf(target_speed, cur_speed + push * dt)
 	else:
-		cur_speed = maxf(target_speed, cur_speed - max_decel() * dt)
+		cur_speed = maxf(target_speed, cur_speed - max_decel() * (PLANT_BRAKE if planted else 1.0) * dt)
 
 	vel = new_dir * cur_speed
 	pos += vel * dt

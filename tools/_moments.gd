@@ -7,6 +7,14 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_moments.gd -- [--seed 2] [--minutes 30]
 ##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...] [--bookmarks]
+##       [--turns]: the turns instead -- a man within `TURN_NEAR` of the ball
+##       going from `TURN_FROM` or faster to running the other way, 120
+##       degrees or more, inside `TURN_WITHIN`
+
+
+const TURN_NEAR := 4.0
+const TURN_FROM := 4.5
+const TURN_WITHIN := 1.2
 
 
 func _initialize() -> void:
@@ -17,6 +25,7 @@ func _initialize() -> void:
 	opts.home_quality = 1.0
 	opts.away_quality = 1.0
 	var bookmarks := false
+	var turns := false
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -26,15 +35,40 @@ func _initialize() -> void:
 			"--away": opts.away_quality = float(v)
 			"--exp": ToolExperiments.apply(v)
 			"--bookmarks": bookmarks = true
+			"--turns": turns = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var through := {}   # tick of the strike -> [team, passer, target]
 	var pending := -1
 	var rows: Array = []
+	# Per man: the last tick he was at pace near the ball, his way then and his
+	# pace; and the tick of his last turn listed.
+	var fast := {}
+	var listed := {}
 	while not m.finished:
 		var before := ev.size()
 		m.tick()
+		if turns:
+			for p in ctx.players:
+				if not p.on_pitch or p.is_keeper:
+					continue
+				var v := SimConsts.horizontal(p.vel)
+				var speed := v.length()
+				if speed >= TURN_FROM and p.dist_to(ctx.ball.pos) <= TURN_NEAR:
+					fast[p.id] = [ctx.tick_index, v / speed, speed]
+				elif fast.has(p.id) and speed > 1.5:
+					var f: Array = fast[p.id]
+					var since := float(ctx.tick_index - int(f[0])) * SimConsts.DT
+					if since > TURN_WITHIN:
+						fast.erase(p.id)
+					elif (v / speed).dot(f[1]) < cos(deg_to_rad(120.0)) \
+							and ctx.tick_index - int(listed.get(p.id, -100000)) > 3 * SimConsts.TICK_HZ:
+						listed[p.id] = ctx.tick_index
+						rows.append([int(f[0]), "turn, team %d, #%d from %.1f m/s, round in %.2f s, ball %.1f m from him" % [
+							p.team, p.id, f[2], since, p.dist_to(ctx.ball.pos)]])
+						fast.erase(p.id)
+			continue
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
 			match int(e["ev"]):

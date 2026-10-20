@@ -40,6 +40,9 @@ The method, in order:
      bend) against on target, the keeper beaten and goals, by range.
      `--straight` strikes it without its curl, `--why` replays the price's
      keeper, `--rows` each shot.
+   - `tools/_turn_bench.gd` -- one man at a pace asked for a spot 5 m off at
+     45-180 degrees: how far past the turn he runs, how wide it swings him,
+     when he is back level, against the race predictor's time. No match.
    - `tools/_lane_drill.gd` -- passer, receiver, one defender: the price of
      the ball against who touched it. `--random N` scores the price by Brier
      over drawn geometry; `--replays K` measures the noise no price can see
@@ -67,7 +70,8 @@ The method, in order:
    seeds of 30 minutes, then a clip for the owner's eye. A reel of the
    moments that bear on the question beats the first minute of a match:
    `tools/_moments.gd --seed N --minutes 90 --bookmarks --exp ...` lists
-   every through ball and shot by tick and bookmarks each under
+   every through ball and shot (with `--turns`, every turn near the ball
+   instead) by tick and bookmarks each under
    `bookmarks/reel/` (90 minutes, the view's length, or the ticks drift);
    `tools/reel.sh OUT.mp4 "EXP" "seedN-tT|caption" ...` records each from
    five seconds before its tick at real speed, without the debug panels,

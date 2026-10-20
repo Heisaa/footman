@@ -686,6 +686,30 @@ and goals are mostly scrambles.
        still under the lay-off, and moved no attack row (goals 18% and
        18%); taken out.
      - `behind_met` and `early_to_feet` on since 2026-10-20.
+     - The owner, told so: it is the turn that looks wrong -- he stopped the
+       ball, turned round and made the pass, and continued too far with a
+       very wide turning circle. It is #8 before the through ball: at
+       6.2 m/s he played the ball back behind himself (t9664), braked at
+       8 m/s^2 to 2.4, and turned at a held 2.4 m/s round an arc; 1.68 s
+       from his touch to the pass.
+   - **The planted turn** (`SimPlayer.planted_turn`, off; `tools/_turn_bench.gd`
+     sets one man at a pace and asks for a spot 5 m off at an angle). A
+     reversal was held at the hairpin ceiling (`TURN_SWING`), about 2.1 m/s,
+     over `TURN_PIVOT`, so it was run as an arc: from 5 m/s 1.30 m past the
+     turning point, 1.52 m wide, back level with it at 1.08 s (the 5-0-5
+     test's turn is 0.6-0.8 s). Planted -- past `PLANT_ANGLE` he brakes to
+     `PLANT_SPEED` at `PLANT_BRAKE` times his running brake and turns on the
+     spot -- 0.97 m, 0.81 m, 0.88 s; from 7 m/s 2.52 m, 2.14 m, 1.50 s to
+     1.90 m, 1.13 m, 1.22 s. The cut of 90 degrees is untouched (1.75 m
+     past at 5 m/s). The race predictor (`SimValueField.time_to_arrive`)
+     reads no turn at all: to the spot from 5 m/s at 180 it says 1.67 s,
+     the arc took 2.12 and the planted turn 1.92. In the match at t9660 #8
+     passed 0.33 s sooner (1.35 s). `act-audit` and `pose-audit` hold
+     (floating 4 to 18 frames of 20000, limit 1%); scenario checks: nothing
+     moved (`take-on` fails with it off as well).
+     The owner on a reel of eight turns near the ball (seed 1): it looks
+     good. On since 2026-10-20; with the receive switches, scenario checks
+     against the defaults before: nothing moved.
    - **The long shot, set** (`tools/_long_shot_drill.gd`, 300 trials,
      22-38 m, a 1.0 shooter alone against a 0.6 keeper): scored 46%, 27%,
      25% and 32% by four-metre band, priced 0.39-0.33, on target 75-89%
