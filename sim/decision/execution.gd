@@ -172,14 +172,18 @@ static func _windup_for(ctx: SimContext, c: Dictionary) -> float:
 ## the act's own wind-up wherever he had got to: on seed 1, 16 of 153 ground
 ## passes were struck with the ball 110-176 degrees off his hips, behind him,
 ## after wind-ups of 0.15-0.30 s that left him 0.6-1.6 m short of his plant
-## spot (`./run.sh act-audit`, where the ball was). False is the act's own.
-static var plant_first := false
+## spot (`./run.sh act-audit`, where the ball was). On since 2026-10-20;
+## false is the act's own.
+static var plant_first := true
 ## The longest a wind-up is stretched for the plant.
 const PLANT_WAIT := 1.2
+## Past this off the strike's line, from him, the ball is behind his hips once
+## the run-up has turned them onto it, and he has to come round it.
+const PLANT_ARC := deg_to_rad(100.0)
 
 
-## The wind-up a strike at `target` needs, with `plant_first`, for a man level
-## with the ball or past it on the line to come round it to the spot `wind_up`
+## The wind-up a strike at `target` needs, with `plant_first`, for a man with
+## the ball more than `PLANT_ARC` off the line from him to come round it to the spot `wind_up`
 ## plants him on -- `PLANT_BEHIND` behind where the ball will be, on the line --
 ## and stand on it `PLANT_HOLD`, if that is longer than `seconds`. Solved twice, since the spot is where a rolling ball has got to by
 ## then. The act's wind-up and every price of a strike read it, so the ball is
@@ -198,8 +202,10 @@ static func plant_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target
 		var line := SimConsts.horizontal(target - at)
 		if line.length_squared() < 1e-6:
 			return out
-		# Already behind the ball on the line: the run-up strikes it on the run.
-		if SimConsts.horizontal(player.pos - at).dot(line.normalized()) < -PLANT_BEHIND * 0.5:
+		# Turned onto the line, the ball is in front of his hips or beside them:
+		# the run-up strikes it as it is, across the body if need be.
+		var to_ball := SimConsts.horizontal(at - player.pos)
+		if to_ball.dot(line.normalized()) >= cos(PLANT_ARC) * to_ball.length():
 			return out
 		var stand := SimConsts.horizontal(at) - line.normalized() * PLANT_BEHIND
 		out = clampf(SimValueField.time_to_arrive(player, stand) + PLANT_HOLD, seconds, PLANT_WAIT)

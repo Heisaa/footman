@@ -836,6 +836,9 @@ and goals are mostly scrambles.
      closing at 3.8 m/s, charged down. The quick release with the ball
      behind him was what kept those balls; without it he passes later,
      under pressure the price reads as none.
+     Narrowed to a ball more than 100 degrees off the strike's line from him
+     (`PLANT_ARC`; a pass across the body is played as it is): passes on a
+     ball behind him 16 to 2 on seed 1 and 18 to 2 on seed 2.
    - **The presser in the wind-up** (`SimPassModel.press_windup`). The
      lane gave every defender's start the wind-up's delay, and the presser
      already running at the ball was read only by `foot_cut`, at his
@@ -869,6 +872,20 @@ and goals are mostly scrambles.
      what the side does instead of the pass into the press is next.
      On since 2026-10-20 (the owner on a reel of eight such passes); scenario
      checks against the defaults before: nothing moved.
+   - **`plant_first` with the press priced**, the lofted ball's too:
+     keep-ball (300 trials a drill) kept 38/41/51/32% against 43/43/49/28%
+     with the press alone, Brier 0.111 against 0.089 -- a waited pass is
+     taken before it is struck more often than either price reads; the ball
+     lost in the wind-up is not a pass, and keep-ball's kept share is the
+     measure of it. Passes on a ball behind him 7 of 154 on seed 1 and 2 of
+     172 on seed 2 (`act-audit`). In matches (before the lofted ball was
+     priced) between 1.0 sides passes a spell 2.17 and 3.27, goals 7; the
+     1.0 side against 0.6 shot 12.0 a 90 and scored 8. `_moments.gd
+     --waits` lists every wind-up stretched for him to come round the ball:
+     21 in 90 minutes of seed 1, 0.18-0.77 s of it. The owner on a reel of
+     eight: good. On since 2026-10-20; scenario checks against the defaults
+     before: `counter-press` won it back 50% to 0% at 8 trials, 25% to 15%
+     at 40 (about one standard error); nothing else moved.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
