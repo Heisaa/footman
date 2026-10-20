@@ -659,34 +659,13 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		# man it was passed to is taking it with his first touch. None of these
 		# applies over head height: nobody is holding a ball he cannot reach with
 		# a foot, so an aerial contest is decided by who gets up to it.
-		var skill: float = SimAerial.duel_skill(p) if aerial \
-			else (p.attrs.dribbling if holder else (p.attrs.first_touch if receiving else p.attrs.tackling))
-		var w: float = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
-		w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder and not receiving else 1.0
-		# A shielded ball is the shielder's to lose. His body is between the man
-		# and the ball -- `SimExecution.play_hold` set the flag and priced the
-		# same fact into the option -- so the contest is not two men over a loose
-		# ball, it is one man holding another off, and strength is what decides
-		# how well.
-		if holder and p.shielding and not aerial:
-			var challenger := ctx.nearest_challenger(p)
-			var made: float = shielded(p, challenger) if challenger != null else 0.0
-			w *= lerpf(1.0, lerpf(1.05, 1.5, p.attrs.strength), made)
-		# In the air, whoever gets his head highest (`SimAerial.leap_reach`).
-		if aerial:
-			w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
-		w *= p.fatigue_factor()
 		# Arriving at pace helps you win the ball and helps you foul -- a loose
 		# one. Not a pass off a man waiting for it.
 		var closing := _closing_speed(p, ball)
 		if set_receiver and p.team != receiver.team:
 			closing = 0.0
-		w *= 1.0 + closing * CLOSING_SPEED_WEIGHT
-		# Being nearer the ball helps.
-		w *= clampf(1.35 - p.dist_to(ball.pos) / SimAerial.contact_range(ball.pos.y) * 0.5, 0.5, 1.35)
-		# And challenging the man rather than the ball is harder, worst from behind.
-		w *= _challenge_win[i]
-		_weights[i] = maxf(w, 0.01)
+		_weights[i] = contest_weight(ctx, p, holder, receiving, aerial, closing,
+			p.dist_to(ball.pos) / SimAerial.contact_range(ball.pos.y), _challenge_win[i])
 
 	var winner_index: int = ctx.rng.weighted_index(_weights)
 	if winner_index < 0:
@@ -800,6 +779,71 @@ static func _resolve_contest(ctx: SimContext) -> void:
 	if winner.dist_sq_to(ball.pos) > reach * reach:
 		return
 	_act(ctx, winner, true)
+
+
+## One man's weight in a contest for the ball (`_resolve_contest`): the holder
+## defends it with dribbling and strength, the man it was passed to takes it
+## with his first touch, anyone else contests it with tackling. `near` is his
+## distance from the ball over the contact range; `challenge_win` the share a
+## challenge on the man keeps (`CHALLENGE_WEIGHT_FRONT`, `_BEHIND`), 1 for the
+## ball itself. The carry's price reads the same weights (`take_chance`).
+static func contest_weight(ctx: SimContext, p: SimPlayer, holder: bool, receiving: bool, aerial: bool,
+		closing: float, near: float, challenge_win: float) -> float:
+	# None of these applies over head height: nobody is holding a ball he
+	# cannot reach with a foot, so an aerial contest is decided by who gets up
+	# to it.
+	var skill: float = SimAerial.duel_skill(p) if aerial \
+		else (p.attrs.dribbling if holder else (p.attrs.first_touch if receiving else p.attrs.tackling))
+	var w: float = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
+	w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder and not receiving else 1.0
+	# A shielded ball is the shielder's to lose. His body is between the man
+	# and the ball -- `SimExecution.play_hold` set the flag and priced the
+	# same fact into the option -- so the contest is not two men over a loose
+	# ball, it is one man holding another off, and strength is what decides
+	# how well.
+	if holder and p.shielding and not aerial:
+		var challenger := ctx.nearest_challenger(p)
+		var made: float = shielded(p, challenger) if challenger != null else 0.0
+		w *= lerpf(1.0, lerpf(1.05, 1.5, p.attrs.strength), made)
+	# In the air, whoever gets his head highest (`SimAerial.leap_reach`).
+	if aerial:
+		w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
+	w *= p.fatigue_factor()
+	w *= 1.0 + closing * CLOSING_SPEED_WEIGHT
+	# Being nearer the ball helps.
+	w *= clampf(1.35 - near * 0.5, 0.5, 1.35)
+	# And challenging the man rather than the ball is harder, worst from behind.
+	w *= challenge_win
+	return maxf(w, 0.01)
+
+
+## The chance `challenger` takes the ball off `carrier` within `seconds`, as the
+## contact rules would: he challenges only from inside `CHALLENGE_RADIUS`, at
+## `CHALLENGE_COMMIT_PER_SECOND` scaled by his aggression and his step-in
+## (`_add_challengers`), and a challenge wins on the weights `_resolve_contest`
+## draws from, the carrier holding it with dribbling and strength. Time spent
+## getting inside the radius is time not spent challenging.
+static func take_chance(ctx: SimContext, carrier: SimPlayer, challenger: SimPlayer, seconds: float) -> float:
+	if challenger == null or seconds <= 0.0 or not challenger.on_pitch:
+		return 0.0
+	var to := SimConsts.horizontal(challenger.pos - carrier.pos)
+	var d := to.length()
+	var window := seconds
+	if d > CHALLENGE_RADIUS:
+		window -= SimValueField.time_to_arrive(challenger, carrier.pos + to / d * CHALLENGE_RADIUS,
+			SimValueField.reaction_of(challenger))
+	window -= float(challenger.recovery_ticks) * SimConsts.DT
+	if window <= 0.0:
+		return 0.0
+	var rate := CHALLENGE_COMMIT_PER_SECOND * lerpf(0.5, 1.6, challenger.attrs.aggression)
+	rate *= 1.0 + SimDefending.step_in_go(ctx, challenger, carrier, ctx.ball.ground_pos()) * (STEP_IN_COMMIT - 1.0)
+	var commits := 1.0 - exp(-rate * window)
+	var frontness: float = 0.5 * (clampf((to / maxf(d, 1e-4)).dot(carrier.heading_dir()), -1.0, 1.0) + 1.0)
+	var near := CHALLENGE_RADIUS * 0.5 / SimConsts.CONTROL_RANGE
+	var theirs := contest_weight(ctx, challenger, false, false, false, maxf(challenger.vel.dot(-to / maxf(d, 1e-4)), 0.0),
+		near, lerpf(CHALLENGE_WEIGHT_BEHIND, CHALLENGE_WEIGHT_FRONT, frontness))
+	var his := contest_weight(ctx, carrier, true, false, false, 0.0, 0.0, 1.0)
+	return commits * theirs / (theirs + his)
 
 
 static func _closing_speed(p: SimPlayer, ball: SimBall) -> float:

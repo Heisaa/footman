@@ -886,6 +886,48 @@ and goals are mostly scrambles.
      eight: good. On since 2026-10-20; scenario checks against the defaults
      before: `counter-press` won it back 50% to 0% at 8 trials, 25% to 15%
      at 40 (about one standard error); nothing else moved.
+   - **What the side does instead of the pass into the press.** Not what it
+     looked like: the hold and the carry under pressure are priced too low,
+     not too high. Every decision scored on whether the side still has the
+     ball at its next one (`_keepball.gd --acts on`, and in matches
+     `tools/_act_price_probe.gd`): in keep-ball, under a presser within 4 m
+     closing at 3 m/s or more, the hold said 0.79 and kept 98%, the carry
+     0.65 and 92%, the ground pass 0.75 and 85%, the lofted pass 0.91 and
+     73% (the lofted ball is high even unpressed: 0.93 and 78%). In matches
+     with `press_windup` on, the pressed pass was replaced by carries (38 to
+     113 in four matches) and setting touches (3 to 35), priced 0.65 and kept
+     86-89%. The carry's price orders its balls (said 0.2-0.4 kept 75%,
+     0.4-0.6 90%, 0.6-0.8 93%, 0.8+ 98%) but charges three times the loss:
+     its two pressure terms, the race to the landing (`escape`) and the
+     pressure and skill tax, each charge 0.15-0.2 and neither tells the kept
+     from the lost (kept 90-94% across both), and they read the same man.
+     Losses follow how near the presser is (within 1 m 22% lost, 1-3 m about
+     10%, past 3 m 1%), which is the contact rule's own shape: inside
+     `CHALLENGE_RADIUS` he commits to a challenge at about half a second's
+     rate and wins it on the contest's weights, about four times in ten.
+   - **The carry's man priced as the contact rule takes the ball**
+     (`SimCarryOptions.carry_contest`; `SimDuel.take_chance`, on the
+     weights `_resolve_contest` draws from, now `SimDuel.contest_weight` for
+     both): his chance to commit within the touch's time and win, in place
+     of the race and the two taxes. Keep-ball (300 trials a drill): a carry
+     under pressure said 0.87 and kept 93%, by band 0.73 and 85%, 0.86 and
+     93%, 0.94 and 95%; Brier 0.151 to 0.075 (base rate 0.069). Carries
+     3046 to 5090, kept 38/41/51/32% to 34/47/41/30%. In matches (four
+     seeds of 30 minutes, 1.0 v 1.0) a pressed carry said 0.84 and kept 86%,
+     and the pressed pass said 0.75 and kept 93%. `_quality_probe.gd` (eight
+     seeds of 30 minutes): the 1.0 side against 0.6 passed 128 to 99 a 90,
+     2.82 to 1.80 passes a spell, scored 8 to 12; between 1.0 sides passes a
+     spell 2.17 and 3.27 to 2.21 and 2.36, goals 7 and 7. A carry run under
+     pressure (`_moments.gd --carries`, three matches) reaches a teammate 46%
+     of the time with it off (21 of 46) and 42% on (41 of 98): each carry is
+     priced right, but a pressed man who keeps carrying is still pressed at
+     his next decision, which is the carry's worth, not its success. The
+     owner on a reel of eight (`runs/clips/pressed_carries.mp4`): good. On
+     since 2026-10-20. Scenario checks against the defaults before:
+     `wall-pass` lost 12% to 75% at 8 trials; at 40, goals 10% to 2%, lost
+     30% to 55%, the one-two played 20% to 8%, carries 84 to 168 and passes
+     17 to 7 -- the carrier runs at the defender rather than bouncing it off
+     the striker, and is still pressed when he decides again.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

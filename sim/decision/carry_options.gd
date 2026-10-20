@@ -513,6 +513,13 @@ const DRIBBLE_DISTANCE := 4.5
 ## its success factors. Off in play -- the dictionary is allocation per probe --
 ## and turned on only by the factor probes in tools/.
 static var debug_parts := false
+## Experiment switch: the man on the carrier priced once, as the contact rules
+## take the ball (`SimDuel.take_chance`): his chance to commit to a challenge
+## inside the touch's time and win it, in place of the race to the landing
+## (`escape`), the pressure and the skill tax. Off, the three read the same man:
+## in keep-ball a carry under a presser within 4 m said 0.66 and was kept 92%,
+## said 0.4-0.6 kept 90%. On since 2026-10-20; false is the three.
+static var carry_contest := true
 
 
 static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
@@ -658,7 +665,10 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# that as a *choice*. The race in `_escape_value` already charges him for
 		# the momentum he has to shed to get there; this is the separate question
 		# of whether the ball goes where he meant it to.
-		success *= open_skill * press * escape * SimExecution.carry_facing(player, dir)
+		if carry_contest:
+			success *= (1.0 - SimDuel.take_chance(ctx, player, challenger, when)) * SimExecution.carry_facing(player, dir)
+		else:
+			success *= open_skill * press * escape * SimExecution.carry_facing(player, dir)
 		# And it is only a carry if the ball is still on the field afterwards.
 		#
 		# Priced on what he *wanted* to do, not on what the touchline has already
@@ -734,6 +744,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 				"ctrl": ctx.value.control_at_pass(ctx, landing, player.team, when, player.id, chal_id),
 				"escape": escape,
 				"skill_press": open_skill * press,
+				"take": SimDuel.take_chance(ctx, player, challenger, when),
 				"face": SimExecution.carry_facing(player, dir),
 				"in_play": SimCarryModel.in_play_odds(ctx, player, dir, wanted),
 				"lane": SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id),
