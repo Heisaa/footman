@@ -6,7 +6,7 @@ extends RefCounted
 ## the man the figure is drawn from, where no picture is needed to see a
 ## fault: a header sent 140 degrees behind the man who played it went
 ## unnoticed until a probe asked (`SimAerial.NECK_ARC`), and nothing in the
-## engine or its instruments compared an act with a body. Four questions, each
+## engine or its instruments compared an act with a body. Five questions, each
 ## a count, a distribution and the worst case, which `--bookmarks` writes for
 ## `view3d --from-bookmark`:
 ##
@@ -15,6 +15,8 @@ extends RefCounted
 ##   are flagged past it; the lunging kinds are reported, not judged.
 ## - **direction**: the angle between where the ball went and where he faced
 ##   the tick before, for the kinds that send it somewhere.
+## - **where the ball was**: the angle between his facing and the ball at a
+##   footed touch, flagged outside the reach arc (`SimDuel.REACH_ARC`).
 ## - **turn**: the body turned further in a tick than his turn rate allows at
 ##   his pace, split by whether he touched the ball that tick.
 ## - **speed**: over his top speed while not in a committed move.
@@ -55,6 +57,7 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 	speed.resize(n)
 	var reach := {}       # kind -> Array of [metres, tick, player]
 	var aimed := {}       # kind -> Array of [degrees, tick, player]
+	var bearing := {}     # kind -> Array of [degrees, tick, player]
 	var turns := {"ending a wind-up": [], "without": []}
 	var planted := PackedByteArray()
 	planted.resize(n)
@@ -81,6 +84,9 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 			touched[pid] = kind
 			var d := SimConsts.horizontal_length((e["from"] as Vector3) - (e["at"] as Vector3))
 			_add(reach, kind, [d, tick, pid])
+			var to_ball := SimConsts.horizontal((e["from"] as Vector3) - (e["at"] as Vector3))
+			if FOOT_KINDS.has(kind) and to_ball.length() > 0.2 and not ctx.players[pid].is_keeper:
+				_add(bearing, kind, [rad_to_deg(Vector3(cos(facing[pid]), 0.0, sin(facing[pid])).angle_to(to_ball)), tick, pid])
 			var v := SimConsts.horizontal(e["vel"] as Vector3)
 			if AIMED_KINDS.has(kind) and v.length() > 1.0:
 				var face := Vector3(cos(facing[pid]), 0.0, sin(facing[pid]))
@@ -135,6 +141,15 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 			_pct(rows, 0.5), _pct(rows, 0.95), _pct(rows, 1.0), flagged])
 		if flagged > 0:
 			marks.append(["%s sent %.0f degrees off his facing" % [name, _pct(rows, 1.0)], _worst(rows)])
+	print("\nWhere the ball was: degrees between his facing the tick before and the ball, footed kinds  (flagged past the reach arc, %.0f)" % rad_to_deg(SimDuel.REACH_ARC))
+	print("  %-17s %6s %6s %6s %6s %8s" % ["", "n", "p50", "p95", "max", "flagged"])
+	for kind in _sorted_keys(bearing):
+		var rows: Array = bearing[kind]
+		var flagged := rows.filter(func(r: Array) -> bool: return float(r[0]) > rad_to_deg(SimDuel.REACH_ARC)).size()
+		print("  %-17s %6d %6.0f %6.0f %6.0f %8d" % [SimTelemetry.touch_name(kind), rows.size(),
+			_pct(rows, 0.5), _pct(rows, 0.95), _pct(rows, 1.0), flagged])
+		if flagged > 0:
+			marks.append(["%s played on a ball %.0f degrees off his facing" % [SimTelemetry.touch_name(kind), _pct(rows, 1.0)], _worst(rows)])
 	print("\nTurn: ticks the body turned faster than his turn rate at his pace  (x the rate)")
 	for key in turns:
 		var rows: Array = turns[key]

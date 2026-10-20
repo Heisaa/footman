@@ -789,6 +789,28 @@ and goals are mostly scrambles.
      was struck to feet). Their reel: `runs/clips/through_feet_priced.mp4`.
      The owner on it: looks good. On since 2026-10-20; scenario checks
      against the defaults before: nothing moved.
+   - **The race predictor already prices the turn; it does not price the
+     stop.** `tools/_turn_bench.gd` now also drives the man through the spot
+     flat out, which is the race `SimValueField.time_to_arrive` times: from
+     5 m/s straight on 0.72 s against a predicted 0.71, at 180 degrees 1.67
+     against 1.67, at 135 1.52 against 1.68. The 1.92 s at 180 above is
+     `steer_to` braking him to a stop on the spot, which costs 0.25-0.3 s at
+     every angle, straight on included, and which the predictor does not
+     read. Whether that matters for a man who must arrive set (a receiver)
+     is not measured: in the through-ball drill the runner almost never
+     stands on the price's meeting (11 of 244), the act re-solving it each
+     tick.
+   - **The ninety-degree cut** (`_turn_bench.gd`; `_moments.gd --cuts` lists
+     every cut of 60-120 degrees near the ball). From 5 m/s he brakes to
+     3.5 m/s and drives out owing 57 degrees, 1.75 m past the turning point
+     and as wide; from 7 m/s 2.67 m, most of it braking distance. Holding
+     the pace until 20 degrees were left: 1.58 and 2.64 m, and the reversal
+     slower (1.92 to 2.00 s); braking on a planted foot past 70 degrees:
+     1.61 and 2.24 m; both 1.43 and 2.17 m. The owner on a reel of eight
+     cuts on seed 1 (`runs/clips/cuts_seed1.mp4`): fine, but for one where
+     the pass was made with his back to the target. Both switches taken
+     out. The bench gives the order at the turning point, an unplanned cut,
+     where a real player needs a stride or two to plant.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

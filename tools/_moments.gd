@@ -10,11 +10,16 @@ extends SceneTree
 ##       [--turns]: the turns instead -- a man within `TURN_NEAR` of the ball
 ##       going from `TURN_FROM` or faster to running the other way, 120
 ##       degrees or more, inside `TURN_WITHIN`
+##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
+##       whose run, at `CUT_FROM` or faster, is 60-120 degrees off where it
+##       was `CUT_OVER` before, the tick listed where the cut began
 
 
 const TURN_NEAR := 4.0
 const TURN_FROM := 4.5
 const TURN_WITHIN := 1.2
+const CUT_FROM := 3.0
+const CUT_OVER := 0.6
 
 
 func _initialize() -> void:
@@ -26,6 +31,7 @@ func _initialize() -> void:
 	opts.away_quality = 1.0
 	var bookmarks := false
 	var turns := false
+	var cuts := false
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -36,6 +42,7 @@ func _initialize() -> void:
 			"--exp": ToolExperiments.apply(v)
 			"--bookmarks": bookmarks = true
 			"--turns": turns = true
+			"--cuts": cuts = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var ev: Array[Dictionary] = ctx.telemetry.events
@@ -48,9 +55,34 @@ func _initialize() -> void:
 	# pace; and the tick of his last turn listed.
 	var fast := {}
 	var listed := {}
+	# Per man, his velocity over the last `CUT_OVER`, oldest first.
+	var runs := {}
+	var span := int(round(CUT_OVER * SimConsts.TICK_HZ))
 	while not m.finished:
 		var before := ev.size()
 		m.tick()
+		if cuts:
+			for p in ctx.players:
+				if not p.on_pitch or p.is_keeper:
+					continue
+				var hist: Array = runs.get(p.id, [])
+				hist.append(SimConsts.horizontal(p.vel))
+				if hist.size() > span:
+					hist.pop_front()
+				runs[p.id] = hist
+				if hist.size() < span or p.dist_to(ctx.ball.pos) > TURN_NEAR:
+					continue
+				var was: Vector3 = hist[0]
+				var now := SimConsts.horizontal(p.vel)
+				if was.length() < CUT_FROM or now.length() < CUT_FROM \
+						or ctx.tick_index - int(listed.get(p.id, -100000)) < 3 * SimConsts.TICK_HZ:
+					continue
+				var angle := rad_to_deg(was.angle_to(now))
+				if angle >= 60.0 and angle <= 120.0:
+					listed[p.id] = ctx.tick_index
+					rows.append([ctx.tick_index - span, "cut, team %d, #%d %.0f degrees from %.1f m/s, out at %.1f m/s, ball %.1f m from him" % [
+						p.team, p.id, angle, was.length(), now.length(), p.dist_to(ctx.ball.pos)]])
+			continue
 		if turns:
 			for p in ctx.players:
 				if not p.on_pitch or p.is_keeper:

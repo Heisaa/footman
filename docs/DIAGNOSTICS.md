@@ -45,8 +45,9 @@ The method, in order:
      `--straight` strikes it without its curl, `--why` replays the price's
      keeper, `--rows` each shot.
    - `tools/_turn_bench.gd` -- one man at a pace asked for a spot 5 m off at
-     45-180 degrees: how far past the turn he runs, how wide it swings him,
-     when he is back level, against the race predictor's time. No match.
+     0-180 degrees: how far past the turn he runs, how wide it swings him,
+     when he is back level, steered onto the spot and driven through it,
+     against the race predictor's time (which is the driven one). No match.
    - `tools/_lane_drill.gd` -- passer, receiver, one defender: the price of
      the ball against who touched it. `--random N` scores the price by Brier
      over drawn geometry; `--replays K` measures the noise no price can see
@@ -75,7 +76,7 @@ The method, in order:
    moments that bear on the question beats the first minute of a match:
    `tools/_moments.gd --seed N --minutes 90 --bookmarks --exp ...` lists
    every through ball and shot (with `--turns`, every turn near the ball
-   instead) by tick and bookmarks each under
+   instead; with `--cuts`, every cut of 60-120 degrees) by tick and bookmarks each under
    `bookmarks/reel/` (90 minutes, the view's length, or the ticks drift);
    `tools/reel.sh OUT.mp4 "EXP" "seedN-tT|caption" ...` records each from
    five seconds before its tick at real speed, without the debug panels,
@@ -156,7 +157,8 @@ has so far unbalanced it against the others.
   a match): every act against the body that played it (`tools/act_audit.gd`).
   Reach from the ball at the touch, per kind, flagged past the kind's own
   reach; the angle between where the ball went and where he faced, per kind
-  and per header intent, flagged past 120 degrees; the body turning faster
+  and per header intent, flagged past 120 degrees; where the ball was
+  against his facing at a footed touch, flagged outside the reach arc; the body turning faster
   than his turn rate, split by what caused it; and top speed. The worst case
   of each, bookmarked for `view3d`. The replay names men by shirt, and so
   does this.

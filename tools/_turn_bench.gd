@@ -5,7 +5,7 @@ extends SceneTree
 ## and angle: how far past the turning point he carries on (the overrun, along
 ## his old run), how far sideways the turn swings him, the slowest he goes, and
 ## how long until he is back level with the turning point going his new way,
-## and until he reaches the spot.
+## and until he reaches the spot: steered onto it, and driven through it.
 ##
 ##   godot --headless --script res://tools/_turn_bench.gd -- [--exp Class.var=v,...]
 ##       [--agility 0.6] [--trace PACE,ANGLE]
@@ -14,7 +14,7 @@ extends SceneTree
 ## about 2.2-2.5 s for footballers, the turn itself 0.6-0.8 s from about 5 m/s.
 
 const PACES := [3.0, 5.0, 7.0]
-const ANGLES := [45.0, 90.0, 135.0, 180.0]
+const ANGLES := [0.0, 45.0, 90.0, 135.0, 180.0]
 const AWAY := 5.0
 
 var _agility := 0.6
@@ -32,16 +32,22 @@ func _initialize() -> void:
 				var pa := v.split(",")
 				_trace = Vector2(float(pa[0]), float(pa[1]))
 	print("turn bench, agility %.2f, a spot %.0f m off at the angle" % [_agility, AWAY])
-	print("   pace  angle | overrun  swing  slowest | level with the turn  at the spot  predicted")
+	print("   pace  angle | overrun  swing  slowest | level with the turn  at the spot  through it  predicted")
 	for v in PACES:
 		for a in ANGLES:
 			var r := _turn(v, a)
-			print("  %4.1f   %4.0f  |  %4.2f m  %4.2f m  %4.1f m/s |       %4.2f s          %4.2f s     %4.2f s" % [
-				v, a, r["over"], r["swing"], r["slowest"], r["level"], r["spot"], r["said"]])
+			var thru := _turn(v, a, true)
+			# Level with the turning point means nothing until the spot is behind him.
+			var level := "%4.2f s" % r["level"] if a > 90.0 else "   -  "
+			print("  %4.1f   %4.0f  |  %4.2f m  %4.2f m  %4.1f m/s |       %s          %4.2f s     %4.2f s     %4.2f s" % [
+				v, a, r["over"], r["swing"], r["slowest"], level, r["spot"], thru["spot"], r["said"]])
 	quit()
 
 
-func _turn(pace: float, angle_deg: float) -> Dictionary:
+## `through`: driven at the spot flat out every tick, as a man racing to a
+## point he runs through, rather than steered onto it (`steer_to` brakes him
+## onto it, which is a stop and not a turn).
+func _turn(pace: float, angle_deg: float, through := false) -> Dictionary:
 	var attrs := SimAttributes.new()
 	attrs.pace = 0.7
 	attrs.acceleration = 0.7
@@ -62,10 +68,14 @@ func _turn(pace: float, angle_deg: float) -> Dictionary:
 	var swing := 0.0
 	var slowest := pace
 	var level := -1.0
+	var came_round := false
 	var at_spot := -1.0
-	var trace := is_equal_approx(_trace.x, pace) and is_equal_approx(_trace.y, angle_deg)
+	var trace := is_equal_approx(_trace.x, pace) and is_equal_approx(_trace.y, angle_deg) and not through
 	for i in 300:
-		p.steer_to(spot, INF, 0.25)
+		if through:
+			p.desired_vel = SimConsts.horizontal(spot - p.pos).normalized() * p.max_speed()
+		else:
+			p.steer_to(spot, INF, 0.25)
 		p.locomote(SimConsts.DT)
 		var t := float(i + 1) * SimConsts.DT
 		var along := p.pos.x
@@ -74,8 +84,10 @@ func _turn(pace: float, angle_deg: float) -> Dictionary:
 		if angle_deg >= 90.0:
 			over = maxf(over, along)
 		swing = maxf(swing, absf(p.pos.x * dir.z - p.pos.z * dir.x) if p.pos.dot(dir) < AWAY - 0.5 else 0.0)
-		if level < 0.0:
+		# The slowest he goes in the turn: until his run points at the spot.
+		if not came_round:
 			slowest = minf(slowest, p.vel.length())
+			came_round = p.vel.length() > 0.1 and SimConsts.horizontal(p.vel).angle_to(spot - p.pos) < deg_to_rad(20.0)
 		if level < 0.0 and p.pos.dot(dir) > 0.0 and p.vel.dot(dir) > 0.5 and t > 0.05:
 			level = t
 		if at_spot < 0.0 and SimConsts.horizontal_length(p.pos - spot) < 0.4:
