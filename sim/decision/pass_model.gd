@@ -171,7 +171,8 @@ static func behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from
 		var d := SimConsts.horizontal_length(aim - from)
 		var travel := ctx.ballistics.ground_travel_time(d,
 			ctx.ballistics.ground_pass_speed(d, behind_pace(ctx, d, mate), ctx.env), ctx.env) \
-			+ SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, d, 0.0, first_time)
+			+ SimExecution.plant_wait(ctx, player, from, aim,
+				SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, d, 0.0, first_time))
 		aim = believed + dir * SimValueField.reach_in(mate, to_run, travel)
 	# And short of the goalkeeper's collect. The meeting point of a deep run
 	# lands happily where the keeper arrives first -- probed, the aim sat

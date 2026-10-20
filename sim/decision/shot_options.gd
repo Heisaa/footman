@@ -84,7 +84,8 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	var technique := clampf(player.attrs.technique, 0.0, 1.0)
 	var meant: float = SimStrikeModel.SHOT_CURL_BENT * technique * foot_sign
 	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
-	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, distance, power, first_time)
+	var windup := SimExecution.plant_wait(ctx, player, from, aim,
+		SimTouch.windup_for(SimTelemetry.Touch.SHOT, distance, power, first_time))
 	# The strike's aim error, as `SimTouch.shot` will charge it: a first-time
 	# ball by the turn and pace it needs (`first_time_aim`), a ball met off the
 	# grass by its height (`volley_sigma`). `expected_goals` is calibrated on
@@ -207,8 +208,8 @@ static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> 
 	# into. The same metres as the distance beside it.
 	var from := ctx.ball.pos
 	var power := shot_power(SimConsts.horizontal_length(goal - from))
-	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT,
-		SimConsts.horizontal_length(goal - from), power, false)
+	var windup := SimExecution.plant_wait(ctx, player, from, goal, SimTouch.windup_for(SimTelemetry.Touch.SHOT,
+		SimConsts.horizontal_length(goal - from), power, false))
 	for i in options.size():
 		var o: Vector3 = options[i]
 		var score := 0.0
@@ -286,7 +287,8 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	base *= lerpf(0.8, 1.05, player.attrs.composure)
 	# The backlift: `SimTouch.windup_for`, the same function `wind_up` plants
 	# him with. The block reads it as its window and the body as its turn.
-	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, shot_power(d), first_time)
+	var windup := SimExecution.plant_wait(ctx, player, from, aim,
+		SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, shot_power(d), first_time))
 	# And whether there is a shot there at all from where his body is pointing
 	# -- after the run-up has turned him onto the line (`faced_line`).
 	# `SimOffBallTally.shot` scales the strike by the same number, so the chance the
@@ -347,7 +349,8 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var d: float = maxf(SimConsts.horizontal_length(goal - from), 1.0)
 	var line := aim - from
 	var power := shot_power(d)
-	var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, power, first_time)
+	var windup := SimExecution.plant_wait(ctx, player, from, aim,
+		SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, power, first_time))
 	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, d,
 		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(d),

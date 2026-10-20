@@ -811,6 +811,31 @@ and goals are mostly scrambles.
      the pass was made with his back to the target. Both switches taken
      out. The bench gives the order at the turning point, an unplanned cut,
      where a real player needs a stride or two to plant.
+   - **Strikes with the ball behind him.** That pass (seed 1, t6526) was a
+     clearance by a centre-back whose hips had turned the short way to a
+     look 194 degrees round, away from the ball he had just pushed, so he
+     struck it with the ball 127 degrees off his facing. Hips turning the
+     long way through his run (`turn_through_run`) made it worse over the
+     match and is out. `./run.sh act-audit` now asks where the ball was at
+     each footed touch: on seed 1, 16 of 153 ground passes and 16 of 140
+     dribbles were played on a ball more than 110 degrees off his hips; on
+     seed 2, 18 of 167 and 20 of 167. Every one of the passes came after a
+     wind-up of 0.15-0.30 s that turned the hips onto the line while his
+     plant spot behind the ball was 0.5-1.7 m away and from a standstill he
+     covered almost none of it, so he faced the target with the ball at his
+     heels. `SimExecution.plant_first` (off): a man level with the ball or
+     past it on the line winds up until he has come round to the plant
+     spot (`plant_wait`, at most 1.2 s), running for the whole of it, and
+     every price of a strike reads the same wind-up. Passes on a ball
+     behind him 16 to 6 on seed 1 and 18 to 9 on seed 2. But keep-ball (100
+     trials) lost the ball much more: rondo kept 46% to 28%, 4v2 42% to
+     23%, passes charged down roughly doubled, and passes said 0.93
+     arrived 83% against 0.91 and 93% (Brier 0.100 to 0.169). Most of the
+     extra losses are not the waited strikes: trial 10 of rondo, a 30 m
+     pass priced 0.93 after a 0.17 s wind-up with a presser 1.35 m off
+     closing at 3.8 m/s, charged down. The quick release with the ball
+     behind him was what kept those balls; without it he passes later,
+     under pressure the price reads as none.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

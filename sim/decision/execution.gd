@@ -138,6 +138,13 @@ const STRIKE_CARRY := 2.0
 ## The seconds of wind-up this candidate takes, or 0 for a strike that goes at
 ## once. `SimTouch.windup_for` is the one function; this maps the candidate onto it.
 static func windup_of(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
+	var seconds := _windup_for(ctx, c)
+	if seconds <= 0.0 or not c.has("aim") and not c.has("point"):
+		return seconds
+	return plant_wait(ctx, player, ctx.ball.pos, strike_target(c), seconds)
+
+
+static func _windup_for(ctx: SimContext, c: Dictionary) -> float:
 	var ft := bool(c.get("first_time", false))
 	var from := ctx.ball.pos
 	match int(c["action"]):
@@ -158,6 +165,45 @@ static func windup_of(ctx: SimContext, player: SimPlayer, c: Dictionary) -> floa
 			return SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL,
 				SimConsts.horizontal_length(c["point"] - from), 0.0, ft)
 	return 0.0
+
+
+## Experiment switch: the wind-up lasts until he can be stood on his plant
+## foot behind the ball (`plant_windup`). Off, the strike went at the end of
+## the act's own wind-up wherever he had got to: on seed 1, 16 of 153 ground
+## passes were struck with the ball 110-176 degrees off his hips, behind him,
+## after wind-ups of 0.15-0.30 s that left him 0.6-1.6 m short of his plant
+## spot (`./run.sh act-audit`, where the ball was). False is the act's own.
+static var plant_first := false
+## The longest a wind-up is stretched for the plant.
+const PLANT_WAIT := 1.2
+
+
+## The wind-up a strike at `target` needs, with `plant_first`, for a man level
+## with the ball or past it on the line to come round it to the spot `wind_up`
+## plants him on -- `PLANT_BEHIND` behind where the ball will be, on the line --
+## and stand on it `PLANT_HOLD`, if that is longer than `seconds`. Solved twice, since the spot is where a rolling ball has got to by
+## then. The act's wind-up and every price of a strike read it, so the ball is
+## priced as late as it goes. A strike priced from anywhere but the ball
+## (`from`) is a hypothetical one, and keeps `seconds`.
+static func plant_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target: Vector3,
+		seconds: float) -> float:
+	if not plant_first or seconds <= 0.0 \
+			or SimConsts.horizontal_length(from - ctx.ball.pos) > 0.05:
+		return seconds
+	var forecast := ctx.trajectory_now()
+	var out := seconds
+	for _i in 2:
+		var at := forecast.position_at(out, SimTrajectory.bend_read(player)) \
+			if forecast.count > 0 else ctx.ball.pos
+		var line := SimConsts.horizontal(target - at)
+		if line.length_squared() < 1e-6:
+			return out
+		# Already behind the ball on the line: the run-up strikes it on the run.
+		if SimConsts.horizontal(player.pos - at).dot(line.normalized()) < -PLANT_BEHIND * 0.5:
+			return out
+		var stand := SimConsts.horizontal(at) - line.normalized() * PLANT_BEHIND
+		out = clampf(SimValueField.time_to_arrive(player, stand) + PLANT_HOLD, seconds, PLANT_WAIT)
+	return out
 
 
 ## The touch kind a candidate's strike is logged as.
@@ -225,6 +271,10 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		var window := maxf(seconds - PLANT_HOLD, SimConsts.DT)
 		var pace := clampf(dist / window, PLANT_PACE, cap)
 		run_ticks = mini(int(ceil(dist / (pace * SimConsts.DT))), ticks)
+		# Waited for (`plant_first`): the whole wind-up up to the plant is his
+		# run to the spot, or from a standstill he covers half of it and stops.
+		if plant_first:
+			run_ticks = maxi(run_ticks, ticks - int(round(PLANT_HOLD / SimConsts.DT)))
 	var plant_seconds := float(ticks - run_ticks) * SimConsts.DT
 	player.strike_act["plant_tick"] = ctx.tick_index + run_ticks
 	# The run-up turns the hips onto the line, by the turn the price read

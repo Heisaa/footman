@@ -133,8 +133,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				raw_distance, ctx.ballistics.ground_pass_speed(raw_distance, pace, ctx.env), ctx.env)
 			# The wind-up before the strike: the ball is struck that much
 			# later, so the receiver is led by it and the lane charges it.
-			var windup := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance,
-				0.0, uncontrolled)
+			var windup := SimExecution.plant_wait(ctx, player, from, believed,
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled))
 			var lead := SimPassModel.keep_in_play(ctx, SimPassModel.lead_point(ctx, mate, believed,
 				travel + windup, false, player, windup))
 			# A ground pass does not go in behind. `SimPassModel.lead_point` follows a
@@ -203,7 +203,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var set_success := 0.0
 			if uncontrolled:
 				set_success = SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
-					false, 0.0, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false))
+					false, 0.0, SimExecution.plant_wait(ctx, player, from, lead,
+						SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false)))
 			var success := SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
 				false, 0.0, windup, true, aim)
 			var sp_dbg := SimPassModel.debug_space.duplicate() if SimDecisionTally.calib_logging else PackedFloat32Array()
@@ -328,8 +329,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_pace: float = minf(pace * SimDecision.DRIVEN_PACE, 12.0)
 				var d_speed := ctx.ballistics.ground_pass_speed(lead_distance, d_pace, ctx.env)
 				var d_travel := ctx.ballistics.ground_travel_time(lead_distance, d_speed, ctx.env)
-				var d_windup := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance,
-					1.0, uncontrolled)
+				var d_windup := SimExecution.plant_wait(ctx, player, from, lead,
+					SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, uncontrolled))
 				# The bend. Every driven ball carries its foot's bend as shape
 				# (`SimTouch.pass_shape_curl`), so the plain driven candidate is
 				# priced on that bowed path and not on the chord -- the ball the
@@ -350,8 +351,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_set := 0.0
 				if uncontrolled:
 					d_set = SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
-						into_space, true, bow, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
-							lead_distance, 1.0, false))
+						into_space, true, bow, SimExecution.plant_wait(ctx, player, from, lead,
+							SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, false)))
 				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
 					into_space, true, bow, d_windup, true, aim)
 				if trivela:
@@ -493,8 +494,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var t_pace := SimPassModel.behind_pace(ctx, t_distance, mate)
 				var t_speed := ctx.ballistics.ground_pass_speed(t_distance, t_pace, ctx.env)
 				var t_travel := ctx.ballistics.ground_travel_time(t_distance, t_speed, ctx.env)
-				var t_windup := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
-					0.0, uncontrolled)
+				var t_windup := SimExecution.plant_wait(ctx, player, from, target,
+					SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, uncontrolled))
 				# A ball the runner beats to the spot is not a ball he chases.
 				# `SimPassModel.BEHIND_ARRIVE` slows the strike so a chasing man can close on
 				# it, and on an aim clamped inside the meeting point that
@@ -527,8 +528,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var t_set := 0.0
 				if uncontrolled:
 					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
-						false, t_bow, SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance,
-							0.0, false), false)
+						false, t_bow, SimExecution.plant_wait(ctx, player, from, target,
+							SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, false)), false)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
 					false, t_bow, t_windup, false,
 					SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), target - from) if uncontrolled else 1.0)
@@ -618,14 +619,14 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# `SimPassModel.lead_point` falls back to the same dead reckoning when he has no
 			# destination, so the man who has committed to nothing is unaffected
 			# and this only moves the ball that was worth moving.
-			var l_windup := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance,
-				0.0, uncontrolled)
+			var l_windup := SimExecution.plant_wait(ctx, player, from, believed,
+				SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, uncontrolled))
 			var lofted_target := SimPassModel.lofted_lead(ctx, mate, believed, flight + l_windup)
 			var l_set := 0.0
 			if uncontrolled:
 				l_set = SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
-					SimDecision.Action.LOFTED_PASS, SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS,
-						raw_distance, 0.0, false))
+					SimDecision.Action.LOFTED_PASS, SimExecution.plant_wait(ctx, player, from, lofted_target,
+						SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false)))
 			var lofted_success := SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
 				SimDecision.Action.LOFTED_PASS, l_windup,
 				SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), lofted_target - from) if uncontrolled else 1.0)
@@ -919,11 +920,11 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	var set_success := 0.0
 	if uncontrolled:
 		set_success = SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
-			SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
-				SimConsts.horizontal_length(point - from), 0.0, false), true)
+			SimExecution.plant_wait(ctx, player, from, point, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
+				SimConsts.horizontal_length(point - from), 0.0, false)), true)
 	var success := SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
-		SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
-			SimConsts.horizontal_length(point - from), 0.0, uncontrolled), true,
+		SimExecution.plant_wait(ctx, player, from, point, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
+			SimConsts.horizontal_length(point - from), 0.0, uncontrolled)), true,
 		SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), point - from) if uncontrolled else 1.0)
 	if flagged:
 		success *= OFFSIDE_DISCOUNT
@@ -1094,9 +1095,11 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 	var set_success := 0.0
 	if uncontrolled:
 		set_success = SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
-			SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, false))
+			SimExecution.plant_wait(ctx, player, from, best_point,
+				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, false)))
 	var success := SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
-		SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled),
+		SimExecution.plant_wait(ctx, player, from, best_point,
+			SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled)),
 		SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), best_point - from) if uncontrolled else 1.0)
 	var best_xt := ctx.value.xt_at(player.team, best_point, ctx.pitch)
 	var focus := tactics.focus_at(best_point.z, ctx.pitch)
