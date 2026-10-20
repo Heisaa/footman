@@ -112,8 +112,9 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		var v_speed: float = speed if outside else speed * SimStrikeModel.SHOT_BENT_PACE
 		var v_curl: float = meant * flip
 		var bow := SimBallistics.curl_bow(v_curl, v_speed, distance)
-		var bought := pow(0.72, float(shot_blockers(ctx, player, from, aim, bow) - straight_blockers)) \
-			* SimKeeper.beaten_chance(ctx, keeper, from, aim, v_speed, v_curl, windup,
+		var bought := pow(0.72, float(shot_blockers(ctx, player, from, aim, bow) - straight_blockers))
+		if not bend_bodies_only:
+			bought *= SimKeeper.beaten_chance(ctx, keeper, from, aim, v_speed, v_curl, windup,
 				sigma * distance * (SimTouch.TRIVELA_SIGMA if outside else 1.0)) / straight_beat
 		if outside:
 			bought *= SimDecision.TRIVELA_CONTROL
@@ -329,6 +330,15 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 ## has shots priced 0.13 scoring 0.42-0.49: the curve is real football's, the
 ## keeper is not. On since 2026-10-19; false is the fitted curve.
 static var shot_from_act := true
+## Experiment switch: the bend in a shot priced on the bodies its path clears
+## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
+## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:
+## from 30-38 m the bent ball was beaten 1.00 against 0.15 struck straight,
+## the shot's price x1.6-3.5, where the act's keeper, who moves across before
+## he dives, was beaten by a third of those on target
+## (`tools/_long_shot_drill.gd --why`). The keeper is not yet a model to price
+## against. On since 2026-10-20; false is the keeper's bend.
+static var bend_bodies_only := true
 
 
 static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,

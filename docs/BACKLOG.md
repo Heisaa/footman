@@ -646,6 +646,32 @@ and goals are mostly scrambles.
        the ball's road 9 m short of its point, he slowed from 7.4 to 2.1
        m/s facing 65-85 degrees off it, and it went past 0.8 m from him
        outside `SimDuel.in_reach_arc`; their keeper took it.
+   - **The long shot, set** (`tools/_long_shot_drill.gd`, 300 trials,
+     22-38 m, a 1.0 shooter alone against a 0.6 keeper): scored 46%, 27%,
+     25% and 32% by four-metre band, priced 0.39-0.33, on target 75-89%
+     and the keeper beaten by 30-56% of those. Struck without its curl
+     (`--straight`) 13-29%. Two keeper switches moved it and are out,
+     because the keeper is not yet a model to fit to: diving as late as a
+     full dive allows (goals from 30-38 m 25-32% to 19-22%), and the save's
+     pace term read against the flight he had to watch (a ball at his hands
+     from 33-37 m was kept out 82-87%); together 11-15%.
+   - **The bend priced on the bodies alone**
+     (`SimShotOptions.bend_bodies_only`, off): the bend's keeper half read
+     him where he stands at the decision, and a bent ball from 30-38 m was
+     beaten 1.00 against 0.15 straight. On, the drill's price at 30-38 m
+     0.33 to 0.17-0.18, Brier 0.237 to 0.176. The reel's 38 m shot (t6170)
+     falls under the carry and the through ball. Over every `_attack.gd`
+     row (60 trials): shots from 24 m or further 84 to 31, from inside 16 m
+     97 to 119, goals 21% to 20%; `4v3` 18% to 30%, `1v1-clear` 28% to 15%
+     (it carries on and is caught, lost 12% to 32%), `block` 7% to 8%.
+     With `shot_from_act` off as well, football's fit with no keeper in it,
+     the long shot reads 0.03-0.05 and past 30 m is not offered.
+     In matches (`_quality_probe.gd`, eight seeds of 30 minutes): the 1.0
+     side against 0.6 shot 9.4 to 8.6 a 90 and scored 10 to 7, the 0.6 side
+     1 to 2; between 1.0 sides shots 11.2 to 9.0 a 90 for both, goals 9 to
+     8; crosses 5 to 10 and 6 to 10 played. Seed 1 at 1.0 v 0.6 over 90
+     minutes (`_moments.gd`): no shot from beyond 27 m, where the reel
+     with `one_contest` and `lane_unseen` had two from 36-38 m.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

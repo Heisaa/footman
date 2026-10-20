@@ -35,6 +35,11 @@ The method, in order:
      centre-backs, their keeper, the geometry drawn per trial: the through
      ball the engine offers, price and parts against who touched it first.
      `--json` dumps each ball for residuals by part and feature.
+   - `tools/_long_shot_drill.gd` -- a shooter alone from 22-38 m, their
+     keeper: the shot the engine offers, its price and parts (on, beat, the
+     bend) against on target, the keeper beaten and goals, by range.
+     `--straight` strikes it without its curl, `--why` replays the price's
+     keeper, `--rows` each shot.
    - `tools/_lane_drill.gd` -- passer, receiver, one defender: the price of
      the ball against who touched it. `--random N` scores the price by Brier
      over drawn geometry; `--replays K` measures the noise no price can see
