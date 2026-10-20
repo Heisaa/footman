@@ -580,6 +580,72 @@ and goals are mostly scrambles.
      both charge the same centre-backs (each alone Brier 0.23, their
      product 0.29). Next: the through ball's price, one contest per
      defender over the road and the point.
+   - **The through ball as one contest** (`SimPassModel.one_contest`,
+     off): no `space` term; each defender's best chance over the whole
+     road and at the point, each station his only if he is there before
+     the ball and, by `AIMED_STEP_IN`, before the receiver -- wherever his
+     run to the point has him when the ball gets there. In `block` (100
+     trials) the first version, whose road stopped `LANE_TAIL` short of
+     the point, read 48 through balls 0.6-0.8 (said 0.68) that arrived
+     23%: one centre-back stood 3 m off the road cut nearly all of them
+     16-19 m along a 23 m road, the striker 3-5 m on, beyond the last
+     station priced (`_attack.gd --balls 0.6-0.8`). With the whole road
+     and the receiver: 60 played, Brier 0.346 to 0.250, 51 of them said
+     0.51 and arrived 24%; off, 18 played at Brier 0.219. The through-ball
+     drill: 0.276 to 0.286 (off 0.303, base rate 0.249); the whole road
+     without the receiver read 0.321, its runner level with the defender
+     there. What is left in `block` is the same centre-back: he covers
+     3.5 m from a standstill in a second, about 0.1-0.3 s sooner than his
+     reaction to the strike allows (he is tracking the striker's run, not
+     reacting to the ball), and takes a ball 0.55-0.7 m up with his foot,
+     where `station_reach` gives no leg over `SimChase.LEG_HEIGHT` and the
+     contact rule (`SimDuel`, `CONTROL_RANGE` to `HEADER_FROM`) does.
+   - **The lane's reaction, as the legs run it** (`SimPassModel.lane_unseen`,
+     off): through his reaction the man in the lane goes for the ball at
+     `SimMovement.UNSEEN_PACE` or the pace he has, as `SimMovement` lets
+     him, not carried on his velocity from the decision. The chase reads
+     the same `station_reach`, so it moves the act too. That centre-back
+     in `block` is going 2.3 m/s at the strike and 3.2 m/s through his
+     reaction. With `one_contest`: a through ball on the list read 0.12
+     against 0.24, 10 were played against 64, and 6 of the 8 that reached
+     a touch arrived (the centre-back's own ball, when played, said 0.39);
+     goals 11 to 4 in 100, shots from 18.2 m to 23.7 m. Alone: the lane
+     drill Brier 0.120 to 0.114 over 300 drawn balls, the through-ball
+     drill 0.303 to 0.302, `block` goals 9 to 4 and through balls played
+     21 to 6. The price now says what the act does to that ball; the side
+     has nothing else to break a settled block with. The through-ball
+     drill's error is elsewhere: 225 of its 297 balls are priced near
+     0.03 and a third of them arrive, a defender in the lane refused the
+     touch because the ball's news reached him late (trial 17: #14 a
+     metre from a rolling ball, `_ready_for`).
+     A leg to `SimAerial.HEADER_FROM` in `station_reach`, as the contact
+     rule reaches: `block` 0.250 to 0.255, the drill 0.286 to 0.289;
+     taken out.
+     In matches, `one_contest` and `lane_unseen` together
+     (`_quality_probe.gd`, eight seeds of 30 minutes): the 1.0 side against
+     0.6 shot 9.4 to 13.5 a 90 and scored 10 to 8; through balls 14/21 to
+     15/19, lofted passes 22 to 49 played (64% to 86% ours); the 0.6 side
+     passed 111 to 94 a 90 and shot 2.2 to 0.8. Between 1.0 sides, passes
+     245 to 212 a 90 for both, shots 11.2 to 16.1, goals 9 to 6, controlled
+     spells of five passes or more 31% to 24%. Fewer passes and more shots
+     from both; not confirmed.
+     The owner's eye on seed 1 at 1.0 v 0.6, both on
+     (`runs/clips/through_unseen_seed1.mp4`): the through balls at t10011,
+     t29920 and t30864 good; t27471 a little misplaced; two of the shots
+     wrong, and the receiver at t1257.
+     - **Long shots** (t6198 from 38 m with a cross on, t9455 from 34 m
+       under pressure): priced 0.26 and 0.15. The price is the act's: over
+       every `_attack.gd` row (60 trials) shots from 24-28 m scored 27%
+       (priced 0.30) and from 28 m or further 18% (0.21), 73-77% on target
+       and the keeper beaten by 40-48% of those. At 38 m the bend
+       (`SimShotOptions.add_shot`, `best`) took 0.09 to 0.26: the keeper
+       reads the bent ball short (`SimKeeper.beaten_chance`). The act at
+       range is the fault, beyond `fit_far`.
+     - **The receiver met a through ball at 15 m/s on his blind side**
+       (t1257, #7 to #9, 31 m struck at 22 m/s): the chase took him to
+       the ball's road 9 m short of its point, he slowed from 7.4 to 2.1
+       m/s facing 65-85 degrees off it, and it went past 0.8 m from him
+       outside `SimDuel.in_reach_arc`; their keeper took it.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

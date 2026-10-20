@@ -19,6 +19,9 @@ extends SceneTree
 ##   godot --headless --script res://tools/_attack.gd -- [--rows 2v1,3v2,...|all] [--trials 40]
 ##       [--att 1.0] [--def 0.6] [--exp Class.var=v,...] [--trace N --row NAME]
 ##       [--list]: each trial's end; [--draw N]: trial N of each row as a contact sheet (`tools/board.gd`)
+##       [--balls 0.6-0.8]: every through ball of ours priced in that band, who
+##       touched it first and where -- on its road, at its point -- and where he
+##       stood when it was struck
 
 const LET_GO := 0.25
 const LATE := 0.6
@@ -33,6 +36,17 @@ var _def := 0.6
 var _trace := -1
 var _draw := -1
 var _list := false
+## `--balls`: the band of through-ball prices to print one by one; empty, none.
+var _balls := PackedFloat32Array()
+## `--balls`: each opponent's priced race for the through ball being wound up,
+## by passer id (`_race`).
+var _priced := {}
+## `--balls`: the ball's flight since the strike, a position a tick, and the
+## touch that ended it.
+var _flight: Array = []
+## And every man of theirs over the same ticks: [id -> [pos, speed, errand]].
+var _theirs: Array = []
+var _touch_kind := -1
 ## Over a row: why each man was refused a run in behind (`BEHIND_WHY`), and
 ## the ticks with a man of ours on one, of all ticks.
 var _why := PackedInt64Array()
@@ -77,6 +91,9 @@ func _initialize() -> void:
 			"--trace": _trace = int(v)
 			"--draw": _draw = int(v)
 			"--list": _list = true
+			"--balls":
+				var lh := v.split("-")
+				_balls = PackedFloat32Array([float(lh[0]), float(lh[1])])
 			"--row": trace_row = v
 	if trace_row != "":
 		rows = [trace_row]
@@ -340,6 +357,13 @@ func _trial(name: String, t: int) -> Dictionary:
 		_pending = null
 		var before := ev.size()
 		m.tick()
+		if _balls.size() == 2:
+			_flight.append(ctx.ball.pos)
+			var them := {}
+			for q in ctx.players:
+				if q.on_pitch and q.team != team:
+					them[q.id] = [q.pos, SimConsts.horizontal_length(q.vel), q.errand]
+			_theirs.append(them)
 		_ticks += 1
 		for p in ctx.players:
 			if p.on_pitch and p.team == team and SimOffBall.is_running_in_behind(ctx, p):
@@ -387,7 +411,10 @@ func _trial(name: String, t: int) -> Dictionary:
 						var pp := SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS) \
 							if ci >= 0 else PackedFloat32Array([-1, -1, -1, -1, -1])
 						said_pass[wp.id] = [float(c.get("success", 0.0)), int(c["action"]) == SimDecision.Action.THROUGH_BALL,
-							pp[SimDecision.PART_SPACE], pp[SimDecision.PART_LANE], pp[SimDecision.PART_STRUCK]]
+							pp[SimDecision.PART_SPACE], pp[SimDecision.PART_LANE], pp[SimDecision.PART_STRUCK],
+							c.get("point", Vector3.INF), int(c.get("target", -1))]
+						if _balls.size() == 2 and int(c["action"]) == SimDecision.Action.THROUGH_BALL:
+							_priced[wp.id] = _race(ctx, wp, c)
 					if wp.team == team and wp.strike_act.has("c") and int(wp.strike_act["c"]["action"]) == SimDecision.Action.SHOOT:
 						said = float(wp.strike_act["c"].get("success", 0.0))
 						parts = wp.strike_act["c"].get("parts", {})
@@ -409,6 +436,16 @@ func _trial(name: String, t: int) -> Dictionary:
 					if int(e["team"]) == team:
 						flying = said_pass.get(int(e["p"]), [])
 						said_pass.erase(int(e["p"]))
+						if not flying.is_empty():
+							# Where everyone stood at the strike, for `--balls`.
+							var at := {}
+							for q in ctx.players:
+								if q.on_pitch:
+									at[q.id] = q.pos
+							flying.append_array([ctx.players[int(e["p"])].pos, at, ctx.tick_index,
+								_priced.get(int(e["p"]), {})])
+							_flight = [ctx.ball.pos]
+							_theirs = [{}]
 				SimTelemetry.Ev.GOAL:
 					done = "goal" if int(e["team"]) == team else "lost"
 				SimTelemetry.Ev.SAVE:
@@ -438,6 +475,9 @@ func _trial(name: String, t: int) -> Dictionary:
 						if by.pos.x * dir > deepest:
 							res["behind"] = (ctx.tick_index - start) * SimConsts.DT
 					if not flying.is_empty() and (by.team != team or not SimTelemetry.is_pass_kind(tk)):
+						if _balls.size() == 2 and flying[1] and flying[0] >= _balls[0] and flying[0] < _balls[1]:
+							_touch_kind = tk
+							_print_ball(ctx, t, flying, by, start)
 						_passes["through" if flying[1] else "other"].append(
 							[flying[0], 1.0 if by.team == team else 0.0, flying[2], flying[3], flying[4]])
 						flying = []
@@ -476,6 +516,107 @@ func _trial(name: String, t: int) -> Dictionary:
 		ToolBoard.sheet(ctx, frames, path)
 		print("    drew %s (%s)" % [ProjectSettings.globalize_path(path), res["end"]])
 	return res
+
+
+## Each opponent's race for a through ball as the lane prices it
+## (`SimPassModel._cut_by_intercept`, replayed station by station): his cut
+## chance, the station he wins by most, the ball's time and height there and
+## his time to it. The road alone: not the one contest's receiver or point.
+func _race(ctx: SimContext, passer: SimPlayer, c: Dictionary) -> Dictionary:
+	var from := ctx.ball.pos
+	var to: Vector3 = c["point"]
+	var length := SimConsts.horizontal_length(to - from)
+	var dir := SimConsts.horizontal(to - from) / maxf(length, 0.1)
+	var journey := length if SimPassModel.one_contest else maxf(length - SimPassModel.LANE_TAIL, length * 0.5)
+	var speed := ctx.ballistics.ground_pass_speed(length, float(c["pace"]), ctx.env)
+	var travel := ctx.ballistics.ground_travel_time(length, speed, ctx.env)
+	var windup := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, length, 0.0, bool(c.get("first_time", false)))
+	var bow := SimBallistics.curl_bow(float(c["curl"]), speed, length, SimBallistics.BEND_BOW_SHARE) \
+		if c.has("curl") else 0.0
+	var sigma := SimStrikeModel.aim_sigma(ctx, passer, passer.attrs.passing, length, SimStrikeModel.GROUND_AIM_BASE,
+		SimStrikeModel.faced_line(passer, to - from, windup))
+	var out := {"_lane": SimPassModel.lane_survival(ctx, passer, from, to, travel, length - journey, -1, bow,
+		speed, sigma, windup), "_lane0": SimPassModel.lane_survival(ctx, passer, from, to, travel, length - journey,
+		-1, bow, speed, 0.0, windup), "_bow": bow, "_sigma": sigma}
+	for oid in ctx.opponent_ids(passer.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		var head := SimReceiving.defence_head(ctx, passer, o, windup)
+		var drift := maxf(SimValueField.reaction_of(o) - head, 0.0)
+		var at := o.pos + SimConsts.horizontal(o.vel) * (windup + drift)
+		var reaction := maxf(SimValueField.reaction_of(o) - head, 0.0)
+		var best := [-INF, 0.0, 0.0, 0.0, 0.0]
+		for k in SimPassModel.LANE_STATIONS:
+			var along := lerpf(0.5, journey, (float(k) + 0.5) / float(SimPassModel.LANE_STATIONS))
+			var bt := ctx.ballistics.ground_travel_time(along, speed, ctx.env)
+			var by := ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
+			var u := along / length
+			var pt := from + dir * along + Vector3(-dir.z, 0.0, dir.x) * (-4.0 * bow * u * (1.0 - u))
+			var reach := SimPassModel.station_reach(ctx, passer, o, at, pt, by, reaction, drift)
+			if bt - reach > best[0]:
+				best = [bt - reach, along, bt, by, reach]
+		var cut := SimPassModel.cut_chance(ctx, passer, o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
+			length, journey, travel, bow, speed, head)
+		out[oid] = {"at": at, "pos": o.pos, "vel": o.vel, "react": SimValueField.reaction_of(o), "cut": cut, "best": best, "journey": journey, "windup": windup, "head": head,
+			"face": SimPassModel.facing_cost(ctx, passer, o, at, from + dir * best[1]), "speed": speed}
+	return out
+
+
+## One through ball of `--balls`: who touched it first, and where against its
+## road (from the strike to its point) and the point itself.
+func _print_ball(ctx: SimContext, t: int, f: Array, by: SimPlayer, start: int) -> void:
+	var point: Vector3 = f[5]
+	var from: Vector3 = f[7]
+	var at: Dictionary = f[8]
+	var road := SimConsts.horizontal_length(point - from)
+	var dir := (point - from) / maxf(road, 1e-6)
+	dir.y = 0.0
+	var b := ctx.ball.pos - from
+	var along := b.x * dir.x + b.z * dir.z
+	var off := absf(b.x * dir.z - b.z * dir.x)
+	var to_point := SimConsts.horizontal_length(ctx.ball.pos - point)
+	var where := "at the point" if to_point < 3.0 or along > road - 2.0 else "on its way"
+	var stood: Vector3 = at.get(by.id, by.pos)
+	var s_along := (stood - from).x * dir.x + (stood - from).z * dir.z
+	var s_off := (stood - from).x * dir.z - (stood - from).z * dir.x
+	var rec: SimPlayer = ctx.players[f[6]] if f[6] >= 0 else null
+	var rec_gap := SimConsts.horizontal_length(rec.pos - ctx.ball.pos) if rec != null else -1.0
+	var rec_stood: Vector3 = at.get(f[6], Vector3.ZERO)
+	print("    t%-3d said %.2f (space %.2f lane %.2f)  %.1f m road, %.1f s in | %s #%d %s, %s: %.1f m along, %.1f m off, %.1f m from the point | he stood %.1f m along, %+.1f m off, moved %.1f m | receiver %.1f m from the ball, stood %.1f m from the point" % [
+		t, f[0], f[2], f[3], road, (ctx.tick_index - f[9]) * SimConsts.DT,
+		"ours" if by.team == ctx.players[f[6]].team else "THEIRS", by.id, SimRole.NAMES[by.role], where,
+		along, off, to_point, s_along, s_off, SimConsts.horizontal_length(by.pos - stood),
+		rec_gap, SimConsts.horizontal_length(rec_stood - point)])
+	var priced: Dictionary = f[10]
+	if by.team != ctx.players[f[6]].team and priced.has(by.id):
+		var r: Dictionary = priced[by.id]
+		var st: Array = r["best"]
+		print("          at the decision he was at %s going %.1f m/s; priced at the strike (+ drift) %s, was at %s; reaction %.2f" % [
+			str(Vector2(r["pos"].x, r["pos"].z).snapped(Vector2(0.1, 0.1))), SimConsts.horizontal_length(r["vel"]),
+			str(Vector2(r["at"].x, r["at"].z).snapped(Vector2(0.1, 0.1))), str(Vector2(stood.x, stood.z).snapped(Vector2(0.1, 0.1))), r["react"]])
+		print("          priced: cut %.2f, best station %.1f m (of %.1f) ball there %.2f s at %.2f m up, he %.2f s (turn and look %.2f, head %.2f), margin %+.2f; struck %.1f m/s, wind-up %.2f s" % [
+			r["cut"], st[1], r["journey"], st[2], st[3], st[4], r["face"], r["head"], st[0], r["speed"], r["windup"]])
+		print("          lane %.2f (on the aimed line %.2f), bow %+.2f m, aim sigma %.3f" % [priced["_lane"], priced["_lane0"],
+			priced["_bow"], priced["_sigma"]])
+		# The ball as it went, every few ticks: along, signed off the chord (+
+		# toward his side), height; and the touch.
+		var side := signf((stood - from).dot(Vector3(-dir.z, 0.0, dir.x)))
+		var fl := "          flew (along/off/up):"
+		for i in range(0, _flight.size(), 3):
+			var q: Vector3 = _flight[i] - from
+			fl += " %.1f/%+.2f/%.2f" % [q.x * dir.x + q.z * dir.z, side * (q.x * -dir.z + q.z * dir.x), _flight[i].y]
+		print(fl + " | taken with %s at %.2f m up" % [SimTelemetry.touch_name(_touch_kind), ctx.ball.pos.y])
+		# Him over the same ticks: off the road, along it, his speed, his errand.
+		var hm := "          he went (t: along/off m/s errand):"
+		for i in range(1, _theirs.size(), 2):
+			if not _theirs[i].has(by.id):
+				continue
+			var e: Array = _theirs[i][by.id]
+			var q: Vector3 = e[0] - from
+			hm += " %.2f: %.1f/%+.1f %.1f %s" % [i * SimConsts.DT, q.x * dir.x + q.z * dir.z,
+				side * (q.x * -dir.z + q.z * dir.x), e[1], SimMovement.ERRAND_NAMES[e[2]]]
+		print(hm)
 
 
 ## Price against arrival for every pass of ours: arrived is the next touch

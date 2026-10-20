@@ -490,7 +490,18 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# with his back to the passer is charged the wind-up on top.
 	var late := 0.0 if SimReceiving.warned_by(ctx, receiver, player, windup) else windup
 	var space: float
-	if into_space:
+	# The through ball as one contest a defender: his best chance anywhere on
+	# its road or at its point (`_cut_by_intercept`), where he has until the
+	# receiver is there -- not the road and then the point again (`space`),
+	# which charged the same centre-backs twice.
+	var contest := one_contest and into_space and not runs_on
+	if contest:
+		space = 1.0
+		_point_time = maxf(SimValueField.time_to_arrive(receiver, to, receiver.reaction + late) - windup, 0.0)
+		_receiver = receiver
+		_receiver_from = receiver.pos + SimConsts.horizontal(receiver.vel) * windup
+		_receiver_to = to
+	elif into_space:
 		space = ctx.value.control_at_pass(
 			ctx, to, player.team, travel + windup, receiver.id, player.id, true)
 	else:
@@ -543,11 +554,15 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 			SimConsts.horizontal_length(to - receiver.pos))
 	var distance := SimConsts.horizontal_length(to - from)
 	var faced := SimStrikeModel.faced_line(player, to - from, windup)
+	# The tail is left to `space`, which the one contest has not got: there
+	# the lane runs the whole road, or the last six metres go unpriced.
 	var lane := lane_survival(ctx, player, from, to, travel,
-		LANE_TAIL if into_space else FEET_TAIL, -1, bow,
+		0.0 if contest else LANE_TAIL if into_space else FEET_TAIL, -1, bow,
 		ctx.ballistics.ground_speed_for_time(distance, travel, ctx.env),
 		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
 			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced), windup)
+	_point_time = -1.0
+	_receiver = null
 	# The driven ball is airborne over the middle of its journey, and that is the
 	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
 	# in the lane takes a rolled ball and misses a driven one, so the interception
@@ -1318,6 +1333,12 @@ static var lane_drift := true
 ## strike, and the race in `cut_chance` charges those men a reaction they
 ## never needed. On since 2026-10-19; false is the engine before it.
 static var lane_body := true
+## Experiment switch: through his reaction the man in the lane goes for the
+## ball at the legs' unseen pace (`SimMovement.UNSEEN_PACE`, `_arrive_unseen`)
+## rather than carried on his velocity. In `block` a centre-back stood still at
+## the decision was going 2.3-3.2 m/s for the lane from the strike and reached
+## it 0.1-0.3 s before the price had him there. False is the drift.
+static var lane_unseen := false
 ## See `_rising_survival`.
 ## How far off the ball's line a body still takes it: the body and the ball,
 ## and a falloff beyond for the man still moving.
@@ -1366,6 +1387,23 @@ static var through_struck := true
 ## foot of the perpendicular. The best margin over the road goes through the
 ## same logistic. On since 2026-10-19; false is the engine before it.
 static var lane_intercept := true
+## Experiment switch: the through ball priced as one contest per defender
+## (`pass_success`): his best chance on the whole road and at its point,
+## with no `space` term beside it. A station is his only if he is there before
+## the ball and before the receiver; the point, before the receiver. Off,
+## `lane` charged the centre-backs on the road and `space` again at the point:
+## in the through-ball drill each alone scored Brier 0.23 and their product
+## 0.29, and in `block` a through ball on the list read 0.19-0.21 and was
+## played one time in twenty. False is the two terms.
+static var one_contest := false
+## When the receiver gets to a through ball's point, seconds from the strike,
+## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
+static var _point_time := -1.0
+## The man a through ball priced as one contest is for, from where he is at the
+## strike to its point: where he is when the ball reaches a station of its road.
+static var _receiver: SimPlayer = null
+static var _receiver_from := Vector3.ZERO
+static var _receiver_to := Vector3.ZERO
 ## Over this a ball is past a standing man's body (`station_reach`).
 const LANE_BODY_TOP := 1.8
 const LANE_STATIONS := 16
@@ -1381,6 +1419,8 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		return 0.0
 	var reaction := maxf(SimValueField.reaction_of(o) - head, 0.0)
 	var best := -INF
+	var shift := lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
+	var station_take := 0.0
 	for k in LANE_STATIONS:
 		var along := lerpf(0.5, journey, (float(k) + 0.5) / float(LANE_STATIONS))
 		var u := along / length
@@ -1390,11 +1430,38 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		var ball_y := SimConsts.BALL_RADIUS
 		if SimChase.one_reach and speed > 0.0:
 			ball_y = ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
-		best = maxf(best, ball_time - station_reach(ctx, passer, o, at, point, ball_y, reaction, drift))
-	var margin := best + lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
+		var lead := ball_time - station_reach(ctx, passer, o, at, point, ball_y, reaction, drift)
+		best = maxf(best, lead)
+		if _point_time >= 0.0 and _receiver != null:
+			# In the one contest the station is his only if he is there before
+			# the ball and before the receiver, who is wherever his run to the
+			# point has him when the ball arrives: level with the ball, he needs
+			# the aimed ball's `AIMED_STEP_IN` on him, as at the point.
+			var r := _receiver_from.lerp(_receiver_to, clampf(ball_time / maxf(_point_time, 1e-3), 0.0, 1.0))
+			var gap := maxf(SimConsts.horizontal_length(point - r) - SimConsts.CONTROL_RANGE, 0.0)
+			var his := ball_time + SimValueField.arrive_time(gap, 0.0, maxf(_receiver.max_speed(), 1.0),
+				maxf(_receiver.max_accel(), 0.5))
+			var ahead := his - (ball_time - lead)
+			station_take = maxf(station_take,
+				1.0 / (1.0 + exp(-(lead + shift + LANE_LATE) / LANE_TAU))
+				* 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU)))
+	var point_take := 0.0
+	if _point_time >= 0.0:
+		# The point itself: an aimed ball, contested as `control_at_pass`
+		# contests one -- his only if he is there `AIMED_STEP_IN` before the
+		# receiver is, at `AIMED_TAU`.
+		var end := from + dir * length
+		var end_time := ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else 1.0
+		var end_y := ctx.ballistics.ground_height_at(speed, length, ctx.env, bow != 0.0) \
+			if SimChase.one_reach and speed > 0.0 else SimConsts.BALL_RADIUS
+		var ahead := maxf(end_time, _point_time) - station_reach(ctx, passer, o, at, end, end_y, reaction, drift)
+		point_take = 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU))
+		if _receiver != null:
+			return clampf(maxf(station_take, point_take), 0.0, 0.995)
+	var margin := best + shift
 	if margin <= -0.9:
-		return 0.0
-	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), 0.0, 0.995)
+		return clampf(point_take, 0.0, 0.995)
+	return clampf(maxf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), point_take), 0.0, 0.995)
 
 
 ## How long a man standing at `at` takes to get to the ball at `point`, `ball_y`
@@ -1407,6 +1474,10 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 ## (`SimChase._add_lane_legs`). `ball_y` is read only with `one_reach`.
 static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, point: Vector3,
 		ball_y: float, reaction: float, drift: float) -> float:
+	var unseen := lane_unseen and lane_drift and drift > 0.0
+	if unseen:
+		# Every caller carried him `drift` on his velocity; he steers instead.
+		at = at - SimConsts.horizontal(o.vel) * drift
 	var to := SimConsts.horizontal(at - point)
 	var gap := to.length()
 	var meet := point if gap <= SimConsts.CONTROL_RANGE else point + to / gap * SimConsts.CONTROL_RANGE
@@ -1415,11 +1486,33 @@ static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: 
 			return INF
 		meet = Vector3(point.x, 0.0, point.z)
 	var opp_time: float
-	if lane_drift:
+	if unseen:
+		opp_time = _arrive_unseen(o, at, meet, drift)
+	elif lane_drift:
 		opp_time = drift + _arrive_on_the_move(o, at, meet)
 	else:
 		opp_time = SimValueField.time_to_arrive_from(o, at, meet, reaction)
 	return opp_time + facing_cost(ctx, passer, o, at, meet) + float(o.recovery_ticks) * SimConsts.DT
+
+
+## `_arrive_on_the_move` with his reaction run as the legs run it
+## (`SimMovement`, `UNSEEN_PACE`): for `drift` seconds he goes for the ball no
+## faster than that share of his top speed or the pace he already has, then
+## flat out.
+static func _arrive_unseen(o: SimPlayer, at: Vector3, meet: Vector3, drift: float) -> float:
+	var d := SimConsts.horizontal(meet - at)
+	var dist := d.length()
+	if dist < 0.05:
+		return 0.0
+	var vmax := maxf(o.max_speed(), 1.0)
+	var a0 := maxf(o.max_accel(), 0.5)
+	var cap := minf(maxf(vmax * SimMovement.UNSEEN_PACE, SimConsts.horizontal_length(o.vel)), vmax)
+	var v0 := clampf(SimConsts.horizontal(o.vel).dot(d / dist), 0.0, cap)
+	var early := SimValueField.ground_in(v0, cap, a0, drift)
+	if early >= dist:
+		return SimValueField.arrive_time(dist, v0, cap, a0)
+	var v1 := cap - (cap - v0) * exp(-drift * a0 / cap)
+	return drift + SimValueField.arrive_time(dist - early, v1, vmax, a0)
 
 
 static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3) -> float:
