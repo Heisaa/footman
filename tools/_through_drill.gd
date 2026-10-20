@@ -20,6 +20,9 @@ var _trace := -1
 var _draw := -1
 ## Seconds he holds it before the ball is chosen.
 const SETTLE := 0.4
+## The ball came this close to the runner and he never touched it: it went
+## past him (`_report`).
+const PASSED_GAP := 1.2
 ## Ticks after the strike the chase's assignment is read.
 const SENT_TICKS := 12
 ## The tick of a traced trial at which #13's reach is walked sample by sample.
@@ -176,6 +179,12 @@ func _trial(t: int) -> Dictionary:
 	var secs := 0.0
 	var strike_tick := -1
 	var frames := []
+	# The runner's nearest pass to the ball in flight, and what the contact
+	# rule said of it there (`SimDuel`): the ball that went past him.
+	var near := {"gap": INF}
+	# The ball nearest its point, and its speed there: the arrival it was
+	# struck for (`pace`) against the one it had.
+	var at_point := {"d": INF, "v": 0.0}
 	while ctx.tick_index - start < 600 and how == "nobody":
 		var before := ev.size()
 		if t == _draw and (ctx.tick_index - start) % 12 == 0:
@@ -210,6 +219,27 @@ func _trial(t: int) -> Dictionary:
 						SimConsts.horizontal_length(o.vel), SimMovement.ERRAND_NAMES[o.errand], o.dist_to(ctx.ball.pos),
 						rad_to_deg(SimConsts.horizontal(o.heading_dir()).angle_to(SimConsts.horizontal(ctx.ball.pos - o.pos)))])
 		m.tick()
+		if struck:
+			var to_point := SimConsts.horizontal_length(point - ctx.ball.pos)
+			if to_point < float(at_point["d"]):
+				at_point = {"d": to_point, "v": SimConsts.horizontal_length(ctx.ball.vel)}
+			var gap := runner.dist_to(ctx.ball.pos)
+			if t == _trace and gap < 2.5:
+				print("      tick +%.3f gap %.2f m, ball %.1f m/s %+.2f m ahead of him along his run, facing %.0f deg off it, arc %s ready %s, body %.0f deg off his run, look %s, at %s ball %s move %s, cooldown %.2f, recovery %d, news %.2f" % [
+					float(ctx.tick_index - strike_tick) * SimConsts.DT, gap, SimConsts.horizontal_length(ctx.ball.vel),
+					SimConsts.horizontal(ctx.ball.pos - runner.pos).dot(SimConsts.horizontal(runner.vel).normalized()),
+					rad_to_deg(SimConsts.horizontal(runner.heading_dir()).angle_to(SimConsts.horizontal(ctx.ball.pos - runner.pos))),
+					SimDuel.in_reach_arc(runner, ctx.ball.pos), SimDuel._ready_for(ctx, runner),
+					rad_to_deg(SimConsts.horizontal(runner.heading_dir()).angle_to(SimConsts.horizontal(runner.vel))), str(runner.look_target), str(runner.pos.snapped(Vector3(0.01,0.01,0.01))), str(ctx.ball.pos.snapped(Vector3(0.01,0.01,0.01))), str(runner.move_target.snapped(Vector3(0.01,0.01,0.01))), runner.touch_cooldown,
+					runner.recovery_ticks, SimDuel.ball_news_age(ctx, runner)])
+			if gap < float(near["gap"]):
+				var to_ball := SimConsts.horizontal(ctx.ball.pos - runner.pos)
+				near = {"gap": gap, "secs": float(ctx.tick_index - strike_tick) * SimConsts.DT,
+					"facing": rad_to_deg(SimConsts.horizontal(runner.heading_dir()).angle_to(to_ball)),
+					"ball_v": SimConsts.horizontal_length(ctx.ball.vel), "ball_y": ctx.ball.pos.y,
+					"run_v": SimConsts.horizontal_length(runner.vel), "arc": SimDuel.in_reach_arc(runner, ctx.ball.pos),
+					"ready": SimDuel._ready_for(ctx, runner), "errand": SimMovement.ERRAND_NAMES[runner.errand],
+					"short": SimConsts.horizontal_length(point - ctx.ball.pos)}
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
 			if int(e["ev"]) != SimTelemetry.Ev.TOUCH:
@@ -256,13 +286,17 @@ func _trial(t: int) -> Dictionary:
 	var r := {"t": t, "said": float(best["success"]), "ours": ours, "how": how, "secs": secs, "lane_all": lane_all, "takes": takes,
 		"taker": taker,
 		"space": parts[SimDecision.PART_SPACE], "lane": parts[SimDecision.PART_LANE],
-		"struck": parts[SimDecision.PART_STRUCK], "g": g, "f": feat}
+		"struck": parts[SimDecision.PART_STRUCK], "g": g, "f": feat, "near": near, "at_point": at_point}
 	if _json:
 		print("ROW " + JSON.stringify(r))
 	if _rows:
 		print("  t%3d said %.2f (space %.2f lane %.2f struck %.2f) -> %-8s %.2f s | len %.1f point: %.1f from goal, keeper %.1f, defender %.1f, runner %.1f | run %.1f m/s line %.0f m" % [
 			t, r["said"], r["space"], r["lane"], r["struck"], how, secs, feat["len"], feat["point_goal"], feat["k_point"],
 			feat["d_point"], feat["r_point"], g["run_v"], g["line"]])
+		if not ours and float(near["gap"]) <= PASSED_GAP:
+			print("        went past him: %.2f m at %.2f s, %.1f m short of the point, ball %.1f m/s %.2f m up, he %.1f m/s %s facing %.0f deg off it%s%s" % [
+				near["gap"], near["secs"], near["short"], near["ball_v"], near["ball_y"], near["run_v"], near["errand"],
+				near["facing"], "" if near["arc"] else ", outside his arc", "" if near["ready"] else ", not ready"])
 	return r
 
 
@@ -304,3 +338,29 @@ func _report(rows: Array, none: int) -> void:
 	for h in hows:
 		line += "  %s %d" % [h, hows[h]]
 	print(line)
+	# Lost balls that went within reach of him first, and why he did not play it.
+	var passed := 0
+	var why := {}
+	var shorts := 0.0
+	for r in rows:
+		var n: Dictionary = r["near"]
+		if r["ours"] or float(n["gap"]) > PASSED_GAP:
+			continue
+		passed += 1
+		shorts += float(n["short"])
+		var k := "outside his arc" if not n["arc"] else "not ready" if not n["ready"] else \
+			"too high" if float(n["ball_y"]) > SimAerial.HEADER_FROM else "in reach and ready"
+		why[k] = int(why.get(k, 0)) + 1
+	# The ball's speed at its point against the pace asked of it, for every
+	# ball that got within a metre of its point.
+	var ratios := []
+	for r in rows:
+		var ap: Dictionary = r["at_point"]
+		if float(ap["d"]) <= 1.0 and float(r["f"]["pace"]) > 0.0:
+			ratios.append(float(ap["v"]) / float(r["f"]["pace"]))
+	ratios.sort()
+	if not ratios.is_empty():
+		print("    at its point the ball did x%.2f the pace asked (quartiles x%.2f-x%.2f, n %d)" % [
+			ratios[ratios.size() / 2], ratios[ratios.size() / 4], ratios[ratios.size() * 3 / 4], ratios.size()])
+	print("    lost after passing within %.1f m of him: %d of %d lost (%.1f m short of the point on average): %s" % [
+		PASSED_GAP, passed, rows.size() - int(base * rows.size()), shorts / maxf(passed, 1), str(why)])

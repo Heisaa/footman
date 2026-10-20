@@ -646,6 +646,46 @@ and goals are mostly scrambles.
        the ball's road 9 m short of its point, he slowed from 7.4 to 2.1
        m/s facing 65-85 degrees off it, and it went past 0.8 m from him
        outside `SimDuel.in_reach_arc`; their keeper took it.
+       He was on a run in behind, which `SimReceiving.announce` leaves out
+       (the run keeps its own timing), so the through ball was a loose
+       ball to him.
+   - **The receiver of a through ball** (`tools/_through_drill.gd` now
+     prints, of the lost balls, those that went within 1.2 m of the runner
+     first, and the ball's speed at its point against the pace asked:
+     x1.01, quartiles x0.89-x1.18). 11 of 160 lost balls went past him, 9
+     outside his reach arc: on his `receive` errand at 4-5 m/s with the
+     ball coming from behind at 7-14 m/s near its point. He was there first
+     -- the ball struck to his feet at the spot (`BEHIND_EARLY`) -- and still
+     stepped `THROUGH` past the point, paced to be early, so it came into
+     his back.
+     - `SimReceiving.early_to_feet` (off): that ball met as a ball to feet.
+       The drill: arrived 46% to 63%, the price unchanged under it (Brier
+       0.303 to 0.446: it still prices the old act). Over `through-ball`,
+       `block`, `4v3`, `3v2` and `pocket` (100 trials each) goals 14% to
+       13%, through balls said 0.2-0.6 arrived 0.75 to 0.88.
+     - `SimReceiving.behind_met` (off): the man on a run in behind meets
+       the through ball as the receive does, from its strike only. In
+       `through-ball` goals 23% to 35%, a man in behind 6 to 32 trials (26
+       ending in a shot), shots from 24.4 m to 13.4 m and from 22 m or
+       further 55 to 4. The five rows: goals 14% to 17%; through balls
+       said 0.6+ arrived 0.93 to 0.85, Brier 0.152 to 0.170. Both: 16%.
+     - Both, in matches (`_quality_probe.gd`, eight seeds of 30 minutes,
+       against `bend_bodies_only` on): the 1.0 side against 0.6 completed
+       22 of 26 through balls against 12 of 23, shot 8.6 to 9.8 a 90 and
+       scored 7 to 8; the 0.6 side 2 to 1. Between 1.0 sides through balls
+       13/23 to 14/23, shots 9.0 to 6.4 a 90 for both, goals 8 to 6.
+     - The owner on the reel of seed 1 with both: mostly good; the first,
+       t9765 (#8 to #9), reads as a missed receive, the ball ending up
+       behind him. It is not a touch he missed: at t9841 the striker, on
+       his run at 6 m/s with a defender on him (challenge 0.9), chose a
+       first-time pass 12 m back to #7 (0.045) over taking it down (hold,
+       -0.024), and #7 had it a second later. The through ball had been
+       priced with 0.30 of his onward carry (`arrival_gain`); the hold,
+       worth the best ball he could play next, has no carry in it. Valuing
+       the hold for that carry (`hold_runs_on`) lifted it to 0.032 there,
+       still under the lay-off, and moved no attack row (goals 18% and
+       18%); taken out.
+     - `behind_met` and `early_to_feet` on since 2026-10-20.
    - **The long shot, set** (`tools/_long_shot_drill.gd`, 300 trials,
      22-38 m, a 1.0 shooter alone against a 0.6 keeper): scored 46%, 27%,
      25% and 32% by four-metre band, priced 0.39-0.33, on target 75-89%

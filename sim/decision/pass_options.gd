@@ -501,8 +501,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# slowness is the ball that crawls into his back (owner,
 				# 2026-09-01). When he is there first by a stride it is struck
 				# as a pass to feet at the spot instead.
-				if SimValueField.reach_in(mate, target - believed, t_travel + t_windup) \
-						- SimConsts.horizontal_length(target - believed) > BEHIND_EARLY:
+				var t_early := SimValueField.reach_in(mate, target - believed, t_travel + t_windup) \
+						- SimConsts.horizontal_length(target - believed) > BEHIND_EARLY
+				if t_early:
 					# Firm, not fired: capped at the runner's own top speed. The
 					# uncapped arrival read 11-12 m/s and the owner called it
 					# way too hard in the same breath as the slow ones.
@@ -583,6 +584,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 						SimDecision.candidates[-1]["trivela"] = true
 				if uncontrolled:
 					SimDecision.candidates[-1]["set_success"] = t_set
+				if t_early and SimReceiving.early_to_feet:
+					SimDecision.candidates[-1]["to_feet"] = true
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()
 
