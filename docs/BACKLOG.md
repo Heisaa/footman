@@ -938,7 +938,9 @@ and goals are mostly scrambles.
      with the man following (`_carry_onward`, `SimDuel.take_chance` from
      there): it orders the next loss (charged 0.00 lost 7%, 0.04 12%, 0.08
      14%, 0.12 18%) but reads about 0.07 under, and moved no row.
-     `SimCarryOptions.carry_race` (off): the race to the touch, which
+     `SimCarryOptions.carry_race` (on since 2026-10-20, the owner on a reel
+     of eight pressed carries: good; scenario checks against the defaults
+     before: nothing moved): the race to the touch, which
      `carry_contest` dropped, back as what it is in the act -- a man there
      first contests the ball itself (`SimDuel.ball_share`). Keep-ball kept
      34/47/41/30% to 38/49/46/34%, `wall-pass` lost 55% to 42%; a pressed

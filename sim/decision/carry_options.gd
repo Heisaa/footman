@@ -524,8 +524,8 @@ static var carry_contest := true
 ## what it is in the act -- a man there first contests the ball itself, and
 ## wins it on `SimDuel.ball_share` -- rather than as a lost ball. Without it,
 ## `wall-pass` carried straight at the defender in front, priced 0.83-0.88,
-## and lost it. False is the challenge alone.
-static var carry_race := false
+## and lost it. On since 2026-10-20; false is the challenge alone.
+static var carry_race := true
 
 
 static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
