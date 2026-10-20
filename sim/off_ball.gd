@@ -67,6 +67,14 @@ static var choice_probe := Callable()
 ## since 2026-10-19; false is the threat alone.
 static var behind_kept := true
 const BEHIND_RETAIN := 0.5
+## Experiment switch: with nobody wide to cross it (`SimOfferPoints
+## .cross_coming`), the box run is scored as the run in behind is -- the race
+## to the point and the lane to it -- not as the threat there and his header.
+## Off, a striker on the line with the ball 35 m out centrally took the box run
+## 37 times in 42, scored 0.138 against the run in behind's 0.078, and the box
+## run is held six metres short until the ball is his (`BOX_EASE`): on the line
+## (`tools/_attack.gd`, `block`). False is the header's price.
+static var box_by_delivery := false
 
 const KIND_NAMES := ["none", "show", "space", "behind", "box", "decoy", "second", "wide"]
 
@@ -694,6 +702,14 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		var aerial: float = lerpf(0.35, 0.85, (p.attrs.heading + p.attrs.jumping) * 0.5)
 		_scores[BOX] = ctx.value.xt_at(team, box, ctx.pitch) * SimOfferPoints.box_reach(p, box) * aerial \
 			* ctx.tactics(team).direct_bias() * ctx.tactics(team).focus_at(box.z, ctx.pitch)
+		if box_by_delivery and not SimOfferPoints.cross_coming(ctx, team):
+			# Nobody wide to cross it: the ball that finds him there is one
+			# played in behind, and it is priced as the run in behind is.
+			var box_worth := ctx.value.xt_at(team, box, ctx.pitch)
+			if behind_kept:
+				box_worth += SimPossessionValue.possession_value(ctx, team, box) * BEHIND_RETAIN
+			_scores[BOX] = box_worth * _race(ctx, p, box) * lane_open(ctx, ball, box, team) \
+				* ctx.tactics(team).direct_bias() * ctx.tactics(team).focus_at(box.z, ctx.pitch)
 		_points[BOX] = box
 
 	# The decoy: a run made where the ball will not go, worth exactly as much

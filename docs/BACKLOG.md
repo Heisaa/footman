@@ -564,6 +564,22 @@ and goals are mostly scrambles.
      waiting on a planted standing foot, the physical beat `DAMP_PASSES`
      priced with no act behind it; and the first touch on the free foot.
      The animation first.
+   - **The box run, by delivery** (`SimOffBall.box_by_delivery`, off): with
+     nobody wide to cross it, the box run scored as the run in behind is
+     (the race and the lane) rather than the threat there and his header.
+     In `block` the striker's box run scored 0.138 against the run in
+     behind's 0.078 and won 37 times in 42; with it, a man of ours is on a
+     run in behind 37% of ticks against 3%. But a man got in behind no more
+     often (9 against 8 in 100), through balls played fell 18 to 7 (all
+     seven arrived), and in sixteen seeds goals fell (1.0 v 1.0 17 to 13;
+     the 1.0 side against 0.6, 23 to 15) and `1v1-onrushing` shot 100% to
+     50%. The runs come and the ball does not: a through ball on the list
+     in `block` reads 0.19-0.21 and is played about one time in twenty
+     (`_attack.gd` prints what beat it). That is the through ball's price,
+     which the through-ball drill finds too low where `space` and `lane`
+     both charge the same centre-backs (each alone Brier 0.23, their
+     product 0.29). Next: the through ball's price, one contest per
+     defender over the road and the point.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.

@@ -40,6 +40,14 @@ var _run_ticks := 0
 ## Off-ball choices of ours with the run in behind on the list: [count, its
 ## weight share, its score over holding, the kind that won] by role.
 var _listed := {}
+## Over a row: the through ball's gates (`SimDecisionTally.BEHIND_GATES`), and
+## the same for decisions made while a man of ours was on a run in behind.
+var _gates := PackedInt64Array()
+var _gates_run := PackedInt64Array()
+## Decisions of ours with a through ball on the list: [count, its success, its
+## weight] and what was played instead, by action name.
+var _thr := [0, 0.0, 0.0]
+var _thr_won := {}
 var _ticks := 0
 var _pending: SimPlayer = null
 ## Every shot of the run by how far out it was struck: [n, priced, goals,
@@ -81,11 +89,14 @@ func _initialize() -> void:
 		for w in weights:
 			total += w
 		var role: String = SimRole.NAMES[p.role]
-		var acc: Dictionary = _listed.get(role, {"n": 0, "share": 0.0, "behind": 0.0, "none": 0.0, "won": {}})
+		var acc: Dictionary = _listed.get(role, {"n": 0, "share": 0.0, "behind": 0.0, "none": 0.0, "box": 0.0, "box_n": 0, "won": {}})
 		acc["n"] += 1
 		acc["share"] += weights[SimOffBall.BEHIND] / maxf(total, 1e-9)
 		acc["behind"] += scores[SimOffBall.BEHIND]
 		acc["none"] += scores[SimOffBall.NONE]
+		if not is_inf(scores[SimOffBall.BOX]):
+			acc["box"] += scores[SimOffBall.BOX]
+			acc["box_n"] += 1
 		var kn: String = SimOffBall.KIND_NAMES[kind]
 		acc["won"][kn] = int(acc["won"].get(kn, 0)) + 1
 		_listed[role] = acc
@@ -216,6 +227,10 @@ func _row(name: String, trials: int) -> Dictionary:
 	var behind_shot := 0
 	_why.resize(SimOffBallTally.BEHIND_WHY.size())
 	_why.fill(0)
+	_gates.resize(SimDecisionTally.BEHIND_GATES.size())
+	_gates.fill(0)
+	_gates_run.resize(SimDecisionTally.BEHIND_GATES.size())
+	_gates_run.fill(0)
 	_run_ticks = 0
 	_ticks = 0
 	for t in trials:
@@ -273,9 +288,19 @@ func _row(name: String, trials: int) -> Dictionary:
 			"", behind, trials, behind_shot, 100.0 * _run_ticks / maxf(_ticks, 1)])
 		for role in _listed:
 			var a: Dictionary = _listed[role]
-			print("  %-14s   %s: run in behind listed %d times, weight %.0f%%, scored %.4f against holding %.4f; chosen: %s" % [
-				"", role, a["n"], 100.0 * a["share"] / a["n"], a["behind"] / a["n"], a["none"] / a["n"], str(a["won"])])
+			print("  %-14s   %s: run in behind listed %d times, weight %.0f%%, scored %.4f against holding %.4f and the box run %.4f (%d listed); chosen: %s" % [
+				"", role, a["n"], 100.0 * a["share"] / a["n"], a["behind"] / a["n"], a["none"] / a["n"],
+				a["box"] / maxf(a["box_n"], 1), a["box_n"], str(a["won"])])
 		_listed.clear()
+		if _thr[0] > 0:
+			print("  %-14s   a through ball on the list at %d decisions, its success %.2f, its weight %.0f%%; played: %s" % [
+				"", _thr[0], _thr[1] / _thr[0], 100.0 * _thr[2] / _thr[0], str(_thr_won)])
+		_thr = [0, 0.0, 0.0]
+		_thr_won = {}
+		var g := "  %-14s   the through ball's gates (while a man was running in behind):" % ""
+		for i in _gates.size():
+			g += "  %s %d (%d)" % [SimDecisionTally.BEHIND_GATES[i], _gates[i], _gates_run[i]]
+		print(g)
 		var why := "  %-14s   runs in behind refused:" % ""
 		for i in _why.size():
 			why += "  %s %d" % [SimOffBallTally.BEHIND_WHY[i], _why[i]]
@@ -320,6 +345,21 @@ func _trial(name: String, t: int) -> Dictionary:
 			if p.on_pitch and p.team == team and SimOffBall.is_running_in_behind(ctx, p):
 				_run_ticks += 1
 				break
+		# A through ball on the list: what it read and what beat it.
+		if _pending != null and _pending.team == team:
+			var bt := -1
+			for ci in SimDecision.candidates.size():
+				var c: Dictionary = SimDecision.candidates[ci]
+				if int(c["action"]) == SimDecision.Action.THROUGH_BALL and (bt < 0 or float(c["success"]) > float(SimDecision.candidates[bt]["success"])):
+					bt = ci
+			if bt >= 0:
+				_thr[0] += 1
+				_thr[1] += float(SimDecision.candidates[bt]["success"])
+				_thr[2] += float(SimDecision._weights[bt]) if bt < SimDecision._weights.size() else 0.0
+				var pick := SimDecision._last_pick
+				var nm: String = SimDecision.Action.keys()[int(SimDecision.candidates[pick]["action"])] \
+					if pick >= 0 and pick < SimDecision.candidates.size() else "?"
+				_thr_won[nm] = int(_thr_won.get(nm, 0)) + 1
 		# The best shot on offer at any decision of ours so far.
 		if _pending != null and _pending.team == team and shot_tick < 0:
 			for c in SimDecision.candidates:
@@ -417,6 +457,9 @@ func _trial(name: String, t: int) -> Dictionary:
 	SimDebug.enabled = false
 	for i in _why.size():
 		_why[i] += int(ctx.tallies.off_ball.behind_why[i])
+	for i in _gates.size():
+		_gates[i] += int(ctx.tallies.decision.behind_gate[i])
+		_gates_run[i] += int(ctx.tallies.decision.behind_gate_run[i])
 	# Run out of clock after a shot nobody touched: the record says whether
 	# it was ever on target.
 	if res["end"] == "none" and shot_tick >= 0:
