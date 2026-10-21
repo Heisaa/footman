@@ -74,7 +74,10 @@ const BEHIND_BREAK := 1.0
 ## return was a ball to where he was -- in `wall-pass` 3-6 m to the passer's
 ## feet with his man beside him -- because the ground pass leads a man only
 ## as far as he gets in its half-second flight, and the through ball was
-## refused short of the offside line. False is the line.
+## refused short of the offside line. Never behind the wall: a runner a
+## stride into his run is still behind the man he gave it to, and the return
+## "into his run" went 5 m back (seed 1, t25369); nor does the pattern's lift
+## go to a ball back to him (`SimPatterns.pass_bias`). False is the line.
 static var return_into_run := false
 
 
@@ -502,7 +505,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# against a few lines below.
 			var line := SimReferee.believed_offside_line(ctx, player) * attack_dir
 			if one_two_marker != null:
-				line = SimPerception.believed_pos(ctx, player, one_two_marker).x * attack_dir
+				# Behind his marker, and not behind the wall: a ball back is a
+				# layoff to a man who has not gone, not the return.
+				line = maxf(SimPerception.believed_pos(ctx, player, one_two_marker).x * attack_dir,
+					from.x * attack_dir + BEHIND_BREAK)
 			var t_distance := SimConsts.horizontal_length(target - from)
 			if target.x * attack_dir < line - BEHIND_BREAK:
 				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)

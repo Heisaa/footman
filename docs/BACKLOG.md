@@ -1112,6 +1112,35 @@ and goals are mostly scrambles.
      nearly always plays it. Scenario checks against the defaults: nothing
      moved. Reel: `runs/clips/one_two_returns.mp4`, eight returns from seeds
      1-3.
+     The owner on it: some really nice, but in some (2, 5) the passer barely
+     moves, so the return is a ball back while the striker had better --
+     clip 2 he had nobody between him and goal and gave it back. Replayed
+     (seed 1, t25369): the striker on a moving ball had the return "into the
+     run" 5 m behind him (0.092), a touch -0.010, and no carry: on a moving
+     ball none is offered, and the touch is worth only the list's options a
+     moment later. The runner is sent at 95% of his top speed, but only once
+     the ball is struck, and the wall plays it first time 0.6 s later. Now
+     the return is never behind the wall, and the one-two's lift
+     (`SimPatterns.pass_bias`) goes only to a ball not played back.
+     `SimDecision.touch_then_carry` (off): on a moving ball the touch is
+     worth the carries he will have once it is down (`_after_touch`). The
+     drill (300 trials, 9 s; xG, shots, given back), against 1.0 then 0.6:
+     the defaults 0.060, 46%, 36% and 0.138, 77%, 18%; the return 0.062, 48%,
+     49% and 0.120, 69%, 44%; the touch 0.055, 41%, 29% and 0.148, 77%, 10%;
+     both 0.057, 36%, 45% and 0.126, 66%, 38%, lost 39% to 44% and 15% to
+     22%. In matches (`_moments.gd --one-twos`, seeds 1-3) the wall gave it
+     back 13 times (all to feet) and with both 8 (5 into the run), and went
+     himself 24 times to 29. The touch moves every first-time decision:
+     `_quality_probe.gd` between 1.0 sides passes 123 and 129 a 90 to 103 and
+     112 (both: 95 and 96), passes a spell 2.41 and 2.49 to 1.64 and 1.95
+     (1.72 and 1.83), shots 6.4 and 6.4 to 6.4 and 7.1 (7.5 and 8.6); the 1.0
+     side against 0.6 passed 136 to 105 (100), shot 12.8 to 13.9 (12.8),
+     scored 3.38 to 3.38 (4.12). Keep-ball (300 trials): kept 4v2 51% to 46%,
+     3v2 34% to 38%, pass Brier 0.104 to 0.094. Scenario checks against the
+     defaults, both on: nothing moved. Not done: the runner going as he plays
+     it, so the return has somewhere to go. Reel:
+     `runs/clips/one_two_v2.mp4`, five returns and three strikers going
+     themselves, both on.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

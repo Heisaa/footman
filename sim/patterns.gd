@@ -502,6 +502,11 @@ static func pass_bias(ctx: SimContext, player: SimPlayer, target_id: int, point:
 				var target: Vector3 = run["target"]
 				wanted = signf(point.z) == signf(target.z) \
 					and absf(point.z) > ctx.pitch.half_width * 0.3
+			SimPattern.Kind.ONE_TWO:
+				wanted = target_id >= 0 and target_id == int(run["runner"])
+				# The return into the run, not a ball back to where he stood.
+				if SimPassOptions.return_into_run:
+					wanted = wanted and (point.x - player.pos.x) * ctx.pitch.attack_dir(player.team) >= 0.0
 			_:
 				wanted = target_id >= 0 and target_id == int(run["runner"])
 		if wanted:

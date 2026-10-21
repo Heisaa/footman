@@ -357,6 +357,19 @@ static var carry_onward := false
 ## forced in 400 trials he lost it before playing it on 0 times. On since
 ## 2026-10-21; false reads teammates where they stand.
 static var one_two_outlet := true
+## Experiment switch: on a ball still arriving, the touch to take it down is
+## worth the carries he will have once it is down (`_after_touch`), as well as
+## the options on the list played a moment later. On a moving ball no carry is
+## offered (`SimCarryOptions.add_dribbles`), so the touch could only ever defer
+## to a pass: in a match (seed 1, t25369) a striker through on goal from a
+## one-two scored the touch -0.010 and gave it back 5 m behind him. False is
+## the list alone.
+static var touch_then_carry := false
+## The carries a man taking a moving ball down will have, priced as if it were
+## at his feet; read only by the touch's continuation (`hold_score`).
+static var _after_touch: Array[Dictionary] = []
+## Set by `_score_all` when one of `_after_touch` is the touch's continuation.
+static var _continuation := {}
 
 
 static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
@@ -528,6 +541,13 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	SimPassOptions.add_crosses(ctx, player, _uncontrolled)
 	SimPassOptions.add_pullback(ctx, player, _uncontrolled)
 	SimCarryOptions.add_dribbles(ctx, player, _uncontrolled, challenger, regain)
+	_after_touch.clear()
+	if touch_then_carry and _uncontrolled:
+		var listed := candidates.size()
+		SimCarryOptions.add_dribbles(ctx, player, false, challenger, regain)
+		for i in range(listed, candidates.size()):
+			_after_touch.append(candidates[i])
+		candidates.resize(listed)
 	SimCarryOptions.add_opening(ctx, player, _uncontrolled, challenger)
 	SimCarryOptions.add_feint(ctx, player, _uncontrolled, challenger)
 	SimHoldOptions.add_hold(ctx, player, _uncontrolled, regain)
@@ -995,7 +1015,9 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 		ctx, SimConsts.other_team(player.team), c["end"], ablate)) * exposure \
 		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
 	var continuation := 0.0
-	if best_index >= 0:
+	if not _continuation.is_empty():
+		continuation = score_of(ctx, player, _continuation, _wait_discount(ctx, player, ablate), ablate)
+	elif best_index >= 0:
 		continuation = score_of(ctx, player, as_controlled(candidates[best_index]),
 			_wait_discount(ctx, player, ablate), ablate, best_undo)
 	if hold_keeps:
@@ -1041,7 +1063,9 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 	var scan := scan_gain(ctx, player)
 	if ablate == SimAblation.T_SCAN:
 		scan = 0.0
-	if best_index >= 0 and not _reads_teammates(int(candidates[best_index]["action"])):
+	if not _continuation.is_empty():
+		scan = 0.0
+	elif best_index >= 0 and not _reads_teammates(int(candidates[best_index]["action"])):
 		scan = 0.0
 	if scan > 0.0:
 		var look := 1.0 + scan
@@ -1240,6 +1264,12 @@ static func _score_all(ctx: SimContext, player: SimPlayer, into: PackedFloat32Ar
 			best_other = s
 			best_index = i
 	var best_undo := _undo(best_index, ablate)
+	_continuation = {}
+	for d in _after_touch:
+		var s := score_of(ctx, player, d, 1.0, ablate)
+		if s > best_other:
+			best_other = s
+			_continuation = d
 	for i in n:
 		if int(candidates[i]["action"]) == Action.HOLD:
 			into[i] = hold_score(ctx, player, candidates[i], best_index,
