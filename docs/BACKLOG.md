@@ -1161,7 +1161,15 @@ and goals are mostly scrambles.
      the return, said 0.7-0.95, is usually credited a gain of 0.005-0.015.
      Reel: `runs/clips/one_two_past_wall.mp4`, eight returns, on. The owner
      on it: much better, passable as real football; in one or two (2, 5)
-     the runner played it back to the wall after the return. On since
+     the runner played it back to the wall after the return. Replayed: in 5
+     (seed 2 t5203) a full-back's one-two with the holding midfielder in
+     our half, and the ball back to him 9 m was one choice in three. In 2
+     (seed 1 t12517) the run ends `ONE_TWO_PAST_WALL` past a striker on
+     their back line, which is into it: the runner takes the return at 7.3
+     m/s 39 m out with their centre-back 6 m in front and coming, every
+     carry on is priced 0.00-0.16 and the hold 0.22, and the ball back to
+     the striker 4 m away is the best he has. The run's end does not look
+     for the gap in their line. On since
      2026-10-21; scenario checks against the defaults before: nothing moved.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
