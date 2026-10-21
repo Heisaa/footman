@@ -621,6 +621,11 @@ const ONE_TWO_RETURN := 0.6
 const ONE_TWO_TIME := 1.6
 
 
+## Where the last priced return was aimed (`one_two_gain`), for the wall's
+## way out (`SimDecision.one_two_outlet`). Scratch, read straight after.
+static var one_two_to := Vector3.INF
+
+
 static func one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, tactics: SimTactics) -> float:
 	if not tactics.has_pattern(SimPattern.Kind.ONE_TWO):
 		return 0.0
@@ -635,6 +640,7 @@ static func one_two_gain(ctx: SimContext, player: SimPlayer, mate: SimPlayer, ta
 		return 0.0
 	var target := ctx.pitch.clamp_to_pitch(Vector3(player.pos.x + dir * SimPatterns.ONE_TWO_AHEAD, 0.0,
 		player.pos.z + signf(player.pos.z - marker.pos.z) * 3.0), 1.5)
+	one_two_to = target
 	var back := ctx.value.control_at_time(ctx, target, player.team, ONE_TWO_TIME, -1)
 	var worth := ctx.value.xt_at(player.team, target, ctx.pitch) \
 		+ SimPassModel.arrival_gain(ctx, player.team, target, player.pos, player, ONE_TWO_TIME)

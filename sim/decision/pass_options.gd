@@ -305,6 +305,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / layoff
 			if SimDecisionTally.calib_logging:
 				SimDecision.candidates[-1]["sp_dbg"] = sp_dbg
+			if SimDecision.one_two_outlet and for_the_return:
+				SimDecision.candidates[-1]["return_to"] = SimExecution.one_two_to
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
 
@@ -404,6 +406,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				if uncontrolled:
 					driven_ball["set_success"] = d_set
 					driven_ball["set_bias"] = float(driven_ball["bias"]) / layoff
+				if SimDecision.one_two_outlet and one_two > 0.0 and d_gain <= one_two:
+					driven_ball["return_to"] = SimExecution.one_two_to
 				SimDecision.candidates.append(driven_ball)
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()

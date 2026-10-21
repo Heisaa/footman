@@ -349,6 +349,14 @@ static var hold_keeps := false
 ## keep-ball a carry under pressure was charged 1.4% for the next decision,
 ## which lost it 10.6%. False is the shared reading.
 static var carry_onward := false
+## Experiment switch: a ball into the wall priced for its return
+## (`SimExecution.one_two_gain`) leaves the wall that return as his way out --
+## the passer where it is played to, past his marker -- not the passer where
+## he stands, behind the man about to follow him. In `wall-pass` the ball into
+## the striker was charged 13-15% for his losing it before he played it on;
+## forced in 400 trials he lost it before playing it on 0 times. False reads
+## teammates where they stand.
+static var one_two_outlet := false
 
 
 static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
@@ -373,7 +381,30 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 			return 0.0
 	var t := SimPassModel.receiver_time(ctx, player, point, after)
 	var base := clampf(0.36 - 0.18 * t, 0.04, 0.42) * lerpf(1.25, 0.8, holder.attrs.first_touch)
-	return clampf(base * (1.0 - outlet_quality(ctx, holder, point)) * onward_scale, 0.0, 0.9)
+	var outlet := outlet_quality(ctx, holder, point)
+	if one_two_outlet and c.has("return_to"):
+		outlet = maxf(outlet, _return_quality(ctx, holder, point, c["return_to"]))
+	return clampf(base * (1.0 - outlet) * onward_scale, 0.0, 0.9)
+
+
+## The one-two's return as the wall's way out: how clear the line from him to
+## where it is played is, as `outlet_quality` reads a line, the runner free
+## (he is running into the grass past his marker). `one_two_outlet`.
+static func _return_quality(ctx: SimContext, holder: SimPlayer, point: Vector3, to: Vector3) -> float:
+	var line := SimConsts.horizontal(to - point)
+	var d := line.length()
+	if d < 1e-3:
+		return 0.0
+	var u := line / d
+	var near := INF
+	for oid in ctx.opponent_ids(holder.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch:
+			continue
+		var rel := SimConsts.horizontal(o.pos - point)
+		var along := clampf(rel.dot(u), 0.0, d)
+		near = minf(near, (rel - u * along).length())
+	return clampf((near - 0.8) / 2.5, 0.0, 1.0)
 
 
 ## Where a carry leaves him, he decides again with the man on him following

@@ -562,6 +562,17 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 		var at := Vector3(raced.x, 0.0, raced.z)
 		in_time = _in_time(raced.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
 			SimConsts.horizontal_length(at - receiver.pos))
+		if feet_time_either and is_inf(met_at.x) and in_time < 0.999 and space > 1e-3:
+			# A stride late to the meeting, he takes it at its point -- if he is
+			# in time there and nobody beats him to it. `space` above is the
+			# meeting's; the share is folded into `in_time` so the product reads
+			# space_meet * in_meet + (1 - in_meet) * space_point * in_point.
+			var point_race := _in_time(travel + windup + 0.3
+				- SimValueField.time_to_arrive(receiver, to, receiver.reaction + late),
+				SimConsts.horizontal_length(to - receiver.pos))
+			var point_space := ctx.value.control_at_pass(ctx, to, player.team, travel + windup,
+				receiver.id, player.id, false)
+			in_time = minf(in_time + (1.0 - in_time) * point_race * point_space / space, 1.0)
 	elif not into_space:
 		var receiver_time := SimValueField.time_to_arrive(receiver, to, receiver.reaction + late)
 		in_time = _in_time(travel + windup + 0.3 - receiver_time,
@@ -1478,6 +1489,16 @@ static var struck_reach := true
 ## `in_time` at 0.87-0.97 with every other part clear arrived 97-100%. On since
 ## 2026-10-21; false is the point.
 static var feet_time_at_meet := true
+## Experiment switch: with `feet_time_at_meet`, the arrival is two outcomes:
+## he is in time at the meeting, or a stride late he takes it at its point, if
+## he is in time there and wins it (`control_at_pass` at the point). The
+## meeting comes in front of a man who could be there
+## (`SimReceiving.meet_line`); in `wall-pass` the striker's read 0.12 s late,
+## `in_time` 0.62-0.66 on 9 trials in 12 (0.97 at the point), and against 1.0
+## defenders the ball reached him 98% of the time. The better of the two races
+## alone made keep-ball's pass Brier 0.104 to 0.119: there the man the meeting
+## comes in front of does reach the point. False is the meeting alone.
+static var feet_time_either := false
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0

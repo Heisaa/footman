@@ -948,11 +948,11 @@ and goals are mostly scrambles.
      `carry_onward`: 39/43/48/29%. In `wall-pass` the one-two is played 5-8%
      whatever the carry's price: the carry past the defender is worth 0.243
      at its horizon against the pass to the striker's 0.078 (success 0.71
-     against 0.68), the pass valued as a ball to a man with his back to
-     goal and its return ball nowhere. Conditioning the carry's reward on
+     against 0.68). Conditioning the carry's reward on
      surviving the man over the whole run (`carry_horizon`: the take over a
-     second is about 0.16) left it at 8%; taken out. The one-two needs its
-     return valued; it was played 20% only while the carry was under-priced.
+     second is about 0.16) left it at 8%; taken out. It was played 20% only
+     while the carry was under-priced; the return is valued, and what holds
+     it back is below (the one-two, priced as what it does).
    - **The lofted pass is priced right in matches.** Keep-ball reads it high
      (0.93 kept 78% unpressed, 0.92 and 72% pressed), but over eight matches
      of 30 minutes (`_act_price_probe.gd`, both sides, all switches above
@@ -1043,6 +1043,45 @@ and goals are mostly scrambles.
      All three on since 2026-10-21; scenario checks against the defaults
      before: nothing moved. Not measured: the forward credit the same curve
      implies.
+   - **The one-two, priced as what it does** (`tools/_wall_probe.gd`: the
+     `wall-pass` row from its first decision, as chosen or with `--force` the
+     ball into the striker, 200 trials). The return is valued
+     (`SimExecution.one_two_gain` is the whole of that ball's gain, 0.06-0.08,
+     against the carry's 0.03); the ball loses on success. Forced against 1.0
+     defenders it reached the striker 98% of the time, the return behind the
+     marker came 65%, shots 50% of trials against 14% for the side's own
+     choice (99% a carry), xG 0.067 against 0.017, lost 23% against 48%;
+     against 0.6, xG 0.153 against 0.079. It was priced 0.63: `in_time` 0.62
+     in 9 trials in 12 and a 13-15% onward loss, and he lost it before
+     playing it on 0 times in 400. Two switches, off:
+     `SimPassModel.feet_time_either` -- with `feet_time_at_meet` the meeting
+     comes in front of a man who could be there (`SimReceiving.meet_line`),
+     and the striker read 0.12 s late to it; a stride late he takes it at its
+     point, so the arrival is two outcomes, in time at the meeting or at the
+     point if he wins it there (`control_at_pass`). `in_time` 0.62 to 0.99.
+     The better of the two races alone instead made keep-ball's pass Brier
+     0.104 to 0.119; as two outcomes 0.121 still, kept 43/51/45/34% to
+     45/49/47/33%, more balls played at 0.6-0.8 (268 to 343, arrived 81% to
+     67%). In matches (eight seeds of 30 minutes, both pairings) the ground
+     pass Brier 0.094 to 0.083, played 907 to 1127, said 0.78 to 0.82, kept
+     89% both. `SimDecision.one_two_outlet` -- a ball into the wall priced for
+     its return leaves the wall that return as his way out (`_return_quality`),
+     not the passer where he stands behind the man about to follow him:
+     onward loss 0.15 to 0.065. In matches it moved nothing at all (sixteen
+     matches bit for bit); keep-ball Brier 0.102. The drill, both on, 200
+     trials: against 1.0 defenders the ball into the wall first 1% to 44%, xG
+     0.017 to 0.048, lost 48% to 32%, the return behind the marker 1% to 27%;
+     against 0.6, 20% to 70%, xG 0.079 to 0.137, lost 32% to 8%. Each alone
+     does less (1.0: 4% and 18%). `./run.sh scenario` at 40 trials: the
+     one-two 8% to 18%, shots 17% to 47%, goals 0 to 5%, lost 40% to 32%;
+     `third-man` lost 28% to 42% (about 1.4 standard errors); checks against
+     the defaults at 8 trials: only `third-man`, at 2.0. `_quality_probe.gd`,
+     both on: the 1.0 side against 0.6 passed 124 to 136 a 90, shot 12.4 to
+     12.8, scored 2.25 to 3.38, the 0.6 side 0 to 0.75; between 1.0 sides
+     passes 110 and 115 to 123 and 129, shots 9.8 and 4.9 to 6.4 and 6.4,
+     goals 1.88 and 2.25 to 1.88 and 2.25, spells 103 to 127. The lane still
+     reads 0.77-0.86 on a ball that arrives 98% (3). Reel: the `wall-pass`
+     view off then on, seeds 1-10 (`runs/clips/wall_pass_one_two.mp4`).
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every
