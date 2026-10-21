@@ -68,8 +68,6 @@ const RECEIVE_FREE_BIAS := 2.2
 
 
 static func _take_down_bias(ctx: SimContext, player: SimPlayer) -> float:
-	if SimPatterns.wall_first_time and SimPatterns.is_one_two_wall(ctx, player):
-		return 1.0
 	var pressed := ctx.closed_on(player)
 	return lerpf(RECEIVE_FREE_BIAS, 1.0, pressed)
 

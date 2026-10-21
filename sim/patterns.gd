@@ -47,16 +47,6 @@ const ONE_TWO_GAP_STEP := 2.0
 const ONE_TWO_GAP_FULL := 8.0
 const ONE_TWO_GAP_BEND := 0.25
 const ONE_TWO_GAP_WALL := 2.5
-## Experiment switch: the wall of a live one-two (`is_one_two_wall`) is not
-## a free man receiving, so on the ball arriving his hold carries neither the
-## take-down prior (`SimHoldOptions._take_down_bias`) nor the look
-## (`SimDecision.scan_gain`).
-## Both multiply the best ball a moment later: seed 2 t23793 the wall's best
-## pass now read 0.098 and the return 0.084, and the hold 0.098 x 2.52 x
-## 2.00, so he took it down every time he was free. The return is the ball
-## agreed before it came, and the man it is for is the one who just gave it
-## to him. False is the wall as any receiver.
-static var wall_first_time := false
 ## Experiment switch: with `run_into_gap`, the run's end is probed again
 ## every off-ball tick until the return is struck (`_follow_gap`), charged
 ## for bending off the end he is already running to. Chosen once, the gap
@@ -565,16 +555,6 @@ static func movement_override(ctx: SimContext, p: SimPlayer) -> Vector3:
 				return Vector3((line - 0.4) * dir, 0.0, target.z)
 		return target
 	return Vector3.INF
-
-
-## Whether `player` is the wall of a live one-two, its runner still on the
-## pitch: the man the return was agreed with before the ball came to him.
-static func is_one_two_wall(ctx: SimContext, player: SimPlayer) -> bool:
-	for run in ctx.pattern_runs:
-		if int(run["kind"]) == SimPattern.Kind.ONE_TWO and int(run["with"]) == player.id \
-				and int(run["team"]) == player.team and ctx.players[int(run["runner"])].on_pitch:
-			return true
-	return false
 
 
 ## Where a live one-two sends `runner` after giving it to `wall`, or

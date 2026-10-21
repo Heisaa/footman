@@ -1065,8 +1065,6 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 		scan = 0.0
 	if not _continuation.is_empty():
 		scan = 0.0
-	elif SimPatterns.wall_first_time and _uncontrolled and SimPatterns.is_one_two_wall(ctx, player):
-		scan = 0.0
 	elif best_index >= 0 and not _reads_teammates(int(candidates[best_index]["action"])):
 		scan = 0.0
 	if scan > 0.0:

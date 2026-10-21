@@ -1204,8 +1204,8 @@ and goals are mostly scrambles.
      whole point is credited nearly nothing. Not changed: it is the value
      of every pass, not of this move. Free, the wall also took it down:
      seed 2 t23793 the hold was the best pass now (0.098) x the take-down
-     prior 2.52 x the look 2.00. `SimPatterns.wall_first_time` (off) drops
-     both for the wall of a live one-two on a ball arriving: returns 46 to
+     prior 2.52 x the look 2.00. Tried and taken out: both dropped
+     for the wall of a live one-two on a ball arriving moved returns 46 to
      47 over seeds 1-6, the wall carrying 49 to 33 and passing elsewhere 65
      to 75 -- freed of the hold he plays another ball, not the return.
    - **The gap followed** (`SimPatterns.gap_follows`, off). The run's end
