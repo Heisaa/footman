@@ -15,7 +15,7 @@ extends SceneTree
 ##       more, their price and who touched the ball next: theirs in the
 ##       wind-up is a pass that did not arrive
 ##       [--long]: with `--pressed`'s fate, every ground pass of `LONG` metres
-##       or more instead of the pressed ones
+##       or more instead of the pressed ones, forward or back and from where
 ##       [--carries]: the carries instead played with an opponent within
 ##       `PRESS_NEAR` of the ball closing at `PRESS_CLOSING` or more, their
 ##       price and who touched the ball next
@@ -148,8 +148,13 @@ func _initialize() -> void:
 								var length := SimConsts.horizontal_length(wp.strike_act["c"].get("point", ctx.ball.pos) - ctx.ball.pos)
 								var wanted := length >= LONG and act == SimDecision.Action.GROUND_PASS if long_only \
 									else tb.length() <= PRESS_NEAR and closing >= PRESS_CLOSING
+								# Toward their goal, and from where: metres past halfway.
+								var dir := ctx.pitch.attack_dir(wp.team)
+								var ahead: float = ((wp.strike_act["c"].get("point", ctx.ball.pos) as Vector3).x - ctx.ball.pos.x) * dir
+								var head := "%.0f m %s from %+.0f m, " % [length, "forward" if ahead >= 0.0 else "back",
+									ctx.ball.pos.x * dir] if long_only else "pressed "
 								if wanted:
-									press_pending = [ctx.tick_index, ("%.0f m " % length if long_only else "pressed ") + "%s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f" % [
+									press_pending = [ctx.tick_index, head + "%s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f" % [
 										SimDecision.Action.keys()[act].to_lower(), wp.team, wp.id, o.id, tb.length(), closing,
 										float(wp.strike_act["seconds"]), float(wp.strike_act["c"].get("success", -1.0))], wp.team, wp.id, false]
 						var stretched := float(wp.strike_act["seconds"]) - SimExecution._windup_for(ctx, wp.strike_act["c"])

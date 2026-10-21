@@ -1,0 +1,114 @@
+extends SceneTree
+## What a possession is worth from where it stands, read off what came of it:
+## every outfield decision of a side, with the ball where it was, how deep
+## their back line stood, the press on him and how far the act he chose takes
+## the ball back, against the shots the rest of that possession made. The
+## question is what an attack already under way is worth that the grass under
+## the ball is not, and so what a long ball back gives up when it is kept.
+##
+##   godot --headless --script res://tools/_attack_value_probe.gd -- [--seeds 1,2] [--minutes 30]
+##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...]
+##
+## Writes one `DEC {json}` a decision: `x` the ball's metres toward their goal
+## from halfway, `line` their back line's metres from their goal line (the
+## second-deepest outfielder, as `SimPossessionValue` reads a line), `press`
+## the nearest opponent's distance, `back` how far the act's end is behind the
+## ball, `a` the act, `phase` the possession's (`SimTempo`), and the rest of
+## the possession: `xg` the summed quality of its shots, `shots`, `goal`.
+
+var _rows: Array = []
+var _deciding: SimPlayer = null
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var seeds: Array = [1]
+	var minutes := 30.0
+	var home := 1.0
+	var away := 1.0
+	for i in args.size():
+		var v := args[i + 1] if i + 1 < args.size() else ""
+		match args[i]:
+			"--seeds":
+				seeds = Array(v.split(",")).map(func(x): return int(x))
+			"--minutes": minutes = float(v)
+			"--home": home = float(v)
+			"--away": away = float(v)
+			"--exp": ToolExperiments.apply(v)
+	SimDecision.probe = func(_ctx: SimContext, p: SimPlayer) -> void: _deciding = p
+	for sd in seeds:
+		_match(int(sd), minutes, home, away)
+	quit()
+
+
+func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
+	var opts := SimRunner.Options.new()
+	opts.seed_value = seed_value
+	opts.minutes = minutes
+	opts.home_quality = home
+	opts.away_quality = away
+	var m := SimRunner.build(opts)
+	var ctx := m.ctx
+	var ev: Array[Dictionary] = ctx.telemetry.events
+	var rows: Array = []
+	## possession id -> [xg, shots, goal]
+	var spells := {}
+	var shots: Array[Dictionary] = []
+	while not m.finished:
+		var before := ev.size()
+		_deciding = null
+		m.tick()
+		for k in range(before, ev.size()):
+			if int(ev[k]["ev"]) == SimTelemetry.Ev.SHOT:
+				shots.append(ev[k])
+		if _deciding == null or _deciding.is_keeper or SimDecision._last_pick < 0 \
+				or SimDecision._last_pick >= SimDecision.candidates.size():
+			continue
+		var c: Dictionary = SimDecision.candidates[SimDecision._last_pick]
+		var team := _deciding.team
+		var dir := ctx.pitch.attack_dir(team)
+		var o := ctx.nearest_to(ctx.ball.pos, SimConsts.other_team(team))
+		var end: Vector3 = c.get("end", ctx.ball.pos)
+		rows.append({"seed": seed_value, "tick": ctx.tick_index, "team": team,
+			"q": home if team == 0 else away, "poss": ctx.possession_id,
+			"x": ctx.ball.pos.x * dir, "line": _line(ctx, SimConsts.other_team(team)),
+			"own": _line(ctx, team),
+			"press": o.dist_to(ctx.ball.pos) if o != null else 99.0,
+			"back": (ctx.ball.pos.x - end.x) * dir,
+			"len": SimConsts.horizontal_length(end - ctx.ball.pos),
+			"a": SimDecision.Action.keys()[int(c["action"])],
+			"phase": SimTempo.NAMES[SimTempo.phase_of(ctx, team)]})
+	# A shot's possession is the one its event was logged in.
+	for s in shots:
+		var pid := int(s["poss"])
+		var acc: Array = spells.get(pid, [0.0, 0, false])
+		acc[0] += float(s.get("quality", 0.0))
+		acc[1] += 1
+		acc[2] = acc[2] or bool(s.get("goal", false))
+		spells[pid] = acc
+	for r in rows:
+		var acc: Array = spells.get(int(r["poss"]), [0.0, 0, false])
+		r["xg"] = acc[0]
+		r["shots"] = acc[1]
+		r["goal"] = acc[2]
+		print("DEC " + JSON.stringify(r))
+
+
+## A side's back line: the second-deepest outfielder's metres from its own
+## goal line, as `SimPossessionValue._measure_exposure` reads it.
+static func _line(ctx: SimContext, team: int) -> float:
+	var own_goal := ctx.pitch.own_goal(team)
+	var dir := ctx.pitch.attack_dir(team)
+	var deepest := INF
+	var line := INF
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if not p.on_pitch or p.is_keeper:
+			continue
+		var up := (p.pos.x - own_goal.x) * dir
+		if up < deepest:
+			line = deepest
+			deepest = up
+		elif up < line:
+			line = up
+	return line

@@ -48,6 +48,10 @@ The method, in order:
      against whether it still has the ball at its next one, by act and the
      press on him: the one outcome every act's price can be read against.
      `_keepball.gd --acts on` is the same in the drills.
+   - `tools/_attack_value_probe.gd` -- matches, every decision with where
+     the ball was, both back lines, the press and how far back the act
+     takes it, against the shots the rest of its possession made: what
+     having the ball somewhere is worth, measured.
    - `tools/_turn_bench.gd` -- one man at a pace asked for a spot 5 m off at
      0-180 degrees: how far past the turn he runs, how wide it swings him,
      when he is back level, steered onto the spot and driven through it,
