@@ -1086,6 +1086,32 @@ and goals are mostly scrambles.
      back, which is what a wall pass is. Scenario checks against the
      defaults before: `third-man` lost 25% to 75% at 8 trials (2.0 standard
      errors; 28% to 42% at 40), nothing else.
+   - **The return into the run** (`SimPassOptions.return_into_run`, off).
+     The wall's return was a ball to where the runner was: drawn (`_attack.gd
+     --draw`), the passer is a few metres on with his man beside him and the
+     striker plays it 3-6 m to his feet. A ground pass leads a man only as far
+     as he gets in its flight, half a second on a short ball, and the through
+     ball -- whose aim solves where ball and runner meet -- was refused short
+     of the offside line, with its destination guessed. With the switch the
+     pattern's runner (`SimPatterns.one_two_run`) is offered the through ball
+     along the pattern's run, "in behind" read as behind his marker. The
+     drill (`_wall_probe.gd --seconds 9`, 300 trials): the striker gave it
+     back 36% to 50% against 1.0 defenders and 18% to 44% against 0.6; the
+     return into the run reached the runner 186 times in 188 (priced 0.91),
+     and he shot after about half. Shots 46% to 48% and 77% to 69% of trials,
+     xG 0.060 to 0.065 and 0.138 to 0.123: against 0.6 the striker turning
+     and shooting himself was a little better. In matches (`_moments.gd
+     --one-twos`, seed 1, 90 minutes) the pattern fired about 36 times and the
+     wall gave it back 2 times to 8; over seeds 1-3, 30 returns, 21 into the
+     run, 28 reached him. `_quality_probe.gd`: through balls 21 to 36 for the
+     1.0 side against 0.6 (completed 86%), its passes 136 to 112 a 90 and
+     2.64 to 1.65 a spell, shots 12.8 to 16.5, goals 3.38 to 4.50; between 1.0
+     sides through balls 15 and 18 to 20 and 34, shots 6.4 and 6.4 to 5.2 and
+     6.8, goals the same. The return carries the pattern's bias (1.79 against
+     the ground pass's 0.79 in the drill), so once the pattern fires the wall
+     nearly always plays it. Scenario checks against the defaults: nothing
+     moved. Reel: `runs/clips/one_two_returns.mp4`, eight returns from seeds
+     1-3.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

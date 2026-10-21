@@ -475,6 +475,16 @@ static func movement_override(ctx: SimContext, p: SimPlayer) -> Vector3:
 	return Vector3.INF
 
 
+## Where a live one-two sends `runner` after giving it to `wall`, or
+## Vector3.INF: the run the return ball is for.
+static func one_two_run(ctx: SimContext, runner: int, wall: int) -> Vector3:
+	for run in ctx.pattern_runs:
+		if int(run["kind"]) == SimPattern.Kind.ONE_TWO and int(run["runner"]) == runner \
+				and int(run["with"]) == wall:
+			return run["target"]
+	return Vector3.INF
+
+
 ## Multiplier applied to a pass candidate that a live pattern is asking for.
 static func pass_bias(ctx: SimContext, player: SimPlayer, target_id: int, point: Vector3) -> float:
 	var bias := 1.0

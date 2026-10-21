@@ -67,6 +67,15 @@ const OFFSIDE_DISCOUNT := 0.12
 ## the channel level with the last man is played in behind by anybody's eye, and
 ## the defender is turning while the runner is not.
 const BEHIND_BREAK := 1.0
+## Experiment switch: the wall's return in a one-two (`SimPatterns.one_two_run`)
+## offered as a ball into the runner's path, the through ball's act: aimed
+## along his run to where he meets it (`SimPassModel.behind_aim`), and "in
+## behind" read as behind his marker rather than the back line. Off, the
+## return was a ball to where he was -- in `wall-pass` 3-6 m to the passer's
+## feet with his man beside him -- because the ground pass leads a man only
+## as far as he gets in its half-second flight, and the through ball was
+## refused short of the offside line. False is the line.
+static var return_into_run := false
 
 
 ## The stride of slack past which the runner is judged to beat the ball to its
@@ -422,6 +431,12 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# past the last defender is exactly the pass this candidate is for, and
 		# `making_run` is the movement layer saying so.
 		var runner := SimRole.is_attacking(mate.role) or mate.making_run
+		# The one-two's runner and the man he goes past, when the return is his.
+		var one_two_to := SimPatterns.one_two_run(ctx, mate_id, player.id) if return_into_run else Vector3.INF
+		var one_two_marker: SimPlayer = null
+		if not is_inf(one_two_to.x):
+			runner = true
+			one_two_marker = ctx.nearest_opponent(mate)
 		# Each gate named once and read twice: by the candidate below, and by the
 		# tally that says which of them refuses a man who is making the run.
 		var near_enough := raw_distance < 45.0
@@ -464,7 +479,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# made in its absence. Aiming at the guess is how a through ball gets
 			# played to a yard the runner was never heading for.
 			var going := SimOffBall.destination_for(ctx, mate)
-			if not SimOffBall.is_running_in_behind(ctx, mate) or is_inf(going.x):
+			if not is_inf(one_two_to.x):
+				going = one_two_to
+			elif not SimOffBall.is_running_in_behind(ctx, mate) or is_inf(going.x):
 				going = believed + mate.vel * 0.4 \
 					+ Vector3(attack_dir, 0.0, 0.0) * lerpf(7.0, 16.0, tactics.directness)
 			var target := SimPassModel.behind_aim(ctx, player, mate, from, believed, going, tactics,
@@ -484,6 +501,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# he is allowed to make -- the same belief `would_be_offside` is judged
 			# against a few lines below.
 			var line := SimReferee.believed_offside_line(ctx, player) * attack_dir
+			if one_two_marker != null:
+				line = SimPerception.believed_pos(ctx, player, one_two_marker).x * attack_dir
 			var t_distance := SimConsts.horizontal_length(target - from)
 			if target.x * attack_dir < line - BEHIND_BREAK:
 				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)
