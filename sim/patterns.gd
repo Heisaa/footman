@@ -35,8 +35,9 @@ static var run_past_wall := true
 ## marker whatever stands there. Off, a run past a striker on their back line
 ## went into it: seed 1 t12517 the runner took the return at 7.3 m/s with
 ## their centre-back 6 m in front and coming, every carry on priced
-## 0.00-0.16, and gave it back. False is the passer's line.
-static var run_into_gap := false
+## 0.00-0.16, and gave it back. On since 2026-10-21; false is the passer's
+## line.
+static var run_into_gap := true
 ## With `run_into_gap`: how far either side of the passer's line the run's end
 ## is probed, and how far apart; how clear of the nearest defender a point
 ## has to be before more room is worth nothing; what each metre off the line
