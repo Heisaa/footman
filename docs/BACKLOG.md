@@ -1137,11 +1137,29 @@ and goals are mostly scrambles.
      side against 0.6 passed 136 to 105 (100), shot 12.8 to 13.9 (12.8),
      scored 3.38 to 3.38 (4.12). Keep-ball (300 trials): kept 4v2 51% to 46%,
      3v2 34% to 38%, pass Brier 0.104 to 0.094. Scenario checks against the
-     defaults, both on: nothing moved. Not done: the runner going as he plays
-     it, so the return has somewhere to go. Reel:
+     defaults, both on: nothing moved. Reel:
      `runs/clips/one_two_v2.mp4`, five returns and three strikers going
      themselves, both on. The owner on it: really good. Both on since
      2026-10-21; scenario checks against the defaults before: nothing moved.
+   - **The run past the wall** (`SimPatterns.run_past_wall`, off). The
+     runner is not late: `_wall_probe.gd --timeline` has him sent 0.03 s
+     after his strike, from 2.1 m/s; when the striker strikes, 0.8-1.2 s
+     later, he is 3-5 m on at 6-7 m/s and 3-5 m behind the wall, which is
+     the one-two. What was wrong is where he was sent: `ONE_TWO_AHEAD` from
+     himself, while the lay-off can be 22 m forward. Over seeds 1-3
+     (`_moments.gd --one-twos`, 90 minutes, which now prints the run's end,
+     the runner at the return and the wall's first decision) 28 runs in 80
+     ended behind the wall, where the return into the run is never played:
+     2 were given back. With the switch the run ends at least
+     `ONE_TWO_PAST_WALL` past the wall: returns 9 to 18 (13 his, 4 theirs),
+     the wall keeping it 71 times to 68, the lay-off lost 9 times to 15.
+     The drill does not move (its run already ends past the wall): 200
+     trials, against 1.0 then 0.6, xG 0.057 and 0.131 to 0.053 and 0.138,
+     given back 44% and 40% to 45% and 41%. Scenario checks against the
+     defaults: nothing moved. Where the run is past the wall and the
+     return is offered, the wall mostly takes a touch or plays someone else:
+     the return, said 0.7-0.95, is usually credited a gain of 0.005-0.015.
+     Reel: `runs/clips/one_two_past_wall.mp4`, eight returns, on.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

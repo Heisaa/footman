@@ -11,6 +11,9 @@ extends SceneTree
 ##
 ## `--rows` prints the first decision's ball into the wall per trial: its
 ## success, parts, onward loss, gain, the one-two's return and score.
+## `--timeline` follows the passer from his strike: when the one-two sends
+## him, how far on he is and at what pace when the striker strikes, and how
+## far ahead of the striker.
 
 ## The row's clock, which `--seconds` stretches.
 static var seconds := 6.0
@@ -21,6 +24,7 @@ func _initialize() -> void:
 	var trials := 200
 	var force := false
 	var rows := false
+	var timeline := false
 	var def := 0.6
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
@@ -28,14 +32,25 @@ func _initialize() -> void:
 			"--trials": trials = int(v)
 			"--force": force = true
 			"--rows": rows = true
+			"--timeline": timeline = true
 			"--def": def = float(v)
 			"--seconds": seconds = float(v)
 			"--exp": ToolExperiments.apply(v)
 	var tally := {}
 	var first := {}
 	var priced := [0, 0.0, 0.0, 0.0]
+	var lines := {}
 	for t in trials:
 		var r := _trial(t, force, rows, def)
+		if r.has("tl"):
+			var tl: Dictionary = r["tl"]
+			for k in tl:
+				if not lines.has(k):
+					lines[k] = [0, 0.0]
+				lines[k][0] += 1
+				lines[k][1] += float(tl[k])
+			if timeline:
+				print("  trial %d %s, then %s" % [t, str(tl), r["end"]])
 		tally[r["end"]] = int(tally.get(r["end"], 0)) + 1
 		first[r["first"]] = int(first.get(r["first"], 0)) + 1
 		tally["st " + str(r["st_act"])] = int(tally.get("st " + str(r["st_act"]), 0)) + 1
@@ -56,6 +71,11 @@ func _initialize() -> void:
 	print("  xg a trial %.3f, shot in %.0f%%, the striker gave it back in %.0f%% (past the marker %.0f%%)" % [
 		float(tally.get("xg", 0.0)) / trials, 100.0 * tally.get("a_shot", 0) / trials,
 		100.0 * tally.get("returned", 0) / trials, 100.0 * tally.get("return_behind", 0) / trials])
+	if not lines.is_empty():
+		var parts: Array[String] = []
+		for k in lines:
+			parts.append("%s %.2f (%d)" % [k, lines[k][1] / lines[k][0], lines[k][0]])
+		print("  the passer, from his strike into the wall: " + ", ".join(parts))
 	if priced[0] > 0:
 		print("  the ball into the wall, played: %d, said %.2f (onward %.3f), the striker had it %.0f%%" % [
 			priced[0], priced[1] / priced[0], priced[2] / priced[0], 100.0 * priced[3] / priced[0]])
@@ -82,9 +102,18 @@ func _trial(t: int, force: bool, rows: bool, def: float) -> Dictionary:
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
 	var marker_x := 0.0
+	var tl := {}
+	var strike_pos := Vector3.INF
+	var strike_tick := -1
+	var dir := ctx.pitch.attack_dir(team)
 	while ctx.tick_index - start < int(seconds / SimConsts.DT):
 		var before := ev.size()
 		m.tick()
+		if strike_tick >= 0 and not tl.has("sent s"):
+			var mid := ctx.players[int(state["mid"])]
+			if mid.errand == SimMovement.Errand.PATTERN:
+				tl["sent s"] = float(ctx.tick_index - strike_tick) * SimConsts.DT
+				tl["sent at m/s"] = SimConsts.horizontal_length(mid.vel)
 		if int(state["decided"]) == 0 and int(state["mid"]) >= 0 and SimDecision._last_pick >= 0:
 			state["decided"] = 1
 			var mid := ctx.players[int(state["mid"])]
@@ -130,6 +159,18 @@ func _trial(t: int, force: bool, rows: bool, def: float) -> Dictionary:
 							res["st_act"] = SimTelemetry.touch_name(int(e.get("kind", -1)))
 						res["arrived"] = true
 				SimTelemetry.Ev.PASS_ATTEMPT:
+					if strike_tick < 0 and int(e.get("p", -1)) == int(state["mid"]) \
+							and int(e.get("target", -1)) == int(state["st"]):
+						strike_tick = ctx.tick_index
+						strike_pos = ctx.players[int(state["mid"])].pos
+					if strike_tick >= 0 and not tl.has("struck s") and int(e.get("p", -1)) == int(state["st"]):
+						var mid := ctx.players[int(state["mid"])]
+						var st := ctx.players[int(state["st"])]
+						tl["struck s"] = float(ctx.tick_index - strike_tick) * SimConsts.DT
+						tl["on m"] = (mid.pos.x - strike_pos.x) * dir
+						tl["pace"] = SimConsts.horizontal_length(mid.vel)
+						tl["past wall m"] = (mid.pos.x - st.pos.x) * dir
+						tl["to him"] = 1.0 if int(e.get("target", -1)) == mid.id else 0.0
 					if int(e.get("p", -1)) == int(state["st"]) and int(e.get("target", -1)) == int(state["mid"]) \
 							and not bool(res["returned"]):
 						res["returned"] = true
@@ -150,4 +191,6 @@ func _trial(t: int, force: bool, rows: bool, def: float) -> Dictionary:
 			break
 	SimDecision.probe = Callable()
 	SimDecision.debug_explore_pass = 0.0
+	if not tl.is_empty():
+		res["tl"] = tl
 	return res

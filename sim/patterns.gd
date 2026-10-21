@@ -20,6 +20,16 @@ const PRESS_WINDOW := 8.0
 const ONE_TWO_MAX := 22.0
 const ONE_TWO_MARKED := 6.0
 const ONE_TWO_AHEAD := 12.0
+## With `run_past_wall`, how far past the wall the one-two's runner goes at
+## least.
+const ONE_TWO_PAST_WALL := 6.0
+## Experiment switch: the one-two's run ends `ONE_TWO_PAST_WALL` past the
+## man he gave it to when `ONE_TWO_AHEAD` from where he stood would not. The
+## lay-off can be 22 m forward, and over seeds 1-3 28 runs in 80 ended
+## behind the wall, where the return into the run is never played
+## (`SimPassOptions.return_into_run`): 2 of them were given back. False is
+## `ONE_TWO_AHEAD` from the passer.
+static var run_past_wall := false
 ## How far up the pitch an overlap runs past the player it is overlapping.
 const OVERLAP_AHEAD := 9.0
 
@@ -324,8 +334,11 @@ static func _try_one_two(ctx: SimContext, team: int, pattern: SimPattern) -> voi
 		return
 	# Past him on the goal side, and past the man he gave it to, which is what
 	# makes the return ball worth anything.
+	var ahead := passer.pos.x * dir + ONE_TWO_AHEAD
+	if run_past_wall:
+		ahead = maxf(ahead, receiver.pos.x * dir + ONE_TWO_PAST_WALL)
 	var target := Vector3(
-		passer.pos.x + dir * ONE_TWO_AHEAD, 0.0,
+		ahead * dir, 0.0,
 		passer.pos.z + signf(passer.pos.z - marker.pos.z) * 3.0)
 	_fire(ctx, team, pattern, passer_id, receiver_id, ctx.pitch.clamp_to_pitch(target, 1.5), WINDOW)
 

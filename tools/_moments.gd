@@ -93,9 +93,17 @@ func _initialize() -> void:
 	# Per man, his velocity over the last `CUT_OVER`, oldest first.
 	var runs := {}
 	var span := int(round(CUT_OVER * SimConsts.TICK_HZ))
+	var decider := [-1]
+	if one_twos:
+		SimDecision.probe = func(_c: SimContext, p: SimPlayer) -> void:
+			decider[0] = p.id
 	while not m.finished:
 		var before := ev.size()
+		decider[0] = -1
 		m.tick()
+		if one_twos and not ot.is_empty() and not ot.has("chose") and decider[0] == int(ot["wall"]) \
+				and SimDecision._last_pick >= 0:
+			_one_two_choice(ctx, ot)
 		if cuts and not pressed and not waits:
 			for p in ctx.players:
 				if not p.on_pitch or p.is_keeper:
@@ -244,6 +252,7 @@ func _initialize() -> void:
 		print(line)
 		if bookmarks:
 			_write_bookmark(opts, int(r[0]), line)
+	SimDecision.probe = Callable()
 	quit()
 
 
@@ -255,8 +264,11 @@ func _one_two_event(ctx: SimContext, e: Dictionary, ot: Dictionary, rows: Array)
 			and str(e.get("phase", "")) == "fired":
 		if not ot.is_empty():
 			_one_two_row(ot, rows, "another one-two began")
-		ot.merge({"tick": ctx.tick_index, "team": int(e["team"]), "runner": int(e["p"]),
-			"wall": int(e["with"]), "back": ""}, true)
+		var rp := ctx.players[int(e["p"])]
+		ot.merge({"tick": ctx.tick_index, "team": int(e["team"]), "runner": rp.id,
+			"wall": int(e["with"]), "back": "", "from": rp.pos,
+			"sent": SimConsts.horizontal_length(rp.vel),
+			"run_past": (Vector3(e["pos"]).x - ctx.players[int(e["with"])].pos.x) * ctx.pitch.attack_dir(rp.team)}, true)
 		return
 	if ot.is_empty() or ev != SimTelemetry.Ev.TOUCH:
 		return
@@ -267,7 +279,14 @@ func _one_two_event(ctx: SimContext, e: Dictionary, ot: Dictionary, rows: Array)
 			_one_two_row(ot, rows, "theirs before the return, " + SimTelemetry.touch_name(kind))
 		elif by.id == int(ot["wall"]):
 			if SimTelemetry.is_pass_kind(kind) and ctx.ball.intended_target == int(ot["runner"]):
-				ot["back"] = SimTelemetry.touch_name(kind)
+				# Where the runner is when it is struck back: on from where the
+				# pattern sent him, his pace, and past the wall or behind him.
+				var rn := ctx.players[int(ot["runner"])]
+				var dir := ctx.pitch.attack_dir(rn.team)
+				ot["back"] = "%s (%.2f s on, from %.1f m/s: %.1f m on at %.1f m/s, %+.1f m past the wall)" % [
+					SimTelemetry.touch_name(kind), float(ctx.tick_index - int(ot["tick"])) * SimConsts.DT,
+					float(ot["sent"]), (rn.pos.x - Vector3(ot["from"]).x) * dir,
+					SimConsts.horizontal_length(rn.vel), (rn.pos.x - by.pos.x) * dir]
 			elif kind != SimTelemetry.Touch.FIRST_TOUCH and kind != SimTelemetry.Touch.CHEST:
 				_one_two_row(ot, rows, "the wall kept it, " + SimTelemetry.touch_name(kind))
 		elif by.id != int(ot["runner"]):
@@ -279,8 +298,42 @@ func _one_two_event(ctx: SimContext, e: Dictionary, ot: Dictionary, rows: Array)
 	_one_two_row(ot, rows, "back as a %s: %s" % [ot["back"], got])
 
 
+## The wall's first decision in a live one-two: what he chose, and the best
+## ball on his list to the runner -- its act, price, score, and how far past
+## the wall it goes -- with where the runner was.
+func _one_two_choice(ctx: SimContext, ot: Dictionary) -> void:
+	var wall := ctx.players[int(ot["wall"])]
+	var rn := ctx.players[int(ot["runner"])]
+	var dir := ctx.pitch.attack_dir(wall.team)
+	var c: Dictionary = SimDecision.candidates[SimDecision._last_pick]
+	var chose_score := SimDecision.score_of(ctx, wall, c)
+	var best := -1
+	var best_score := -INF
+	for i in SimDecision.candidates.size():
+		var cc: Dictionary = SimDecision.candidates[i]
+		if int(cc.get("target", -1)) != rn.id:
+			continue
+		var sc := SimDecision.score_of(ctx, wall, cc)
+		if sc > best_score:
+			best_score = sc
+			best = i
+	var line := "run ends %+.1f m past the wall; %.2f s on, runner %+.1f m past the wall at %.1f m/s; chose %s %.3f" % [
+		float(ot["run_past"]), float(ctx.tick_index - int(ot["tick"])) * SimConsts.DT, (rn.pos.x - wall.pos.x) * dir,
+		SimConsts.horizontal_length(rn.vel), SimDecision.Action.keys()[int(c["action"])], chose_score]
+	if best < 0:
+		line += "; nothing to him"
+	else:
+		var b: Dictionary = SimDecision.candidates[best]
+		var pt: Vector3 = b.get("point", rn.pos)
+		line += "; to him %s %.3f (said %.2f, gain %.3f, %+.1f m past the wall)%s" % [
+			SimDecision.Action.keys()[int(b["action"])], best_score, float(b["success"]), float(b["gain"]),
+			(pt.x - wall.pos.x) * dir, " PLAYED" if best == SimDecision._last_pick else ""]
+	ot["chose"] = line
+
+
 func _one_two_row(ot: Dictionary, rows: Array, what: String) -> void:
-	rows.append([int(ot["tick"]), "one-two, team %d, #%d off #%d: %s" % [ot["team"], ot["runner"], ot["wall"], what]])
+	rows.append([int(ot["tick"]), "one-two, team %d, #%d off #%d: %s%s" % [ot["team"], ot["runner"], ot["wall"], what,
+		" [%s]" % ot["chose"] if ot.has("chose") else ""]])
 	ot.clear()
 
 
