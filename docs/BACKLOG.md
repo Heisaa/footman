@@ -1228,8 +1228,13 @@ and goals are mostly scrambles.
      completed 83.1% and 81.7%, 77.5% and 80.3%, 77.0% and 79.7%; goals
      1.50 and 1.88, 2.62 and 1.88, 1.12 and 0.75; spells lost 95 and 99,
      94 and 103, 114 and 116. The columns move as much among themselves
-     as between them: eight half-hours do not separate them, beyond the
-     side losing the ball a few points more often now in all four rows.
+     as between them: eight half-hours do not separate them. Over 24
+     seeds, before all three run switches and now: between 1.0 sides spells
+     lost 77.0% and 78.6% to 79.8% and 82.5%, completed 81.0% and 80.1% to
+     83.6% and 79.5%, goals 25 to 21; against 0.6 the 1.0 side lost 72.4%
+     to 71.0%, completed 83.5% to 84.5%, scored 32 to 33, shot 13.4 to 14.4
+     a 90, and the 0.6 side shot 2.0 to 4.0. Nothing past two standard
+     errors; the ball lost a little more often between equal sides.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

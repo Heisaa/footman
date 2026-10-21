@@ -1525,6 +1525,67 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	var best := -INF
 	var shift := lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	var station_take := 0.0
+	var contest := _point_time >= 0.0 and _receiver != null
+	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed)
+	for k in LANE_STATIONS:
+		var point := _road_point[k]
+		var ball_time := _road_time[k]
+		var lead := ball_time - station_reach(ctx, passer, o, at, point, _road_y[k], reaction, drift)
+		best = maxf(best, lead)
+		if contest:
+			# In the one contest the station is his only if he is there before
+			# the ball and before the receiver, who is wherever his run to the
+			# point has him when the ball arrives: level with the ball, he needs
+			# the aimed ball's `AIMED_STEP_IN` on him, as at the point.
+			var ahead := _road_his[k] - (ball_time - lead)
+			station_take = maxf(station_take,
+				1.0 / (1.0 + exp(-(lead + shift + LANE_LATE) / LANE_TAU))
+				* 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU)))
+	var point_take := 0.0
+	if _point_time >= 0.0:
+		# The point itself: an aimed ball, contested as `control_at_pass`
+		# contests one -- his only if he is there `AIMED_STEP_IN` before the
+		# receiver is, at `AIMED_TAU`.
+		var ahead := maxf(_road_end_time, _point_time) - station_reach(ctx, passer, o, at, _road_end, _road_end_y,
+			reaction, drift)
+		point_take = 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU))
+		if _receiver != null:
+			return clampf(maxf(station_take, point_take), 0.0, 0.995)
+	var margin := best + shift
+	if margin <= -0.9:
+		return clampf(point_take, 0.0, 0.995)
+	return clampf(maxf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), point_take), 0.0, 0.995)
+
+
+## The ball's road for `_cut_by_intercept`: at each of `LANE_STATIONS`, where
+## it is, when, how high, and when the one contest's receiver gets there; and
+## the same for its end. None of it depends on the man asked about, and a
+## pass is asked about every opponent on each of its struck lines, so it is
+## worked out once per line and kept while the inputs are exactly the same.
+## The decision's single largest cost was this, repeated eleven times.
+static var _road_point := PackedVector3Array()
+static var _road_time := PackedFloat64Array()
+static var _road_y := PackedFloat64Array()
+static var _road_his := PackedFloat64Array()
+static var _road_end := Vector3.ZERO
+static var _road_end_time := 0.0
+static var _road_end_y := 0.0
+static var _road_key := []
+
+
+static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Vector3, length: float,
+		journey: float, bow: float, speed: float) -> void:
+	var contest := _point_time >= 0.0 and _receiver != null
+	var key := [ctx, ctx.tick_index, from, dir, length, journey, bow, speed, SimChase.one_reach, _point_time,
+		_receiver, _receiver_from, _receiver_to,
+		_receiver.max_speed() if contest else 0.0, _receiver.max_accel() if contest else 0.0]
+	if key == _road_key:
+		return
+	_road_key = key
+	_road_point.resize(LANE_STATIONS)
+	_road_time.resize(LANE_STATIONS)
+	_road_y.resize(LANE_STATIONS)
+	_road_his.resize(LANE_STATIONS)
 	for k in LANE_STATIONS:
 		var along := lerpf(0.5, journey, (float(k) + 0.5) / float(LANE_STATIONS))
 		var u := along / length
@@ -1534,38 +1595,18 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		var ball_y := SimConsts.BALL_RADIUS
 		if SimChase.one_reach and speed > 0.0:
 			ball_y = ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
-		var lead := ball_time - station_reach(ctx, passer, o, at, point, ball_y, reaction, drift)
-		best = maxf(best, lead)
-		if _point_time >= 0.0 and _receiver != null:
-			# In the one contest the station is his only if he is there before
-			# the ball and before the receiver, who is wherever his run to the
-			# point has him when the ball arrives: level with the ball, he needs
-			# the aimed ball's `AIMED_STEP_IN` on him, as at the point.
+		_road_point[k] = point
+		_road_time[k] = ball_time
+		_road_y[k] = ball_y
+		if contest:
 			var r := _receiver_from.lerp(_receiver_to, clampf(ball_time / maxf(_point_time, 1e-3), 0.0, 1.0))
 			var gap := maxf(SimConsts.horizontal_length(point - r) - SimConsts.CONTROL_RANGE, 0.0)
-			var his := ball_time + SimValueField.arrive_time(gap, 0.0, maxf(_receiver.max_speed(), 1.0),
+			_road_his[k] = ball_time + SimValueField.arrive_time(gap, 0.0, maxf(_receiver.max_speed(), 1.0),
 				maxf(_receiver.max_accel(), 0.5))
-			var ahead := his - (ball_time - lead)
-			station_take = maxf(station_take,
-				1.0 / (1.0 + exp(-(lead + shift + LANE_LATE) / LANE_TAU))
-				* 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU)))
-	var point_take := 0.0
-	if _point_time >= 0.0:
-		# The point itself: an aimed ball, contested as `control_at_pass`
-		# contests one -- his only if he is there `AIMED_STEP_IN` before the
-		# receiver is, at `AIMED_TAU`.
-		var end := from + dir * length
-		var end_time := ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else 1.0
-		var end_y := ctx.ballistics.ground_height_at(speed, length, ctx.env, bow != 0.0) \
-			if SimChase.one_reach and speed > 0.0 else SimConsts.BALL_RADIUS
-		var ahead := maxf(end_time, _point_time) - station_reach(ctx, passer, o, at, end, end_y, reaction, drift)
-		point_take = 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU))
-		if _receiver != null:
-			return clampf(maxf(station_take, point_take), 0.0, 0.995)
-	var margin := best + shift
-	if margin <= -0.9:
-		return clampf(point_take, 0.0, 0.995)
-	return clampf(maxf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), point_take), 0.0, 0.995)
+	_road_end = from + dir * length
+	_road_end_time = ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else 1.0
+	_road_end_y = ctx.ballistics.ground_height_at(speed, length, ctx.env, bow != 0.0) \
+		if SimChase.one_reach and speed > 0.0 else SimConsts.BALL_RADIUS
 
 
 ## How long a man standing at `at` takes to get to the ball at `point`, `ball_y`

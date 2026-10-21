@@ -111,6 +111,14 @@ three, most of them the strike solver taking the boot to the ball.
   white.
 - Crease shading's frame cost is unmeasured: `./run.sh perf --profile`, switch
   `SimCharacterBuilder.add_crease_shading`.
+- The 3D view drops frames at almost every on-ball decision. The view steps the
+  sim on the main thread, and a decision costs 41 ms at the median and up to
+  87 ms (seed 1, ten minutes, `tools/_tick_cost_probe.gd`); every other tick
+  is under 4.4 ms at p99. Most of a decision is the lane
+  (`SimPassModel.lane_survival`: 16 stations x 11 opponents x 3 struck lines
+  per pass priced) and `SimDecision._file_develop`. Nothing on the main thread
+  fits a decision in a frame; a sim thread running ahead of the picture
+  would.
 - The bend: keepers beaten by a ball bent away from them, a free kick dipped
   over the wall (`view3d --scenario fk-shot`), and whether a man reading a
   curling ball short looks like a misjudgement or a bug.
