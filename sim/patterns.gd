@@ -47,6 +47,23 @@ const ONE_TWO_GAP_STEP := 2.0
 const ONE_TWO_GAP_FULL := 8.0
 const ONE_TWO_GAP_BEND := 0.25
 const ONE_TWO_GAP_WALL := 2.5
+## Experiment switch: the wall of a live one-two (`is_one_two_wall`) is not
+## a free man receiving, so on the ball arriving his hold carries neither the
+## take-down prior (`SimHoldOptions._take_down_bias`) nor the look
+## (`SimDecision.scan_gain`).
+## Both multiply the best ball a moment later: seed 2 t23793 the wall's best
+## pass now read 0.098 and the return 0.084, and the hold 0.098 x 2.52 x
+## 2.00, so he took it down every time he was free. The return is the ball
+## agreed before it came, and the man it is for is the one who just gave it
+## to him. False is the wall as any receiver.
+static var wall_first_time := false
+## Experiment switch: with `run_into_gap`, the run's end is probed again
+## every off-ball tick until the return is struck (`_follow_gap`), charged
+## for bending off the end he is already running to. Chosen once, the gap
+## at the firing was 9.5 m clear on average and the room when the return
+## reached him 4.5 m: their line shifts and his man goes with him. False is
+## the gap at the firing.
+static var gap_follows := false
 ## How far off the passer's line, away from his marker, the run goes.
 const ONE_TWO_SIDE := 3.0
 ## How far up the pitch an overlap runs past the player it is overlapping.
@@ -63,6 +80,8 @@ static func update(ctx: SimContext) -> void:
 	_resolve_expired(ctx)
 	if ctx.tick_index % SimConsts.OFF_BALL_DECISION_TICKS != 0:
 		return
+	if gap_follows and run_into_gap:
+		_follow_gap(ctx)
 	for team in 2:
 		for pattern in ctx.tactics(team).patterns:
 			if not pattern.ready(ctx.tick_index):
@@ -388,6 +407,21 @@ static func _one_two_gap_z(ctx: SimContext, team: int, x: float, line: float, wa
 	return best
 
 
+## `gap_follows`: each live one-two's run end probed again across their line
+## as it stands now, until the return to him is struck.
+static func _follow_gap(ctx: SimContext) -> void:
+	for run in ctx.pattern_runs:
+		if int(run["kind"]) != SimPattern.Kind.ONE_TWO:
+			continue
+		var runner := int(run["runner"])
+		if ctx.ball.intended_target == runner and ctx.ball.last_touch_player == int(run["with"]):
+			continue
+		var target: Vector3 = run["target"]
+		var wall := ctx.players[int(run["with"])]
+		target.z = _one_two_gap_z(ctx, int(run["team"]), target.x, target.z, wall)
+		run["target"] = target
+
+
 ## The opponent has a goal kick: go and press it.
 static func _try_press_goal_kick(ctx: SimContext, team: int, pattern: SimPattern) -> void:
 	if ctx.in_play:
@@ -531,6 +565,16 @@ static func movement_override(ctx: SimContext, p: SimPlayer) -> Vector3:
 				return Vector3((line - 0.4) * dir, 0.0, target.z)
 		return target
 	return Vector3.INF
+
+
+## Whether `player` is the wall of a live one-two, its runner still on the
+## pitch: the man the return was agreed with before the ball came to him.
+static func is_one_two_wall(ctx: SimContext, player: SimPlayer) -> bool:
+	for run in ctx.pattern_runs:
+		if int(run["kind"]) == SimPattern.Kind.ONE_TWO and int(run["with"]) == player.id \
+				and int(run["team"]) == player.team and ctx.players[int(run["runner"])].on_pitch:
+			return true
+	return false
 
 
 ## Where a live one-two sends `runner` after giving it to `wall`, or

@@ -456,6 +456,10 @@ func note_rare(which: int, played: bool) -> void:
 ## and is therefore not part of the population at all.
 var _behind_state := PackedInt32Array()
 var _behind_running := PackedInt32Array()
+## Per player, the last gate his ball in behind reached in the decision just
+## built, whether or not he is in the population above; -1 is never reached.
+## For an instrument asking about one man (`tools/_moments.gd --one-twos`).
+var last_behind_gate := PackedInt32Array()
 
 
 ## Opens the population for one decision: every teammate who could be played in
@@ -484,6 +488,9 @@ func open_behind_gates(ctx: SimContext, player: SimPlayer) -> void:
 		behind_gate.resize(BEHIND_GATES.size())
 	if behind_gate_run.size() != BEHIND_GATES.size():
 		behind_gate_run.resize(BEHIND_GATES.size())
+	if last_behind_gate.size() != ctx.players.size():
+		last_behind_gate.resize(ctx.players.size())
+	last_behind_gate.fill(-1)
 	for i in _behind_state.size():
 		_behind_state[i] = -1
 		_behind_running[i] = 0
@@ -502,6 +509,8 @@ func open_behind_gates(ctx: SimContext, player: SimPlayer) -> void:
 
 
 func note_behind_gate(mate_id: int, gate: int) -> void:
+	if mate_id >= 0 and mate_id < last_behind_gate.size():
+		last_behind_gate[mate_id] = gate
 	if mate_id >= 0 and mate_id < _behind_state.size() and _behind_state[mate_id] >= 0:
 		_behind_state[mate_id] = gate
 

@@ -1189,6 +1189,42 @@ and goals are mostly scrambles.
      `runs/clips/one_two_gap.mp4`, eight returns, on. The owner on it:
      looks great. On since 2026-10-21; scenario checks against the defaults
      before: nothing moved.
+   - **Why the wall keeps it.** About 35 firings a match and the return
+     played after 8 of them. `_moments.gd --one-twos` now says, at the
+     wall's first decision, whether the return into the run was listed and
+     which gate refused it (`SimDecisionTally.last_behind_gate`). Over
+     seeds 1-6, of 176: listed 104, played about a third; "not in behind
+     anybody" 69 -- he is still 3-10 m behind the wall and the meeting point
+     is short of his marker, where a touch while the run develops is the
+     football. Listed, the return loses on small margins: its gain is the
+     map at the point (`xt_at` x `line_broken`), 0.005-0.02 in midfield,
+     as are the balls it loses to, and both scores are mostly the value of
+     having the ball. One man taken out of the game moves `line_broken` by
+     a tenth of its range, on a map near zero there, so the one-two's
+     whole point is credited nearly nothing. Not changed: it is the value
+     of every pass, not of this move. Free, the wall also took it down:
+     seed 2 t23793 the hold was the best pass now (0.098) x the take-down
+     prior 2.52 x the look 2.00. `SimPatterns.wall_first_time` (off) drops
+     both for the wall of a live one-two on a ball arriving: returns 46 to
+     47 over seeds 1-6, the wall carrying 49 to 33 and passing elsewhere 65
+     to 75 -- freed of the hold he plays another ball, not the return.
+   - **The gap followed** (`SimPatterns.gap_follows`, off). The run's end
+     is probed again every off-ball tick until the return is struck
+     (`_follow_gap`), charged for bending off the end he is running to.
+     Seeds 1-12, off then on: the room when the return reaches him 4.2 m
+     to 4.9 and under 2 m 13 times to 6, but returns 87 to 78, his 75 to
+     62, and lost after 15 of 75 to 23 of 62, mostly after he had carried
+     it 1-8 touches with 4-9 m of room (about 2 standard errors). Not on.
+   - **The run switches in matches** (`_quality_probe.gd`, eight seeds of
+     30 minutes, the 1.0 side first; before both, `run_past_wall` alone,
+     now). Against 0.6: completed 84.7%, 87.4%, 79.7%; shots a 90 12.8,
+     15.0, 13.1; goals 4.12, 4.50, 3.00; spells lost 89 of 123, 98 of 140,
+     105 of 139; the 0.6 side scored 0, 0.38, 0.75. Between 1.0 sides:
+     completed 83.1% and 81.7%, 77.5% and 80.3%, 77.0% and 79.7%; goals
+     1.50 and 1.88, 2.62 and 1.88, 1.12 and 0.75; spells lost 95 and 99,
+     94 and 103, 114 and 116. The columns move as much among themselves
+     as between them: eight half-hours do not separate them, beyond the
+     side losing the ball a few points more often now in all four rows.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

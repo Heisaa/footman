@@ -343,6 +343,13 @@ func _one_two_choice(ctx: SimContext, ot: Dictionary) -> void:
 	var line := "run ends %+.1f m past the wall, %.1f m from their nearest; %.2f s on, runner %+.1f m past the wall at %.1f m/s; chose %s %.3f" % [
 		float(ot["run_past"]), float(ot["run_room"]), float(ctx.tick_index - int(ot["tick"])) * SimConsts.DT, (rn.pos.x - wall.pos.x) * dir,
 		SimConsts.horizontal_length(rn.vel), SimDecision.Action.keys()[int(c["action"])], chose_score]
+	var through := false
+	for cc in SimDecision.candidates:
+		if int(cc.get("target", -1)) == rn.id and int(cc["action"]) == SimDecision.Action.THROUGH_BALL:
+			through = true
+	var gate := ctx.tallies.decision.last_behind_gate[rn.id] if rn.id < ctx.tallies.decision.last_behind_gate.size() else -1
+	line += "; return %s" % ("listed" if through else "refused: " + (
+		SimDecisionTally.BEHIND_GATES[gate] if gate >= 0 else "never reached the gates"))
 	if best < 0:
 		line += "; nothing to him"
 	else:
