@@ -1086,7 +1086,7 @@ and goals are mostly scrambles.
      back, which is what a wall pass is. Scenario checks against the
      defaults before: `third-man` lost 25% to 75% at 8 trials (2.0 standard
      errors; 28% to 42% at 40), nothing else.
-   - **The return into the run** (`SimPassOptions.return_into_run`, off).
+   - **The return into the run** (`SimPassOptions.return_into_run`).
      The wall's return was a ball to where the runner was: drawn (`_attack.gd
      --draw`), the passer is a few metres on with his man beside him and the
      striker plays it 3-6 m to his feet. A ground pass leads a man only as far
@@ -1122,7 +1122,7 @@ and goals are mostly scrambles.
      the ball is struck, and the wall plays it first time 0.6 s later. Now
      the return is never behind the wall, and the one-two's lift
      (`SimPatterns.pass_bias`) goes only to a ball not played back.
-     `SimDecision.touch_then_carry` (off): on a moving ball the touch is
+     `SimDecision.touch_then_carry`: on a moving ball the touch is
      worth the carries he will have once it is down (`_after_touch`). The
      drill (300 trials, 9 s; xG, shots, given back), against 1.0 then 0.6:
      the defaults 0.060, 46%, 36% and 0.138, 77%, 18%; the return 0.062, 48%,
@@ -1140,7 +1140,8 @@ and goals are mostly scrambles.
      defaults, both on: nothing moved. Not done: the runner going as he plays
      it, so the return has somewhere to go. Reel:
      `runs/clips/one_two_v2.mp4`, five returns and three strikers going
-     themselves, both on.
+     themselves, both on. The owner on it: really good. Both on since
+     2026-10-21; scenario checks against the defaults before: nothing moved.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

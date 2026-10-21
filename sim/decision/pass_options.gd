@@ -77,8 +77,9 @@ const BEHIND_BREAK := 1.0
 ## refused short of the offside line. Never behind the wall: a runner a
 ## stride into his run is still behind the man he gave it to, and the return
 ## "into his run" went 5 m back (seed 1, t25369); nor does the pattern's lift
-## go to a ball back to him (`SimPatterns.pass_bias`). False is the line.
-static var return_into_run := false
+## go to a ball back to him (`SimPatterns.pass_bias`). On since 2026-10-21;
+## false is the line.
+static var return_into_run := true
 
 
 ## The stride of slack past which the runner is judged to beat the ball to its

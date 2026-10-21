@@ -362,9 +362,9 @@ static var one_two_outlet := true
 ## the options on the list played a moment later. On a moving ball no carry is
 ## offered (`SimCarryOptions.add_dribbles`), so the touch could only ever defer
 ## to a pass: in a match (seed 1, t25369) a striker through on goal from a
-## one-two scored the touch -0.010 and gave it back 5 m behind him. False is
-## the list alone.
-static var touch_then_carry := false
+## one-two scored the touch -0.010 and gave it back 5 m behind him. On since
+## 2026-10-21; false is the list alone.
+static var touch_then_carry := true
 ## The carries a man taking a moving ball down will have, priced as if it were
 ## at his feet; read only by the touch's continuation (`hold_score`).
 static var _after_touch: Array[Dictionary] = []
