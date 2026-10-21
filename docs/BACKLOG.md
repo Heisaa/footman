@@ -1208,13 +1208,18 @@ and goals are mostly scrambles.
      for the wall of a live one-two on a ball arriving moved returns 46 to
      47 over seeds 1-6, the wall carrying 49 to 33 and passing elsewhere 65
      to 75 -- freed of the hold he plays another ball, not the return.
-   - **The gap followed** (`SimPatterns.gap_follows`, off). The run's end
+   - **The gap followed** (`SimPatterns.gap_follows`). The run's end
      is probed again every off-ball tick until the return is struck
      (`_follow_gap`), charged for bending off the end he is running to.
      Seeds 1-12, off then on: the room when the return reaches him 4.2 m
      to 4.9 and under 2 m 13 times to 6, but returns 87 to 78, his 75 to
      62, and lost after 15 of 75 to 23 of 62, mostly after he had carried
-     it 1-8 touches with 4-9 m of room (about 2 standard errors). Not on.
+     it 1-8 touches with 4-9 m of room (about 2 standard errors); returns
+     a firing 22.7% and 22.6%. Reel: `runs/clips/one_two_gap_follows.mp4`,
+     five lost after and five that went on. The owner on it: the runs look
+     really good, the losses mostly good defending and mistakes after the
+     one-two was done. On since 2026-10-21; scenario checks against the
+     defaults before: nothing moved.
    - **The run switches in matches** (`_quality_probe.gd`, eight seeds of
      30 minutes, the 1.0 side first; before both, `run_past_wall` alone,
      now). Against 0.6: completed 84.7%, 87.4%, 79.7%; shots a 90 12.8,

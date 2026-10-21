@@ -51,9 +51,9 @@ const ONE_TWO_GAP_WALL := 2.5
 ## every off-ball tick until the return is struck (`_follow_gap`), charged
 ## for bending off the end he is already running to. Chosen once, the gap
 ## at the firing was 9.5 m clear on average and the room when the return
-## reached him 4.5 m: their line shifts and his man goes with him. False is
-## the gap at the firing.
-static var gap_follows := false
+## reached him 4.5 m: their line shifts and his man goes with him. On since
+## 2026-10-21; false is the gap at the firing.
+static var gap_follows := true
 ## How far off the passer's line, away from his marker, the run goes.
 const ONE_TWO_SIDE := 3.0
 ## How far up the pitch an overlap runs past the player it is overlapping.
