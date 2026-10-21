@@ -96,6 +96,56 @@ const TERRITORY := 0.75
 const TERRITORY_URGENT := 0.75
 
 
+## Experiment switch: the attack given up by an option that takes the ball
+## back, as a share of what the engine's possessions measure it to be
+## (`attack_given_back`); 1 is as measured, 0 the engine without it.
+##
+## The tilt is a straight line, and what a possession goes on to make from
+## where the ball is is not (`tools/_attack_value_probe.gd`, 24 matches of 90
+## minutes at 1.0 v 1.0, the summed quality of the shots the rest of the
+## possession took): 0.012 anywhere in one's own half, 0.033 in the first ten
+## metres of theirs, 0.050 in the next ten, 0.087 in the next. A ball played
+## 18 m or more back from 0-15 m into their half made 0.008 afterwards, what
+## the grass it went to makes (0.013), against 0.038 where it was played
+## from. So nothing about an attack under way is lost that the ground does not
+## measure; what the tilt misses is how steeply the ground is worth more past
+## halfway. Charged on the way back only: the ground forward is credited by
+## the map, the run and the tilt, against the counterweights `TERRITORY`
+## records, and a steeper credit forward is a different question.
+static var given_back := 0.0
+## What the rest of a possession makes from a point `x` metres toward their
+## goal from halfway, fitted to the measurement above: `FLOOR` plus `RISE`
+## growing e-fold every `FOLD` metres, up to `TOP`. Past it the measurement is
+## flat (0.176 at 30-40 m, 0.193 at 40-50 m): what is left there is the shot,
+## which the map prices, and the ball laid back across the box is how one is
+## made, not the attack given up. Read to the end of the box it charged a
+## cut-back of 2.6 m 0.14.
+const GIVEN_BACK_FLOOR := 0.012
+const GIVEN_BACK_RISE := 0.0139
+const GIVEN_BACK_FOLD := 15.0
+const GIVEN_BACK_TOP := 30.0
+
+
+## The measured worth of the ball at `x` metres toward their goal, in goals.
+static func measured_worth(x: float) -> float:
+	return GIVEN_BACK_FLOOR + GIVEN_BACK_RISE * exp(minf(x, GIVEN_BACK_TOP) / GIVEN_BACK_FOLD)
+
+
+## The attack given up by an option that ends at `to` with the ball at `from`:
+## the measured worth lost going back, in the units `possession_value` is
+## scaled to, less the tilt's own charge for the same ground. Charged to the
+## kept case only; the lost case is `loss`.
+static func attack_given_back(ctx: SimContext, team: int, from: Vector3, to: Vector3) -> float:
+	var dir := ctx.pitch.attack_dir(team)
+	var x0 := from.x * dir
+	var x1 := to.x * dir
+	if x1 >= x0:
+		return 0.0
+	var measured := (measured_worth(x0) - measured_worth(x1)) * value_scale
+	var tilt := POSSESSION_VALUE * value_scale * territory(ctx) * (x0 - x1) / ctx.pitch.half_length
+	return maxf(measured - tilt, 0.0) * given_back
+
+
 ## How far up the pitch a possession is worth more than at the back, for the
 ## match being played. See `TERRITORY` and `SimMatchConfig.urgency`.
 static func territory(ctx: SimContext) -> float:

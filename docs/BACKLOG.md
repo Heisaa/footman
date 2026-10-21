@@ -1004,6 +1004,42 @@ and goals are mostly scrambles.
      going 25 m back from a settled position in their half pays only the
      grass's difference, not the defence getting to reorganise. The two
      switches stay off until that is valued.
+   - **The attack given up is the ground, measured** (`SimPossessionValue.given_back`,
+     off). `tools/_attack_value_probe.gd` scores every decision against the
+     shots the rest of its possession made (24 matches of 90 minutes, 1.0 v
+     1.0, 12 423 decisions): 0.012 xG anywhere in one's own half, 0.022 in the
+     last ten metres of it, 0.033 in the first ten of theirs, 0.050, 0.087,
+     then flat at 0.18-0.19 from 30 m on. A ball 18 m or more back from 0-15 m
+     into their half made 0.008 afterwards against 0.013 for the grass it
+     went to and 0.038 where it was played from; from 15-35 m, 0.022 against
+     0.026 and 0.079. Nothing about an attack under way is lost that the
+     ground does not account for -- the defence's depth told nothing either
+     -- but the ground is worth far more past halfway than the tilt's
+     straight line says (the tilt has -15 m worth 0.74 of +5 m; measured
+     0.36). The switch charges an option that takes the ball back the
+     measured worth lost (`measured_worth`: 0.012 + 0.0139 e^(x/15 m),
+     capped at 30 m, in `value_scale`'s units) less the tilt's own charge,
+     kept case only; nothing forward. Uncapped it charged a 2.6 m cut-back in
+     the box 0.14. With `struck_reach` and `feet_time_at_meet` on, eight
+     seeds of 30 minutes at 1.0 v 1.0 and 1.0 v 0.6 (`_act_price_probe.gd
+     --dump`): passes of 20 m or more back from their half 27 (all off) and
+     43 (pass switches) to 14, 8-20 m back from their half 67 and 90 to 57,
+     forward 15 m or more 181 and 190 to 175; ground passes kept 90% and said
+     0.78 throughout. Charged as balls per metre of their half past a free
+     10 m instead (`given_back` 2), the count barely moved (101 to 90 of 20 m
+     or more back, anywhere): most start 0-15 m into their half.
+     `_quality_probe.gd`, eight seeds of 30 minutes, pass switches on, then
+     with it: between 1.0 sides shots 3.8 and 3.8 a 90 to 9.8 and 4.9, goals
+     1.12 and 0.38 to 1.88 and 2.25, passes a spell 3.25 and 2.35 to 2.36
+     and 2.75; the 1.0 side against 0.6 passed 110 to 124 a 90, shot 11.6 to
+     12.4, scored 2.62 to 2.25, the 0.6 side 0.38 to 0. Keep-ball (300
+     trials) kept 42/53/47/36% to 43/51/46/34%. `_moments.gd --long` (now
+     with direction and where from) over seeds 1-2 at 90 minutes, all three
+     on: one long ball back from their half in open play, under a presser
+     closing at 6.6 m/s. Scenario checks against the defaults, all three on:
+     nothing moved (`take-on`'s knock past and a clearing check fail on the
+     defaults too). Reel: `runs/clips/attack_given_back.mp4`, for the
+     owner's eye. Not measured: the forward credit the same curve implies.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

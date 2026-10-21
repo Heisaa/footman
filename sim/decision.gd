@@ -579,6 +579,8 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		# plan has an opinion on, it is the ball.
 		gain = gain * bias + SimPossessionValue.possession_value(ctx, player.team, settles, ablate,
 			tactics.territory_weight())
+		if SimPossessionValue.given_back > 0.0:
+			gain -= SimPossessionValue.attack_given_back(ctx, player.team, ctx.ball.pos, settles)
 	else:
 		gain *= bias
 	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
