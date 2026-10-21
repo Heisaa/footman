@@ -1497,8 +1497,9 @@ static var feet_time_at_meet := true
 ## `in_time` 0.62-0.66 on 9 trials in 12 (0.97 at the point), and against 1.0
 ## defenders the ball reached him 98% of the time. The better of the two races
 ## alone made keep-ball's pass Brier 0.104 to 0.119: there the man the meeting
-## comes in front of does reach the point. False is the meeting alone.
-static var feet_time_either := false
+## comes in front of does reach the point. On since 2026-10-21; false is the
+## meeting alone.
+static var feet_time_either := true
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0

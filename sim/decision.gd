@@ -354,9 +354,9 @@ static var carry_onward := false
 ## the passer where it is played to, past his marker -- not the passer where
 ## he stands, behind the man about to follow him. In `wall-pass` the ball into
 ## the striker was charged 13-15% for his losing it before he played it on;
-## forced in 400 trials he lost it before playing it on 0 times. False reads
-## teammates where they stand.
-static var one_two_outlet := false
+## forced in 400 trials he lost it before playing it on 0 times. On since
+## 2026-10-21; false reads teammates where they stand.
+static var one_two_outlet := true
 
 
 static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:

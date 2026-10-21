@@ -1053,7 +1053,7 @@ and goals are mostly scrambles.
      choice (99% a carry), xG 0.067 against 0.017, lost 23% against 48%;
      against 0.6, xG 0.153 against 0.079. It was priced 0.63: `in_time` 0.62
      in 9 trials in 12 and a 13-15% onward loss, and he lost it before
-     playing it on 0 times in 400. Two switches, off:
+     playing it on 0 times in 400. Two switches, on since 2026-10-21:
      `SimPassModel.feet_time_either` -- with `feet_time_at_meet` the meeting
      comes in front of a man who could be there (`SimReceiving.meet_line`),
      and the striker read 0.12 s late to it; a stride late he takes it at its
@@ -1081,7 +1081,11 @@ and goals are mostly scrambles.
      passes 110 and 115 to 123 and 129, shots 9.8 and 4.9 to 6.4 and 6.4,
      goals 1.88 and 2.25 to 1.88 and 2.25, spells 103 to 127. The lane still
      reads 0.77-0.86 on a ball that arrives 98% (3). Reel: the `wall-pass`
-     view off then on, seeds 1-10 (`runs/clips/wall_pass_one_two.mp4`).
+     view off then on, seeds 1-10 (`runs/clips/wall_pass_one_two.mp4`). The
+     owner on it: much better, both fixes -- but the striker never gave it
+     back, which is what a wall pass is. Scenario checks against the
+     defaults before: `third-man` lost 25% to 75% at 8 trials (2.0 standard
+     errors; 28% to 42% at 40), nothing else.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every
