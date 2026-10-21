@@ -19,6 +19,8 @@ extends SceneTree
 ##       [--carries]: the carries instead played with an opponent within
 ##       `PRESS_NEAR` of the ball closing at `PRESS_CLOSING` or more, their
 ##       price and who touched the ball next
+##       [--one-twos]: every one-two the pattern fired instead: whether the
+##       wall gave it back to the runner and how, and who had it next
 ##       [--waits]: the strikes instead whose wind-up was stretched for him to
 ##       come round the ball (`SimExecution.plant_wait`), by how much
 ##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
@@ -52,6 +54,9 @@ func _initialize() -> void:
 	# `--carries`: the carry being played, [tick, line, team, carrier].
 	var carry_pending: Array = []
 	var waits := false
+	var one_twos := false
+	# `--one-twos`: the one-two open since the pattern fired.
+	var ot := {}
 	# `--pressed`: the pass wound up and then in flight, [tick, line, team,
 	# passer, struck] until the touch that settles it.
 	var press_pending: Array = []
@@ -72,6 +77,7 @@ func _initialize() -> void:
 				long_only = true
 			"--carries": carries = true
 			"--waits": waits = true
+			"--one-twos": one_twos = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var ev: Array[Dictionary] = ctx.telemetry.events
@@ -134,6 +140,9 @@ func _initialize() -> void:
 			continue
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
+			if one_twos:
+				_one_two_event(ctx, e, ot, rows)
+				continue
 			match int(e["ev"]):
 				SimTelemetry.Ev.WINDUP:
 					var wp := ctx.players[int(e["p"])]
@@ -236,6 +245,43 @@ func _initialize() -> void:
 		if bookmarks:
 			_write_bookmark(opts, int(r[0]), line)
 	quit()
+
+
+## `--one-twos`: a one-two from the pattern firing to the touch after its
+## return, or to whatever the wall did instead.
+func _one_two_event(ctx: SimContext, e: Dictionary, ot: Dictionary, rows: Array) -> void:
+	var ev := int(e["ev"])
+	if ev == SimTelemetry.Ev.PATTERN and int(e.get("kind", -1)) == SimPattern.Kind.ONE_TWO \
+			and str(e.get("phase", "")) == "fired":
+		if not ot.is_empty():
+			_one_two_row(ot, rows, "another one-two began")
+		ot.merge({"tick": ctx.tick_index, "team": int(e["team"]), "runner": int(e["p"]),
+			"wall": int(e["with"]), "back": ""}, true)
+		return
+	if ot.is_empty() or ev != SimTelemetry.Ev.TOUCH:
+		return
+	var by := ctx.players[int(e["p"])]
+	var kind := int(e.get("kind", -1))
+	if str(ot["back"]) == "":
+		if by.team != int(ot["team"]):
+			_one_two_row(ot, rows, "theirs before the return, " + SimTelemetry.touch_name(kind))
+		elif by.id == int(ot["wall"]):
+			if SimTelemetry.is_pass_kind(kind) and ctx.ball.intended_target == int(ot["runner"]):
+				ot["back"] = SimTelemetry.touch_name(kind)
+			elif kind != SimTelemetry.Touch.FIRST_TOUCH and kind != SimTelemetry.Touch.CHEST:
+				_one_two_row(ot, rows, "the wall kept it, " + SimTelemetry.touch_name(kind))
+		elif by.id != int(ot["runner"]):
+			_one_two_row(ot, rows, "#%d had it before the wall did" % by.id)
+		return
+	if by.id == int(ot["wall"]):
+		return
+	var got := "his" if by.id == int(ot["runner"]) else "ours" if by.team == int(ot["team"]) else "theirs"
+	_one_two_row(ot, rows, "back as a %s: %s" % [ot["back"], got])
+
+
+func _one_two_row(ot: Dictionary, rows: Array, what: String) -> void:
+	rows.append([int(ot["tick"]), "one-two, team %d, #%d off #%d: %s" % [ot["team"], ot["runner"], ot["wall"], what]])
+	ot.clear()
 
 
 func _write_bookmark(opts: SimRunner.Options, tick: int, what: String) -> void:

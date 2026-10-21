@@ -6,13 +6,14 @@ extends SceneTree
 ## the row's clock: who played what, whether the striker gave it back and
 ## where, the shots and how the trial ended.
 ##
-##   godot --headless --script res://tools/_wall_probe.gd -- [--trials 200] [--force] [--def 0.6]
+##   godot --headless --script res://tools/_wall_probe.gd -- [--trials 200] [--force] [--def 0.6] [--seconds 6]
 ##       [--rows] [--exp ...]
 ##
 ## `--rows` prints the first decision's ball into the wall per trial: its
 ## success, parts, onward loss, gain, the one-two's return and score.
 
-const SECONDS := 6.0
+## The row's clock, which `--seconds` stretches.
+static var seconds := 6.0
 
 
 func _initialize() -> void:
@@ -28,6 +29,7 @@ func _initialize() -> void:
 			"--force": force = true
 			"--rows": rows = true
 			"--def": def = float(v)
+			"--seconds": seconds = float(v)
 			"--exp": ToolExperiments.apply(v)
 	var tally := {}
 	var first := {}
@@ -37,6 +39,9 @@ func _initialize() -> void:
 		tally[r["end"]] = int(tally.get(r["end"], 0)) + 1
 		first[r["first"]] = int(first.get(r["first"], 0)) + 1
 		tally["st " + str(r["st_act"])] = int(tally.get("st " + str(r["st_act"]), 0)) + 1
+		if r.has("return_kind"):
+			var key := "return %s: %s, then %s" % [r["return_kind"], r.get("return_got", "nobody"), r["end"]]
+			tally[key] = int(tally.get(key, 0)) + 1
 		for k in ["returned", "return_behind", "a_shot"]:
 			tally[k] = int(tally.get(k, 0)) + (1 if r[k] else 0)
 		tally["xg"] = float(tally.get("xg", 0.0)) + float(r["xg"])
@@ -77,7 +82,7 @@ func _trial(t: int, force: bool, rows: bool, def: float) -> Dictionary:
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
 	var marker_x := 0.0
-	while ctx.tick_index - start < int(SECONDS / SimConsts.DT):
+	while ctx.tick_index - start < int(seconds / SimConsts.DT):
 		var before := ev.size()
 		m.tick()
 		if int(state["decided"]) == 0 and int(state["mid"]) >= 0 and SimDecision._last_pick >= 0:
@@ -110,6 +115,9 @@ func _trial(t: int, force: bool, rows: bool, def: float) -> Dictionary:
 			match int(e["ev"]):
 				SimTelemetry.Ev.TOUCH:
 					var by := ctx.players[int(e["p"])]
+					if bool(state.get("return_open", false)) and by.id != int(state["st"]):
+						state["return_open"] = false
+						res["return_got"] = "his" if by.id == int(state["mid"]) else "ours" if by.team == team else "theirs"
 					if by.team != team:
 						res["end"] = "lost"
 						# Taken off the striker before he played it on: the
@@ -122,8 +130,11 @@ func _trial(t: int, force: bool, rows: bool, def: float) -> Dictionary:
 							res["st_act"] = SimTelemetry.touch_name(int(e.get("kind", -1)))
 						res["arrived"] = true
 				SimTelemetry.Ev.PASS_ATTEMPT:
-					if int(e.get("p", -1)) == int(state["st"]) and int(e.get("target", -1)) == int(state["mid"]):
+					if int(e.get("p", -1)) == int(state["st"]) and int(e.get("target", -1)) == int(state["mid"]) \
+							and not bool(res["returned"]):
 						res["returned"] = true
+						res["return_kind"] = SimTelemetry.touch_name(int(e.get("kind", -1)))
+						state["return_open"] = true
 						var to: Vector3 = e.get("to", Vector3.ZERO)
 						res["return_behind"] = to.x * ctx.pitch.attack_dir(team) > marker_x
 				SimTelemetry.Ev.SHOT:
