@@ -1469,14 +1469,15 @@ static var feet_priced := true
 ## the receiver can step across to in its flight (`struck`): he meets the
 ## struck road, not the aimed one. Off, the tolerance was a standing man's
 ## (`pass_tolerance`): in matches 103 passes with `struck` at 0.73-0.98 and
-## every other part clear all arrived. False is the standing man.
-static var struck_reach := false
+## every other part clear all arrived. On since 2026-10-21; false is the
+## standing man.
+static var struck_reach := true
 ## Experiment switch: the receiver's race (`_in_time`) for every ball to feet
 ## asked where he meets it (`meeting`), as `feet_priced` asks it of the through
 ## ball, not at its point. The lane stays run to the point. Off, in matches
-## `in_time` at 0.87-0.97 with every other part clear arrived 97-100%. False is
-## the point.
-static var feet_time_at_meet := false
+## `in_time` at 0.87-0.97 with every other part clear arrived 97-100%. On since
+## 2026-10-21; false is the point.
+static var feet_time_at_meet := true
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0

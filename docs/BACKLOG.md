@@ -971,12 +971,12 @@ and goals are mostly scrambles.
      more: `space` at 0.70-0.93 kept 36 of 36 (keep-ball 168 of 168),
      `struck` at 0.73-0.98 kept 103 of 103, `in_time` at 0.87-0.97 kept
      97-100%; `lane` ordered them (0.60 kept 83%, 0.87 91%, 0.93 96%).
-     `SimPassModel.struck_reach` (off): a ball to feet a little off its line
+     `SimPassModel.struck_reach` (on since 2026-10-21): a ball to feet a little off its line
      is one he steps across to -- he meets the struck road
      (`SimReceiving.forecast_path`) -- so its strike is charged only past his
      reach plus how far he moves across in its flight, not a standing man's
      `pass_tolerance`. `struck` is then 1.0 on 629 of 812 passes and where it
-     is not it tells (0.87 kept 82%). `SimPassModel.feet_time_at_meet` (off):
+     is not it tells (0.87 kept 82%). `SimPassModel.feet_time_at_meet` (on since 2026-10-21):
      the receiver's race asked where he meets the ball, as `feet_priced` asks
      it of the through ball, the lane still run to the point (run to the
      meeting it made the ordinary pass worse); `in_time` then orders (0.66
@@ -1003,9 +1003,9 @@ and goals are mostly scrambles.
      attack already under way: expected threat is a map of the grass, so
      going 25 m back from a settled position in their half pays only the
      grass's difference, not the defence getting to reorganise. The two
-     switches stay off until that is valued.
+     switches waited for that to be valued, below.
    - **The attack given up is the ground, measured** (`SimPossessionValue.given_back`,
-     off). `tools/_attack_value_probe.gd` scores every decision against the
+     on since 2026-10-21). `tools/_attack_value_probe.gd` scores every decision against the
      shots the rest of its possession made (24 matches of 90 minutes, 1.0 v
      1.0, 12 423 decisions): 0.012 xG anywhere in one's own half, 0.022 in the
      last ten metres of it, 0.033 in the first ten of theirs, 0.050, 0.087,
@@ -1038,8 +1038,11 @@ and goals are mostly scrambles.
      on: one long ball back from their half in open play, under a presser
      closing at 6.6 m/s. Scenario checks against the defaults, all three on:
      nothing moved (`take-on`'s knock past and a clearing check fail on the
-     defaults too). Reel: `runs/clips/attack_given_back.mp4`, for the
-     owner's eye. Not measured: the forward credit the same curve implies.
+     defaults too). The owner on a reel of eight long passes with all three
+     on (`runs/clips/attack_given_back.mp4`): good, the odd back passes gone.
+     All three on since 2026-10-21; scenario checks against the defaults
+     before: nothing moved. Not measured: the forward credit the same curve
+     implies.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

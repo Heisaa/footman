@@ -98,7 +98,8 @@ const TERRITORY_URGENT := 0.75
 
 ## Experiment switch: the attack given up by an option that takes the ball
 ## back, as a share of what the engine's possessions measure it to be
-## (`attack_given_back`); 1 is as measured, 0 the engine without it.
+## (`attack_given_back`); 1 is as measured, 0 the engine without it. 1 since
+## 2026-10-21.
 ##
 ## The tilt is a straight line, and what a possession goes on to make from
 ## where the ball is is not (`tools/_attack_value_probe.gd`, 24 matches of 90
@@ -112,7 +113,7 @@ const TERRITORY_URGENT := 0.75
 ## halfway. Charged on the way back only: the ground forward is credited by
 ## the map, the run and the tilt, against the counterweights `TERRITORY`
 ## records, and a steeper credit forward is a different question.
-static var given_back := 0.0
+static var given_back := 1.0
 ## What the rest of a possession makes from a point `x` metres toward their
 ## goal from halfway, fitted to the measurement above: `FLOOR` plus `RISE`
 ## growing e-fold every `FOLD` metres, up to `TOP`. Past it the measurement is
