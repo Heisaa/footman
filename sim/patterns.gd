@@ -30,6 +30,24 @@ const ONE_TWO_PAST_WALL := 6.0
 ## (`SimPassOptions.return_into_run`): 2 of them were given back. On since
 ## 2026-10-21; false is `ONE_TWO_AHEAD` from the passer.
 static var run_past_wall := true
+## Experiment switch: the one-two's run ends in the widest gap at its depth
+## (`_one_two_gap_z`), not `ONE_TWO_SIDE` off the passer's line away from his
+## marker whatever stands there. Off, a run past a striker on their back line
+## went into it: seed 1 t12517 the runner took the return at 7.3 m/s with
+## their centre-back 6 m in front and coming, every carry on priced
+## 0.00-0.16, and gave it back. False is the passer's line.
+static var run_into_gap := false
+## With `run_into_gap`: how far either side of the passer's line the run's end
+## is probed, and how far apart; how clear of the nearest defender a point
+## has to be before more room is worth nothing; what each metre off the line
+## costs, in metres of room; and how wide of the wall the run passes.
+const ONE_TWO_GAP_REACH := 10.0
+const ONE_TWO_GAP_STEP := 2.0
+const ONE_TWO_GAP_FULL := 8.0
+const ONE_TWO_GAP_BEND := 0.25
+const ONE_TWO_GAP_WALL := 2.5
+## How far off the passer's line, away from his marker, the run goes.
+const ONE_TWO_SIDE := 3.0
 ## How far up the pitch an overlap runs past the player it is overlapping.
 const OVERLAP_AHEAD := 9.0
 
@@ -337,10 +355,36 @@ static func _try_one_two(ctx: SimContext, team: int, pattern: SimPattern) -> voi
 	var ahead := passer.pos.x * dir + ONE_TWO_AHEAD
 	if run_past_wall:
 		ahead = maxf(ahead, receiver.pos.x * dir + ONE_TWO_PAST_WALL)
-	var target := Vector3(
-		ahead * dir, 0.0,
-		passer.pos.z + signf(passer.pos.z - marker.pos.z) * 3.0)
+	var side := passer.pos.z + signf(passer.pos.z - marker.pos.z) * ONE_TWO_SIDE
+	if run_into_gap:
+		side = _one_two_gap_z(ctx, team, ahead * dir, side, receiver)
+	var target := Vector3(ahead * dir, 0.0, side)
 	_fire(ctx, team, pattern, passer_id, receiver_id, ctx.pitch.clamp_to_pitch(target, 1.5), WINDOW)
+
+
+## Across the run's end at depth `x`, the point with the most room from their
+## nearest outfield man, charged `ONE_TWO_GAP_BEND` for each metre off `line`
+## and never within `ONE_TWO_GAP_WALL` of the wall's line: the gap in their
+## line he goes into, not the man.
+static func _one_two_gap_z(ctx: SimContext, team: int, x: float, line: float, wall: SimPlayer) -> float:
+	var best := line
+	var best_value := -INF
+	var steps := int(ONE_TWO_GAP_REACH / ONE_TWO_GAP_STEP)
+	for i in range(-steps, steps + 1):
+		var z := line + float(i) * ONE_TWO_GAP_STEP
+		if absf(z) > ctx.pitch.half_width - 1.5 or absf(z - wall.pos.z) < ONE_TWO_GAP_WALL:
+			continue
+		var room := ONE_TWO_GAP_FULL
+		for oid in ctx.opponent_ids(team):
+			var o := ctx.players[oid]
+			if not o.on_pitch or o.is_keeper:
+				continue
+			room = minf(room, Vector2(o.pos.x - x, o.pos.z - z).length())
+		var value := room - absf(z - line) * ONE_TWO_GAP_BEND
+		if value > best_value:
+			best_value = value
+			best = z
+	return best
 
 
 ## The opponent has a goal kick: go and press it.

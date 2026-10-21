@@ -1171,6 +1171,22 @@ and goals are mostly scrambles.
      the striker 4 m away is the best he has. The run's end does not look
      for the gap in their line. On since
      2026-10-21; scenario checks against the defaults before: nothing moved.
+   - **The run into the gap** (`SimPatterns.run_into_gap`, off). The run's
+     end is probed across `ONE_TWO_GAP_REACH` either side of his line, at
+     its depth, for the most room from their nearest outfield man, charged
+     for bending off the line and kept wide of the wall
+     (`_one_two_gap_z`). `_moments.gd --one-twos` now prints the room at
+     the run's end and when he takes the return, and what he does next.
+     Seeds 1-6, 90 minutes, off then on: fired 187 and 208; the run's end
+     8 m clear of their nearest on average to 9.5, and within 4 m of a man
+     22 times in 159 to none; returns 37 to 46, his 26 to 39. The room when
+     the return reaches him hardly moves, 4.1 m to 4.5: the line shifts and
+     his man goes with him in the second the run takes, and the end is
+     chosen once, when it fires. What he did with it, of 26 and 39: back
+     to the wall 8 and 10, on to another man 7 and 14, a mate had it next 2
+     and 10, lost 8 and 4, a shot 1 and 1. The drill (200 trials) and the
+     scenario checks against the defaults: nothing moved. Reel:
+     `runs/clips/one_two_gap.mp4`, eight returns, on.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

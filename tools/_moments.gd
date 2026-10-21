@@ -268,7 +268,8 @@ func _one_two_event(ctx: SimContext, e: Dictionary, ot: Dictionary, rows: Array)
 		ot.merge({"tick": ctx.tick_index, "team": int(e["team"]), "runner": rp.id,
 			"wall": int(e["with"]), "back": "", "from": rp.pos,
 			"sent": SimConsts.horizontal_length(rp.vel),
-			"run_past": (Vector3(e["pos"]).x - ctx.players[int(e["with"])].pos.x) * ctx.pitch.attack_dir(rp.team)}, true)
+			"run_past": (Vector3(e["pos"]).x - ctx.players[int(e["with"])].pos.x) * ctx.pitch.attack_dir(rp.team),
+			"run_room": _room_at(ctx, rp.team, e["pos"])}, true)
 		return
 	if ot.is_empty() or ev != SimTelemetry.Ev.TOUCH:
 		return
@@ -292,9 +293,31 @@ func _one_two_event(ctx: SimContext, e: Dictionary, ot: Dictionary, rows: Array)
 		elif by.id != int(ot["runner"]):
 			_one_two_row(ot, rows, "#%d had it before the wall did" % by.id)
 		return
+	if ot.has("room"):
+		# His, and now what he made of it: his own touches on the ball until
+		# he plays it, or whoever has it next.
+		var then := ""
+		if by.id == int(ot["runner"]):
+			if kind == SimTelemetry.Touch.SHOT:
+				then = "a shot"
+			elif SimTelemetry.is_pass_kind(kind):
+				then = "a %s to the wall" % SimTelemetry.touch_name(kind) if ctx.ball.intended_target == int(ot["wall"]) \
+					else "a %s to #%d" % [SimTelemetry.touch_name(kind), ctx.ball.intended_target]
+			else:
+				ot["carried"] = int(ot.get("carried", 0)) + 1
+				return
+		else:
+			then = "#%d had it" % by.id if by.team == int(ot["team"]) else "lost"
+		_one_two_row(ot, rows, "back as a %s: his, %.1f m from their nearest, %d touches, then %s" % [
+			ot["back"], float(ot["room"]), int(ot.get("carried", 0)), then])
+		return
 	if by.id == int(ot["wall"]):
 		return
-	var got := "his" if by.id == int(ot["runner"]) else "ours" if by.team == int(ot["team"]) else "theirs"
+	if by.id == int(ot["runner"]):
+		var near := ctx.nearest_opponent(by)
+		ot["room"] = by.dist_to(near.pos) if near != null else 99.0
+		return
+	var got := "ours" if by.team == int(ot["team"]) else "theirs"
 	_one_two_row(ot, rows, "back as a %s: %s" % [ot["back"], got])
 
 
@@ -317,8 +340,8 @@ func _one_two_choice(ctx: SimContext, ot: Dictionary) -> void:
 		if sc > best_score:
 			best_score = sc
 			best = i
-	var line := "run ends %+.1f m past the wall; %.2f s on, runner %+.1f m past the wall at %.1f m/s; chose %s %.3f" % [
-		float(ot["run_past"]), float(ctx.tick_index - int(ot["tick"])) * SimConsts.DT, (rn.pos.x - wall.pos.x) * dir,
+	var line := "run ends %+.1f m past the wall, %.1f m from their nearest; %.2f s on, runner %+.1f m past the wall at %.1f m/s; chose %s %.3f" % [
+		float(ot["run_past"]), float(ot["run_room"]), float(ctx.tick_index - int(ot["tick"])) * SimConsts.DT, (rn.pos.x - wall.pos.x) * dir,
 		SimConsts.horizontal_length(rn.vel), SimDecision.Action.keys()[int(c["action"])], chose_score]
 	if best < 0:
 		line += "; nothing to him"
@@ -329,6 +352,16 @@ func _one_two_choice(ctx: SimContext, ot: Dictionary) -> void:
 			SimDecision.Action.keys()[int(b["action"])], best_score, float(b["success"]), float(b["gain"]),
 			(pt.x - wall.pos.x) * dir, " PLAYED" if best == SimDecision._last_pick else ""]
 	ot["chose"] = line
+
+
+## How far `point` is from the nearest outfield man against `team`.
+func _room_at(ctx: SimContext, team: int, point: Vector3) -> float:
+	var room := 99.0
+	for oid in ctx.opponent_ids(team):
+		var o := ctx.players[oid]
+		if o.on_pitch and not o.is_keeper:
+			room = minf(room, SimConsts.horizontal_length(o.pos - point))
+	return room
 
 
 func _one_two_row(ot: Dictionary, rows: Array, what: String) -> void:
