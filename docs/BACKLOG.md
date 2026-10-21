@@ -1141,7 +1141,7 @@ and goals are mostly scrambles.
      `runs/clips/one_two_v2.mp4`, five returns and three strikers going
      themselves, both on. The owner on it: really good. Both on since
      2026-10-21; scenario checks against the defaults before: nothing moved.
-   - **The run past the wall** (`SimPatterns.run_past_wall`, off). The
+   - **The run past the wall** (`SimPatterns.run_past_wall`). The
      runner is not late: `_wall_probe.gd --timeline` has him sent 0.03 s
      after his strike, from 2.1 m/s; when the striker strikes, 0.8-1.2 s
      later, he is 3-5 m on at 6-7 m/s and 3-5 m behind the wall, which is
@@ -1159,7 +1159,10 @@ and goals are mostly scrambles.
      defaults: nothing moved. Where the run is past the wall and the
      return is offered, the wall mostly takes a touch or plays someone else:
      the return, said 0.7-0.95, is usually credited a gain of 0.005-0.015.
-     Reel: `runs/clips/one_two_past_wall.mp4`, eight returns, on.
+     Reel: `runs/clips/one_two_past_wall.mp4`, eight returns, on. The owner
+     on it: much better, passable as real football; in one or two (2, 5)
+     the runner played it back to the wall after the return. On since
+     2026-10-21; scenario checks against the defaults before: nothing moved.
    - **Free kicks in the instruments.** `_moments.gd --carries` and
      `--pressed` captioned a carrier fouled as lost when his side later lost
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every

@@ -27,9 +27,9 @@ const ONE_TWO_PAST_WALL := 6.0
 ## man he gave it to when `ONE_TWO_AHEAD` from where he stood would not. The
 ## lay-off can be 22 m forward, and over seeds 1-3 28 runs in 80 ended
 ## behind the wall, where the return into the run is never played
-## (`SimPassOptions.return_into_run`): 2 of them were given back. False is
-## `ONE_TWO_AHEAD` from the passer.
-static var run_past_wall := false
+## (`SimPassOptions.return_into_run`): 2 of them were given back. On since
+## 2026-10-21; false is `ONE_TWO_AHEAD` from the passer.
+static var run_past_wall := true
 ## How far up the pitch an overlap runs past the player it is overlapping.
 const OVERLAP_AHEAD := 9.0
 
