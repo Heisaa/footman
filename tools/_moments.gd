@@ -38,6 +38,12 @@ const CUT_FROM := 3.0
 const CUT_OVER := 0.6
 
 
+## `--carry-next` with `--carries`: the carry's fate at the next touch by
+## anyone -- his own next touch kept it -- rather than the next touch by
+## anyone else, which also counts what he did with it after.
+var _carry_next := false
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var opts := SimRunner.Options.new()
@@ -77,6 +83,7 @@ func _initialize() -> void:
 				pressed = true
 				long_only = true
 			"--carries": carries = true
+			"--carry-next": _carry_next = true
 			"--waits": waits = true
 			"--one-twos": one_twos = true
 	var m := SimRunner.build(opts)
@@ -183,7 +190,7 @@ func _initialize() -> void:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
 					if carries:
-						if not carry_pending.is_empty() and by.id != int(carry_pending[3]):
+						if not carry_pending.is_empty() and (_carry_next or by.id != int(carry_pending[3])):
 							rows.append([carry_pending[0], "%s: %s" % [carry_pending[1],
 								"ours" if by.team == int(carry_pending[2]) else "theirs, " + SimTelemetry.touch_name(kind)]])
 							carry_pending = []
