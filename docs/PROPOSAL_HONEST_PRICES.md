@@ -147,8 +147,15 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.63 and 0.79 from 17-23 m, 0.78 and 0.84 from 24-32 m, 0.60 and 0.81
    from a tight angle; from 6-10 m, with the spread, 0.60 and 0.71. The
    price's keeper (`--chosen` prints both) is beaten as often as the act's
-   from 11-32 m, about 0.1 more often from 6-10 m, and 0.08 more often from
-   the angle. `1v1-chased` gets its shot away 32% of the time, 72% with the
+   from 11-32 m, about 0.1 more often from 6-10 m, and 0.12 more often from
+   the angle. That agreement at range is partly luck: the price's three
+   aim-error samples count a ball pushed past the post as the keeper beaten,
+   and priced as the keeper beaten given it is on target -- the honest
+   definition -- range halves (17-23 m 0.20 against 0.30 played, 24-32 m
+   0.12 against 0.24), so the price's keeper is still missing something the
+   act's has at range: the strike's pace spread, the curl he misreads, the
+   fingertip at full stretch on a hard ball. The angle does not move either
+   way. `1v1-chased` gets its shot away 32% of the time, 72% with the
    keeper switches off: he carries on for a closer shot against this
    keeper and the chasing man fouls him on the way, which the carry's price
    does not see coming (steps 3-4). Open: the moves have no poses of their
