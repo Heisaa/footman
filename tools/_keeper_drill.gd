@@ -206,6 +206,7 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 	shooter.touch_cooldown = 0.0
 	var aim := Vector3(goal.x, aim_y, goal.z + aim_z * (ctx.pitch.goal_half_width - 0.3))
 	var priced := {}
+	var priced_why := ""
 	var c := {"action": SimDecision.Action.SHOOT, "aim": aim, "power": power, "first_time": false, "success": 0.0}
 	if _chosen:
 		c = {}
@@ -217,6 +218,19 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 		aim = c["aim"]
 		power = float(c["power"])
 		var parts: Dictionary = c.get("parts", {})
+		if _list and not c.get("chip", false):
+			# The price's keeper on the straight ball: where along it he meets
+			# it, the dive he has, his reach.
+			var from := ctx.ball.pos
+			var chord := SimConsts.horizontal(aim - from)
+			var u := clampf(SimConsts.horizontal(keeper.pos - from).dot(chord.normalized()) / chord.length(), 0.0, 1.0)
+			var dg := SimConsts.horizontal_length(goal - from)
+			var speed := SimTouch.shot_speed(shooter, float(c["power"]), aim - from)
+			var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, dg, float(c["power"]), false)
+			var dive := SimKeeper._priced_dive_time(keeper, u * chord.length() / maxf(speed, 1.0), windup)
+			priced_why = " | price: %.1f m/s, windup %.2f, dive %.2f, reach %.2f, across %.2f" % [speed, windup, dive,
+				SimKeeper.reach_at(ctx, keeper, dive, dg),
+				SimConsts.horizontal_length(from.lerp(aim, u) - keeper.pos)]
 		priced = {"said": float(c["success"]), "p_on": float(parts.get("on", NAN)), "beat": float(parts.get("beat", NAN)),
 			"rest": float(parts.get("lunge", 1.0)) * float(parts.get("corridor", 1.0)), "chip": bool(c.get("chip", false))}
 	SimExecution.execute(ctx, shooter, c, false)
@@ -251,7 +265,9 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 					var mid := near.lerp(far, a / (a + SimConsts.horizontal_length(far - ball)))
 					var to_ball := SimConsts.horizontal(ball - mid).normalized()
 					var rel := SimConsts.horizontal(keeper.pos - mid)
-					at_strike = {"off": absf(keeper.pos.x - goal.x),
+					var sh := ctx.players[ctx.ball.last_touch_player]
+					at_strike = {"act": " | act: %.1f m/s, windup %.2f" % [ctx.ball.vel.length(), sh.struck_windup],
+						"off": absf(keeper.pos.x - goal.x),
 						"angle": absf(rel.x * to_ball.z - rel.z * to_ball.x),
 						"speed": SimConsts.horizontal_length(keeper.vel), "k": keeper.pos, "from": ball}
 				SimTelemetry.Ev.GOAL:
@@ -283,5 +299,6 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 			at_strike["speed"], end, (" margin %.2f reach %.2f%s%s" % [r["margin"], float(shot_rec["k_reach"]),
 			" saved" if bool(shot_rec.get("k_saved", false)) else "",
 			(" misread %.2f" % float(shot_rec["k_misread"])) if float(shot_rec.get("k_misread", 0.0)) > 0.05 else ""]) if r.has("margin") else "",
-			(" | priced on %.2f beat %.2f" % [float(r["p_on"]), float(r["beat"])]) if r.has("beat") and not is_nan(float(r["beat"])) else ""])
+			(" | priced on %.2f beat %.2f" % [float(r["p_on"]), float(r["beat"])]) if r.has("beat") and not is_nan(float(r["beat"])) else ""]
+			+ priced_why + at_strike.get("act", ""))
 	return r
