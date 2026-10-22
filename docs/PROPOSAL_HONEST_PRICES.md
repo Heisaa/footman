@@ -139,12 +139,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    positioning (`honest_station`: the angle's halving line, a misjudgement by
    positioning, the depth his own model leaves least open, the set on the
    read, going back for a ball over him), and the get-up (`get_up`).
-   `tools/_keeper_drill.gd` reads it. Against the shot the engine chooses,
-   a 0.6 keeper and a 1.0 keeper keep 0.42 and 0.55 from 6-10 m, 0.55 and
-   0.72 from 11-17 m, 0.54 and 0.81 from a tight angle, but 0.74 and 0.74
-   from 24-32 m: long range does not yet tell keepers apart. Open: that, the
-   moves (the spread, the scoop, the claim and the punch are the old acts),
-   and the eye.
+   A shot dropping where he can claim it he goes to meet, and a ball over
+   his own head costs him no dive (`_lifted`). `tools/_keeper_drill.gd`
+   reads it. Against the shot the engine chooses (striker 0.75), a 0.6 and
+   a 1.0 keeper keep 0.42 and 0.56 from 6-10 m, 0.63 and 0.78 from 11-17 m,
+   0.63 and 0.79 from 17-23 m, 0.78 and 0.84 from 24-32 m, 0.60 and 0.81
+   from a tight angle. Open: the moves (the spread, the scoop, the claim and
+   the punch are the old acts), and the eye.
 2. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
    `shot_restart`. Fix the price of a shot against the bodies from the angle
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in

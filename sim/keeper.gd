@@ -815,9 +815,22 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		k.look_target = ctx.ball.ground_pos()
 		return
 	if time_left > 0.9:
-		# Still time to set: move along the line toward the shot.
-		k.steer_to(Vector3(k.pos.x, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
-		return
+		# Coming down in front of him where he can take it: he goes to meet
+		# it, as he would a cross (`_claim_target`), rather than waiting on his
+		# spot for it to bounce past him (`honest_station`).
+		var claim := _claim_target(ctx, k) if honest_station else Vector3.INF
+		if claim != Vector3.INF:
+			# Until it is all but on him: he takes it where he went to.
+			state["claiming"] = true
+			k.steer_to(ctx.pitch.clamp_to_pitch(claim, 0.3), INF)
+			if _closest_approach(ctx, k, crossing["index"]).y > CLAIM_COMMIT:
+				return
+		elif not state.get("claiming", false):
+			# Still time to set: move along the line toward the shot. Gone to
+			# claim it and no longer first anywhere, he goes for it from where
+			# he is, now, and does not wait on the line he left.
+			k.steer_to(Vector3(k.pos.x, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
+			return
 
 	# Where does the ball actually come closest to the keeper, and when?
 	#
@@ -906,6 +919,11 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	state["caught"] = can_catch
 	state["closeness"] = closeness
 	state["save_tick"] = ctx.tick_index + int(round(arrive * float(SimConsts.TICK_HZ)))
+
+
+## A shot coming down where he can claim it he goes to, and commits to when it
+## is this many seconds from him.
+const CLAIM_COMMIT := 0.25
 
 
 ## The recovery (`honest_station`): a ball that passes over where he stands
@@ -1033,7 +1051,6 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 		reach *= PARRY_DOWN_REACH
 	var read_at := _priced_read(k, at, left, speed, curl, dive_time)
 	var hands := Vector3(kp.x, 0.85, kp.z)
-	var dy: float = maxf(at.y - hands.y, 0.0) * VERTICAL_REACH_RATIO
 	var across := Vector3(-along.z, 0.0, along.x)
 	var beaten := 0.0
 	for w in [[-1.0, 0.25], [0.0, 0.5], [1.0, 0.25]]:
@@ -1041,6 +1058,7 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 		var shift := across * (float(w[0]) * spread * u)
 		var misread := _misread_cost(k, at + shift, read_at + shift, kp)
 		var side := SimConsts.horizontal_length(at + shift - hands)
+		var dy := _lifted(at.y - hands.y, side)
 		# At his body he is behind it (`_body_save`), unless the bend took him.
 		if side <= BODY_SAVE * k.reach_scale() and misread < BODY_SAVE and dy <= 0.0:
 			continue
@@ -1368,7 +1386,7 @@ static func _closest_approach(ctx: SimContext, k: SimPlayer, crossing_index: int
 		var dx := p.x - k.pos.x
 		var dz := p.z - k.pos.z
 		# The keeper's hands start at roughly hip height when set.
-		var dy: float = maxf(p.y - 0.85, 0.0) * VERTICAL_REACH_RATIO
+		var dy := _lifted(p.y - 0.85, sqrt(dx * dx + dz * dz))
 		var d := sqrt(dx * dx + dz * dz + dy * dy)
 		if d < best:
 			best = d
@@ -1398,7 +1416,24 @@ static func _misread_cost(k: SimPlayer, at: Vector3, read_at: Vector3, stand := 
 
 
 static func _reach_space(d: Vector3) -> Vector3:
-	return Vector3(d.x, maxf(d.y, 0.0) * VERTICAL_REACH_RATIO, d.z)
+	return Vector3(d.x, _lifted(d.y, sqrt(d.x * d.x + d.z * d.z)), d.z)
+
+
+## Height `up` above his hands as reach-space metres, `lateral` out from him.
+## With `honest_dive`, over his own head his arms go up as fast as they go
+## out: `OVERHEAD_FREE` costs nothing at his body, fading to the full cost
+## `OVERHEAD_SPAN` out, where a high ball is one he has to dive up at. Off,
+## every metre up was `VERTICAL_REACH_RATIO` across, and a ball dropping onto
+## his head was as far as one two and a half metres to his side.
+const OVERHEAD_FREE := 1.5
+const OVERHEAD_SPAN := 1.5
+
+
+static func _lifted(up: float, lateral: float) -> float:
+	up = maxf(up, 0.0)
+	if honest_dive:
+		up = maxf(up - OVERHEAD_FREE * maxf(1.0 - lateral / OVERHEAD_SPAN, 0.0), 0.0)
+	return up * VERTICAL_REACH_RATIO
 
 
 ## Where and when the ball would cross the plane of this keeper's goal line, if
