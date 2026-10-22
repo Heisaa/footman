@@ -1527,7 +1527,11 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	var station_take := 0.0
 	var contest := _point_time >= 0.0 and _receiver != null
 	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed)
-	for k in LANE_STATIONS:
+	var priced := LANE_STATIONS
+	if not contest and lane_drift and not lane_unseen:
+		best = _best_lead(ctx, passer, o, at, reaction, drift, shift)
+		priced = 0
+	for k in priced:
 		var point := _road_point[k]
 		var ball_time := _road_time[k]
 		var lead := ball_time - station_reach(ctx, passer, o, at, point, _road_y[k], reaction, drift)
@@ -1586,6 +1590,7 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 	_road_time.resize(LANE_STATIONS)
 	_road_y.resize(LANE_STATIONS)
 	_road_his.resize(LANE_STATIONS)
+	_road_bound.resize(LANE_STATIONS)
 	for k in LANE_STATIONS:
 		var along := lerpf(0.5, journey, (float(k) + 0.5) / float(LANE_STATIONS))
 		var u := along / length
@@ -1607,6 +1612,64 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 	_road_end_time = ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else 1.0
 	_road_end_y = ctx.ballistics.ground_height_at(speed, length, ctx.env, bow != 0.0) \
 		if SimChase.one_reach and speed > 0.0 else SimConsts.BALL_RADIUS
+
+
+## The largest of the stations' leads, as pricing all sixteen would find it,
+## from the few that can be it. Every station is first bounded from below on
+## what he pays to get there:
+##
+## - the run from the edge of his reach, no quicker than `arrive_time`'s own
+##   root (its Newton steps close on it from above), which is no quicker than
+##   at his top speed nor than at the acceleration he has off the mark held
+##   all the way (`1 - e^-x >= x - x^2/2` under the body's law), at the pace
+##   along the line he cannot exceed: his speed;
+## - the look, whole, when he has not seen the passer (`facing_cost`), and the
+##   getting up. The turn is left out; it only adds.
+##
+## The station with the best bound is priced, then only those whose bound
+## beats the best lead so far -- the maximum cannot come from one that does
+## not. If even the best bound leaves the margin under the cut-off it is
+## returned unpriced: `_cut_by_intercept` answers the same for it as for the
+## true lead. The answer is the full loop's to the bit.
+## Read only while the lane drifts and sees (`lane_drift`, not `lane_unseen`),
+## the switches the bound is written for.
+static func _best_lead(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, reaction: float,
+		drift: float, shift: float) -> float:
+	var vmax: float = maxf(o.max_speed(), 1.0)
+	var a0: float = maxf(o.max_accel(), 0.5)
+	var pace: float = minf(SimConsts.horizontal_length(o.vel), o.max_speed())
+	# The acceleration off the mark at that pace, as `arrive_time`'s law has it.
+	var lift: float = maxf(vmax - pace, 0.0) * a0 / vmax
+	var paid := drift + float(o.recovery_ticks) * SimConsts.DT - BOUND_SLACK
+	var face := SimConsts.horizontal(o.heading_dir())
+	if face.length_squared() >= 1e-6 and not SimPerception.saw_recently(ctx, o, passer):
+		paid += SimValueField.reaction_of(o)
+	var top := 0
+	for k in LANE_STATIONS:
+		var run: float = maxf(SimConsts.horizontal_length(at - _road_point[k]) - SimConsts.CONTROL_RANGE
+			- BOUND_STEP, 0.0)
+		var least := run / vmax
+		if lift > 0.0 and run > 0.0:
+			least = maxf(least, 2.0 * run / (pace + sqrt(pace * pace + 2.0 * lift * run)))
+		_road_bound[k] = _road_time[k] - paid - least
+		if _road_bound[k] > _road_bound[top]:
+			top = k
+	if _road_bound[top] + shift <= -0.9:
+		return _road_bound[top]
+	var best := _road_time[top] - station_reach(ctx, passer, o, at, _road_point[top], _road_y[top], reaction, drift)
+	for k in LANE_STATIONS:
+		if k != top and _road_bound[k] > best:
+			best = maxf(best, _road_time[k] - station_reach(ctx, passer, o, at, _road_point[k], _road_y[k],
+				reaction, drift))
+	return best
+
+
+## Each station's bound on the lead, `_best_lead`'s scratch.
+static var _road_bound := PackedFloat64Array()
+## `_arrive_on_the_move` calls a step under this nothing, so the bound does too.
+const BOUND_STEP := 0.05
+## Seconds of room for single-precision rounding in the positions.
+const BOUND_SLACK := 1e-3
 
 
 ## How long a man standing at `at` takes to get to the ball at `point`, `ball_y`

@@ -111,10 +111,13 @@ three, most of them the strike solver taking the boot to the ball.
   white.
 - Crease shading's frame cost is unmeasured: `./run.sh perf --profile`, switch
   `SimCharacterBuilder.add_crease_shading`.
-- A decision costs 41 ms at the median and up to 87 ms (seed 1, ten minutes,
-  `tools/_tick_cost_probe.gd`); every other tick is under 4.4 ms at p99. Most
-  of a decision is the lane (`SimPassModel.lane_survival`: 16 stations x 11
-  opponents x 3 struck lines per pass priced) and `SimDecision._file_develop`.
+- A decision costs 30 ms at the median and up to 62 ms (seed 1, ten minutes,
+  `tools/_tick_cost_probe.gd`; `tools/_decision_bench.gd` times the
+  generation alone, 28 ms mean); every other tick is under 4.6 ms at p99.
+  About 60% of a decision is still the lane (`SimPassModel.lane_survival`, 11
+  opponents x 3 struck lines per pass priced), spread thin over the work done
+  per opponent; `_best_lead` already prices only the stations that can
+  matter.
   Watching in the 3D view, scenarios and the study included, runs the sim on
   its own thread a second ahead of the picture (`MatchFeed`), so a decision no
   longer drops a frame: seed 1,
