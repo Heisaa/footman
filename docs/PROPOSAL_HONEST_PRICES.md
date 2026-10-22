@@ -166,6 +166,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in
    `cross-pullback`. Then delete the appetite. Done when the shot rows price
    what they score and the one-on-ones and the cut-back look like football.
+
+   Where it stands. On: `keeper_moves`, `shot_restart` and `appetite_off`.
+   With the keeper holding his near post, `cross-pullback` no longer shoots
+   into the bodies (blocked 41-53% -> 13%) and pulls it back; the attack
+   drill's rows price within about 0.05 of what they score, but
+   `1v1-chased` and `through-ball` score 0.12 more than priced and
+   `cross-pullback` and `block` less. Off: `shot_when_met` -- on, the
+   cut-back in `cross-byline` is never played (85% -> 15%), the receiver's
+   shot priced on arrival losing to the carry; that price is the next
+   part. The appetite's code is still there, switched off.
 3. **The ball worth what it makes.** Replace the flat `POSSESSION_VALUE x
    value_scale x tilt` with the measured worth of having the ball at a point
    (`measured_worth`, refit after step 2 because it is measured off the

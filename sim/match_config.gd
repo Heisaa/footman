@@ -186,8 +186,8 @@ func shot_appetite(distance: float = NAN) -> float:
 ## `expected_goals` under-priced; priced off the act
 ## (`SimShotOptions.shot_from_act`) the same shot already reads what the fit's
 ## straighter strike and weaker keeper make of it, and the appetite counts it
-## twice. False is the football.
-static var appetite_off := false
+## twice. On since 2026-10-22; false is the appetite.
+static var appetite_off := true
 
 
 func shot_appetite_at(quality: float, distance: float = NAN) -> float:

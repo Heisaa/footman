@@ -336,8 +336,8 @@ static var shot_from_act := true
 ## he will be by then (`SimKeeper.priced_stand`). Off, he is where he stands at
 ## the decision, so a carry around him or a ball across him reads him beaten
 ## for certain: in `1v1-clear` a 1.7 m carry from a 0.37 shot was credited
-## the cap, 0.92, and won.
-static var keeper_moves := false
+## the cap, 0.92, and won. On since 2026-10-22; false is where he stands.
+static var keeper_moves := true
 ## Experiment switch: the bend in a shot priced on the bodies its path clears
 ## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
 ## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:

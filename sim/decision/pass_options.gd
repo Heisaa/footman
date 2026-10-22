@@ -96,7 +96,9 @@ const SQUARE_CONVERT := 0.6
 ## across the face reads the open goal it will not find (the cap, 0.92) and a
 ## square ball priced 0.15 to arrive took the whole softmax in the `block` row.
 ## On, it is priced after the wind-up and the flight, as the carry toward a
-## shot is (`SimCarryOptions.carry_shot_gain`).
+## shot is (`SimCarryOptions.carry_shot_gain`). Off for now: on, the
+## cut-back in `cross-byline` is never played (85% -> 15% of trials), the
+## receiver's shot priced on arrival losing to the carry.
 static var shot_when_met := false
 
 

@@ -349,8 +349,8 @@ static var hold_keeps := false
 ## countered, up to 2.5 and 2.0: a 29 m shot priced 0.17 was charged 0.155
 ## for missing, three times their ball at a goal kick, and lost to holding it
 ## (`1v1-chased`). On, it is their ball at the restart: a goal kick or the
-## keeper's, with time for the side to recover.
-static var shot_restart := false
+## keeper's, with time for the side to recover. On since 2026-10-22.
+static var shot_restart := true
 ## Experiment switch: a carry's onward loss is the man on him taking it at his
 ## next decision, where the carry leaves him (`_carry_onward`), not the
 ## receiver's clock and outlet `onward_loss` reads for everyone else. In
