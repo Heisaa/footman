@@ -297,10 +297,11 @@ pieces were written earlier than §10 places them, because the match loop cannot
 without them. The *validation* order was kept.
 
 **The compressed match is fitted to a scoreline; the real-time match is not.**
-Owner's call, taken against the default ordering in `CLAUDE.md` and with the
-arithmetic in front of them: a nine-minute match holds 540 seconds of football, so
-a steady scoreline needs about 27 goals per ninety of play. Nothing that reads as
-football produces that. So the compression carries the fit —
+Owner's call, taken against the default ordering in `CLAUDE.md`: a match is nine
+minutes of football, 540 seconds, and always will be, and it averages about 3.5
+goals, 1.5-2 a side — fun, aggressive football. It is a game of its own that reads
+as football, not ninety minutes compressed, so it is not measured against football
+per ninety (`docs/THE_FORMAT.md`). So the compression carries the fit —
 `SimMatchConfig.urgency` and the five constants that read it tune the *format*,
 not the football, and they are no-ops at `clock_rate` 1. What it costs, stated
 plainly: the compressed match converts about a quarter of its shots and puts four

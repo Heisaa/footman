@@ -2,8 +2,9 @@
 
 **Status: planned, 2026-10-22. A side mission beside `docs/BACKLOG.md`,
 *Management*.** Tests and benchmarks may get worse while it runs; every step is
-a commit on its own branch, and a step that leads nowhere is reverted. If it is
-kept, what is built moves to `PLAN.md` and this file goes.
+a commit on its own branch, `honest-prices`. If the whole mission leads
+nowhere, the branch is dropped. When it is built, it moves to `PLAN.md` and
+this file goes.
 
 The man on the ball chooses by price. Where a price is wrong, the engine has
 grown a multiplier to make the outcome come out right, and the multiplier is
@@ -19,8 +20,8 @@ played, by the models that resolve its act.** A prior belongs to a plan
 that exists to make the outcome come out right without a model behind it is
 the thing being removed.
 
-The format is real: a nine-minute match needs about 27 goals per ninety of
-play (`DECISIONS.md`, sixth amendment and *the compressed match is fitted to a
+The format is real: a match is nine minutes and averages about 3.5 goals
+(`docs/THE_FORMAT.md`; `DECISIONS.md`, *the compressed match is fitted to a
 scoreline*). The fit stays, but it changes what the act does (the strike, the
 keeper), which every price then reads. It never changes the price on top of the
 act. Prices already read the act's fit (`SimShotOptions.shot_from_act`), so a
@@ -60,21 +61,25 @@ the `_attack.gd` drills (`docs/BACKLOG.md`, Management 3, *Penetration*).
    target at 0.98-1.00, so finishing has almost nothing left to decide there.
    Not yet measured by attribute.
 5. **The format's weaker keeper** (`KEEPER_SAVE_URGENT`, `KEEPER_REACH_URGENT`,
-   about x0.8 and x0.83). Keeper quality has less room to show. The keeper
-   model itself is not to be tuned or priced against yet (owner); this item is
-   only where the format sits.
+   about x0.8 and x0.83). Keeper quality has less room to show. Under
+   it, the keeper himself is the earliest model in the engine, and every
+   shot's price reads him (`SimKeeper.beaten_chance`, `priced_stand`): an
+   honest price for a wrong keeper is still a wrong price. Step 1 makes him a
+   model worth pricing against before the shot is priced on him.
 6. **Flat penalties for prices that flatter themselves**: `THROUGH_BALL_BIAS`
    0.55, `LOFTED_BIAS` 0.3-0.6, `SQUARE_CONVERT` 0.6, `CARRY_SHOT_CONVERT` 0.9,
    the hold and take-down priors. Each stands in for a part of the act the price
    does not model, the same for a good passer and a bad one. Most flip few
    picks now; each is audited, not assumed.
 
-Skill already shows, but in the wrong places. A 1.0 side beat a 0.6 side 131
-goals to 16 over thirty matches (`_goal_story_probe.gd`), against `PLAN.md`
-§11.3's "a stronger squad must beat a weaker one roughly 60-70% of the time,
-not 95%", and that quality "shows in ball control, not in chance creation"
-(`docs/STATUS.md`). The aim is not more skill. It is each attribute deciding its
-own act, and tactics deciding which acts get played.
+Skill already shows, but in the wrong places. A 1.0 side beat a 0.6 side 123
+goals to 20 over thirty matches (`_goal_story_probe.gd`, the baseline), and
+quality "shows in ball control, not in chance creation" (`docs/STATUS.md`).
+`PLAN.md` §11.3's 60-70% for a stronger squad is not a requirement here (owner):
+once the football is good, the game's range of squad quality is set to give
+the spread wanted, and no side in the real game will be 1.0. The aim is not
+more or less skill. It is each attribute deciding its own act, and tactics
+deciding which acts get played.
 
 ## How we know it worked
 
@@ -90,12 +95,13 @@ the step 0 commit.
 - **Skill.** For each attribute, a drill holding everything else fixed and
   changing it alone (finishing in `_long_shot_drill.gd` and the `_attack.gd`
   rows, passing and vision in `_lane_drill.gd`, first touch in `_keepball.gd`):
-  the act it names moves visibly. The quality ladder (1.0 v 0.6) heads toward
-  60-70% won, not away from it.
+  the act it names moves visibly; the keeper's (reflexes, handling, agility,
+  positioning, command) in the one-on-one and shot rows of `_attack.gd` and
+  in `_long_shot_drill.gd`. The quality ladder (1.0 v 0.6) is read, not held.
 - **Prices.** In every drill, price against outcome by row (`_attack.gd` prints
   both): no row priced far from what it scores.
 - **The format.** Goals a match are read, not held. They are refit once, in
-  step 5.
+  step 6.
 - **The eye.** Reels of the moments each step changes (`clips-as-moment-reels`):
   one-on-ones, cut-backs, the press against the block.
 
@@ -109,38 +115,48 @@ makes the football worse to the eye is reverted, whatever its numbers.
    `shot_restart`, `shot_when_met`, `tools/_box_chain_probe.gd`), branch, and
    save every instrument above as the baseline (`scenario --checks --save`, the
    ablation tables, the drill rows, the fingerprint probe).
-1. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
+1. **The keeper, a model worth pricing against.** First find what is wrong,
+   by eye and in drills, not by goals: reels of his saves, dives and
+   positions in the one-on-ones, the long shot and the cut-back, at
+   `clock_rate` 10 with the format's fit off (`--urgency 0`) so the keeper
+   seen is the model, not the fit. Then fix the act part by part (where he
+   stands, when he sets, how far he reaches, what he holds), each part read
+   by the attribute that should own it. Then make the price's keeper the
+   act's: `priced_stand` is where he gets to, `beaten_chance` is what he
+   keeps out, checked against the drill shot by shot. Done when a 1.0 keeper
+   and a 0.6 keeper visibly differ, and the price's keeper beats what the
+   act's does. The format's fit on him stays until step 6.
+2. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
    `shot_restart`. Fix the price of a shot against the bodies from the angle
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in
    `cross-pullback`. Then delete the appetite. Done when the shot rows price
    what they score and the one-on-ones and the cut-back look like football.
-2. **The ball worth what it makes.** Replace the flat `POSSESSION_VALUE x
+3. **The ball worth what it makes.** Replace the flat `POSSESSION_VALUE x
    value_scale x tilt` with the measured worth of having the ball at a point
-   (`measured_worth`, refit after step 1 because it is measured off the
+   (`measured_worth`, refit after step 2 because it is measured off the
    engine's own shots), in the same currency as the shot. Then put the plan's
    levers where they can act on it: retention and tempo on the kept ball's
    worth and its discount, risk on the loss, territory on the curve itself,
    not only on the positional part. Done when the ablation and fingerprint
    readings above move.
-3. **Priors that stand in for a price.** One at a time, each in item 3 and 6:
+4. **Priors that stand in for a price.** One at a time, each in item 3 and 6:
    name the part of the act it stands in for, price that part, delete the
    prior, or move it to the plan or an attribute (the length prior becomes the
    plan's length and the passer's range). Done when each is gone or has a
    stated owner.
-4. **Each attribute decides its act.** The per-attribute drills above. Where an
+5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
    attribute moves its act.
-5. **Refit the format, once.** Goals a match back in the band with the fewest
+6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.
-6. **Confirm in matches.** `branch`, the quality ladder, the season loop, the
+   `docs/THE_FORMAT.md` is the reference: real football's chain to a goal,
+   the engine's, and a sketch of the format's.
+7. **Confirm in matches.** `branch`, the quality ladder, the season loop, the
    owner's eye.
 
 ## Open for the owner
 
-1. Is `PLAN.md` §11.3's 60-70% still the target for a stronger squad? The
-   1.0 v 0.6 pairing is at about 90% of goals now.
-2. Step 5: which knobs may carry the format: keeper reach, the strike, the
-   match length, or something else.
-3. The keeper stays out of scope except where step 1 prices him where he will
-   be. Confirm.
+1. Step 6: which knobs may carry the format. The match length is fixed.
+   `docs/THE_FORMAT.md` argues for knobs on how many chances a match holds,
+   not on how a chance behaves (the strike, the keeper), where skill shows.
