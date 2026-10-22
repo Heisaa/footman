@@ -187,7 +187,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    ball to feet the lane still runs to the aimed point, past him, and reads
    0.04-0.18. The honest price stops the lane where the receiver meets the
    ball, which the pass model's notes record made ordinary passes worse
-   when tried for every ball to feet; it wants its own drill. Every shot not yet chosen -- the ball
+   when tried for every ball to feet; it wants its own drill. Tried for the
+   cut-back alone (its success priced as a ball to feet up to where he meets
+   it, `SimPassModel.meeting`): `cross-byline` cut it back in 98% of trials
+   with `shot_when_met` on, but the shot was still priced from the aimed
+   point while struck from the meeting, 3 m further out (`cross-pullback`
+   goals 22% -> 12%), and `shot_when_met` alone still lost `cross-pullback`'s
+   pull-back (100% -> 60%). The meeting has to run through the whole
+   cut-back -- its success, its shot, its point -- not one part of it. Every shot not yet chosen -- the ball
    into the box, the carry toward a shot, the shot once he has turned -- is
    read at the best corner; read at the middle in some places and the
    corner in others, goals a side fell 1.8 -> 1.0 (five matches), 2.5 with
