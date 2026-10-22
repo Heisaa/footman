@@ -30,6 +30,7 @@ const CASES := [
 	"res://tests/test_touch.gd",
 	"res://tests/test_match.gd",
 	"res://tests/test_determinism.gd",
+	"res://tests/test_clone.gd",
 	"res://tests/test_golden.gd",
 	"res://tests/test_tactics.gd",
 	"res://tests/test_patterns.gd",

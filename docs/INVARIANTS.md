@@ -57,7 +57,10 @@ call, a cache of a pure function, or an instrument's switch; the two
 instruments that keep counts of their own, `SimAblation` and `SimChoices`, are
 reset from `SimMatch.setup`, where a new match is a *fact*, never on
 `ctx.tick_index == 0` from inside the layer — a layer that only runs in play
-never sees tick 0. Determinism is what this protects.
+never sees tick 0. Determinism is what this protects, and so does `SimClone`:
+a match is copied by copying what it reaches, so a static is outside the copy.
+`test_clone` plays a clone and its original on and compares their whole state
+to the bit.
 
 **The anti-swarm guard lives in `SimChase.assign_chasers`** and nowhere else.
 Only an explicitly chosen handful of players per team may move toward the ball.
