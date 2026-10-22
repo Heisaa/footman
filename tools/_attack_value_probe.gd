@@ -71,7 +71,7 @@ func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
 		var end: Vector3 = c.get("end", ctx.ball.pos)
 		rows.append({"seed": seed_value, "tick": ctx.tick_index, "team": team,
 			"q": home if team == 0 else away, "poss": ctx.possession_id,
-			"x": ctx.ball.pos.x * dir, "line": _line(ctx, SimConsts.other_team(team)),
+			"x": ctx.ball.pos.x * dir, "z": absf(ctx.ball.pos.z), "line": _line(ctx, SimConsts.other_team(team)),
 			"own": _line(ctx, team),
 			"press": o.dist_to(ctx.ball.pos) if o != null else 99.0,
 			"back": (ctx.ball.pos.x - end.x) * dir,

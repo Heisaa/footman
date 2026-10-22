@@ -188,6 +188,35 @@ static func worth_at(x: float) -> float:
 	return WORTH_FLOOR + WORTH_RISE * exp(minf(x, WORTH_TOP) / WORTH_FOLD)
 
 
+## Experiment switch, with `measured`: near their goal the worth is read off
+## the angle the posts make from the ball as well as how far up it is
+## (`worth_of`), measured again by width (`tools/_attack_value_probe.gd`, ten
+## matches): inside the box's depth 0.47 in the middle, 0.44 at 8-18 m out,
+## 0.14 wide of the box; at 30-40 m up 0.28, 0.28 and 0.22. Off, the byline
+## was worth what the penalty spot is (0.26), and the winger held the ball
+## there rather than cut it back. On since 2026-10-22; false is depth alone.
+static var by_angle := true
+## Up to `ANGLE_FROM` metres past halfway the depth curve; from there the
+## better of it and `ANGLE_FLOOR` + `ANGLE_GAIN` x the posts' angle (radians)
+## to `ANGLE_POW`.
+const ANGLE_FROM := 15.0
+const ANGLE_FLOOR := 0.07
+const ANGLE_GAIN := 0.55
+const ANGLE_POW := 1.3
+
+
+## The worth of the ball at `point` for `team`, in goals.
+static func worth_of(ctx: SimContext, team: int, point: Vector3) -> float:
+	var x := point.x * ctx.pitch.attack_dir(team)
+	if not by_angle:
+		return worth_at(x)
+	var goal := ctx.pitch.target_goal(team)
+	var dx: float = maxf(absf(goal.x - point.x), 0.4)
+	var half := ctx.pitch.goal_half_width
+	var theta: float = absf(atan2(half - point.z, dx) - atan2(-half - point.z, dx))
+	return maxf(worth_at(minf(x, ANGLE_FROM)), ANGLE_FLOOR + ANGLE_GAIN * pow(theta, ANGLE_POW))
+
+
 ## How far up the pitch a possession is worth more than at the back, for the
 ## match being played. See `TERRITORY` and `SimMatchConfig.urgency`.
 static func territory(ctx: SimContext) -> float:
@@ -209,7 +238,7 @@ static func possession_value(ctx: SimContext, team: int, point: Vector3, ablate:
 			return mid
 		if ablate == SimAblation.T_TERRITORY_WEIGHT:
 			weight = 1.0
-		return maxf(mid + (worth_at(point.x * ctx.pitch.attack_dir(team)) - mid) * weight, 0.0)
+		return maxf(mid + (worth_of(ctx, team, point) - mid) * weight, 0.0)
 	var progress: float = clampf(
 		point.x * ctx.pitch.attack_dir(team) / ctx.pitch.half_length, -1.0, 1.0)
 	var tilt := 0.0 if ablate == SimAblation.T_TERRITORY else territory(ctx)
