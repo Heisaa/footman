@@ -66,6 +66,8 @@ static func step(m: SimMatch, opts: SimRunner.Options) -> void:
 
 
 static func save(m: SimMatch, opts: SimRunner.Options) -> void:
+	if not enabled:
+		return
 	var dir := _dir(opts)
 	var path := "%s/t%d.bin" % [dir, m.ctx.tick_index]
 	if FileAccess.file_exists(path):

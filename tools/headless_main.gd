@@ -309,15 +309,25 @@ func _read_run(path: String) -> Dictionary:
 ## decisions; a minute of it is the waterfall this tool exists to avoid.
 func _cmd_replay(flags: Dictionary) -> void:
 	var tick := int(flags.get("tick", "-1"))
+	# A bookmark's own match: every option and switch it was marked under.
+	var mark := ToolBookmark.read(str(flags.get("from-bookmark", ""))) if flags.has("from-bookmark") else {}
+	if flags.has("from-bookmark") and mark.is_empty():
+		printerr("no bookmark data for %s (marked before bookmarks carried it?)" % flags["from-bookmark"])
+		return
+	if not mark.is_empty():
+		tick = int(mark["tick"])
+		ToolBookmark.apply_switches(mark)
 	if tick < 0:
-		printerr("replay needs --tick T (the tick a bookmark marked); --around S sets the window")
+		printerr("replay needs --tick T (the tick a bookmark marked) or --from-bookmark NAME; --around S sets the window")
 		return
 	var around := float(flags.get("around", "6"))
 	var half := int(around * float(SimConsts.TICK_HZ))
 	var from_tick := maxi(tick - half, 0)
 	var to_tick := tick + half
 
-	var opts := _options(flags)
+	var opts := _options(flags) if mark.is_empty() else ToolBookmark.options(mark)
+	if str(mark.get("note", "")) != "":
+		print("marked: %s\n" % mark["note"])
 	# From the newest saved state before the window (`ToolCheckpoints`), and the
 	# sink on for the window alone: it keeps the last few hundred decisions, and
 	# nothing before the window is printed.

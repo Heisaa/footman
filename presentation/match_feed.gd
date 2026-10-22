@@ -26,6 +26,10 @@ var _match: SimMatch
 var tap: MatchDebugTap = null
 ## Told what each tick cost, or null. Set only while the thread is stopped.
 var perf: MatchPerf = null
+## What the match was built from, to save its state under every
+## `ToolCheckpoints.EVERY` ticks as it plays, or null. So a moment marked while
+## watching has a saved state within half a minute before it.
+var opts: SimRunner.Options = null
 var _ring: Array[SimSnapshot] = []
 ## The tap's frame for each slot, or null.
 var _frames: Array[MatchDebugFrame] = []
@@ -156,6 +160,8 @@ func _run() -> void:
 			perf.note_tick(Time.get_ticks_usec() - t)
 		_match.write_snapshot(_ring[_head])
 		_frames[_head] = tap.take(_match.ctx) if tap != null else null
+		if opts != null and _match.ctx.tick_index % ToolCheckpoints.EVERY == 0:
+			ToolCheckpoints.save(_match, opts)
 		_head = (_head + 1) % CAPACITY
 		_mutex.lock()
 		_count += 1

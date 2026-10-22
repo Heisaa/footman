@@ -72,9 +72,18 @@ func _initialize() -> void:
 			"--every": _every = float(v); i += 1
 			"--continuations": _continuations = int(v); _continuations_given = true; i += 1
 			"--at":
-				for pair in v.split(",", false):
-					var st := pair.split(":")
-					_at.append([int(st[0]), int(st[1])])
+				# `seed:tick`, or a bookmark's name: its seed, tick, options
+				# and switches.
+				for pick in v.split(",", false):
+					if pick.contains(":"):
+						var st := pick.split(":")
+						_at.append([int(st[0]), int(st[1]), null, ""])
+						continue
+					var b := ToolBookmark.read(pick)
+					if b.is_empty():
+						push_error("branch: no bookmark data for %s" % pick)
+						continue
+					_at.append([int(b["seed"]), int(b["tick"]), ToolBookmark.options(b), str(b.get("exp", ""))])
 				i += 1
 			"--home": _home = float(v); i += 1
 			"--away": _away = float(v); i += 1
@@ -92,7 +101,9 @@ func _initialize() -> void:
 		_continuations = 20
 	if _prepare:
 		for pick in _at:
-			ToolCheckpoints.reach(_options(pick[0]), pick[1])
+			var undo := ToolExperiments.flip(pick[3])
+			ToolCheckpoints.reach(_pick_options(pick), pick[1])
+			ToolExperiments.flip(undo)
 	elif not aggregate.is_empty():
 		_aggregate(aggregate)
 	else:
@@ -109,15 +120,18 @@ func _work() -> void:
 		return
 	var file := FileAccess.open(_out, FileAccess.WRITE) if _out != "" else null
 	if not _at.is_empty():
-		var undo := ToolExperiments.flip(_a)
 		for pick in _at:
-			var m := ToolCheckpoints.reach(_options(pick[0]), pick[1])
+			# A bookmark's switches are its match; A and B are set on top.
+			var undo_mark := ToolExperiments.flip(pick[3])
+			var undo := ToolExperiments.flip(_a)
+			var m := ToolCheckpoints.reach(_pick_options(pick), pick[1])
 			if m.ctx.possession_team < 0:
-				print("branch: nobody has the ball at %d:%d; taken for the side that touched it last" % pick)
+				print("branch: nobody has the ball at %d:%d; taken for the side that touched it last" % [pick[0], pick[1]])
 			var row := _branch(m, pick[0], undo)
 			if file != null:
 				file.store_line(JSON.stringify(row))
-		ToolExperiments.flip(undo)
+			ToolExperiments.flip(undo)
+			ToolExperiments.flip(undo_mark)
 		if file != null:
 			file.close()
 		return
@@ -151,6 +165,10 @@ func _work() -> void:
 		ToolExperiments.flip(undo_a)
 	if file != null:
 		file.close()
+
+
+func _pick_options(pick: Array) -> SimRunner.Options:
+	return pick[2] if pick[2] != null else _options(pick[0])
 
 
 func _options(seed_value: int) -> SimRunner.Options:

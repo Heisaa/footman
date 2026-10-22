@@ -385,8 +385,12 @@ pitch, except the keepers. `counter-press` starts with the ball theirs
 `./run.sh view3d --debug`, or `F1` in any match. One subject, the man on the
 ball: his choice, what it beat, the three numbers in each score, and his last
 eight decisions. Layers `1`-`8`: options, pressure, runs, chasing, value,
-belief, trails, names. `M` writes a bookmark (`bookmarks/seedN-tT.md`) with the
-command that reproduces it. `,` `.` step; `<` `>` jump half a second; `enter`
+belief, trails, names. `M` pauses and asks what looked wrong; enter writes a
+bookmark (`bookmarks/seedN-tT.md`, the note at the top) with the command that
+reproduces it, and a `.json` beside it with everything the match was built
+from and the switches moved (`ToolBookmark`), so `replay --from-bookmark
+NAME`, `branch --at NAME` and `view3d --from-bookmark NAME` reopen that match
+exactly. Escape writes nothing. `,` `.` step; `<` `>` jump half a second; `enter`
 plays on; `N` next match; `R` again.
 
 It sees nothing off-ball, and `--debug` drops to real time because the compressed

@@ -327,6 +327,11 @@ var _scrubbing := false
 var _live_prev := SimSnapshot.new()
 var _live_curr := SimSnapshot.new()
 var _bookmark_pending := false
+## M asks what looked wrong before it writes: the prompt, the words, and
+## whether the match was paused before it asked.
+var _note_edit: LineEdit = null
+var _bookmark_note := ""
+var _note_was_paused := false
 ## Seconds to run before marking the moment without anyone pressing `M`. For
 ## checking the file the key writes, and for marking a moment from a script.
 var _bookmark_after := -1.0
@@ -668,6 +673,9 @@ func _start_match(seed_value: int) -> void:
 	_match = SimRunner.build(opts)
 	_feed = MatchFeed.new(_match)
 	_feed.perf = _perf
+	_feed.opts = opts
+	# Names its saved states here rather than first on the match's thread.
+	ToolCheckpoints.nearest(opts, 0)
 	_env = _match.ctx.env
 	_match.write_snapshot(_curr)
 	_prev.copy_from(_curr)
@@ -2274,12 +2282,64 @@ func _maybe_bookmark() -> void:
 	if file == null:
 		printerr("could not write a bookmark into %s" % ProjectSettings.globalize_path(folder))
 		return
-	file.store_string(_bookmark_text(_shown_frame()))
+	var frame := _shown_frame()
+	file.store_string(_bookmark_text(frame))
 	file.close()
+	# The same moment as data (`ToolBookmark`): everything the match was built
+	# from, so whatever reopens it reopens this match, and the note.
+	var data := {
+		"seed": match_seed, "tick": _curr.tick, "clock": _curr.clock,
+		"score": [_curr.score[0], _curr.score[1]], "note": _bookmark_note,
+		"options": ToolBookmark.options_data(_match_opts, _home_plan, _away_plan),
+		"exp": ToolExperiments.changed(),
+		"possession_team": frame.possession_team,
+		"ball": [_curr.ball_pos.x, _curr.ball_pos.y, _curr.ball_pos.z],
+		"replay": _replay_command(_curr.tick),
+	}
+	var json := FileAccess.open("%s/%s.json" % [folder, stem], FileAccess.WRITE)
+	if json != null:
+		json.store_string(JSON.stringify(data, "  "))
+		json.close()
+	_bookmark_note = ""
 	print("bookmark: %s" % ProjectSettings.globalize_path("%s/%s.md" % [folder, stem]))
 	print("  %s" % _replay_command(_curr.tick))
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, stem])
+
+
+## M: the match paused, and a line to say what looked wrong. Enter writes the
+## bookmark with it (empty is fine); escape writes nothing.
+func _ask_note() -> void:
+	if _note_edit == null:
+		_note_edit = LineEdit.new()
+		_note_edit.placeholder_text = "what looked wrong?   enter marks it, escape does not"
+		_note_edit.custom_minimum_size = Vector2(640.0, 36.0)
+		_note_edit.add_theme_font_size_override("font_size", 18)
+		_note_edit.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_note_edit.position.y -= 90.0
+		_note_edit.text_submitted.connect(_note_done)
+		_note_edit.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+				_note_edit.accept_event()
+				_close_note())
+		_overlay.get_parent().add_child(_note_edit)
+	_note_was_paused = _paused
+	_paused = true
+	_note_edit.text = ""
+	_note_edit.show()
+	_note_edit.grab_focus()
+
+
+func _note_done(text: String) -> void:
+	_bookmark_note = text.strip_edges()
+	_close_note()
+	_bookmark_pending = true
+
+
+func _close_note() -> void:
+	_note_edit.release_focus()
+	_note_edit.hide()
+	_paused = _note_was_paused
 
 
 ## The marked moment as words. Written from the frame rather than the context,
@@ -2295,6 +2355,9 @@ func _bookmark_text(frame: MatchDebugFrame) -> String:
 		ctx.teams[0].short_name, _curr.score[0], _curr.score[1], ctx.teams[1].short_name,
 	])
 	out.append("")
+	if _bookmark_note != "":
+		out.append("> %s" % _bookmark_note)
+		out.append("")
 	out.append("    %s" % _replay_command(tick))
 	out.append("")
 	out.append("%s, phase %s, ball %.1f m/s at (%.1f, %.1f)" % [
@@ -2361,6 +2424,28 @@ func _load_bookmark(arg: String) -> void:
 	_mark_tick = int(found.get_string(2))
 	_debug = true
 
+	# Marked with its `.json`, the match is rebuilt from all of what built it.
+	var b := ToolBookmark.read(path)
+	if not b.is_empty():
+		var o: Dictionary = b.get("options", {})
+		clock_rate = float(o.get("clock_rate", clock_rate))
+		_clock_rate_given = true
+		pitch_scale = float(o.get("pitch_scale", pitch_scale))
+		small_sided = bool(o.get("small_sided", small_sided))
+		minutes = float(o.get("minutes", minutes))
+		world_seed = int(o.get("world_seed", world_seed))
+		home_club = int(o.get("home_club", home_club))
+		away_club = int(o.get("away_club", away_club))
+		_pin_quality(float(o.get("home_quality", 0.6)), float(o.get("away_quality", 0.6)))
+		_home_plan = str(o.get("home_plan", ""))
+		_away_plan = str(o.get("away_plan", ""))
+		if str(o.get("scenario", "")) != "":
+			_scenario = SimScenarios.by_name(o["scenario"])
+		ToolBookmark.apply_switches(b)
+		if str(b.get("note", "")) != "":
+			print("marked: %s" % b["note"])
+		return
+
 	if not FileAccess.file_exists(path):
 		printerr("no bookmark at %s — replaying the seed with this view's own settings, "
 			% ProjectSettings.globalize_path(path)
@@ -2398,6 +2483,7 @@ func _jump_toward(tick: int) -> void:
 	_match = ToolCheckpoints.read(_match_opts, at)
 	_feed = MatchFeed.new(_match)
 	_feed.perf = _perf
+	_feed.opts = _match_opts
 	if _tap != null:
 		_attach_tap()
 	_match.write_snapshot(_curr)
@@ -2462,6 +2548,8 @@ func _replay_command(tick: int) -> String:
 		extra += " --world %d --home-club %d --away-club %d" % [world_seed, home_club, away_club]
 	if minutes != 90.0:
 		extra += " --minutes %s" % minutes
+	if ToolExperiments.changed() != "":
+		extra += " --exp %s" % ToolExperiments.changed()
 	return "./run.sh replay --seed %d --tick %d --around 6%s" % [match_seed, tick, extra]
 
 
@@ -6199,6 +6287,9 @@ func _apply_camera() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# The note being typed has the keys.
+	if _note_edit != null and _note_edit.visible:
+		return
 	if _debug and event is InputEventMouseButton:
 		var click := event as InputEventMouseButton
 		if click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
@@ -6306,7 +6397,7 @@ func _debug_key(key: InputEventKey) -> bool:
 		KEY_ENTER, KEY_KP_ENTER:
 			_play_from_here()
 		KEY_M:
-			_bookmark_pending = true
+			_ask_note()
 		KEY_TAB:
 			_overlay.visible = not _overlay.visible
 		KEY_SPACE:
