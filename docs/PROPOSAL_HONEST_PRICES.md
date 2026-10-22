@@ -178,7 +178,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    read the cap, 0.92, at the decision; on, it is played in 40% of
    `cross-byline` trials rather than 85%, losing to keeping the ball, which
    the possession value overprices. It waits for step 3. The appetite's
-   code is still there, switched off. Every shot not yet chosen -- the ball
+   code is still there, switched off. Why the cut-back loses with
+   `shot_when_met` on, traced (`cross-byline`): its pass is priced at 0.27,
+   space 0.38-0.45, as a ball into space raced to its aimed point (39, 0),
+   where a midfielder standing 4 m off reaches it as soon as the receiver.
+   Struck, it reaches the receiver in 0.75 s, met at (42, 6) on its road,
+   and is almost never lost; the midfielder never moves. Priced instead as a
+   ball to feet the lane still runs to the aimed point, past him, and reads
+   0.04-0.18. The honest price stops the lane where the receiver meets the
+   ball, which the pass model's notes record made ordinary passes worse
+   when tried for every ball to feet; it wants its own drill. Every shot not yet chosen -- the ball
    into the box, the carry toward a shot, the shot once he has turned -- is
    read at the best corner; read at the middle in some places and the
    corner in others, goals a side fell 1.8 -> 1.0 (five matches), 2.5 with
