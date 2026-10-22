@@ -118,14 +118,15 @@ three, most of them the strike solver taking the boot to the ball.
   opponents x 3 struck lines per pass priced), spread thin over the work done
   per opponent; `_best_lead` already prices only the stations that can
   matter.
-  Watching in the 3D view, scenarios and the study included, runs the sim on
-  its own thread a second ahead of the picture (`MatchFeed`), so a decision no
-  longer drops a frame: seed 1,
-  30 s at 1x on the virtual display, the worst frame's stepping 3.1 ms against
-  95 ms on the main thread. At 8x the thread falls behind on average there and
-  the view waits on it (worst 168 ms against 303 ms). The debug overlay,
-  seeks and the pose audit still step the sim on the main thread, so they
-  still stutter; so does the 2D view.
+  Watching in the 3D view, the debug overlay, scenarios and the study
+  included, runs the sim on its own thread a second ahead of the picture
+  (`MatchFeed`); what the overlay reads is copied out beside each snapshot
+  (`MatchDebugTap`). A decision no longer drops a frame: seed 1, 30 s at 1x on
+  the virtual display, the worst frame's stepping 3.1 ms against 95 ms on the
+  main thread, 4.4 ms against 80 ms with the overlay on. At 8x the thread fell
+  behind on average there before decisions got cheaper (worst 168 ms against
+  303 ms). Seeks and the pose audit still step the sim on the main thread; so
+  does the 2D view.
 - The bend: keepers beaten by a ball bent away from them, a free kick dipped
   over the wall (`view3d --scenario fk-shot`), and whether a man reading a
   curling ball short looks like a misjudgement or a bug.

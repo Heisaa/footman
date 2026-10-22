@@ -59,6 +59,12 @@ var beliefs := PackedVector3Array()
 ## is on. Empty otherwise, and the layer draws nothing.
 var value_grid := PackedFloat32Array()
 
+## What the tick did as well as where it left things: the ticker's lines for
+## the events it logged (`tick`, `text`, `team`) and the decisions it took.
+## Filled by `MatchDebugTap`, not by `capture`.
+var lines: Array[Dictionary] = []
+var decisions: Array[Dictionary] = []
+
 
 func captured() -> bool:
 	return tick >= 0

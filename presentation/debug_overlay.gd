@@ -7,10 +7,10 @@ extends Control
 ## not a second diagnostics: `diagnose` says how often something happens over a
 ## match, this says what happened here, once.
 ##
-## Presentation. It reads the context and never writes to it. That is a widening
-## of the §2.3 rule — the 2D view already reads `ctx.value.debug_grid` — and it
-## is kept to this file and `MatchDebugWorld` so the boundary stays one place
-## wide.
+## Presentation. It reads copies taken after each tick (`MatchDebugTap`): the
+## frame, and the decisions and ticker lines gathered in `MatchDebugLog`. Of
+## the context it reads only what a match never changes, the names and the
+## shirts.
 ##
 ## The whole design problem is readability. Twenty-two players deciding about
 ## once a second is a waterfall nobody can read, so:
@@ -63,7 +63,6 @@ const MIN_REJECTED := 2
 ## multiples of the softmax's own spread. Anything outside this was never in
 ## contention — the softmax gave it a weight of zero — and printing it is noise.
 const SPREAD_GATE := 1.0
-const TICKER_LINES := 8
 ## Wall seconds a decision must be shown for before a newer one may replace it.
 ## At 8x, without this, the panel is a strobe.
 const LATCH_MIN := 0.35
@@ -88,17 +87,13 @@ var pinned := -1
 
 var _font: Font
 var _ctx: SimContext = null
+var _log: MatchDebugLog = null
 ## The moment being shown: live while the match is running, and a recorded one
 ## while the picture has been stepped back. Everything drawn here comes off it,
 ## so the panels describe the football on screen rather than the football now.
 var _frame: MatchDebugFrame = null
 var _stepped_back := false
-var _clock := 0.0
 var _last_tick := -1
-var _cursor := 0
-## Whether the ticker has skipped whatever was already in the log when it opened.
-var _primed := false
-var _ticker: Array[Dictionary] = []
 var _latched := {}
 var _latch_age := 0.0
 
@@ -109,19 +104,20 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-## Called once a frame by the view: the context, the live snapshot, and the
-## moment to describe. The two are the same thing until the picture is stepped
-## back, and then `live` is what the ticker keeps reading while `frame` is what
-## every panel is about.
-func show_state(ctx: SimContext, live: SimSnapshot, frame: MatchDebugFrame, delta: float) -> void:
+## Called once a frame by the view: the context, for names; the live snapshot;
+## the moment to describe; and what the picture has reached. The moment and the
+## snapshot are the same tick until the picture is stepped back, and then the
+## ticker carries on from the live one while `frame` is what every panel is
+## about.
+func show_state(ctx: SimContext, live: SimSnapshot, frame: MatchDebugFrame, log: MatchDebugLog,
+		delta: float) -> void:
 	if ctx != _ctx or live.tick < _last_tick:
 		_reset()
 	_ctx = ctx
+	_log = log
 	_frame = frame
 	_stepped_back = frame != null and frame.captured() and frame.tick < live.tick
-	_clock = live.clock
 	_last_tick = live.tick
-	_pump_events(ctx)
 	_advance_latch(delta)
 	queue_redraw()
 
@@ -133,48 +129,14 @@ func show_state(ctx: SimContext, live: SimSnapshot, frame: MatchDebugFrame, delt
 ## screen. The latch is a fix for an eye that arrives late at a match running at
 ## 8x, and there is no such thing to fix in a picture that is standing still.
 func latched() -> Dictionary:
-	return SimDebug.newest_at(_frame.tick) if _stepped_back else _latched
+	return _log.newest_at(_frame.tick) if _stepped_back else _latched
 
 
 func _reset() -> void:
-	_cursor = 0
-	_primed = false
-	_ticker.clear()
 	_latched = {}
 	_latch_age = 0.0
 	_stepped_back = false
 	pinned = -1
-
-
-## New telemetry since the last frame, filtered down to the handful of kinds a
-## live readout can carry. `SimDebug.event_text` owns which those are.
-func _pump_events(ctx: SimContext) -> void:
-	var events := ctx.telemetry.events
-	if _cursor > events.size():
-		_cursor = 0
-	# Opened mid-match — with F1, or on a bookmark that has just fast-forwarded —
-	# the log already holds an hour of football. A line is stamped with the clock
-	# it was read at, so pumping that backlog would print eighty events all
-	# claiming to have happened at once. The ticker starts here instead.
-	if not _primed:
-		_primed = true
-		_cursor = events.size()
-		return
-	while _cursor < events.size():
-		var e := events[_cursor]
-		_cursor += 1
-		var text := SimDebug.event_text(ctx, e)
-		if text == "":
-			continue
-		# The tick is what the line is stamped with for the step-back, and the clock
-		# is what it is printed with: a line read at 30x was read some way after it
-		# happened, and the clock it was read at is the one beside it on screen.
-		_ticker.append({
-			"clock": _clock, "tick": int(e.get("t", -1)), "text": text,
-			"team": int(e.get("team", -1)),
-		})
-		if _ticker.size() > TICKER_LINES:
-			_ticker.remove_at(0)
 
 
 ## Holds the last decision until a newer one has waited its turn. Which means the
@@ -182,7 +144,7 @@ func _pump_events(ctx: SimContext) -> void:
 ## is when the eye goes looking for it.
 func _advance_latch(delta: float) -> void:
 	_latch_age += delta
-	var newest := SimDebug.newest()
+	var newest := _log.newest()
 	if newest.is_empty():
 		return
 	if _latched.is_empty():
@@ -195,7 +157,7 @@ func _advance_latch(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _font == null or _ctx == null or _frame == null or not _frame.captured():
+	if _font == null or _ctx == null or _log == null or _frame == null or not _frame.captured():
 		return
 	var s := clampf(size.y / REFERENCE_HEIGHT, SCALE_MIN, SCALE_MAX)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
@@ -203,7 +165,7 @@ func _draw() -> void:
 	var subject := latched()
 	var below := _draw_decision(Vector2(MARGIN, TOP), subject, -1)
 	if pinned >= 0:
-		_draw_decision(Vector2(MARGIN, below + 8.0), SimDebug.last_for_at(pinned, _frame.tick), pinned)
+		_draw_decision(Vector2(MARGIN, below + 8.0), _log.last_for_at(pinned, _frame.tick), pinned)
 	_draw_recent(view, _draw_strip(view) + 8.0, subject)
 	_draw_ticker(view)
 	_draw_help(view)
@@ -386,7 +348,7 @@ func _draw_recent(view: Vector2, top: float, subject: Dictionary) -> void:
 	if subject.is_empty():
 		return
 	var rows: Array[Dictionary] = []
-	for rec in SimDebug.history_for(int(subject["id"])):
+	for rec in _log.history_for(int(subject["id"])):
 		# Stepped back, a decision he has not taken yet is not history.
 		if _stepped_back and int(rec["tick"]) > _frame.tick:
 			continue
@@ -441,7 +403,7 @@ func _draw_ticker(view: Vector2) -> void:
 	# happened yet in the picture. A goal listed under a still of the build-up to
 	# it is the worst version of the whole problem.
 	var shown: Array[Dictionary] = []
-	for line in _ticker:
+	for line in _log.ticker:
 		if _stepped_back and int(line["tick"]) > _frame.tick:
 			continue
 		shown.append(line)

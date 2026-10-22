@@ -139,6 +139,18 @@ static func history_for(id: int) -> Array:
 	return _by_player.get(id, [])
 
 
+## Every decision stored after `rec`, oldest first; all of them once `rec` has
+## rolled off. What `MatchDebugTap` copies out after each tick.
+static func after(rec: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var i := _recent.size() - 1
+	while i >= 0 and not is_same(_recent[i], rec):
+		i -= 1
+	for j in range(i + 1, _recent.size()):
+		out.append(_recent[j])
+	return out
+
+
 ## Every decision inside a tick window, oldest first.
 static func between(from_tick: int, to_tick: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

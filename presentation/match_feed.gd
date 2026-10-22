@@ -20,7 +20,12 @@ extends RefCounted
 const CAPACITY := SimConsts.TICK_HZ
 
 var _match: SimMatch
+## Copies out the debug overlay's reading beside each snapshot while it is
+## open, or null. Set only while the thread is stopped.
+var tap: MatchDebugTap = null
 var _ring: Array[SimSnapshot] = []
+## The tap's frame for each slot, or null.
+var _frames: Array[MatchDebugFrame] = []
 ## Written by the thread alone.
 var _head := 0
 ## Read by the main thread alone.
@@ -40,6 +45,7 @@ func _init(match_: SimMatch) -> void:
 	_match = match_
 	for i in CAPACITY:
 		_ring.append(SimSnapshot.new())
+		_frames.append(null)
 		_space.post()
 
 
@@ -102,15 +108,18 @@ func wait() -> bool:
 	return false
 
 
-## The oldest queued tick into `into`. Only after `wait` or `buffered` has said
-## there is one.
-func take(into: SimSnapshot) -> void:
+## The oldest queued tick into `into`, and the tap's frame for it if there was a
+## tap when it was made. Only after `wait` or `buffered` has said there is one.
+func take(into: SimSnapshot) -> MatchDebugFrame:
 	into.copy_from(_ring[_tail])
+	var frame := _frames[_tail]
+	_frames[_tail] = null
 	_tail = (_tail + 1) % CAPACITY
 	_mutex.lock()
 	_count -= 1
 	_mutex.unlock()
 	_space.post()
+	return frame
 
 
 func _run() -> void:
@@ -126,6 +135,7 @@ func _run() -> void:
 			break
 		_match.tick()
 		_match.write_snapshot(_ring[_head])
+		_frames[_head] = tap.take(_match.ctx) if tap != null else null
 		_head = (_head + 1) % CAPACITY
 		_mutex.lock()
 		_count += 1

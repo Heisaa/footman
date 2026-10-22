@@ -311,7 +311,12 @@ var _history: Array[SimSnapshot] = []
 ## What the panels and the annotation layers said at each of those samples,
 ## captured alongside. Same length as `_history` and the same indices.
 var _frames: Array[MatchDebugFrame] = []
-var _live_frame := MatchDebugFrame.new()
+## The overlay's copy of the tick on screen, taken beside it (`MatchDebugTap`),
+## and what the picture has reached of the decisions and the ticker.
+var _curr_frame: MatchDebugFrame = null
+var _no_frame := MatchDebugFrame.new()
+var _tap: MatchDebugTap = null
+var _log := MatchDebugLog.new()
 var _history_countdown := 0
 ## How many samples back the display is sitting, and the live pair to put back
 ## when it returns to now.
@@ -717,12 +722,19 @@ func _start_match(seed_value: int) -> void:
 	_frames.clear()
 	_scrubbing = false
 	_scrub = 0
+	_log.reset()
+	_curr_frame = null
+	_tap = null
 	# The sink is static, so it outlives the match that filled it. Cleared here
 	# rather than left to its own roll-over, which only fires on the new match's
 	# first decision — until then the panel would be latched on a man who is no
 	# longer on the pitch.
 	if _debug:
 		SimDebug.reset()
+		# The first match's is attached by `_build_debug`, which `--clean` can
+		# still call off after the match is built.
+		if _overlay != null:
+			_attach_tap()
 	if _debug_world != null:
 		_debug_world.env = _env
 	_debug_kits()
@@ -849,6 +861,17 @@ func _build_debug() -> void:
 	# the first decision of the match is already in it.
 	SimDebug.enabled = true
 	SimDebug.reset()
+	_attach_tap()
+
+
+## Starts copying out what the overlay reads, beside every tick from the next.
+## Only while the thread is stopped. The frame taken now stands for the picture
+## until the first of those lands, which, if the thread had ticks queued, is a
+## moment a little ahead of it.
+func _attach_tap() -> void:
+	_tap = MatchDebugTap.new(_match.ctx)
+	_feed.tap = _tap
+	_curr_frame = _tap.take(_match.ctx)
 
 
 func _debug_kits() -> void:
@@ -1763,7 +1786,6 @@ func _process(delta: float) -> void:
 				break
 			_accumulator -= SimConsts.DT
 			budget += 1
-			_record_history()
 		stepped = budget
 	# Stop on the marked tick rather than sail past it. The five seconds before it
 	# have just been played; from here it is `.` and `,`.
@@ -1784,8 +1806,6 @@ func _process(delta: float) -> void:
 	if _study and _scoreboard != null:
 		_scoreboard.prompt = "PASS STUDY  %s%.2fx   SPACE pause   [ ] speed   . step   R replay" % [
 			"PAUSED  " if _paused else "", _speed]
-	if _debug:
-		_refresh_value_grid()
 	# How much simulated time this frame covered, which is what the ball's roll
 	# is integrated over. Not the frame delta: at 2x or 8x the sim advances
 	# several ticks per frame, and a ball rolling at wall-clock speed under a
@@ -1804,15 +1824,14 @@ func _process(delta: float) -> void:
 	_maybe_bookmark()
 
 
-## Watching runs the match on its own thread, a scenario and the study included;
-## the rest steps it here. The debug overlay and the pose audit read the live
-## context every frame, and a seek has to stop on a tick, so those keep the
-## match on this thread. Turning one on mid-match stops the thread and draws
-## what it had queued first, so for that second the overlay is reading a context
-## a little ahead of the picture.
+## Watching runs the match on its own thread, the debug overlay, a scenario
+## and the study included: what the overlay reads comes beside each snapshot
+## (`MatchDebugTap`). The pose audit reads the live context every frame and a
+## seek has to stop on a tick, so those step it here; so does anything that
+## flips a `sim/` static or reads the context whole, which stops the thread
+## first (`_toggle_debug`, `_maybe_bookmark`).
 func _sync_feed() -> void:
-	var threaded := not _debug and _audit == null \
-		and _seek_target < 0 and _bookmark_after <= 0.0
+	var threaded := _audit == null and _seek_target < 0
 	if threaded:
 		_feed.start()
 	else:
@@ -1826,16 +1845,25 @@ func _advance() -> bool:
 		return false
 	if _feed.buffered() > 0:
 		_prev.copy_from(_curr)
-		_feed.take(_curr)
-		_watch_scenario()
+		_landed(_feed.take(_curr))
 		return true
 	if _match.finished:
 		return false
 	_prev.copy_from(_curr)
 	_match.tick()
 	_match.write_snapshot(_curr)
-	_watch_scenario()
+	_landed(_tap.take(_match.ctx) if _tap != null else null)
 	return true
+
+
+## A tick has reached the picture, with the overlay's copy of it if one was
+## taken.
+func _landed(frame: MatchDebugFrame) -> void:
+	_watch_scenario()
+	if frame != null:
+		_curr_frame = frame
+		_log.add(frame)
+	_record_history()
 
 
 ## The situation ending is what ends a scenario's watch, and the clock is only
@@ -1976,7 +2004,10 @@ func _animation_study_key(key: int) -> bool:
 func _update_debug(delta: float) -> void:
 	if _overlay == null or not _debug:
 		return
+	# The context for the names and shirts alone, which a match never changes.
 	var ctx := _match.ctx
+	if _tap != null:
+		_tap.grid = _debug_world.layer_on(MatchDebugWorld.L_VALUE)
 	_overlay.status_line = _status_text()
 	_overlay.layer_line = _debug_world.layer_help()
 	_show_name_tags(_debug_world.layer_on(MatchDebugWorld.L_NAMES))
@@ -1985,18 +2016,17 @@ func _update_debug(delta: float) -> void:
 	# handed the live snapshot as well, because the ticker goes on reading the
 	# event log forward however far back the picture has been wound.
 	var frame := _shown_frame()
-	_overlay.show_state(ctx, _live_curr if _scrubbing else _curr, frame, delta)
+	_overlay.show_state(ctx, _live_curr if _scrubbing else _curr, frame, _log, delta)
 	_debug_world.show_state(frame, _curr, _trail(), _focus_player(frame), _overlay.latched())
 
 
-## The moment being shown: a recorded frame while stepped back, otherwise this
-## tick's, captured now. Captured rather than recorded so the annotations move
-## with the match at every frame rate rather than at the sample rate.
+## The moment being shown: a recorded frame while stepped back, otherwise the
+## tick on screen's, so the annotations move with the match at every frame rate
+## rather than at the sample rate.
 func _shown_frame() -> MatchDebugFrame:
 	if _scrubbing and not _frames.is_empty():
 		return _frames[maxi(_frames.size() - 1 - _scrub, 0)]
-	_live_frame.capture(_match.ctx)
-	return _live_frame
+	return _curr_frame if _curr_frame != null else _no_frame
 
 
 ## The trail samples, ending at the moment on screen. Drawing the whole buffer
@@ -2014,22 +2044,13 @@ func _focus_player(frame: MatchDebugFrame) -> int:
 	return frame.possession_player if frame.possession_player >= 0 else frame.last_touch
 
 
-## Debug only, and never on the decision path — the grid is a couple of hundred
-## pitch-control evaluations and the sim never asks for one.
-func _refresh_value_grid() -> void:
-	if not _debug_world.layer_on(MatchDebugWorld.L_VALUE):
-		return
-	if _match.ctx.tick_index % 30 == 0:
-		_match.ctx.value.refresh_debug_grid(_match.ctx)
-
-
 func _record_history() -> void:
 	if not _debug:
 		return
 	# A seek runs through the whole match to get where it is going, and only its
 	# last thirty seconds can ever be stepped back through. Capturing a frame for
 	# every sample of the hour before that is an hour of copying nobody reads.
-	if _seek_target >= 0 and _match.ctx.tick_index < _seek_target - HISTORY_MAX * HISTORY_EVERY:
+	if _seek_target >= 0 and _curr.tick < _seek_target - HISTORY_MAX * HISTORY_EVERY:
 		return
 	_history_countdown -= 1
 	if _history_countdown > 0:
@@ -2038,9 +2059,8 @@ func _record_history() -> void:
 	var snap := SimSnapshot.new()
 	snap.copy_from(_curr)
 	_history.append(snap)
-	var frame := MatchDebugFrame.new()
-	frame.capture(_match.ctx)
-	_frames.append(frame)
+	# A frame is never written once taken, so the recording keeps the one drawn.
+	_frames.append(_shown_frame())
 	if _history.size() > HISTORY_MAX:
 		_history.remove_at(0)
 		_frames.remove_at(0)
@@ -2107,7 +2127,6 @@ func _step_forward(samples := STEP_SAMPLES) -> void:
 	# accumulator was zero when playback was paused.
 	_prev.copy_from(_curr)
 	_accumulator = 0.0
-	_record_history()
 
 
 ## Back through the recording, one sample or ten. The simulation is not rewound
@@ -2216,6 +2235,9 @@ func _maybe_bookmark() -> void:
 	if not _bookmark_pending:
 		return
 	_bookmark_pending = false
+	# Written from the sink and the event log, which are the thread's while it
+	# runs. `_sync_feed` starts it again next frame.
+	_feed.stop()
 	var folder := "res://bookmarks"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	var stem := "seed%d-t%d" % [match_seed, _curr.tick]
@@ -2341,8 +2363,10 @@ func _run_seek() -> void:
 		_prev.copy_from(_curr)
 		_match.tick()
 		_match.write_snapshot(_curr)
-		_watch_scenario()
-		_record_history()
+		# Copied out only for the stretch the recording can reach: an hour of
+		# frames on the way there is an hour of copying nobody reads.
+		var near := _curr.tick >= _seek_target - HISTORY_MAX * HISTORY_EVERY
+		_landed(_tap.take(_match.ctx) if _tap != null and near else null)
 		if Time.get_ticks_msec() >= deadline:
 			return
 	_seek_target = -1
@@ -6196,8 +6220,12 @@ func _toggle_debug() -> void:
 	_debug_world.visible = _debug
 	_show_name_tags(_debug and _debug_world.layer_on(MatchDebugWorld.L_NAMES))
 	SimDebug.enabled = _debug
-	if not _debug:
+	if _debug:
+		_attach_tap()
+	else:
 		SimDebug.reset()
+		_tap = null
+		_feed.tap = null
 
 
 ## The debug keys, which take precedence over the ordinary ones while `--debug`
