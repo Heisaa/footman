@@ -18,6 +18,25 @@ const REACH_STANDING := 1.35
 const REACH_DIVING := 3.4
 ## Time a full dive takes to extend.
 const DIVE_TIME := 0.55
+## Experiment switch: the dive as a body, not an envelope. His hands reach
+## `ARM_NEAR` from where they are with no time, `ARM_FULL` once the arm and
+## the lean are out (`ARM_TIME`); the body goes after them, pushed off the
+## near leg for `PUSH_TIME` up to `DIVE_SPEED` (agility) and flying on at it,
+## as far as `DIVE_TRAVEL`. And he reacts to the ball off the boot
+## (`reaction_for`): watching the wind-up sets him, it does not tell him where
+## it is going. Off, the envelope grew from `REACH_STANDING` at no time to
+## `REACH_DIVING` at `DIVE_TIME`, straight -- two metres within a fifth of a
+## second -- and any wound-up strike was reacted to in `REACTION_SET`,
+## whatever his reflexes: from 6-10 m a 0.75 keeper kept out 90% of what was
+## on target (`tools/_keeper_drill.gd`). False is the envelope.
+static var honest_dive := false
+const ARM_NEAR := 0.8
+const ARM_FULL := 1.25
+const ARM_TIME := 0.2
+const PUSH_TIME := 0.2
+const DIVE_SPEED_POOR := 3.2
+const DIVE_SPEED_GOOD := 4.4
+const DIVE_TRAVEL := 2.0
 ## The shortest flight a dive is, in seconds; how long he is down after one
 ## that caught it or missed (a parry has its own); and the most a body can be
 ## thrown at, in m/s.
@@ -61,6 +80,8 @@ static func update(ctx: SimContext) -> void:
 			k.steer_to(ctx.pitch.clamp_to_pitch(SimMovement._intercept_point(ctx, k), 0.3), INF)
 			_try_gather(ctx, k)
 			continue
+		if honest_station:
+			_drift_misjudgement(ctx, k)
 		_position(ctx, k)
 		_shot_response(ctx, k)
 		_try_gather(ctx, k)
@@ -243,16 +264,67 @@ static func _release_from_hands(ctx: SimContext, k: SimPlayer, throwing: bool) -
 ## kick it put him nearly thirty metres off his own line and walking further,
 ## which is a shape for a centre-half and not for a goalkeeper.
 static func station(ctx: SimContext, k: SimPlayer, ball: Vector3) -> Vector3:
-	var goal := ctx.pitch.own_goal(k.team)
+	var goal := angle_point(ctx, k, ball)
 	var to_ball := SimConsts.horizontal(ball - goal)
 	var distance: float = maxf(to_ball.length(), 0.1)
 	var dir := to_ball / distance
 	var depth: float = clampf(0.45 + distance * DEPTH_PER_METRE, 0.45, DEPTH_MAX)
 	depth *= lerpf(0.7, 1.25, k.attrs.command)
-	var at := goal + dir * depth
+	var at := goal + dir * depth + _misjudged(k, dir)
 	# Never stray outside the width of the six-yard area unless coming for a ball.
 	at.z = clampf(at.z, -ctx.pitch.goal_area_half_width - 2.5, ctx.pitch.goal_area_half_width + 2.5)
 	return at
+
+
+## Experiment switch: where he stands is his positioning. On the line that
+## halves the angle the posts make from the ball, not the line to the middle
+## of the goal -- from out wide the middle's line leaves the near post open by
+## the difference -- and off it by a misjudgement that wanders
+## (`SimPlayer.station_error`, `_drift_misjudgement`), small for a good
+## positioner and up to `MISJUDGE_ACROSS` and `MISJUDGE_DEPTH` for a poor one.
+## Off, he stood on the middle's line exactly, whoever he was, and nothing of
+## his read `positioning`. False is the middle's line.
+static var honest_station := false
+const MISJUDGE_ACROSS := 0.6
+const MISJUDGE_DEPTH := 1.0
+const MISJUDGE_GOOD := 0.08
+## How long a misjudgement lasts, in seconds, before it is another.
+const MISJUDGE_SECONDS := 1.5
+
+
+## The point of his goal line the angle's halving line meets, from `ball`:
+## the posts' split in the ratio of their distances (the bisector theorem).
+## The middle of the goal without `honest_station`.
+static func angle_point(ctx: SimContext, k: SimPlayer, ball: Vector3) -> Vector3:
+	var goal := ctx.pitch.own_goal(k.team)
+	if not honest_station:
+		return goal
+	var near := goal + Vector3(0.0, 0.0, -ctx.pitch.goal_half_width)
+	var far := goal + Vector3(0.0, 0.0, ctx.pitch.goal_half_width)
+	var a := SimConsts.horizontal_length(near - ball)
+	var b := SimConsts.horizontal_length(far - ball)
+	return near.lerp(far, a / maxf(a + b, 1e-4))
+
+
+## His misjudgement of a station along `dir`, the line from his goal to the ball.
+static func _misjudged(k: SimPlayer, dir: Vector3) -> Vector3:
+	if not honest_station:
+		return Vector3.ZERO
+	return Vector3(-dir.z, 0.0, dir.x) * k.station_error.x + dir * k.station_error.y
+
+
+## The misjudgement wanders: each tick it is pulled back toward none and
+## pushed by a draw, so it holds about `MISJUDGE_SECONDS` and has the spread
+## his positioning gives it.
+static func _drift_misjudgement(ctx: SimContext, k: SimPlayer) -> void:
+	var dt := SimConsts.DT
+	var keep := dt / MISJUDGE_SECONDS
+	var poor: float = 1.0 - k.attrs.positioning
+	var across: float = lerpf(MISJUDGE_GOOD, MISJUDGE_ACROSS, poor)
+	var depth: float = lerpf(MISJUDGE_GOOD, MISJUDGE_DEPTH, poor)
+	var push := sqrt(2.0 * keep)
+	k.station_error.x += -k.station_error.x * keep + across * push * ctx.rng.gauss_clamped(0.0, 1.0, 3.0)
+	k.station_error.y += -k.station_error.y * keep + depth * push * ctx.rng.gauss_clamped(0.0, 1.0, 3.0)
 
 
 ## How high a keeper's hands go, standing.
@@ -381,7 +453,7 @@ static func _position(ctx: SimContext, k: SimPlayer) -> void:
 ## struck later (`SimShotOptions.expected_goals`' delay), which otherwise
 ## meets him where he stands at the decision.
 static func priced_stand(ctx: SimContext, k: SimPlayer, ball: Vector3, seconds: float) -> Vector3:
-	var want := _narrowed_for(ctx, k, ball, station(ctx, k, ball))
+	var want := _narrowed_for(ctx, k, ball, station(ctx, k, ball), false)
 	var run := k.max_speed() * NARROW_PACE * maxf(seconds - SimValueField.reaction_of(k), 0.0)
 	var now := SimConsts.horizontal(k.pos)
 	var to := SimConsts.horizontal(want) - now
@@ -394,13 +466,24 @@ const NARROW_PACE := 0.7
 
 
 ## An opponent in his wind-up inside `NARROW_RANGE` of this goal.
+##
+## With `honest_station` he sets once he has read it coming: `SET_READ_POOR`
+## to `SET_READ_GOOD` seconds before the strike, by positioning. Off, he set
+## the tick the wind-up began, whoever he was.
+const SET_READ_POOR := 0.12
+const SET_READ_GOOD := 0.45
+
+
 static func _strike_coming(ctx: SimContext, k: SimPlayer) -> bool:
-	if SimConsts.horizontal_length(ctx.ball.pos - ctx.pitch.own_goal(k.team)) > NARROW_RANGE:
+	if SimConsts.horizontal_length(ctx.ball.pos - ctx.pitch.own_goal(k.team)) \
+			> (SHOT_RANGE if honest_station else NARROW_RANGE):
 		return false
+	var read: float = lerpf(SET_READ_POOR, SET_READ_GOOD, k.attrs.positioning)
 	for oid in ctx.opponent_ids(k.team):
 		var o := ctx.players[oid]
 		if o.strike_at >= 0 and o.on_pitch:
-			return true
+			if not honest_station or float(o.strike_at - ctx.tick_index) * SimConsts.DT <= read:
+				return true
 	return false
 
 
@@ -435,15 +518,21 @@ static func _narrowed_station(ctx: SimContext, k: SimPlayer, hold_at: Vector3) -
 
 
 ## The narrowed station's geometry for a man on the ball at `ball`.
-static func _narrowed_for(ctx: SimContext, k: SimPlayer, ball: Vector3, hold_at: Vector3) -> Vector3:
+static func _narrowed_for(ctx: SimContext, k: SimPlayer, ball: Vector3, hold_at: Vector3,
+		cached := true) -> Vector3:
 	var goal := ctx.pitch.own_goal(k.team)
 	var to_ball := SimConsts.horizontal(ball - goal)
 	var dx: float = absf(to_ball.x)
 	if dx < 1.0 or absf(to_ball.z) > dx * NARROW_ANGLE:
 		return hold_at
 	var distance := to_ball.length()
-	if distance > NARROW_RANGE:
+	if distance > (SHOT_RANGE if honest_station else NARROW_RANGE):
 		return hold_at
+	goal = angle_point(ctx, k, ball)
+	to_ball = SimConsts.horizontal(ball - goal)
+	distance = to_ball.length()
+	if honest_station:
+		return goal + to_ball / distance * _best_depth(ctx, k, ball, goal, cached) + _misjudged(k, to_ball / distance)
 	var reach: float = NARROW_REACH * lerpf(0.85, 1.15, k.attrs.command)
 	var depth: float = distance * (1.0 - reach / ctx.pitch.goal_half_width)
 	depth = minf(depth, NARROW_MAX * lerpf(0.85, 1.15, k.attrs.command))
@@ -452,6 +541,93 @@ static func _narrowed_for(ctx: SimContext, k: SimPlayer, ball: Vector3, hold_at:
 	if SimConsts.horizontal_length(at - goal) <= SimConsts.horizontal_length(hold_at - goal):
 		return hold_at
 	return at
+
+
+## With `honest_station`, how deep he stands on the angle's line for a man
+## who can shoot from inside `SHOT_RANGE`: of `DEPTHS`, the one that leaves
+## least of the goal open by his own model (`beaten_chance` over the mouth,
+## the share of it a strike there beats him), and where a chip does not go
+## over him for good (`_chipped`), the shallower on a tie. Coming out
+## takes away angle and gives away the time to dive and the net behind him;
+## the models are what weigh them, so where he stands and what a shot against
+## him is priced at are one keeper. The strike is the man on the ball's, at
+## `TYPICAL_POWER`. Read again when the ball has moved `DEPTH_STALE` or
+## `DEPTH_TICKS` have passed (`SimPlayer.station_depth`). Off, the depth was
+## where `NARROW_REACH` closed the angle, capped, and scaled by command.
+const SHOT_RANGE := 32.0
+const DEPTHS := [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5]
+## The mouth as `GOAL_COLUMNS` across, `GOAL_EDGE` in from each post, at
+## `GOAL_HEIGHTS`.
+const GOAL_COLUMNS := 7
+const GOAL_EDGE := 0.25
+const GOAL_HEIGHTS := [0.3, 1.6]
+const TYPICAL_SPEED := 24.0
+const TYPICAL_POWER := 0.9
+const TYPICAL_WINDUP := 0.3
+const DEPTH_STALE := 0.4
+const DEPTH_TICKS := 12
+
+
+static func _best_depth(ctx: SimContext, k: SimPlayer, ball: Vector3, mid: Vector3, cached := true) -> float:
+	if cached and k.station_depth_ball.is_finite() \
+			and SimConsts.horizontal_length(ball - k.station_depth_ball) < DEPTH_STALE \
+			and ctx.tick_index - k.station_depth_tick < DEPTH_TICKS:
+		return k.station_depth
+	var goal := ctx.pitch.own_goal(k.team)
+	var line := SimConsts.horizontal(ball - mid)
+	var dist := line.length()
+	var dir := line / maxf(dist, 1e-4)
+	var from := Vector3(ball.x, SimConsts.BALL_RADIUS, ball.z)
+	var shooter: SimPlayer = null
+	if ctx.possession_player >= 0 and ctx.possession_player < ctx.players.size() \
+			and ctx.players[ctx.possession_player].team != k.team:
+		shooter = ctx.players[ctx.possession_player]
+	var speed: float = SimTouch.shot_speed(shooter, TYPICAL_POWER, goal - from) if shooter != null else TYPICAL_SPEED
+	var half: float = ctx.pitch.goal_half_width - GOAL_EDGE
+	var best_depth: float = DEPTHS[0]
+	var best := INF
+	for depth in DEPTHS:
+		if depth > dist - 1.5:
+			break
+		var stand := mid + dir * float(depth)
+		var open := 0.0
+		for i in GOAL_COLUMNS:
+			var z := goal.z + lerpf(-half, half, float(i) / float(GOAL_COLUMNS - 1))
+			for y in GOAL_HEIGHTS:
+				open += beaten_chance(ctx, k, from, Vector3(goal.x, y, z), speed, 0.0, TYPICAL_WINDUP, 0.0, stand)
+		open /= float(GOAL_COLUMNS * GOAL_HEIGHTS.size())
+		if shooter != null and _chipped(ctx, k, SimConsts.horizontal_length(goal - from), float(depth)):
+			open = 1.0
+		if open < best - 1e-3:
+			best = open
+			best_depth = depth
+	if cached:
+		k.station_depth_ball = ball
+		k.station_depth_tick = ctx.tick_index
+		k.station_depth = best_depth
+	return best_depth
+
+
+## Whether a chip from `distance` out beats him standing `depth` off his
+## line: the chip's arc (`SimTouch.chip_flight`, drag left out) is over him
+## (`_over`) where he stands, and his recovery cannot get him back
+## before it comes down (`RECOVER_COMMIT`). The act's own recovery, read
+## ahead.
+static func _chipped(ctx: SimContext, k: SimPlayer, distance: float, depth: float) -> bool:
+	if distance < CHIP_NEAR or distance > CHIP_FAR:
+		return false
+	var flight := SimTouch.chip_flight(distance)
+	var apex := 9.81 * flight * flight / 8.0
+	var u := clampf((distance - depth) / (distance + CHIP_BEHIND), 0.0, 1.0)
+	if not _over(ctx, k, SimConsts.BALL_RADIUS + 4.0 * apex * u * (1.0 - u)):
+		return false
+	var back := reaction_for(k, 0.0) + maxf(depth - RECOVER_DEPTH, 0.0) / k.max_speed()
+	return back > flight - RECOVER_COMMIT
+## Where a chip is offered from (`SimShotOptions.add_chip`) and how far over
+## the line it is aimed to drop.
+const CHIP_NEAR := 7.0
+const CHIP_FAR := 26.0
+const CHIP_BEHIND := 0.8
 
 
 ## How far out a carrier has to be before the keeper stops thinking about him.
@@ -600,15 +776,11 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	var shot_id: int = ctx.ball.last_touch_tick
 	if state.get("shot", -1) != shot_id:
 		# A new attempt on goal. Sample a reaction time, scaled by reflexes.
-		var reaction: float = maxf(ctx.rng.gauss_clamped(REACTION_MEAN, REACTION_SD, 2.5), 0.06)
-		reaction *= lerpf(1.35, 0.72, k.attrs.reflexes)
-		# The backlift he watched: the clock ran through the wind-up, and
-		# the dive goes on the strike. A first-time strike he reads from the
-		# boot.
 		var striker_id := ctx.ball.last_touch_player
-		if striker_id >= 0 and striker_id < ctx.players.size():
-			reaction = maxf(reaction - ctx.players[striker_id].struck_windup,
-				minf(reaction, REACTION_SET))
+		var windup: float = ctx.players[striker_id].struck_windup \
+			if striker_id >= 0 and striker_id < ctx.players.size() else 0.0
+		var reaction := reaction_for(k, windup,
+			maxf(ctx.rng.gauss_clamped(REACTION_MEAN, REACTION_SD, 2.5), 0.06))
 		state = {
 			"shot": shot_id,
 			"react_ticks": int(round(reaction * float(SimConsts.TICK_HZ))),
@@ -625,6 +797,15 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 
 	var point: Vector3 = crossing["point"]
 	var time_left: float = crossing["time"]
+	# Going over him, with time: back toward where it crosses, and he goes
+	# for it only when it is coming down to him (`honest_station`). Off, he
+	# shuffled across where he stood, and a chip over a keeper off his line
+	# was a goal however long it hung.
+	if honest_station and time_left > RECOVER_COMMIT and _over_him(ctx, k):
+		var back := ctx.pitch.own_goal(k.team).x - signf(ctx.pitch.own_goal(k.team).x) * RECOVER_DEPTH
+		k.steer_to(Vector3(back, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
+		k.look_target = ctx.ball.ground_pos()
+		return
 	if time_left > 0.9:
 		# Still time to set: move along the line toward the shot.
 		k.steer_to(Vector3(k.pos.x, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
@@ -648,7 +829,9 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	var read_at := traj.at(int(approach.z), SimTrajectory.bend_read(k))
 	var misread := _misread_cost(k, at, read_at)
 	var margin: float = approach.x + misread
-	var dive_time: float = approach.y
+	# When it gets to him, and how much of that he has to dive in.
+	var arrive: float = approach.y
+	var dive_time: float = arrive - _unset(k, at)
 
 	# Reach envelope: an ellipsoid that grows over the dive duration, sized by
 	# height and agility.
@@ -669,7 +852,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# diving at a ball at his own face.
 	if SimConsts.horizontal_length(at - k.pos) <= BODY_SAVE * k.reach_scale() \
 			and misread < BODY_SAVE and at.y <= k.head_reach() + BODY_HANDS_UP and k.recovery_ticks <= 0:
-		_body_save(ctx, k, state, at, margin, dive_time, ball_speed)
+		_body_save(ctx, k, state, at, margin, arrive, ball_speed)
 		return
 	if margin > reach:
 		# Beaten. The keeper still dives, which is what the player sees -- and
@@ -677,7 +860,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		# the bend, he dives at the ball he read.
 		var dive_at := read_at if misread > MISS_SHORT else at
 		var side := SimConsts.Anim.DIVE_LEFT if dive_at.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT
-		_dive(ctx, k, dive_at, dive_time, _short_of(k, dive_at, reach), side)
+		_dive(ctx, k, dive_at, arrive, _short_of(k, dive_at, reach), side)
 		_record_facing(ctx, k, margin, reach, false, false, misread)
 		return
 
@@ -688,10 +871,10 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		# Within reach and not saved: he got there a hand short, and the dive
 		# says so. Dived all the way, his body landed in the ball's line and
 		# it went through him.
-		_dive(ctx, k, at, dive_time, _short_of(k, at, reach), side)
+		_dive(ctx, k, at, arrive, _short_of(k, at, reach), side)
 		_record_facing(ctx, k, margin, reach, true, false, misread)
 		return
-	_dive(ctx, k, at, dive_time, reach, side)
+	_dive(ctx, k, at, arrive, reach, side)
 	_record_facing(ctx, k, margin, reach, true, true, misread)
 
 	# Saved. Parry versus catch is decided by margin and ball speed.
@@ -714,7 +897,32 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# a dive is — but the ball keeps flying, and is taken when it arrives.
 	state["caught"] = can_catch
 	state["closeness"] = closeness
-	state["save_tick"] = ctx.tick_index + int(round(dive_time * float(SimConsts.TICK_HZ)))
+	state["save_tick"] = ctx.tick_index + int(round(arrive * float(SimConsts.TICK_HZ)))
+
+
+## The recovery (`honest_station`): a ball that passes over where he stands
+## further than he reaches in an arm's time (`_over`) is over him, and he
+## goes back to `RECOVER_DEPTH` off his line until `RECOVER_COMMIT` seconds
+## before it crosses.
+const RECOVER_DEPTH := 0.4
+const RECOVER_COMMIT := 0.45
+
+
+## Whether the ball's forecast is over him where it is level with him.
+static func _over_him(ctx: SimContext, k: SimPlayer) -> bool:
+	var traj := ctx.trajectory_now()
+	var side := signf(ctx.pitch.own_goal(k.team).x)
+	for i in traj.count:
+		var p := traj.points[i]
+		if (p.x - k.pos.x) * side >= 0.0:
+			return _over(ctx, k, p.y)
+	return false
+
+
+## A ball at `height` straight above his hands is further, in his reach
+## space, than he reaches in `ARM_TIME`: he has to jump or go back for it.
+static func _over(ctx: SimContext, k: SimPlayer, height: float) -> bool:
+	return _reach_space(Vector3(0.0, height - 0.85, 0.0)).length() > reach_at(ctx, k, ARM_TIME)
 
 
 ## The chance a ball he has reached is kept out, `closeness` 1 at his hands
@@ -722,8 +930,19 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 ## quarters of shots on target are kept out, which is what the real save
 ## percentage looks like. One function for the save and its price
 ## (`beaten_chance`).
+##
+## With `honest_dive` the reach is the model and this is only the hand on the
+## ball: behind it (`closeness` past `HAND_FULL`) it stays out, a fingertip at
+## the end of his reach turns a soft ball away and loses a hard one
+## (`TIP_SOFT` at `TIP_PACE` m/s, down `TIP_LOSS` a m/s, to `TIP_HARD`).
+## Handling is what he does with it once it is kept out (the catch, the
+## parry), not whether it is.
 static func save_odds(ctx: SimContext, k: SimPlayer, closeness: float, ball_speed: float,
 		distance: float = NAN) -> float:
+	if honest_dive:
+		var tip: float = clampf(TIP_SOFT - (ball_speed - TIP_PACE) * TIP_LOSS, TIP_HARD, TIP_SOFT)
+		return lerpf(tip, HAND_HOLDS, smoothstep(0.0, HAND_FULL, closeness)) \
+			* ctx.config.keeper_save_scale(distance)
 	var save_chance: float = clampf(0.78 + closeness * 0.20, 0.0, 0.97)
 	save_chance *= lerpf(0.75, 1.12, k.attrs.handling)
 	save_chance *= clampf(1.2 - ball_speed / 85.0, 0.75, 1.12)
@@ -732,9 +951,39 @@ static func save_odds(ctx: SimContext, k: SimPlayer, closeness: float, ball_spee
 	return save_chance * ctx.config.keeper_save_scale(distance)
 
 
+## How long after the strike he moves, `base` being the draw (`REACTION_MEAN`
+## for the price), by his reflexes. Off `honest_dive`, the backlift he watched
+## counted: the clock ran through the wind-up, down to `REACTION_SET`, and a
+## first-time strike he read from the boot.
+##
+## With `honest_dive`, what the wind-up gives him is a read of the body
+## shape -- the plant, the hips -- worth up to `READ_POOR`-`READ_GOOD` seconds
+## by his awareness, the attribute that reads the ball, and no more than the
+## wind-up he watched.
+static func reaction_for(k: SimPlayer, windup: float, base := REACTION_MEAN) -> float:
+	var reaction: float = base * lerpf(1.35, 0.72, k.attrs.reflexes)
+	if honest_dive:
+		return reaction - minf(windup, lerpf(READ_POOR, READ_GOOD, k.attrs.awareness))
+	return maxf(reaction - windup, minf(reaction, REACTION_SET))
+const READ_POOR := 0.02
+const READ_GOOD := 0.09
+
+
+const TIP_SOFT := 0.8
+const TIP_HARD := 0.35
+const TIP_PACE := 15.0
+const TIP_LOSS := 0.025
+const HAND_FULL := 0.6
+const HAND_HOLDS := 0.98
+
+
 ## His reach `dive_time` seconds into a dive, before the floor's cut, against
 ## a shot struck `distance` out.
 static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float, distance: float = NAN) -> float:
+	if honest_dive:
+		var t := maxf(dive_time, 0.0)
+		var arm: float = lerpf(ARM_NEAR, ARM_FULL, smoothstep(0.0, ARM_TIME, t)) * k.reach_scale()
+		return (arm + _dive_travel(k, t)) * ctx.config.keeper_reach_scale(distance)
 	var extension: float = clampf(dive_time / DIVE_TIME, 0.0, 1.0)
 	var reach: float = lerpf(REACH_STANDING, REACH_DIVING, extension) * k.reach_scale()
 	reach *= lerpf(0.85, 1.15, k.attrs.agility)
@@ -814,12 +1063,35 @@ static func bend_cost(k: SimPlayer, from: Vector3, aim: Vector3, speed: float,
 	return _misread_cost(k, at, _priced_read(k, at, left, speed, curl, dive_time))
 
 
-## The priced dive: the flight to his station less the reaction he has after
-## watching the backlift (`_shot_response`'s clock).
+## The time he loses to his own run before he can push toward `at`
+## (`honest_dive`): whatever of his velocity is not already going that way
+## has to be stopped first, at `SET_DECEL`. A keeper caught walking across
+## his goal dives the other way late; one set when it is struck loses
+## nothing.
+const SET_DECEL := 12.0
+
+
+static func _unset(k: SimPlayer, at: Vector3) -> float:
+	if not honest_dive:
+		return 0.0
+	var v := SimConsts.horizontal(k.vel)
+	var to := SimConsts.horizontal(at - k.pos)
+	var along: float = maxf(v.dot(to / to.length()), 0.0) if to.length() > 1e-3 else 0.0
+	return maxf(v.length() - along, 0.0) / SET_DECEL
+
+
+## How far his body has gone `t` seconds into a dive (`honest_dive`): pushed
+## off the near leg up to his speed, then flying on at it.
+static func _dive_travel(k: SimPlayer, t: float) -> float:
+	var v: float = lerpf(DIVE_SPEED_POOR, DIVE_SPEED_GOOD, k.attrs.agility)
+	var s: float = 0.5 * v / PUSH_TIME * t * t if t < PUSH_TIME else v * (t - 0.5 * PUSH_TIME)
+	return minf(s, DIVE_TRAVEL)
+
+
+## The priced dive: the flight to his station less his reaction
+## (`_shot_response`'s clock).
 static func _priced_dive_time(k: SimPlayer, arrive: float, windup: float) -> float:
-	var reaction: float = REACTION_MEAN * lerpf(1.35, 0.72, k.attrs.reflexes)
-	reaction = maxf(reaction - windup, minf(reaction, REACTION_SET))
-	return maxf(arrive - reaction, 0.0)
+	return maxf(arrive - reaction_for(k, windup), 0.0)
 
 
 ## Where he reads a ball that will be at `at`: short of the swerve still to
@@ -912,7 +1184,12 @@ static func _dive(ctx: SimContext, k: SimPlayer, at: Vector3, dive_time: float, 
 	var flight: float = maxf(dive_time, DIVE_MIN)
 	var v := Vector3.ZERO
 	if d > 1e-3:
-		v = to / d * minf(minf(d, reach) / flight, DIVE_PACE)
+		# The hands go to the ball; with `honest_dive` the body goes as far
+		# as leaves the arm to do the rest.
+		var go := minf(d, reach)
+		if honest_dive:
+			go = minf(maxf(go - ARM_FULL * k.reach_scale(), 0.0), _dive_travel(k, flight))
+		v = to / d * minf(go / flight, DIVE_PACE)
 	var rise: float = lerpf(RISE_SLOW, RISE_QUICK, k.attrs.agility) if get_up else 0.0
 	k.commit_move(v, flight, true, DIVE_DOWN + rise)
 	k.rise_ticks = int(round(rise * float(SimConsts.TICK_HZ)))

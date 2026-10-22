@@ -250,6 +250,14 @@ var anim_strike_line := Vector3.ZERO
 var anim_sidefoot := false
 ## Where the keeper's dive meets the ball's line, for the view.
 var anim_dive_at := Vector3.INF
+## A keeper's misjudgement of where to stand: across the line from his goal
+## to the ball and along it, in metres (`SimKeeper.honest_station`).
+var station_error := Vector2.ZERO
+## His last read of how deep to stand (`SimKeeper._best_depth`): the depth,
+## the ball it was read for and the tick.
+var station_depth := 0.0
+var station_depth_ball := Vector3.INF
+var station_depth_tick := -1000
 ## The last body contact, for the view: its tick and the direction from him
 ## to the man he met (a contest won or lost, a foul given or suffered).
 var anim_bump_tick := -1000
