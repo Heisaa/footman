@@ -171,6 +171,27 @@ static var plan_on_worth := true
 ## winger valued holding the ball at the byline (0.26) over the cut-back
 ## (82% -> 52% of trials). On since 2026-10-22; false is the sum.
 static var one_currency := true
+## Experiment switch, with `measured`: the ball's worth where an option ends
+## is what possessions make from there with the time the man on it will have
+## (`SimPassModel.receiver_time`, the first opponent the passer knows of who
+## can be on him), from `PRESSED_SHARE` of it with none to all of it with
+## `PRESSED_FREE` seconds (`pressed_share`). Measured (ten matches, by the
+## nearest opponent at the decision): with a man within 1.5 m a possession
+## made 0.4-0.7 of what it made with nobody within 6 m, at every depth. Off,
+## a carry into two defenders and a pass to a free man ended at the same
+## worth, and keep-ball sides dribbled into the press. On since 2026-10-22:
+## ten matches, shots a side 7.8 -> 9.5, goals 1.65 -> 1.5 -- a pressed man
+## in range shoots rather than keep a ball worth less. False is where it
+## ends alone.
+static var pressed_worth := true
+const PRESSED_SHARE := 0.6
+const PRESSED_FREE := 1.2
+
+
+## The share of the ball's worth the man on it keeps with `free` seconds
+## before an opponent is on him.
+static func pressed_share(free: float) -> float:
+	return lerpf(PRESSED_SHARE, 1.0, smoothstep(0.0, PRESSED_FREE, free))
 ## `tools/_attack_value_probe.gd`, ten matches at 1.0 v 1.0 on 2026-10-22,
 ## after honest prices' steps 1 and 2, the shots and goals the rest of a
 ## possession made, by where the ball was: 0.044 in one's own box, 0.06 at

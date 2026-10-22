@@ -639,6 +639,10 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		# plan has an opinion on, it is the ball.
 		var kept := SimPossessionValue.possession_value(ctx, player.team, settles, ablate,
 			tactics.territory_weight())
+		if SimPossessionValue.pressed_worth and SimPossessionValue.measured:
+			# With the time the man on it will have there.
+			kept *= SimPossessionValue.pressed_share(SimPassModel.receiver_time(ctx, player, settles,
+				float(c.get("seconds", DISCOUNT_SECONDS))))
 		if SimPossessionValue.plan_on_worth and SimPossessionValue.measured:
 			# The plan's say on the ball itself: how much its side wants it,
 			# and how soon it wants what it is worth.

@@ -6,6 +6,7 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_keepball.gd -- [--drill rondo|4v2|3v1|3v2|all] [--trials 40]
 ##       [--att 1.0] [--def 0.6] [--seconds 12] [--exp Class.var=v,...] [--trace N]
+##       [--set first_touch=0.4,...]: those attributes of ours, after `--att`
 ##       [--acts on]: every decision of ours priced against whether we had the
 ##       ball at our next decision (`_report_acts`), by action and the press on it
 ##       [--dump on]: every pass as `PASS {json}`, its price's parts and, from the
@@ -29,6 +30,9 @@ var _act_open: Array = []
 var _deciding: SimPlayer = null
 
 
+var _sets := {}
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var drill := "all"
@@ -49,6 +53,10 @@ func _initialize() -> void:
 			"--list": _list = args[i + 1] != "off"
 			"--dump": _dump = args[i + 1] != "off"
 			"--acts": _acts_on = args[i + 1] != "off"
+			"--set":
+				for kv in args[i + 1].split(","):
+					var pair: PackedStringArray = kv.split("=")
+					_sets[pair[0]] = float(pair[1])
 	var names := ["rondo", "4v2", "3v1", "3v2"] if drill == "all" else [drill]
 	print("keep-ball, %d trials, ours %.2f v theirs %.2f, %.0f s" % [trials, att, def, seconds])
 	print("  drill    kept   secs  passes  compl   lost by (ours > theirs)")
@@ -133,6 +141,11 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 		var m := SimRunner.build(opts)
 		var ctx := m.ctx
 		var team := sc.attacking_team
+		# One attribute of ours moved, everything else as `--att` drew it.
+		for p in ctx.players:
+			if p.team == team:
+				for a in _sets:
+					p.attrs.set(a, _sets[a])
 		var ev: Array[Dictionary] = ctx.telemetry.events
 		var start := ctx.tick_index
 		var ours := "-"
