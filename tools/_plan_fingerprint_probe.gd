@@ -18,7 +18,7 @@ extends SceneTree
 ## reads them.
 ##
 ##   godot --headless --script res://tools/_plan_fingerprint_probe.gd -- \
-##       --seeds 1-8 [--minutes M] [--a press] [--b block] [--q Q]
+##       --seeds 1-8 [--minutes M] [--a press] [--b block] [--q Q] [--exp Class.var=v,...]
 
 const SAMPLE_EVERY := 5
 const PRESSED_WITHIN := 10.0
@@ -48,6 +48,7 @@ func _initialize() -> void:
 			"--a": plan_a = args[i + 1]
 			"--b": plan_b = args[i + 1]
 			"--q": q = float(args[i + 1])
+			"--exp": ToolExperiments.apply(args[i + 1])
 	for sd in range(first, last + 1):
 		# Odd seeds the first plan is at home, even seeds away.
 		var names := [plan_a, plan_b] if sd % 2 == 1 else [plan_b, plan_a]

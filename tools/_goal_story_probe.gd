@@ -8,7 +8,7 @@ extends SceneTree
 ## One `GOAL {json}` line per goal; `tools/_goal_story_report.py` reads them.
 ##
 ##   godot --headless --script res://tools/_goal_story_probe.gd -- \
-##       --seeds 1-10 [--home Q] [--away Q] [--minutes M] [--context N]
+##       --seeds 1-10 [--home Q] [--away Q] [--minutes M] [--context N] [--exp Class.var=v,...]
 ##
 ## `--context N` prints the N events before each goal, raw. `--bookmarks` writes
 ## each goal for `./run.sh view3d --from-bookmark seedN-tT`.
@@ -35,6 +35,7 @@ func _initialize() -> void:
 			"--away": away_q = float(args[i + 1])
 			"--minutes": minutes = float(args[i + 1])
 			"--context": context = int(args[i + 1])
+			"--exp": ToolExperiments.apply(args[i + 1])
 	for sd in range(first, last + 1):
 		var opts := SimRunner.Options.new()
 		opts.seed_value = sd
