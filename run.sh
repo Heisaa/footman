@@ -184,6 +184,11 @@ usage: ./run.sh <command> [args]
   demo                      the six-a-side comparison, compressed the same way
   shot                      render one match frame to a PNG, from a virtual
                             display (SHOT_AT, SHOT_SPEED, SHOT_PATH, SHOT_RES)
+  sheet --from-bookmark X   a moment as one image: 12 frames (SHEET_FRAMES) from
+      [--sheet-before 1.5]  1.5 s before the mark, 0.25 s apart, 3 columns,
+      [--sheet-every 0.25]  each labelled with its offset; shirt numbers on,
+      [--sheet-cols 3]      panels off. Written to runs/sheets/ (--sheet-path).
+      [--seed N --mark T]   Needs xvfb.
   clip [--seconds S]        record the 3D view to an .mp4 from a virtual
       [--fps F] [--size WxH]  display, for watching where there is no screen
       [--out FILE]            (a phone over ssh). Defaults 10 s, 30 fps,
@@ -538,6 +543,13 @@ case "$cmd" in
 			--resolution "$res" \
 			-- --shot "${SHOT_AT:-40}" --speed "${SHOT_SPEED:-8}" --shot-path "$out" "$@"
 		echo "wrote $out"
+		;;
+	sheet)
+		# A moment as one image: frames around a bookmark's tick in a grid, each
+		# labelled with its offset, from a virtual display.
+		xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" res://presentation/match_3d.tscn \
+			--resolution 1280x720 -- --sheet "${SHEET_FRAMES:-12}" "$@" 2>&1 \
+			| grep -E '^(sheet:|marked:|kick-off|seek:)' || true
 		;;
 	clip)
 		# A video rather than a frame: Godot's movie writer at a fixed frame

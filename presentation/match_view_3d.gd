@@ -350,6 +350,19 @@ var _seek_is_rewind := false
 ## (`_jump_toward`), and what the match was built from, which is what names
 ## its saved states.
 var _seek_jumped := false
+## `--sheet N`: N frames around the mark, `--sheet-every` seconds apart from
+## `--sheet-before` seconds before it, in one image of `--sheet-cols` columns
+## (`./run.sh sheet`). A moment to be looked at whole, by an eye that reads
+## one picture at a time.
+var _sheet_frames := 0
+var _sheet_every := 0.25
+var _sheet_before := 1.5
+var _sheet_cols := 3
+var _sheet_path := ""
+var _sheet_done := 0
+var _sheet_busy := false
+var _sheet_mark := -1
+var _sheet_image: Image = null
 var _match_opts: SimRunner.Options = null
 ## The pinned player, held across a rewind. The overlay drops the pin whenever it
 ## is handed a new context, which is right for a new match and wrong for the same
@@ -416,6 +429,18 @@ func _ready() -> void:
 			_animation_group = clampi(int(args[i + 1]) - 1, 0, AnimationStudy.TITLES.size() - 1)
 		elif args[i] == "--shot" and i + 1 < args.size():
 			_shot_after = float(args[i + 1])
+		elif args[i] == "--sheet" and i + 1 < args.size():
+			_sheet_frames = int(args[i + 1])
+		elif args[i] == "--sheet-every" and i + 1 < args.size():
+			_sheet_every = float(args[i + 1])
+		elif args[i] == "--sheet-before" and i + 1 < args.size():
+			_sheet_before = float(args[i + 1])
+		elif args[i] == "--sheet-cols" and i + 1 < args.size():
+			_sheet_cols = maxi(int(args[i + 1]), 1)
+		elif args[i] == "--sheet-path" and i + 1 < args.size():
+			_sheet_path = args[i + 1]
+		elif args[i] == "--mark" and i + 1 < args.size():
+			_mark_tick = int(args[i + 1])
 		elif args[i] == "--shot-path" and i + 1 < args.size():
 			_shot_path = args[i + 1]
 		elif args[i] == "--seed" and i + 1 < args.size():
@@ -531,10 +556,23 @@ func _ready() -> void:
 	# `--clean`: a bookmark watched without the debug panels, for a clip reel.
 	if args.has("--clean"):
 		_debug = false
+	# A sheet names the men -- the overlay's shirt numbers, its panels hidden --
+	# and frames them closer than the broadcast does: a cell is half a screen.
+	if _sheet_frames > 0:
+		_debug = true
+		if not args.has("--frame-width"):
+			_frame_width = 34.0
 	if _debug:
 		_build_debug()
 	if _mark_tick >= 0:
 		_seek_target = maxi(_mark_tick - MARK_PRELUDE, 0)
+	# A sheet starts its first frame where it says, with no run-up to pause at.
+	if _sheet_frames > 0:
+		_sheet_mark = _mark_tick if _mark_tick >= 0 else 0
+		_seek_target = maxi(_sheet_mark - int(_sheet_before * SimConsts.TICK_HZ), 0)
+		_mark_tick = -1
+		if _sheet_path == "":
+			_sheet_path = "res://runs/sheets/seed%d-t%d.png" % [match_seed, _sheet_mark]
 
 
 ## The `--resolution WxH` the process was launched with, or zero if there was
@@ -1795,6 +1833,9 @@ func _process(delta: float) -> void:
 		_update_debug(delta)
 		return
 	var started := Time.get_ticks_usec()
+	if _sheet_frames > 0:
+		_run_sheet()
+		return
 	_sync_feed()
 	_perf.frame(delta, _feed.buffered(), _feed.running())
 	var stepped := 0
@@ -2489,6 +2530,44 @@ func _jump_toward(tick: int) -> void:
 	_match.write_snapshot(_curr)
 	_prev.copy_from(_curr)
 	print("seek: from the state saved at t%d" % at)
+
+
+## One frame of the sheet a call: the match stepped on, drawn, read back once
+## it is on screen, and laid into the sheet. Stepped here, not on the thread,
+## so each frame is exactly the tick it is labelled with.
+func _run_sheet() -> void:
+	if _sheet_busy:
+		return
+	_sheet_busy = true
+	var every := maxi(int(round(_sheet_every * SimConsts.TICK_HZ)), 1)
+	if _sheet_done > 0:
+		for _i in every:
+			if not _advance():
+				break
+	_prev.copy_from(_curr)
+	_draw_frame(1.0, float(every) * SimConsts.DT)
+	if _overlay != null:
+		_overlay.visible = false
+	_update_debug(0.0)
+	# Each frame says where it is against the mark, on the board's own line.
+	_scoreboard.prompt = "%+.2f S   T%d" % [float(_curr.tick - _sheet_mark) * SimConsts.DT, _curr.tick]
+	await RenderingServer.frame_post_draw
+	var shot := get_viewport().get_texture().get_image()
+	var cell := Vector2i(shot.get_width() / 2, shot.get_height() / 2)
+	shot.resize(cell.x, cell.y, Image.INTERPOLATE_LANCZOS)
+	if _sheet_image == null:
+		var rows := ceili(float(_sheet_frames) / _sheet_cols)
+		_sheet_image = Image.create(cell.x * _sheet_cols, cell.y * rows, false, shot.get_format())
+	var at := Vector2i((_sheet_done % _sheet_cols) * cell.x, (_sheet_done / _sheet_cols) * cell.y)
+	_sheet_image.blit_rect(shot, Rect2i(Vector2i.ZERO, cell), at)
+	_sheet_done += 1
+	if _sheet_done >= _sheet_frames or _match.finished:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_sheet_path.get_base_dir()))
+		_sheet_image.save_png(_sheet_path)
+		print("sheet: %s" % ProjectSettings.globalize_path(_sheet_path))
+		get_tree().quit()
+		return
+	_sheet_busy = false
 
 
 ## Fast-forwards toward the mark, a frame's worth at a time.

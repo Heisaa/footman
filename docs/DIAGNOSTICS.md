@@ -398,6 +398,13 @@ clock is unreadable. The sink never touches `ctx.rng` and `sim/` never reads it;
 `determinism --debug` checks that. The panel bottom right is what the frames
 and the ticks cost, and how far ahead of the picture the match's thread is.
 
+**A moment as one image.** `./run.sh sheet --from-bookmark NAME` (~10 s):
+twelve frames from 1.5 s before the mark, 0.25 s apart, in a 3-column grid,
+each labelled with its offset and tick, shirt numbers on and panels off,
+closer than the broadcast frame (`runs/sheets/`). `--seed N --mark T` works
+without a bookmark; `SHEET_FRAMES`, `--sheet-before`, `--sheet-every`,
+`--sheet-cols`, `--frame-width`. For judging by eye what a number cannot say.
+
 **Saved states.** `replay`, a bookmark opened in `view3d` and `enter`'s rewind
 start from the newest state saved at or before where they are going
 (`ToolCheckpoints`, `runs/checkpoints/`), and save one every 30 s of football
