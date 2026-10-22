@@ -252,6 +252,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
    attribute moves its act.
+
+   Where it stands. The keeper's attributes each move their act (step 1).
+   Finishing was saturated inside the box by the format's straighter strike:
+   a 0.5 and a 1.0 striker on target 0.91 and 0.97 from 11-17 m with it,
+   0.73 and 0.94 without (`tools/_keeper_drill.gd --att`). Goals a side held
+   in the band without it (1.95 -> 1.65, ten matches; on target 56% -> 44%
+   of shots), so the fit is off the strike (`SimMatchConfig.strike_fit`);
+   the weaker keeper is still on, and step 6 is still the owner's. Passing,
+   vision and first touch are not yet read by attribute.
+
 6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.
    `docs/THE_FORMAT.md` is the reference: real football's chain to a goal,

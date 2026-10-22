@@ -224,7 +224,20 @@ func _fit(distance: float) -> float:
 	return urgency() * clampf((fit_far - distance) / maxf(fit_far - fit_near, 0.01), 0.0, 1.0)
 
 
+## Experiment switch: the format's fit on the strike. Off, the strike is the
+## real-time model's whatever the clock: the straighter strike scales every
+## finisher's error alike toward nothing, and inside the box a 0.5 and a 1.0
+## striker were on target 0.91 and 0.97 (0.73 and 0.94 without it,
+## `tools/_keeper_drill.gd`). Honest prices, step 5; which knobs carry the
+## format is step 6's, the owner's: off since 2026-10-22, goals a side held
+## in the format's band without it (1.95 -> 1.65 over ten matches, on target
+## 56% -> 44% of shots). True is the fit on the strike.
+static var strike_fit := false
+
+
 func shot_sigma_scale(distance: float = NAN) -> float:
+	if not strike_fit:
+		return 1.0
 	return lerpf(1.0, SHOT_SIGMA_URGENT, _fit(distance))
 
 
