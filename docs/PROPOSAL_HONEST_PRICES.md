@@ -194,7 +194,7 @@ makes the football worse to the eye is reverted, whatever its numbers.
    not only on the positional part. Done when the ablation and fingerprint
    readings above move.
 
-   Where it stands, built and off. Re-measured after steps 1 and 2 (ten
+   Where it stands. Re-measured after steps 1 and 2 (ten
    matches): possessions make 0.044 from their own box, 0.08 about halfway,
    0.19 at +25 m and 0.26 from +30 m -- two to four times the old fit, and
    steeper than the flat value, which is about right at halfway and a third
