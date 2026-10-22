@@ -796,6 +796,8 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 			"spread": body_blocks and _spreads(k, ctx.ball.last_touch_pos),
 		}
 		ctx.keeper_state[k.id] = state
+		if state["spread"]:
+			k.play_anim(SimConsts.Anim.KEEPER_SPREAD, SPREAD_HOLD)
 
 	if state["resolved"]:
 		_take_the_save(ctx, k, state)
@@ -1175,7 +1177,9 @@ static func _body_save(ctx: SimContext, k: SimPlayer, state: Dictionary, at: Vec
 	var hold: float = lerpf(BODY_HOLD_POOR, BODY_HOLD_GOOD, k.attrs.handling) \
 		* clampf(1.2 - ball_speed / BODY_HOLD_PACE, 0.4, 1.0)
 	var can_catch := ctx.rng.chance(clampf(hold, 0.05, 0.97))
-	k.play_anim(SimConsts.Anim.KEEPER_CATCH, 0.6)
+	# Into the spread it is the spread that took it, and it goes on.
+	if not state.get("spread", false):
+		k.play_anim(SimConsts.Anim.KEEPER_CATCH, 0.6)
 	_record_facing(ctx, k, margin, BODY_SAVE * k.reach_scale(), true, true)
 	if _shot_in_flight(ctx, k):
 		ctx.log_event(SimTelemetry.Ev.SAVE, {
@@ -1208,6 +1212,8 @@ const SPREAD_RANGE := 3.0
 const SPREAD_POOR := 0.55
 const SPREAD_GOOD := 0.85
 const SPREAD_HIGH := 1.7
+## How long the spread is held, for the view.
+const SPREAD_HOLD := 0.7
 
 
 ## Whether he spreads for a strike from `from`.

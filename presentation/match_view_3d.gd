@@ -2828,6 +2828,7 @@ const ANIM_SECONDS := {
 	SimConsts.Anim.DIVE_LEFT: 0.9,
 	SimConsts.Anim.DIVE_RIGHT: 0.9,
 	SimConsts.Anim.KEEPER_CATCH: 0.6,
+	SimConsts.Anim.KEEPER_SPREAD: 0.7,
 	SimConsts.Anim.PUNCH: 0.45,
 	# The only one of these that spans two events rather than one. The wind-up
 	# starts when the thrower picks the ball up and the release comes half a
@@ -4452,6 +4453,8 @@ static func pose_anim(node: Node3D, anim: int, u: float, t: float, foot := SimAt
 			_pose_exhausted(node, t)
 		SimConsts.Anim.KEEPER_CATCH:
 			_pose_catch(node, u)
+		SimConsts.Anim.KEEPER_SPREAD:
+			_pose_spread(node, u)
 		SimConsts.Anim.THROW:
 			if node.get_meta("keeper", false):
 				_pose_keeper_throw(node, u)
@@ -5407,6 +5410,25 @@ static func _pose_punch(node: Node3D, u: float) -> void:
 	_rotate(node, "KneeL", 1.0 * arc)
 	_rotate(node, "KneeR", 0.5 * arc)
 	_pose_landing(node, u)
+
+
+## The spread at a man's feet (`SimKeeper.body_blocks`): down into a wide,
+## low stance as the strike comes, legs out to take the ground either side,
+## arms out low and wide to take what is over them, chest square to the ball;
+## held, then he comes up out of it.
+static func _pose_spread(node: Node3D, u: float) -> void:
+	var w := smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.75, 1.0, u))
+	node.position.y -= 0.22 * w
+	_rotate(node, "HipL", -0.35 * w, -0.55 * w)
+	_rotate(node, "HipR", -0.35 * w, 0.55 * w)
+	_rotate(node, "KneeL", 0.7 * w)
+	_rotate(node, "KneeR", 0.7 * w)
+	_rotate(node, "ShoulderL", -0.45 * w, -1.15 * w)
+	_rotate(node, "ShoulderR", -0.45 * w, 1.15 * w)
+	_rotate(node, "ElbowL", -0.2 * w)
+	_rotate(node, "ElbowR", -0.2 * w)
+	_lean(node, 0.3 * w)
+	_rotate(node, "Neck", -0.25 * w)
 
 
 ## The fist reaches about a head's height ahead of the face. Anything higher
