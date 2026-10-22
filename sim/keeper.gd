@@ -22,21 +22,24 @@ const DIVE_TIME := 0.55
 ## `ARM_NEAR` from where they are with no time, `ARM_FULL` once the arm and
 ## the lean are out (`ARM_TIME`); the body goes after them, pushed off the
 ## near leg for `PUSH_TIME` up to `DIVE_SPEED` (agility) and flying on at it,
-## as far as `DIVE_TRAVEL`. And he reacts to the ball off the boot
+## as far as `DIVE_TRAVEL` (agility again: the spring that sends him further
+## sends him faster). And he reacts to the ball off the boot
 ## (`reaction_for`): watching the wind-up sets him, it does not tell him where
 ## it is going. Off, the envelope grew from `REACH_STANDING` at no time to
 ## `REACH_DIVING` at `DIVE_TIME`, straight -- two metres within a fifth of a
 ## second -- and any wound-up strike was reacted to in `REACTION_SET`,
 ## whatever his reflexes: from 6-10 m a 0.75 keeper kept out 90% of what was
-## on target (`tools/_keeper_drill.gd`). False is the envelope.
-static var honest_dive := false
+## on target (`tools/_keeper_drill.gd`). On since 2026-10-22; false is the
+## envelope.
+static var honest_dive := true
 const ARM_NEAR := 0.8
 const ARM_FULL := 1.25
 const ARM_TIME := 0.2
 const PUSH_TIME := 0.2
 const DIVE_SPEED_POOR := 3.2
 const DIVE_SPEED_GOOD := 4.4
-const DIVE_TRAVEL := 2.0
+const DIVE_TRAVEL_POOR := 1.7
+const DIVE_TRAVEL_GOOD := 2.3
 ## The shortest flight a dive is, in seconds; how long he is down after one
 ## that caught it or missed (a parry has its own); and the most a body can be
 ## thrown at, in m/s.
@@ -283,8 +286,8 @@ static func station(ctx: SimContext, k: SimPlayer, ball: Vector3) -> Vector3:
 ## (`SimPlayer.station_error`, `_drift_misjudgement`), small for a good
 ## positioner and up to `MISJUDGE_ACROSS` and `MISJUDGE_DEPTH` for a poor one.
 ## Off, he stood on the middle's line exactly, whoever he was, and nothing of
-## his read `positioning`. False is the middle's line.
-static var honest_station := false
+## his read `positioning`. On since 2026-10-22; false is the middle's line.
+static var honest_station := true
 const MISJUDGE_ACROSS := 0.6
 const MISJUDGE_DEPTH := 1.0
 const MISJUDGE_GOOD := 0.08
@@ -596,7 +599,7 @@ static func _best_depth(ctx: SimContext, k: SimPlayer, ball: Vector3, mid: Vecto
 			for y in GOAL_HEIGHTS:
 				open += beaten_chance(ctx, k, from, Vector3(goal.x, y, z), speed, 0.0, TYPICAL_WINDUP, 0.0, stand)
 		open /= float(GOAL_COLUMNS * GOAL_HEIGHTS.size())
-		if shooter != null and _chipped(ctx, k, SimConsts.horizontal_length(goal - from), float(depth)):
+		if shooter != null and _chipped(ctx, k, SimConsts.horizontal_length(goal - from), float(depth), stand):
 			open = 1.0
 		if open < best - 1e-3:
 			best = open
@@ -611,9 +614,9 @@ static func _best_depth(ctx: SimContext, k: SimPlayer, ball: Vector3, mid: Vecto
 ## Whether a chip from `distance` out beats him standing `depth` off his
 ## line: the chip's arc (`SimTouch.chip_flight`, drag left out) is over him
 ## (`_over`) where he stands, and his recovery cannot get him back
-## before it comes down (`RECOVER_COMMIT`). The act's own recovery, read
-## ahead.
-static func _chipped(ctx: SimContext, k: SimPlayer, distance: float, depth: float) -> bool:
+## before it comes down (`RECOVER_COMMIT`): his run back from `stand` as the
+## act's own legs make it (`SimValueField.time_to_arrive_from`).
+static func _chipped(ctx: SimContext, k: SimPlayer, distance: float, depth: float, stand: Vector3) -> bool:
 	if distance < CHIP_NEAR or distance > CHIP_FAR:
 		return false
 	var flight := SimTouch.chip_flight(distance)
@@ -621,8 +624,13 @@ static func _chipped(ctx: SimContext, k: SimPlayer, distance: float, depth: floa
 	var u := clampf((distance - depth) / (distance + CHIP_BEHIND), 0.0, 1.0)
 	if not _over(ctx, k, SimConsts.BALL_RADIUS + 4.0 * apex * u * (1.0 - u)):
 		return false
-	var back := reaction_for(k, 0.0) + maxf(depth - RECOVER_DEPTH, 0.0) / k.max_speed()
-	return back > flight - RECOVER_COMMIT
+	var goal_x := ctx.pitch.own_goal(k.team).x
+	var back := Vector3(goal_x - signf(goal_x) * RECOVER_DEPTH, 0.0, stand.z)
+	var still := k.vel
+	k.vel = Vector3.ZERO
+	var t := SimValueField.time_to_arrive_from(k, stand, back, reaction_for(k, 0.0))
+	k.vel = still
+	return t > flight - RECOVER_COMMIT
 ## Where a chip is offered from (`SimShotOptions.add_chip`) and how far over
 ## the line it is aimed to drop.
 const CHIP_NEAR := 7.0
@@ -1085,7 +1093,7 @@ static func _unset(k: SimPlayer, at: Vector3) -> float:
 static func _dive_travel(k: SimPlayer, t: float) -> float:
 	var v: float = lerpf(DIVE_SPEED_POOR, DIVE_SPEED_GOOD, k.attrs.agility)
 	var s: float = 0.5 * v / PUSH_TIME * t * t if t < PUSH_TIME else v * (t - 0.5 * PUSH_TIME)
-	return minf(s, DIVE_TRAVEL)
+	return minf(s, lerpf(DIVE_TRAVEL_POOR, DIVE_TRAVEL_GOOD, k.attrs.agility))
 
 
 ## The priced dive: the flight to his station less his reaction

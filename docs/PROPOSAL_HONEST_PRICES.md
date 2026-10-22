@@ -131,6 +131,20 @@ makes the football worse to the eye is reverted, whatever its numbers.
    keeps out, checked against the drill shot by shot. Done when a 1.0 keeper
    and a 0.6 keeper visibly differ, and the price's keeper beats what the
    act's does. The format's fit on him stays until step 6.
+
+   Where it stands. Built and on: the dive as a body (`SimKeeper.honest_dive`:
+   arm, push and flight by agility, the reaction by reflexes less a read of
+   the plant by awareness, a hand on the ball by how much hand, handling for
+   the hold, a keeper caught moving loses the time to stop), the station as
+   positioning (`honest_station`: the angle's halving line, a misjudgement by
+   positioning, the depth his own model leaves least open, the set on the
+   read, going back for a ball over him), and the get-up (`get_up`).
+   `tools/_keeper_drill.gd` reads it. Against the shot the engine chooses,
+   a 0.6 keeper and a 1.0 keeper keep 0.42 and 0.55 from 6-10 m, 0.55 and
+   0.72 from 11-17 m, 0.54 and 0.81 from a tight angle, but 0.74 and 0.74
+   from 24-32 m: long range does not yet tell keepers apart. Open: that, the
+   moves (the spread, the scoop, the claim and the punch are the old acts),
+   and the eye.
 2. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
    `shot_restart`. Fix the price of a shot against the bodies from the angle
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in

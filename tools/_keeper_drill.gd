@@ -18,7 +18,7 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_keeper_drill.gd -- [--rows close,box,...|all]
 ##       [--trials 200] [--gk 0.75] [--set reflexes=1.0,handling=0.4] [--att 1.0]
-##       [--height 1.88] [--urgency 0] [--exp Class.var=v,...] [--list] [--chosen]
+##       [--height 1.88] [--urgency 0] [--exp Class.var=v,...] [--list] [--chosen] [--trace N]
 ##
 ## `--list` prints every trial: where it was struck from and at, where the
 ## keeper was, and how it ended.
@@ -47,6 +47,8 @@ var _list := false
 ## `--chosen`: the shot the engine offers him instead of the drawn one, so a
 ## keeper out of position is shot past where he is not.
 var _chosen := false
+## `--trace N`: trial N of each row, the ball and the keeper every 6 ticks.
+var _trace := -1
 
 
 func _initialize() -> void:
@@ -66,6 +68,7 @@ func _initialize() -> void:
 			"--exp": ToolExperiments.apply(v)
 			"--list": _list = true
 			"--chosen": _chosen = true
+			"--trace": _trace = int(v)
 			"--set":
 				for kv in v.split(","):
 					var pair := kv.split("=")
@@ -201,6 +204,13 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 	while ctx.tick_index - start < 400 and end == "":
 		var before := ev.size()
 		m.tick()
+		if t == _trace and (ctx.tick_index - start) % 6 == 0:
+			var st: Dictionary = ctx.keeper_state.get(keeper.id, {})
+			print("      +%.2f s ball x %+.1f y %.1f z %+.1f | keeper %.1f off z %+.1f %.1f m/s %s %s" % [
+				(ctx.tick_index - start) * SimConsts.DT, absf(goal.x - ctx.ball.pos.x), ctx.ball.pos.y,
+				ctx.ball.pos.z - goal.z, absf(goal.x - keeper.pos.x), keeper.pos.z - goal.z,
+				SimConsts.horizontal_length(keeper.vel), SimConsts.Anim.keys()[keeper.anim],
+				"resolved" if st.get("resolved", false) else ""])
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
 			match int(e["ev"]):
@@ -244,5 +254,7 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 	if _list:
 		print("    %s t%-3d from %.1f m %+3.0f deg, at z %+.1f y %.1f p %.2f | keeper %.1f off, %.2f off angle, %.1f m/s | %s%s" % [
 			row, t, d, rad_to_deg(ang), aim.z - goal.z, aim.y, power, at_strike["off"], at_strike["angle"],
-			at_strike["speed"], end, (" margin %.2f reach %.2f" % [r["margin"], float(shot_rec["k_reach"])]) if r.has("margin") else ""])
+			at_strike["speed"], end, (" margin %.2f reach %.2f%s%s" % [r["margin"], float(shot_rec["k_reach"]),
+			" saved" if bool(shot_rec.get("k_saved", false)) else "",
+			(" misread %.2f" % float(shot_rec["k_misread"])) if float(shot_rec.get("k_misread", 0.0)) > 0.05 else ""]) if r.has("margin") else ""])
 	return r
