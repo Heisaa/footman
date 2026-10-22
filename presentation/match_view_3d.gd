@@ -6111,6 +6111,14 @@ static func _pose_hold(node: Node3D, t: float, foot: int) -> void:
 	_rotate(node, "Neck", -0.12 * plant)
 
 
+## The claim: from this height of the ball (above a keeper's standing reach)
+## the catch is taken in the air, up to `CLAIM_LIFT` off the grass, landed by
+## `CLAIM_LAND` of the arc.
+const CLAIM_FROM := 2.2
+const CLAIM_LIFT := 0.5
+const CLAIM_LAND := 0.4
+
+
 static func _pose_catch(node: Node3D, u: float) -> void:
 	var gather := smoothstep(0.0, 0.85, u)
 	var height: float = node.get_meta("contact_y", 1.2)
@@ -6131,6 +6139,22 @@ static func _pose_catch(node: Node3D, u: float) -> void:
 	_rotate(node, "HipR", -low * 0.25 * (1.0 - gather))
 	_rotate(node, "KneeL", low * 0.65 * (1.0 - gather) + absorb * 0.2)
 	_rotate(node, "KneeR", low * 0.65 * (1.0 - gather) + absorb * 0.2)
+	# Above his standing reach it is a claim: he goes up for it, the near knee
+	# driven up in front of him, both hands over his head at the touch, and
+	# brings it down to his chest as he lands.
+	var claim := smoothstep(CLAIM_FROM, CLAIM_FROM + 0.3, height)
+	if claim > 0.0:
+		var air: float = 1.0 - pow(clampf(u / CLAIM_LAND, 0.0, 1.0), 2.0)
+		node.position.y += clampf(height - CLAIM_FROM, 0.0, CLAIM_LIFT) * air
+		var up := claim * (1.0 - smoothstep(0.1, 0.6, u))
+		_rotate(node, "ShoulderL", lerpf(shoulder, -2.9, up), lerpf(0.34, 0.15, up))
+		_rotate(node, "ShoulderR", lerpf(shoulder, -2.9, up), lerpf(-0.34, -0.15, up))
+		_rotate(node, "ElbowL", lerpf(elbow, -0.2, up))
+		_rotate(node, "ElbowR", lerpf(elbow, -0.2, up))
+		_rotate(node, "HipL", -1.1 * claim * air)
+		_rotate(node, "KneeL", 1.5 * claim * air)
+		_rotate(node, "KneeR", 0.2 * claim * air)
+		_pose_landing(node, u)
 
 
 # --- Pose primitives ---------------------------------------------------------

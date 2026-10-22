@@ -158,9 +158,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    way. `1v1-chased` gets its shot away 32% of the time, 72% with the
    keeper switches off: he carries on for a closer shot against this
    keeper and the chasing man fouls him on the way, which the carry's price
-   does not see coming (steps 3-4). Open: the moves have no poses of their
-   own yet (the spread is drawn as a catch; the scoop, the claim and the
-   punch are the old acts), and the eye.
+   does not see coming (steps 3-4). The spread has its own pose; a ball
+   caught above his standing reach is a claim, taken in the air with both
+   hands up and the near knee driven up (`_pose_catch`); the animation
+   study's last group shows the claim, the punch, the spread and a chest
+   catch close up (`./run.sh animation-study --group 19`, or `./run.sh shot
+   --animation-study --group 19` for a frame). Open: the scoop, and the
+   eye.
 2. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
    `shot_restart`. Fix the price of a shot against the bodies from the angle
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in
