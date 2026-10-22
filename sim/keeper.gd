@@ -470,8 +470,15 @@ static func _position(ctx: SimContext, k: SimPlayer) -> void:
 ## reached at the pace he narrows at once he has reacted. For pricing a shot
 ## struck later (`SimShotOptions.expected_goals`' delay), which otherwise
 ## meets him where he stands at the decision.
-static func priced_stand(ctx: SimContext, k: SimPlayer, ball: Vector3, seconds: float) -> Vector3:
-	var want := _narrowed_for(ctx, k, ball, station(ctx, k, ball), false)
+##
+## `narrows` false is a ball still on its way to the man who will strike it:
+## the keeper narrows on a man with the ball (`_narrowed_station`), and until
+## then he goes to the station for where it is going.
+static func priced_stand(ctx: SimContext, k: SimPlayer, ball: Vector3, seconds: float,
+		narrows := true) -> Vector3:
+	var want := station(ctx, k, ball)
+	if narrows:
+		want = _narrowed_for(ctx, k, ball, want, false)
 	var run := k.max_speed() * NARROW_PACE * maxf(seconds - SimValueField.reaction_of(k), 0.0)
 	var now := SimConsts.horizontal(k.pos)
 	var to := SimConsts.horizontal(want) - now

@@ -255,11 +255,16 @@ const SHOT_SPENT := 0.80
 
 
 ## `first_time` is a strike at an arriving ball, which has no wind-up for
-## the bodies in front of it to read.
+## the bodies in front of it to read. `keeper_run` is how much of `delay` the
+## keeper has to move in, when he cannot start at once: a ball played across
+## to the man who will strike it moves him only once it is struck, not while
+## the passer turns with it, and to his station for where it is going rather
+## than narrowed on a man who has not got it yet (`delay` when not given).
 static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
-		first_time := false, delay := 0.0) -> float:
+		first_time := false, delay := 0.0, keeper_run := NAN) -> float:
 	if shot_from_act:
-		return _goals_from_act(ctx, player, from, aim, first_time, delay)
+		return _goals_from_act(ctx, player, from, aim, first_time, delay,
+			delay if is_nan(keeper_run) else keeper_run)
 	var goal := ctx.pitch.target_goal(player.team)
 	var dx := absf(goal.x - from.x)
 	var dz := absf(from.z)
@@ -350,7 +355,7 @@ static var bend_bodies_only := true
 
 
 static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
-		first_time: bool, delay: float) -> float:
+		first_time: bool, delay: float, keeper_run: float) -> float:
 	var goal := ctx.pitch.target_goal(player.team)
 	var d: float = maxf(SimConsts.horizontal_length(goal - from), 1.0)
 	var line := aim - from
@@ -369,7 +374,7 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var stand := Vector3.INF
 	if keeper_moves and delay > 0.0 and keeper != null and keeper.on_pitch:
-		stand = SimKeeper.priced_stand(ctx, keeper, from, delay)
+		stand = SimKeeper.priced_stand(ctx, keeper, from, keeper_run, keeper_run == delay)
 	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD)
 	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
 		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d, stand)
@@ -380,6 +385,32 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	if keep_parts:
 		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": corridor}
 	return clampf(q, 0.002, 0.92)
+
+
+## Experiment switch: the shot a ball into the box buys is priced at the
+## receiver's best of the corners and the middle (`goals_at_best`), not at
+## the middle of the goal. Off, with the keeper at his station, the cut-back
+## read a shot straight at him: `cross-byline`'s was priced 0.002 on arrival
+## (`SimPassOptions.shot_when_met`), 0.31 at its best corner, about what a
+## cut-back there scores. On since 2026-10-22; false is the middle.
+static var best_aim := true
+## The corners, low, this far inside the post.
+const BEST_AIM_IN := 0.5
+const BEST_AIM_HIGH := 0.4
+
+
+## `expected_goals` at the best of the corners and the middle, for a shot not
+## yet chosen (`best_aim`), at the middle without it.
+static func goals_at_best(ctx: SimContext, player: SimPlayer, from: Vector3,
+		first_time := false, delay := 0.0, keeper_run := NAN) -> float:
+	var goal := ctx.pitch.target_goal(player.team)
+	var best := expected_goals(ctx, player, from, goal, first_time, delay, keeper_run)
+	if not best_aim:
+		return best
+	for side in [-1.0, 1.0]:
+		var aim := Vector3(goal.x, BEST_AIM_HIGH, goal.z + side * (ctx.pitch.goal_half_width - BEST_AIM_IN))
+		best = maxf(best, expected_goals(ctx, player, from, aim, first_time, delay, keeper_run))
+	return best
 
 
 ## For the instruments: `_goals_from_act` leaves its parts in `last_parts`.

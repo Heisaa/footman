@@ -172,10 +172,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    into the bodies (blocked 41-53% -> 13%) and pulls it back; the attack
    drill's rows price within about 0.05 of what they score, but
    `1v1-chased` and `through-ball` score 0.12 more than priced and
-   `cross-pullback` and `block` less. Off: `shot_when_met` -- on, the
-   cut-back in `cross-byline` is never played (85% -> 15%), the receiver's
-   shot priced on arrival losing to the carry; that price is the next
-   part. The appetite's code is still there, switched off.
+   `cross-pullback` and `block` less. A ball into the box is priced at the
+   receiver's best corner (`best_aim`). Off: `shot_when_met`. Priced on
+   arrival the cut-back reads 0.31 -- about what it scores -- where it
+   read the cap, 0.92, at the decision; on, it is played in 40% of
+   `cross-byline` trials rather than 85%, losing to keeping the ball, which
+   the possession value overprices. It waits for step 3. The appetite's
+   code is still there, switched off.
 3. **The ball worth what it makes.** Replace the flat `POSSESSION_VALUE x
    value_scale x tilt` with the measured worth of having the ball at a point
    (`measured_worth`, refit after step 2 because it is measured off the

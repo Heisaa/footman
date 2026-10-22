@@ -97,8 +97,12 @@ const SQUARE_CONVERT := 0.6
 ## square ball priced 0.15 to arrive took the whole softmax in the `block` row.
 ## On, it is priced after the wind-up and the flight, as the carry toward a
 ## shot is (`SimCarryOptions.carry_shot_gain`). Off for now: on, the
-## cut-back in `cross-byline` is never played (85% -> 15% of trials), the
-## receiver's shot priced on arrival losing to the carry.
+## cut-back in `cross-byline` is played in 40% of trials rather than 85%. Its
+## price on arrival is honest -- 0.31 at the receiver's best corner
+## (`SimShotOptions.best_aim`), about what a cut-back there scores -- and it
+## loses to keeping the ball, which the possession value overprices (honest
+## prices, step 3). The keeper moves only once it is struck, and to his
+## station rather than narrowed (`expected_goals`' `keeper_run`).
 static var shot_when_met := false
 
 
@@ -259,8 +263,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# does: the shot this ball buys competes with the shot the
 				# passer would take himself, and only one of them was being
 				# multiplied by the fit.
-				var square_xg := SimShotOptions.expected_goals(ctx, mate, lead,
-					ctx.pitch.target_goal(player.team), false, travel + windup if shot_when_met else 0.0)
+				var square_xg := SimShotOptions.goals_at_best(ctx, mate, lead,
+					false, travel + windup if shot_when_met else 0.0, travel)
 				var square: float = square_xg * SQUARE_CONVERT \
 					* ctx.config.shot_appetite_at(square_xg,
 						SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead))
@@ -389,8 +393,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
 				var d_gain: float = xt * focus + d_arrival
 				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
-					var d_xg := SimShotOptions.expected_goals(ctx, mate, lead,
-						ctx.pitch.target_goal(player.team), false, d_travel + d_windup if shot_when_met else 0.0)
+					var d_xg := SimShotOptions.goals_at_best(ctx, mate, lead,
+						false, d_travel + d_windup if shot_when_met else 0.0, d_travel)
 					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT
 						* ctx.config.shot_appetite_at(d_xg,
 							SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead)))
@@ -931,7 +935,10 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 		if shot_when_met:
 			met = travel + SimExecution.plant_wait(ctx, player, from, point,
 				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, 0.0, uncontrolled))
-		var worth := SimShotOptions.expected_goals(ctx, ctx.players[mate], point, goal, false, met)
+		# Met first time by the man arriving onto it (`best_aim`): no wind-up
+		# for the bodies in front of him to read.
+		var worth := SimShotOptions.goals_at_best(ctx, ctx.players[mate], point,
+			SimShotOptions.best_aim, met, travel)
 		_emit_pullback(ctx, player, uncontrolled, tactics, from, point, mate, worth, travel, pace)
 		offered = true
 	# Once a decision, not once a point: the ratio this feeds is how often the act
