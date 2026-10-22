@@ -76,6 +76,14 @@ if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(\./)?run\.sh[[:space:]]+(sm
 	tier="ask"
 fi
 
+# `branch` over sampled moments is a batch, about a minute; at named moments
+# (`--at`) it is seconds.
+if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(\./)?run\.sh[[:space:]]+branch\b' \
+		&& ! printf '%s' "$cmd" | grep -qE '\-\-at[[:space:]]'; then
+	slow="a branch over sampled moments (about a minute)"
+	tier="ask"
+fi
+
 # The long ones. Tens of minutes, and none of them answers a question that comes
 # up mid-change.
 if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(\./)?run\.sh[[:space:]]+(gate|accept)\b'; then

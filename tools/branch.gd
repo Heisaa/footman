@@ -21,7 +21,14 @@ extends SceneTree
 ##
 ##   ./run.sh branch --b "Class.var=value" [--a "Class.var=value"]
 ##       [--seeds 1,2,3,4,5] [--minutes 10] [--every 2] [--continuations 2]
-##       [--horizon 6] [--workers K]
+##       [--horizon 6] [--workers K] [--home Q --away Q --clock-rate R]
+##
+## `--at 1:24469,7:3410` takes those moments instead -- a bookmark's seed and
+## tick, reached through the saved states (`ToolCheckpoints`; `--prepare`
+## saves them once before the workers start) -- with 20 continuations unless
+## told, dealt round the workers; with fewer than five moments the standard
+## error is read across continuations. Continuation 0 is always the match's
+## own random stream, so what really happened is one of the samples.
 ##
 ## A worker is this script with `--worker W --of K --out FILE`; the seeds, or
 ## with fewer seeds than workers their moments, are dealt round the workers.
@@ -37,8 +44,14 @@ var _every := 2.0
 var _continuations := 2
 var _horizon := 6.0
 var _worker := 0
+var _continuations_given := false
+var _prepare := false
 var _of := 1
 var _out := ""
+var _at: Array = []
+var _home := 0.6
+var _away := 0.6
+var _clock_rate := 10.0
 
 
 func _initialize() -> void:
@@ -57,16 +70,30 @@ func _initialize() -> void:
 				i += 1
 			"--minutes": _minutes = float(v); i += 1
 			"--every": _every = float(v); i += 1
-			"--continuations": _continuations = int(v); i += 1
+			"--continuations": _continuations = int(v); _continuations_given = true; i += 1
+			"--at":
+				for pair in v.split(",", false):
+					var st := pair.split(":")
+					_at.append([int(st[0]), int(st[1])])
+				i += 1
+			"--home": _home = float(v); i += 1
+			"--away": _away = float(v); i += 1
+			"--clock-rate": _clock_rate = float(v); i += 1
 			"--horizon": _horizon = float(v); i += 1
 			"--worker": _worker = int(v); i += 1
+			"--prepare": _prepare = true
 			"--of": _of = int(v); i += 1
 			"--out": _out = v; i += 1
 			"--aggregate":
 				aggregate.assign(args.slice(i + 1))
 				i = args.size()
 		i += 1
-	if not aggregate.is_empty():
+	if not _at.is_empty() and not _continuations_given:
+		_continuations = 20
+	if _prepare:
+		for pick in _at:
+			ToolCheckpoints.reach(_options(pick[0]), pick[1])
+	elif not aggregate.is_empty():
 		_aggregate(aggregate)
 	else:
 		_work()
@@ -81,6 +108,19 @@ func _work() -> void:
 		push_error("branch: --b Class.var=value names arm B")
 		return
 	var file := FileAccess.open(_out, FileAccess.WRITE) if _out != "" else null
+	if not _at.is_empty():
+		var undo := ToolExperiments.flip(_a)
+		for pick in _at:
+			var m := ToolCheckpoints.reach(_options(pick[0]), pick[1])
+			if m.ctx.possession_team < 0:
+				print("branch: nobody has the ball at %d:%d; taken for the side that touched it last" % pick)
+			var row := _branch(m, pick[0], undo)
+			if file != null:
+				file.store_line(JSON.stringify(row))
+		ToolExperiments.flip(undo)
+		if file != null:
+			file.close()
+		return
 	var moment := 0
 	var stride := maxi(int(round(_every * SimConsts.TICK_HZ)), 1)
 	# With a seed for every worker, each plays its own seeds whole; with fewer,
@@ -92,10 +132,7 @@ func _work() -> void:
 			continue
 		# The match the moments come from is arm A's.
 		var undo_a := ToolExperiments.flip(_a)
-		var opts := SimRunner.Options.new()
-		opts.seed_value = seed_value
-		opts.minutes = _minutes
-		var m := SimRunner.build(opts)
+		var m := SimRunner.build(_options(seed_value))
 		var since := 0
 		while not m.finished:
 			m.tick()
@@ -116,14 +153,31 @@ func _work() -> void:
 		file.close()
 
 
+func _options(seed_value: int) -> SimRunner.Options:
+	var opts := SimRunner.Options.new()
+	opts.seed_value = seed_value
+	opts.minutes = _minutes if _at.is_empty() else 90.0
+	opts.home_quality = _home
+	opts.away_quality = _away
+	opts.clock_rate = _clock_rate
+	return opts
+
+
 ## Both arms from one moment, `_continuations` times. The source match is left
 ## as it was, and the switches as arm A has them.
 func _branch(m: SimMatch, seed_value: int, undo_a: String) -> Dictionary:
 	var side := m.ctx.possession_team
+	if side < 0:
+		var last := m.ctx.ball.last_touch_player
+		side = m.ctx.players[last].team if last >= 0 else 0
 	var base := SimClone.of_match(m)
 	var row := {"seed": seed_value, "tick": m.ctx.tick_index, "a": [], "b": [], "parted": []}
 	for k in _continuations:
-		var stream := hash([seed_value, m.ctx.tick_index, k])
+		# At named moments the workers share each moment's continuations.
+		if not _at.is_empty() and k % _of != _worker:
+			continue
+		# The match's own stream for the first, a fresh one for the rest.
+		var stream := -1 if k == 0 else hash([seed_value, m.ctx.tick_index, k])
 		var trace := PackedVector3Array()
 		row["a"].append(_play(base, side, stream, trace, false))
 		# Arm B is arm A's switches put back, then B's.
@@ -143,7 +197,8 @@ func _branch(m: SimMatch, seed_value: int, undo_a: String) -> Dictionary:
 ## otherwise it is filled.
 func _play(base: SimMatch, side: int, stream: int, trace: PackedVector3Array, compare: bool) -> Dictionary:
 	var c := SimClone.of_match(base)
-	c.ctx.rng.set_seed(stream)
+	if stream >= 0:
+		c.ctx.rng.set_seed(stream)
 	var ctx := c.ctx
 	var attack := ctx.pitch.attack_dir(side)
 	var start := ctx.ball.pos
@@ -212,6 +267,20 @@ func _aggregate(files: Array[String]) -> void:
 	if rows.is_empty():
 		print("branch: no moments")
 		return
+	# One moment's continuations may come from several workers.
+	var merged := {}
+	var order: Array = []
+	for row in rows:
+		var key := "%d:%d" % [int(row["seed"]), int(row["tick"])]
+		if not merged.has(key):
+			merged[key] = row
+			order.append(key)
+			continue
+		for part in ["a", "b", "parted"]:
+			merged[key][part].append_array(row[part])
+	rows = []
+	for key in order:
+		rows.append(merged[key])
 	var pairs := 0
 	var parted := 0
 	var part_ticks := PackedFloat64Array()
@@ -230,13 +299,25 @@ func _aggregate(files: Array[String]) -> void:
 		100.0 * parted / pairs, part_ticks[part_ticks.size() / 2] / SimConsts.TICK_HZ])
 	print("")
 	print("for the side on the ball   %8s %8s %8s %7s %6s" % ["A", "B", "B - A", "se", "t"])
+	# A moment's continuations are one sample: averaged first, then the
+	# difference is read across moments. With a handful of named moments,
+	# across their continuations instead -- the moment's own answer.
+	var by_pair := rows.size() < 5
+	if by_pair:
+		print("(read across continuations: %d moments)" % rows.size())
 	for key in MEASURES:
-		# A moment's continuations are one sample: averaged first, then the
-		# difference is read across moments.
 		var diffs := PackedFloat64Array()
 		var sum_a := 0.0
 		var sum_b := 0.0
 		for row in rows:
+			if by_pair:
+				for k in row["a"].size():
+					var a := float(row["a"][k][key])
+					var b := float(row["b"][k][key])
+					sum_a += a
+					sum_b += b
+					diffs.append(b - a)
+				continue
 			var a := _mean(row["a"], key)
 			var b := _mean(row["b"], key)
 			sum_a += a

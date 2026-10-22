@@ -178,6 +178,10 @@ has so far unbalanced it against the others.
   the parted line first**: arms that never part mean a dead switch or one
   these moments never reach, and a switch to its own value must never part
   (the null check). Goals and shots against go through the keeper.
+  `--at 1:24289,7:3410` (seconds once saved): a bookmark's moment instead,
+  twenty continuations, the first on the match's own random stream -- the
+  switch's effect on that one situation, the real one rather than a scenario
+  built to look like it. Pass the bookmark's `--home`/`--away`/`--clock-rate`.
 - **`./run.sh act-audit [--seed N] [--scenario NAME] [--bookmarks]`** (~17 s
   a match): every act against the body that played it (`tools/act_audit.gd`).
   Reach from the ball at the touch, per kind, flagged past the kind's own

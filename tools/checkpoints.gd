@@ -73,11 +73,15 @@ static func save(m: SimMatch, opts: SimRunner.Options) -> void:
 	if not DirAccess.dir_exists_absolute(dir):
 		DirAccess.make_dir_recursive_absolute(dir)
 		_prune()
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	# Written aside and moved into place: parallel workers reaching the same
+	# tick must not read one half written.
+	var aside := "%s.%d" % [path, OS.get_process_id()]
+	var f := FileAccess.open(aside, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_buffer(SimClone.to_bytes(m))
 	f.close()
+	DirAccess.rename_absolute(aside, path)
 
 
 static func _dir(opts: SimRunner.Options) -> String:

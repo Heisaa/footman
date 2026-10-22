@@ -100,8 +100,9 @@ usage: ./run.sh <command> [args]
       [--minutes 10]        stream, so the switch is the only difference. Paired
       [--every 2]           differences for the side on the ball over the
       [--continuations 2]   horizon, with standard errors, and how often and how
-      [--horizon 6]         soon the arms parted. ~1 min at the defaults
-      [--workers K]
+      [--horizon 6]         soon the arms parted. ~1 min at the defaults.
+      [--workers K]         --at SEED:TICK,... takes those moments (a bookmark's)
+      [--at 1:24289]        with 20 continuations each, seconds once saved
   replay --tick T           every decision around one tick of one seed, in
       [--scenario NAME]     --scenario opens a named situation instead of a
                             kick-off, so the candidate list behind a scenario row
@@ -349,6 +350,10 @@ branch_parallel() {
 	local out
 	out="$(mktemp -d "${TMPDIR:-/tmp}/footman-branch-XXXXXX")"
 	local started=$SECONDS
+	# Named moments are reached once and saved, rather than by every worker.
+	if [[ " ${args[*]} " == *" --at "* ]]; then
+		"$GODOT" --headless --script res://tools/branch.gd -- "${args[@]}" --prepare > "$out/prepare.log" 2>&1
+	fi
 	local pids=()
 	local w
 	for (( w = 0; w < workers; w++ )); do
