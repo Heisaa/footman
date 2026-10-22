@@ -26,7 +26,8 @@ The method, in order:
    - `tools/_keepball.gd` -- rondo, 4v2, 3v1, 3v2; kept to the clock or not,
      and how each loss went (our last act > their winning one).
    - `tools/_attack.gd` -- the final third (2v1 to 4v3, the 1v1s, shot-edge,
-     pocket, through-ball, cut-back): how each move ended, the shot's price
+     pocket, through-ball, cut-back, and `block`, six of ours against a
+     settled back four): how each move ended, the shot's price
      against what it scored, how far out it was struck, and two tables over
      every row: shots by range with the price's parts against the act's
      (bodies, on target, keeper beaten), and every pass's price against
@@ -52,6 +53,10 @@ The method, in order:
      the ball was, both back lines, the press and how far back the act
      takes it, against the shots the rest of its possession made: what
      having the ball somewhere is worth, measured.
+   - `tools/_box_chain_probe.gd` -- matches, every decision on the ball by
+     its distance from their goal: how far out their back line stands, a
+     mate on its shoulder or in the box, the best ball into the box listed
+     and played. Where penetration breaks.
    - `tools/_turn_bench.gd` -- one man at a pace asked for a spot 5 m off at
      0-180 degrees: how far past the turn he runs, how wide it swings him,
      when he is back level, steered onto the spot and driven through it,

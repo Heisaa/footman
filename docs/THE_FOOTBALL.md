@@ -71,6 +71,7 @@ defensive pass ends with a re-watch of the attack.
 | Break on the counter | built | `SimPossessionValue.break_on`, `SimOffBall` |
 | Attack a cross — near post, far post, the pull-back | partial — three claimed points, the cross aimed at the man; the winger now goes down the line and cuts it back, and the man it reaches holds it instead of striking (the time step) | `SimOfferPoints._box_claims`, `SimPassOptions.add_pullback`, `SHOT_PASS_LENGTH` |
 | Arrive as the ball does | built | `SimOffBall.MEET_EASE` |
+| Agree the pass before it is struck — show for it, meet it, be set | built — the man it is for learns it at the plant if he can see the passer, stops the wrong run, meets the ball on its path a beat early (in front of his marker when marked), and contests it with his first touch | `SimReceiving` (`docs/PROPOSAL_RECEIVE.md`) |
 | Link the defence to the strikers | built — the playmaker and half of each central midfielder stand between the lines in possession (30 has the rest) | `SimShape.link_station` |
 | Be served when the run is made | partial — the run in behind is served; the box run rarely (33) | `SimOffBall`, `SimPassOptions.add_passes` |
 | Attack the box while a cross is coming | built — the box run is lifted while a man of ours is wide on the ball in the final third, the man on the ball never claims a box point, and a far-side runner is judged by his distance from goal, not from the ball | `SimOffBall.BOX_CROSS_RUN`, `_box_claims` |
@@ -174,7 +175,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 12 | A pass gated by what he can see | built |
 | 14 | `teamwork` and `distribution` doing something | built |
 | 15 | `decisions` in the FB, W and ST weights | built |
-| 19 | Paired-run contrast | open |
+| 19 | Paired-run contrast | built, `./run.sh branch` |
 | 23 | The lofted ball sits down for its man | built, `LOFT_RUNON_SHARE` |
 | 24 | Pass model calibration | built where balls are played: the lane and the ball into space priced over the struck ball, the ball in the air over where it lands; the driven ball and the rarely-chosen bottom open |
 | 26 | The driven pass | built |
@@ -200,7 +201,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 46 | Where the shot is taken from, the settling touch | built |
 | 47 | The ball running away from its carrier | built |
 | 48 | The carry's run-out | built |
-| 49 | The shot appetite | built, a first fit |
+| 49 | The shot appetite | built, a first fit; to come out (`docs/PROPOSAL_HONEST_PRICES.md`) |
 | 50 | Corners | put-outs and cross blocks built; about 1.6 a team a match |
 | 51 | The byline | open |
 | 52 | The committed move | built |

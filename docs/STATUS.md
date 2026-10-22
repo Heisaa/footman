@@ -23,25 +23,12 @@ matters.
   season to find out whether it is fun. Where it stands is `docs/BACKLOG.md`,
   *Management*.
 
-- **Passing and the final third, worked in drills** (2026-10-19,
+- **Passing and the final third, worked in drills** (from 2026-10-19,
   `docs/BACKLOG.md`, Management 3; the method is `docs/DIAGNOSTICS.md`,
-  *The drill lab*). Stack K is on: the beat no longer damps passes, own men
-  do not deflect their own balls, the ball is worth keeping
-  (`value_scale` 4), every option is charged the next holder's loss
-  (`onward_scale`), the receiver meets a led ball on its road and takes it
-  in his stride, the lane has bodies and reads the presser's run and the
-  chase's intercept, the lofted ball has a lane, and the shot is priced off
-  this engine's strike and keeper. Stack L is on with it (2026-10-19, the
-  owner watched it): the compressed match's scoring fit is paid by range
-  (`SimMatchConfig.fit_by_range`), the through ball is met on the run
-  (`SimReceiving.through_met`) and its strike priced as a ball to feet
-  (`SimPassModel.through_struck`), and the run in
-  behind is scored with the ball's worth there like every other off-ball
-  option (`SimOffBall.behind_kept`). And the lane price and the chase ask
-  one function whether a man gets to the ball (`SimChase.one_reach`,
-  `SimPassModel.station_reach`), with the ball's height off the strike.
-  Each is a switch (`--exp Class.var=value` turns one back). Next is
-  penetration (the box run in the `block` drill) and the keeper's timing.
+  *The drill lab*). The receive, the pass's price part by part, the carry,
+  the shot priced off this engine's strike and keeper, and the one-two are
+  on, each a switch (`--exp Class.var=value` turns one back); Management 3
+  lists them. Next is penetration, which became the honest-prices mission.
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the shot appetite, the flat
@@ -58,35 +45,23 @@ matters.
 
 ## Known rough
 
-Four full matches at `clock_rate` 10, 2026-09-26 (`tools/_tempo_probe.gd`), per
-team: 98 passes at 70% completed, 7.1 shots, 1.5 goals, 1.0 corners; touches by
-third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote.
+Direction, not measurements to quote; re-measure if a quantity matters.
 
-- **`take-on` fails its held check** ("knocks it past him"; stack L,
-  2026-10-19). The compressed match's shot appetite (`SimMatchConfig`,
-  `SHOT_APPETITE_URGENT`) makes the wide man's square ball into the box
-  worth 3.2 goals at a 0.37 chance, so it beats the knock past the
-  full-back. `appetite_off` brings it back and costs `1v1-chased` its shot.
-  The appetite is the owner's call. `2v1`'s "draws the defender and
-  passes to the free man" fails at the default 8 trials (0 of 8) and holds
-  22-35% at 40: the carrier shoots or plays the through ball first.
-  `wanted` checks that hold: `3v2` moves
-  it across the front, `build-up` keeps it, `wall-pass` the one-two.
-- **Goals came from long shots** under stack K; stack L takes them out and
-  gets most of them back from closer in (24 seeds of 30 minutes, 1.0 v 1.0:
-  about 4.0 goals a 90 against stack K's 4.5 on eight seeds, with two thirds
-  of the shots). Seed 3 at 1.0 v 0.6 lost all seven of its through balls.
+- **Two held scenario checks fail**: `take-on`'s knock past him (the shot
+  appetite prices the wide man's square ball into the box above it;
+  `docs/PROPOSAL_HONEST_PRICES.md`) and `corner-right`'s clearance.
+  `2v1`'s "draws the defender" holds 12% at the default 8 trials: the
+  carrier shoots or plays the through ball first.
 - **Four tests fail on their own**: `test_tactics`' `_plans_change_the_ball_played` (21% against 25%, since the press fix of 2026-10-18), `test_value_field` (peak threat 0.13
   against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m
   and 46.0 m out against ceilings of 26 and 46) since 2026-09-02, and
   `test_match`'s "never anything like the whole pitch" (19 against 15), seen
   2026-09-27.
-- **Passes are few**: 98 a team a match against the owner's 132-154 a team a
-  match (2026-08-25).
+- **Passes are few** against the owner's 132-154 a team a match (98 a team
+  over four matches, 2026-09-26).
 - **Corners** about 1.0-1.6 a team a match.
 - **The goals ceiling is suspended** at 16 until the defensive pass closes
-  (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`). Goals are 3.0 a match
-  now, inside the 2.9-4.1 target.
+  (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`).
 - **The side stands about 9 m off its own shape** and spreads over 7 of 15 grid
   cells where a side spread properly uses 8 or 9 (`diagnose`, `The clump`).
 - **Squad quality shows in ball control, not in chance creation.**
@@ -96,7 +71,7 @@ third 21/51/28%, 13 in the opposition box. Direction, not a measurement to quote
 
 `./run.sh scenario --checks`, `./run.sh pose-audit` and `diagnose`'s "Moments
 to watch" (`docs/DIAGNOSTICS.md`). What they found is in `docs/BACKLOG.md`.
-Held scenario checks all pass. The pose audit passes on seeds 3 and 7; on seed
+Two held scenario checks fail (*Known rough*). The pose audit passes on seeds 3 and 7; on seed
 11 three footed strikes of nineteen miss the ball by more than its 25 cm
 ("kick missed the ball", 16% against a 10% limit). Its "snap" category counts
 a hand, a boot or the head jumping 35 cm in a frame, 31-39 a minute on all

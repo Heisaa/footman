@@ -37,7 +37,7 @@ ground passes to a man) unless named.
   0.42-0.52 of his top speed during its flight and arrives as it does; a ball a
   metre or two off its aim, or a marker stepping across, then beats him.
 
-## What the engine does now
+## What the engine did before it
 
 1. The passer decides on a candidate whose point is `SimPassModel.lead_point`:
    where the receiver's committed offer (`SimOffBall.destination_for`) says he

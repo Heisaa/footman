@@ -61,8 +61,3 @@ not necessarily in any of the ways below. When one is chosen it moves to
 - **The post-match screen carries the voice.** Deadpan captions and nicknames
   on the story of the match, told from the event log. The comic is an
   inspiration for the tone, not a template for the layout.
-
-## Ways of working
-
-- **Try the season loop early on the abstract model** (§2.5 tier 3), to learn
-  whether it is fun before the engine is finished.
