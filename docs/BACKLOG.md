@@ -1442,9 +1442,10 @@ The switch and the build-up end at the pass model's success.
    `WorldNickname`'s absolute calamity bar, from 2.4.
 9. **43 — a goal kick is nine passes in his own half and a turnover.** Nowhere
     forward to put the ball: 30 and 33 seen from the keeper. Should follow them.
-10. **19 — paired-run contrast.** An instrument. Two runs diverge within seconds of
-    the first different decision, so a diff measures a different match; the only
-    honest output is the divergence tick (a knob that never diverges is dead).
+10. ~~**19 — paired-run contrast.**~~ Built as `./run.sh branch`: real
+    moments copied whole (`SimClone`) and played on under both settings on a
+    shared random stream, so the diff is the switch's; it reports how often
+    and how soon the arms part (a knob that never parts them is dead).
 
 ### The shape's lag, 2026-09-26
 

@@ -94,6 +94,14 @@ usage: ./run.sh <command> [args]
                             for `scenario --harvest FILE`, which replays each
                             on fresh seeds and says how often the act comes
                             again: the situations the engine really reaches.
+  branch --b Class.var=v    two settings played on from the same real moments:
+      [--a Class.var=v]     each moment copied whole and played on under A
+      [--seeds 1,2,3,4,5]   (as built, or --a) and B, sharing each fresh random
+      [--minutes 10]        stream, so the switch is the only difference. Paired
+      [--every 2]           differences for the side on the ball over the
+      [--continuations 2]   horizon, with standard errors, and how often and how
+      [--horizon 6]         soon the arms parted. ~1 min at the defaults
+      [--workers K]
   replay --tick T           every decision around one tick of one seed, in
       [--scenario NAME]     --scenario opens a named situation instead of a
                             kick-off, so the candidate list behind a scenario row
@@ -329,6 +337,37 @@ parallel_batch() {
 # The Phase 5 distinguishability test: two contrasting plans, each an ordinary
 # sharded batch over the same seeds, judged against each other. Running the two
 # arms serially in one process was hours; this is minutes.
+branch_parallel() {
+	local workers="$WORKERS_DEFAULT"
+	local args=()
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--workers) workers="$2"; shift 2 ;;
+			*) args+=("$1"); shift ;;
+		esac
+	done
+	local out
+	out="$(mktemp -d "${TMPDIR:-/tmp}/footman-branch-XXXXXX")"
+	local started=$SECONDS
+	local pids=()
+	local w
+	for (( w = 0; w < workers; w++ )); do
+		"$GODOT" --headless --script res://tools/branch.gd -- "${args[@]}" \
+			--worker "$w" --of "$workers" --out "$out/$w.jsonl" > "$out/$w.log" 2>&1 &
+		pids+=($!)
+	done
+	local failed=0
+	for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+	if [ "$failed" = 1 ]; then
+		echo "a branch worker failed; logs are in $out" >&2
+		return 1
+	fi
+	echo "Branched over $workers workers in $((SECONDS - started)) s"
+	"$GODOT" --headless --script res://tools/branch.gd -- "${args[@]}" --aggregate "$out"/*.jsonl \
+		| grep -v '^Godot Engine'
+	rm -rf "$out"
+}
+
 parallel_tactics() {
 	local per_arm="$1"; shift
 	local workers="$1"; shift
@@ -562,6 +601,7 @@ case "$cmd" in
 	# The tuning check. Only this one judges the §11 target table.
 	accept)        drive_parallel 200 --strict --home 0.62 --away 0.55 "$@" ;;
 	pbatch)        drive_parallel 8 "$@" ;;
+	branch)        branch_parallel "$@" ;;
 	tactics)
 		per_arm=12
 		workers="$WORKERS_DEFAULT"

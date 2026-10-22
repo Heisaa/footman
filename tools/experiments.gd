@@ -7,8 +7,20 @@ extends RefCounted
 
 
 static func apply(spec: String) -> void:
+	_switch(spec, true)
+
+
+## Sets the switches without a word and hands back the spec that puts them
+## back, so one process can play the same moment under two settings
+## (`tools/branch.gd`).
+static func flip(spec: String) -> String:
+	return _switch(spec, false)
+
+
+static func _switch(spec: String, loud: bool) -> String:
+	var undo := PackedStringArray()
 	if spec == "":
-		return
+		return ""
 	var paths := {}
 	for g in ProjectSettings.get_global_class_list():
 		paths[g["class"]] = g["path"]
@@ -36,4 +48,7 @@ static func apply(spec: String) -> void:
 		if before is int and value is float:
 			value = int(value)
 		script.set(key, value)
-		print("exp: %s.%s = %s (was %s)" % [cls, key, str(script.get(key)), str(before)])
+		undo.append("%s.%s=%s" % [cls, key, str(before)])
+		if loud:
+			print("exp: %s.%s = %s (was %s)" % [cls, key, str(script.get(key)), str(before)])
+	return ",".join(undo)

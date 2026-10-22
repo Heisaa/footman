@@ -165,6 +165,19 @@ has so far unbalanced it against the others.
   hand-built row is a guess at the situation, and a wrong guess reads like a
   missing mechanism (`jockey`); these are the situations the engine reaches.
   Runs in progress, marking and the clock are not saved.
+- **`./run.sh branch --b Class.var=value [--a ...] [--seeds 1,2,3,4,5]
+  [--minutes 10] [--every 2] [--continuations 2] [--horizon 6]`** (~1 min at
+  `--minutes 5`): a switch's effect on the moments matches really reach,
+  without the match around them changing too (`tools/branch.gd`). Every
+  `--every` seconds of play with a side on the ball, the match is copied whole
+  (`SimClone`) and played on under A and B, each continuation on a fresh
+  random stream both arms share, so the switch is the only difference. Paired
+  differences per moment for the side on the ball -- lost, kept, metres
+  gained, passes, shots, chance quality, goals, shots against -- with standard
+  errors across moments, and how often and how soon the arms parted. **Read
+  the parted line first**: arms that never part mean a dead switch or one
+  these moments never reach, and a switch to its own value must never part
+  (the null check). Goals and shots against go through the keeper.
 - **`./run.sh act-audit [--seed N] [--scenario NAME] [--bookmarks]`** (~17 s
   a match): every act against the body that played it (`tools/act_audit.gd`).
   Reach from the ball at the touch, per kind, flagged past the kind's own
@@ -225,7 +238,8 @@ that it reads the right attribute — only reading the call sites finds that.
 `./run.sh chains --against runs/before.json` asks links 4-6 about a change. **Read
 the conversion column, not the counts**: more possessions moves every count. Use
 several seeds; two runs of one seed diverge within seconds of the first
-different decision.
+different decision. `./run.sh branch` is the paired form: the same moments
+played on under both settings.
 
 ## Reading without being fooled
 
