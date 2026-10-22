@@ -30,7 +30,8 @@ what is next. Read `docs/INVARIANTS.md` before changing `sim/`.
 - A switch's effect on the moments matches reach: `./run.sh branch --b
   Class.var=value` (paired, ~1 min), or `--at SEED:TICK` for one bookmark
   (seconds). Late ticks are cheap: `replay` and bookmarks start from saved
-  states (`docs/DIAGNOSTICS.md`).
+  states (`docs/DIAGNOSTICS.md`). A bookmark's `.json` carries its match and
+  the owner's note; `./run.sh sheet --from-bookmark X` shows it as one image.
 - Tests assert the mechanism, not a number downstream of it.
 - Docs describe the current state in plain words. History goes in commit
   messages.
