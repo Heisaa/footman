@@ -1,6 +1,6 @@
 class_name MatchFeed
 extends RefCounted
-## The match played on a thread of its own, a second ahead of the picture.
+## The match played on a thread of its own, ahead of the picture.
 ##
 ## An on-ball decision costs tens of milliseconds, more than a frame, and on the
 ## main thread every one of them was a dropped frame. Here the sim ticks into a
@@ -15,14 +15,17 @@ extends RefCounted
 ## repeats a tick across the hand-over — but the context is then ahead of the
 ## picture by however many were queued.
 
-## A second of football. Far more than the worst decision, and nothing on screen
-## depends on how far ahead the sim is: pause and step act on the picture.
-const CAPACITY := SimConsts.TICK_HZ
+## The most it may run ahead: half a second of the picture at 8x. How far it
+## does is the view's (`set_ahead`); nothing on screen depends on it, since
+## pause and step act on the picture.
+const CAPACITY := SimConsts.TICK_HZ * 4
 
 var _match: SimMatch
 ## Copies out the debug overlay's reading beside each snapshot while it is
 ## open, or null. Set only while the thread is stopped.
 var tap: MatchDebugTap = null
+## Told what each tick cost, or null. Set only while the thread is stopped.
+var perf: MatchPerf = null
 var _ring: Array[SimSnapshot] = []
 ## The tap's frame for each slot, or null.
 var _frames: Array[MatchDebugFrame] = []
@@ -33,6 +36,7 @@ var _tail := 0
 ## Guarded by `_mutex`, with `_quit` and `_done`.
 var _count := 0
 var _quit := false
+var _ahead := SimConsts.TICK_HZ
 ## The thread has left its loop, which while it is running means full time.
 var _done := false
 var _mutex := Mutex.new()
@@ -47,6 +51,13 @@ func _init(match_: SimMatch) -> void:
 		_ring.append(SimSnapshot.new())
 		_frames.append(null)
 		_space.post()
+
+
+## How many ticks the thread may queue past the picture, up to `CAPACITY`.
+func set_ahead(ticks: int) -> void:
+	_mutex.lock()
+	_ahead = clampi(ticks, 1, CAPACITY)
+	_mutex.unlock()
 
 
 func running() -> bool:
@@ -125,15 +136,24 @@ func take(into: SimSnapshot) -> MatchDebugFrame:
 func _run() -> void:
 	while true:
 		_space.wait()
-		_mutex.lock()
-		var quit := _quit
-		_mutex.unlock()
+		var quit := false
+		while true:
+			_mutex.lock()
+			quit = _quit
+			var full := _count >= _ahead
+			_mutex.unlock()
+			if quit or not full:
+				break
+			OS.delay_usec(1000)
 		if quit or _match.finished:
 			# The slot was not used, so it goes back, and `stop` takes back the
 			# post it woke the thread with: the count stays one per free slot.
 			_space.post()
 			break
+		var t := Time.get_ticks_usec()
 		_match.tick()
+		if perf != null:
+			perf.note_tick(Time.get_ticks_usec() - t)
 		_match.write_snapshot(_ring[_head])
 		_frames[_head] = tap.take(_match.ctx) if tap != null else null
 		_head = (_head + 1) % CAPACITY

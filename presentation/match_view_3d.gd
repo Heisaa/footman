@@ -317,6 +317,8 @@ var _curr_frame: MatchDebugFrame = null
 var _no_frame := MatchDebugFrame.new()
 var _tap: MatchDebugTap = null
 var _log := MatchDebugLog.new()
+## What the frames and the ticks cost, for the overlay's performance panel.
+var _perf := MatchPerf.new()
 var _history_countdown := 0
 ## How many samples back the display is sitting, and the live pair to put back
 ## when it returns to now.
@@ -658,6 +660,7 @@ func _start_match(seed_value: int) -> void:
 	var opts := _match_options(seed_value)
 	_match = SimRunner.build(opts)
 	_feed = MatchFeed.new(_match)
+	_feed.perf = _perf
 	_env = _match.ctx.env
 	_match.write_snapshot(_curr)
 	_prev.copy_from(_curr)
@@ -1776,7 +1779,9 @@ func _process(delta: float) -> void:
 		_draw_frame(1.0, 0.0)
 		_update_debug(delta)
 		return
+	var started := Time.get_ticks_usec()
 	_sync_feed()
+	_perf.frame(delta, _feed.buffered(), _feed.running())
 	var stepped := 0
 	if not _paused and not _finished() and (not _study or _elapsed >= _study_ready_at):
 		_accumulator += delta * _speed
@@ -1822,6 +1827,7 @@ func _process(delta: float) -> void:
 	_update_debug(delta)
 	_maybe_shoot()
 	_maybe_bookmark()
+	_perf.note_view(Time.get_ticks_usec() - started)
 
 
 ## Watching runs the match on its own thread, the debug overlay, a scenario
@@ -1832,6 +1838,9 @@ func _process(delta: float) -> void:
 ## first (`_toggle_debug`, `_maybe_bookmark`).
 func _sync_feed() -> void:
 	var threaded := _audit == null and _seek_target < 0
+	# Half a second of the picture ahead, and never less than a second of
+	# football: at 8x a second is a few frames, and one slow one drains it.
+	_feed.set_ahead(int(SimConsts.TICK_HZ * maxf(1.0, _speed * 0.5)))
 	if threaded:
 		_feed.start()
 	else:
@@ -1841,8 +1850,13 @@ func _sync_feed() -> void:
 ## One tick onto the picture: the next the thread has queued, or one stepped
 ## here once it is stopped and its queue drawn. False at full time.
 func _advance() -> bool:
-	if _feed.running() and not _feed.wait():
-		return false
+	if _feed.running():
+		var queued := _feed.buffered() > 0
+		var t := Time.get_ticks_usec()
+		if not _feed.wait():
+			return false
+		if not queued:
+			_perf.note_wait(Time.get_ticks_usec() - t)
 	if _feed.buffered() > 0:
 		_prev.copy_from(_curr)
 		_landed(_feed.take(_curr))
@@ -1850,10 +1864,17 @@ func _advance() -> bool:
 	if _match.finished:
 		return false
 	_prev.copy_from(_curr)
-	_match.tick()
-	_match.write_snapshot(_curr)
+	_tick_here()
 	_landed(_tap.take(_match.ctx) if _tap != null else null)
 	return true
+
+
+## One tick on the main thread, the thread stopped.
+func _tick_here() -> void:
+	var t := Time.get_ticks_usec()
+	_match.tick()
+	_perf.note_tick(Time.get_ticks_usec() - t)
+	_match.write_snapshot(_curr)
 
 
 ## A tick has reached the picture, with the overlay's copy of it if one was
@@ -2009,6 +2030,7 @@ func _update_debug(delta: float) -> void:
 	if _tap != null:
 		_tap.grid = _debug_world.layer_on(MatchDebugWorld.L_VALUE)
 	_overlay.status_line = _status_text()
+	_overlay.perf_lines = _perf.lines
 	_overlay.layer_line = _debug_world.layer_help()
 	_show_name_tags(_debug_world.layer_on(MatchDebugWorld.L_NAMES))
 	# Everything the panels and the annotations say is about the moment on screen,
@@ -2361,8 +2383,7 @@ func _run_seek() -> void:
 	var deadline := Time.get_ticks_msec() + _seek_budget_ms
 	while _match.ctx.tick_index < _seek_target and not _match.finished:
 		_prev.copy_from(_curr)
-		_match.tick()
-		_match.write_snapshot(_curr)
+		_tick_here()
 		# Copied out only for the stretch the recording can reach: an hour of
 		# frames on the way there is an hour of copying nobody reads.
 		var near := _curr.tick >= _seek_target - HISTORY_MAX * HISTORY_EVERY

@@ -46,6 +46,7 @@ const HEAD_SIZE := 14
 const PANEL_WIDTH := 560.0
 const STRIP_WIDTH := 280.0
 const TICKER_WIDTH := 400.0
+const PERF_WIDTH := 400.0
 ## The recent-decisions pane, under the strip on the right. Wider than the strip
 ## because a row is a clock, an option and a score.
 const RECENT_WIDTH := 330.0
@@ -80,6 +81,8 @@ const PHASE_NAMES := [
 ## Set by the view each frame, so the help line can say what the keys did.
 var status_line := ""
 var layer_line := ""
+## `MatchPerf`'s panel, bottom right.
+var perf_lines := PackedStringArray()
 var home_kit := SimPalette.RED
 var away_kit := SimPalette.SKY
 ## The player whose panel is pinned open, or -1.
@@ -168,6 +171,7 @@ func _draw() -> void:
 		_draw_decision(Vector2(MARGIN, below + 8.0), _log.last_for_at(pinned, _frame.tick), pinned)
 	_draw_recent(view, _draw_strip(view) + 8.0, subject)
 	_draw_ticker(view)
+	_draw_perf(view)
 	_draw_help(view)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -424,6 +428,22 @@ func _draw_ticker(view: Vector2) -> void:
 		_text(Vector2(rect.position.x + PAD, y), SimDebug.clock_text(line["clock"]), FONT_SIZE,
 			Color(SimPalette.SLATE, fade))
 		_text(Vector2(rect.position.x + PAD + 44.0, y), line["text"], FONT_SIZE, Color(colour, fade))
+		y += ROW
+
+
+## What the frames and the ticks cost, level with the ticker on the other side.
+func _draw_perf(view: Vector2) -> void:
+	if perf_lines.is_empty():
+		return
+	var height := PAD * 2.0 + ROW * float(perf_lines.size())
+	var rect := Rect2(
+		Vector2(view.x - MARGIN - PERF_WIDTH, view.y - MARGIN - ROW * 2.0 - 12.0 - height),
+		Vector2(PERF_WIDTH, height)
+	)
+	_panel(rect)
+	var y := rect.position.y + PAD + ROW * 0.8
+	for line in perf_lines:
+		_text(Vector2(rect.position.x + PAD, y), line, FONT_SIZE, _dim(SimPalette.CHALK))
 		y += ROW
 
 
