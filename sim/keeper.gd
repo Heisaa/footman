@@ -362,7 +362,25 @@ static func _position(ctx: SimContext, k: SimPlayer) -> void:
 	# the shooter sees it.
 	var narrowed := _narrowed_station(ctx, k, hold_at)
 	k.look_target = ctx.ball.ground_pos()
-	k.steer_to(ctx.pitch.clamp_to_pitch(narrowed, 0.3), k.max_speed() * 0.7)
+	k.steer_to(ctx.pitch.clamp_to_pitch(narrowed, 0.3), k.max_speed() * NARROW_PACE)
+
+
+## Where he will stand `seconds` from now for a man on the ball at `ball`: the
+## station `_position` narrows to for him (or the arc, out of its range),
+## reached at the pace he narrows at once he has reacted. For pricing a shot
+## struck later (`SimShotOptions.expected_goals`' delay), which otherwise
+## meets him where he stands at the decision.
+static func priced_stand(ctx: SimContext, k: SimPlayer, ball: Vector3, seconds: float) -> Vector3:
+	var want := _narrowed_for(ctx, k, ball, station(ctx, k, ball))
+	var run := k.max_speed() * NARROW_PACE * maxf(seconds - SimValueField.reaction_of(k), 0.0)
+	var now := SimConsts.horizontal(k.pos)
+	var to := SimConsts.horizontal(want) - now
+	var at := now + to * minf(run / maxf(to.length(), 1e-4), 1.0)
+	return Vector3(at.x, k.pos.y, at.z)
+
+
+## The share of his top speed he narrows at (`_position`).
+const NARROW_PACE := 0.7
 
 
 ## An opponent in his wind-up inside `NARROW_RANGE` of this goal.
@@ -403,6 +421,11 @@ static func _narrowed_station(ctx: SimContext, k: SimPlayer, hold_at: Vector3) -
 	var ball := ctx.ball.ground_pos()
 	if carrier.dist_to(ball) > SimConsts.CONTROL_RANGE:
 		return hold_at
+	return _narrowed_for(ctx, k, ball, hold_at)
+
+
+## The narrowed station's geometry for a man on the ball at `ball`.
+static func _narrowed_for(ctx: SimContext, k: SimPlayer, ball: Vector3, hold_at: Vector3) -> Vector3:
 	var goal := ctx.pitch.own_goal(k.team)
 	var to_ball := SimConsts.horizontal(ball - goal)
 	var dx: float = absf(to_ball.x)
@@ -722,16 +745,20 @@ static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float, distance: 
 ## certain to hit it; at his station it is `spread` scaled by how far along the
 ## flight he stands. Only the ratio of two of these is meant to be read -- the
 ## decision layer's `expected_goals` is the calibrated half.
+##
+## `stand` is where to price him from instead of where he is: a shot struck
+## later (`expected_goals`' delay) meets him where he will be by then.
 static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vector3,
-		speed: float, curl: float, windup: float, spread: float) -> float:
+		speed: float, curl: float, windup: float, spread: float, stand := Vector3.INF) -> float:
 	if k == null or not k.on_pitch:
 		return 1.0
 	var chord := SimConsts.horizontal(aim - from)
 	var length := chord.length()
 	if length < 1.0:
 		return 1.0
+	var kp := k.pos if stand == Vector3.INF else stand
 	var along := chord / length
-	var u := clampf(SimConsts.horizontal(k.pos - from).dot(along) / length, 0.0, 1.0)
+	var u := clampf(SimConsts.horizontal(kp - from).dot(along) / length, 0.0, 1.0)
 	var bow := SimBallistics.curl_bow(curl, speed, length)
 	var left := Vector3.UP.cross(along)
 	var at := from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
@@ -740,14 +767,14 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 	if k.recovery_ticks > 0:
 		reach *= PARRY_DOWN_REACH
 	var read_at := _priced_read(k, at, left, speed, curl, dive_time)
-	var hands := Vector3(k.pos.x, 0.85, k.pos.z)
+	var hands := Vector3(kp.x, 0.85, kp.z)
 	var dy: float = maxf(at.y - hands.y, 0.0) * VERTICAL_REACH_RATIO
 	var across := Vector3(-along.z, 0.0, along.x)
 	var beaten := 0.0
 	for w in [[-1.0, 0.25], [0.0, 0.5], [1.0, 0.25]]:
 		# The aim error moves the ball and the read with it.
 		var shift := across * (float(w[0]) * spread * u)
-		var misread := _misread_cost(k, at + shift, read_at + shift)
+		var misread := _misread_cost(k, at + shift, read_at + shift, kp)
 		var side := SimConsts.horizontal_length(at + shift - hands)
 		# At his body he is behind it (`_body_save`), unless the bend took him.
 		if side <= BODY_SAVE * k.reach_scale() and misread < BODY_SAVE and dy <= 0.0:
@@ -1057,8 +1084,9 @@ static func _closest_approach(ctx: SimContext, k: SimPlayer, crossing_index: int
 ## beaten by the whole gap. Bent into him, the ball comes back across the line
 ## he is diving along, and only the part of the gap off that line is lost.
 ## That asymmetry is "bend it away from the keeper".
-static func _misread_cost(k: SimPlayer, at: Vector3, read_at: Vector3) -> float:
-	var hands := Vector3(k.pos.x, 0.85, k.pos.z)
+static func _misread_cost(k: SimPlayer, at: Vector3, read_at: Vector3, stand := Vector3.INF) -> float:
+	var kp := k.pos if stand == Vector3.INF else stand
+	var hands := Vector3(kp.x, 0.85, kp.z)
 	var t := _reach_space(at - hands)
 	var r := _reach_space(read_at - hands)
 	var gap := t - r

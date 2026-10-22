@@ -90,6 +90,14 @@ const BEHIND_EARLY := 3.0
 ## What a pass into the box keeps of the receiver's own shot: he still has to
 ## take it and hit it. See the square-ball note in `SimPassOptions.add_passes`.
 const SQUARE_CONVERT := 0.6
+## Experiment switch: the shot a ball into the box buys priced when the ball
+## gets there. Off, the receiver's shot is priced as if struck now, from the
+## ball's point, with the defence where it stands at the decision, so a ball
+## across the face reads the open goal it will not find (the cap, 0.92) and a
+## square ball priced 0.15 to arrive took the whole softmax in the `block` row.
+## On, it is priced after the wind-up and the flight, as the carry toward a
+## shot is (`SimCarryOptions.carry_shot_gain`).
+static var shot_when_met := false
 
 
 static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
@@ -250,7 +258,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# passer would take himself, and only one of them was being
 				# multiplied by the fit.
 				var square_xg := SimShotOptions.expected_goals(ctx, mate, lead,
-					ctx.pitch.target_goal(player.team))
+					ctx.pitch.target_goal(player.team), false, travel + windup if shot_when_met else 0.0)
 				var square: float = square_xg * SQUARE_CONVERT \
 					* ctx.config.shot_appetite_at(square_xg,
 						SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead))
@@ -380,7 +388,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_gain: float = xt * focus + d_arrival
 				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
 					var d_xg := SimShotOptions.expected_goals(ctx, mate, lead,
-						ctx.pitch.target_goal(player.team))
+						ctx.pitch.target_goal(player.team), false, d_travel + d_windup if shot_when_met else 0.0)
 					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT
 						* ctx.config.shot_appetite_at(d_xg,
 							SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead)))
@@ -917,7 +925,11 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 		# and the softmax would read the pair as evidence for the act.
 		if _has_pullback_to(mate):
 			continue
-		var worth := SimShotOptions.expected_goals(ctx, ctx.players[mate], point, goal)
+		var met := 0.0
+		if shot_when_met:
+			met = travel + SimExecution.plant_wait(ctx, player, from, point,
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, 0.0, uncontrolled))
+		var worth := SimShotOptions.expected_goals(ctx, ctx.players[mate], point, goal, false, met)
 		_emit_pullback(ctx, player, uncontrolled, tactics, from, point, mate, worth, travel, pace)
 		offered = true
 	# Once a decision, not once a point: the ratio this feeds is how often the act

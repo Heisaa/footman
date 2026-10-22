@@ -343,6 +343,14 @@ static var onward_scale := 1.0
 ## stands (`SimPossessionValue.possession_value`), not only the best option
 ## a moment later. False is the football.
 static var hold_keeps := false
+## Experiment switch: a shot that does not score is not charged as a turnover
+## in open play. Off, its loss -- their ball at the restart -- carries the
+## exposure of our line and the stretch to the restart, the costs of being
+## countered, up to 2.5 and 2.0: a 29 m shot priced 0.17 was charged 0.155
+## for missing, three times their ball at a goal kick, and lost to holding it
+## (`1v1-chased`). On, it is their ball at the restart: a goal kick or the
+## keeper's, with time for the side to recover.
+static var shot_restart := false
 ## Experiment switch: a carry's onward loss is the man on him taking it at his
 ## next decision, where the carry leaves him (`_carry_onward`), not the
 ## receiver's clock and outlet `onward_loss` reads for everyone else. In
@@ -635,6 +643,8 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 	else:
 		gain *= bias
 	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
+	if shot_restart and c["action"] == Action.SHOOT:
+		return success * gain - (1.0 - success) * risk * loss
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
 	loss *= exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate)

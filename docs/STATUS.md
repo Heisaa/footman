@@ -42,6 +42,12 @@ matters.
   `SimPassModel.station_reach`), with the ball's height off the strike.
   Each is a switch (`--exp Class.var=value` turns one back). Next is
   penetration (the box run in the `block` drill) and the keeper's timing.
+- **Honest prices**, a side mission from 2026-10-22
+  (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
+  outcomes come out right for every side alike (the shot appetite, the flat
+  possession value, priors standing in for a price) and build the prices they
+  stood in for, so the plan and the squad decide more. Benchmarks may get
+  worse while it runs.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh

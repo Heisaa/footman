@@ -332,6 +332,12 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 ## has shots priced 0.13 scoring 0.42-0.49: the curve is real football's, the
 ## keeper is not. On since 2026-10-19; false is the fitted curve.
 static var shot_from_act := true
+## Experiment switch: a shot struck later is priced against the keeper where
+## he will be by then (`SimKeeper.priced_stand`). Off, he is where he stands at
+## the decision, so a carry around him or a ball across him reads him beaten
+## for certain: in `1v1-clear` a 1.7 m carry from a 0.37 shot was credited
+## the cap, 0.92, and won.
+static var keeper_moves := false
 ## Experiment switch: the bend in a shot priced on the bodies its path clears
 ## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
 ## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:
@@ -361,9 +367,12 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 		sigma *= (1.0 + 0.16 * maxf(later, ctx.pressure_on(player))) / (1.0 + 0.16 * ctx.pressure_on(player))
 	var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) == SimAttributes.FOOT_RIGHT else -1.0
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
+	var stand := Vector3.INF
+	if keeper_moves and delay > 0.0 and keeper != null and keeper.on_pitch:
+		stand = SimKeeper.priced_stand(ctx, keeper, from, delay)
 	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD)
 	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
-		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d)
+		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d, stand)
 	var q := on * beat
 	var lunge := SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
 	var corridor := pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))

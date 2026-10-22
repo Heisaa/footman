@@ -1240,6 +1240,104 @@ and goals are mostly scrambles.
      the free kick (seed 2 t23732), and `_act_price_probe.gd` dropped every
      restart. Both now end the act at a foul, kept for the side fouled. The
      carry numbers above, taken before, are a little pessimistic for it.
+   - **Penetration: where the ball into the box breaks** (2026-10-22).
+     Who ends a ball played into their box, in matches (six seeds of 30
+     minutes, 1.0 v 0.6 and 1.0 v 1.0, 68 balls): the man it was for 51%,
+     a mate 7%, a defender on the way in about a third, a defender at his
+     feet 4%, their keeper 4%. The keeper is not what stops it. Few go in:
+     about 7 a side a 90 at 1.0 v 0.6, 10 at 1.0 v 1.0.
+     `tools/_box_chain_probe.gd` follows the chain. With the 1.0 side on
+     the ball 20-55 m out, their back line stands 20-24 m from goal, so
+     nobody of ours can be in the box onside (a mate there at 3-19% of
+     decisions; within 3 m of their line or past it 28-53%). Getting in
+     is beating that line. Inside 30 m the 1.0 side against 0.6 carries
+     (43 of 80 decisions) and plays the ball into the box 6 times.
+     In `block` (`tools/_attack.gd`, 100 trials) the ball into the box is
+     on the list at 77% of decisions and played at 21%, 76% reaching him.
+     Its opening ball is a through ball to the striker's feet at the
+     box's edge (0.8, nearly every trial), which he takes on the chest
+     with his back to goal and lays wide. After that the square ball
+     across the box decides: priced 0.15-0.40 to arrive, gain 3.17, and
+     it takes the whole softmax. The gain is the receiver's shot at the
+     cap (0.92) times `SQUARE_CONVERT` times the appetite, about 5.7.
+     - `SimPassOptions.shot_when_met` (off): the receiver's shot priced
+       after the wind-up and the flight, as the carry toward a shot is,
+       for the square ball, the driven ball and the pull-back. Off, it is
+       priced as if struck now, with the defence where it stands.
+       Bit-identical off. In `block` the square ball's xG falls from 0.92
+       to 0.72 typically (gain 3.17 to 2.48) and still takes the softmax
+       at 0.2. The 0.92s left are the keeper caught off his line (`beat`
+       1.00 at 7 m out with the receiver 11.6 m out): a keeper finding,
+       noted, not priced against. Rows (100 trials, off then on): against
+       0.6 `block` goals 9% to 7%, `cross-pullback` 33% to 35%, `4v3`,
+       `3v2`, `2v1` within a point; against 1.0 `block` 4% to 1%, the
+       rest within two points. Not taken.
+     - `SimOffBall.box_by_delivery` on today's engine (it was measured
+       before stack L): the striker on a run in behind 34% of ticks
+       against 5%, through balls played 34 to 59, a man in behind 5 in
+       100 (10 in 100 off), goals 9% to 4% against 0.6 and 4% to 3%
+       against 1.0. As before, the runs come and the ball does not get
+       in behind.
+     What decides the shape of the next step: with the appetite on, the
+     square ball is played at any price, and with it off (`appetite_off`)
+     the side keeps the ball longer and plays balls into the box no less
+     often (165 in 956 decisions against 143 in 667).
+     - **`appetite_off` on today's engine** (2026-10-22, the owner asked).
+       Every `_attack.gd` row, 100 trials, on then off: goals 17% to 12%
+       against 0.6 and 16% to 12% against 1.0; shots fewer, closer (1v1
+       rows 18-20 m to 12-14 m) and priced higher, and good chances let
+       go far more often (2v1 11 to 33, cross-pullback 19 to 37 against
+       0.6). `1v1-chased` shot 81 to 14 against 0.6 and scored 26% to 4%.
+       Scenario checks against the defaults: dropped `1v1-chased` gets
+       the shot away 88% to 0%, `1v1-clear` on target 62% to 0% and
+       shoots 62% to 12%, `1v1-onrushing` shoots 62% to 12%, `2v1` a shot
+       at the end 75% to 12%. `branch` (137 moments, 274 pairs): parted
+       in 16% of pairs, shots -0.022 (t -1.3), goals +0.011 (t 1.7),
+       nothing at two standard errors. Not taken.
+       Why, from one trace (`1v1-clear` trial 0, off): a shot from 16 m
+       priced 0.37 loses to a 9 m carry at gain 0.648 and a 1.7 m carry
+       at 0.828, which is the cap 0.92 times `CARRY_SHOT_CONVERT`: the
+       shot at the carry's end reads near certain. He carries, is caught,
+       and loses it. And holding the ball near their box is worth about
+       0.18 (`POSSESSION_VALUE` x `value_scale` 4 x the tilt), which a
+       shot has to beat. On, the shot carries the appetite as a bias (2.44
+       at 24 m in the same trial, which goes another way from its first
+       decision), so it beats the kept ball.
+       Near the box the kept ball's price is the engine's own: the rest
+       of a possession there makes about 0.18 (`_attack_value_probe.gd`,
+       above). Where it is about four times what possessions make is
+       midfield (0.104 at halfway against 0.012-0.033).
+     - **The keeper where he will be** (`SimShotOptions.keeper_moves`,
+       off). The 0.92 at the carry's end was `beat` 1.00: a shot struck
+       later was priced against the keeper where he stood at the
+       decision, so the carry round him or the ball across him read him
+       beaten for certain. On, a delayed shot meets him at
+       `SimKeeper.priced_stand`: his narrowed station (or the arc) for a
+       ball at the shooter's point, reached at `NARROW_PACE` after his
+       reaction. The keeper's own model is untouched. Bit-identical off.
+     - **A missed shot is not a turnover in open play**
+       (`SimDecision.shot_restart`, off). A shot's loss, their ball at
+       the restart, carried our exposure (up to 2.5) and the stretch to
+       the restart (up to 2.0), the costs of being countered: a 29 m shot
+       priced 0.17 was charged 0.155 for missing, three times their ball
+       at a goal kick (0.046). On, it is their ball at the restart.
+       Bit-identical off.
+     - Rows (100 trials, goals; against 0.6 then 1.0). Defaults 17%, 16%.
+       `shot_restart` 17%, 15%: shots from further (3v2 18 to 24 m).
+       `keeper_moves` 16%, 13%: `1v1-clear` 6% to 20% (priced 0.23,
+       scored 0.23), `through-ball` 28% to 39%, but `cross-pullback` 33%
+       to 15% and 41% to 7%, `1v1-chased` 26% to 12%. Both and
+       `appetite_off` 15%, 12%: `1v1-clear` 28% (priced 0.40, scored
+       0.40), `1v1-chased` 13%, `cross-pullback` 15% and 14%.
+       The cut-back's shot is priced with no delay, so still against the
+       frozen keeper; with `shot_when_met` as well `cross-pullback` is
+       22% and 22% (all four on: 20% and 26%), and the winger now shoots
+       himself into the bodies: 44-46% blocked, priced 0.34 and scoring
+       0.21. The default's 33-41% was the cut-back priced against a
+       keeper who does not move and an act whose keeper is beaten by it.
+       Next: the block price for a shot from the angle
+       (`SimDuel.block_survival`, `shot_blockers`) against what blocks it.
+       None taken; the appetite stays.
    `tools/_storyboard.gd` draws a spell from above as a PNG contact sheet;
    `tools/_support_probe.gd` counts safe passes a decision;
    `tools/_pass_death_probe.gd` says where a lost ground ball died.
