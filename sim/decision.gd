@@ -643,7 +643,13 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 			# The plan's say on the ball itself: how much its side wants it,
 			# and how soon it wants what it is worth.
 			kept *= later * (1.0 if ablate == SimAblation.T_RETENTION else tactics.retention_bias())
-		gain = gain * bias + kept
+		if SimPossessionValue.one_currency and SimPossessionValue.measured:
+			# What possessions make from there includes the shots they take:
+			# the option is worth what it buys or what the ball there is
+			# worth, the better of the two, not both.
+			gain = maxf(gain * bias, kept)
+		else:
+			gain = gain * bias + kept
 		if SimPossessionValue.given_back > 0.0:
 			gain -= SimPossessionValue.attack_given_back(ctx, player.team, ctx.ball.pos, settles)
 	else:

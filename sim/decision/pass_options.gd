@@ -90,6 +90,11 @@ const BEHIND_EARLY := 3.0
 ## What a pass into the box keeps of the receiver's own shot: he still has to
 ## take it and hit it. See the square-ball note in `SimPassOptions.add_passes`.
 const SQUARE_CONVERT := 0.6
+## Experiment switch: the cut-back's receiver is priced meeting it first
+## time (`SimShotOptions.best_aim`), which is the taking and hitting of it
+## that `SQUARE_CONVERT` stood in for: the prior is dropped there (1). On
+## since 2026-10-22; false is the prior.
+static var square_priced := true
 ## Experiment switch: the shot a ball into the box buys priced when the ball
 ## gets there. Off, the receiver's shot is priced as if struck now, from the
 ## ball's point, with the defence where it stands at the decision, so a ball
@@ -983,7 +988,8 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	# What it is worth is what *his* shot is worth, not what the grass is. A point
 	# thirteen metres out reads much like any other patch of the D on the map, and
 	# the difference — that he is facing goal and nobody is — is the whole act.
-	var gain: float = best_worth * SQUARE_CONVERT * ctx.config.shot_appetite_at(best_worth,
+	var convert := 1.0 if square_priced and SimShotOptions.best_aim else SQUARE_CONVERT
+	var gain: float = best_worth * convert * ctx.config.shot_appetite_at(best_worth,
 		SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - point))
 	var call := SimPassModel.call_bias(ctx, mate)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, point)

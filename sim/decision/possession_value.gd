@@ -154,15 +154,23 @@ static func attack_given_back(ctx: SimContext, team: int, from: Vector3, to: Vec
 ## `attack_given_back` has nothing left to add. Off, it was the flat value:
 ## about right at halfway (0.104 against 0.077 measured) and a third too
 ## little at the back and in their box (0.037 against 0.044, 0.17 against
-## 0.26). False is the flat value.
-static var measured := false
+## 0.26). On since 2026-10-22; false is the flat value.
+static var measured := true
 ## Experiment switch, with `measured`: the plan acts on the ball's worth
 ## (`SimDecision.score`). The side's retention scales what keeping it is
 ## worth, and its tempo discounts that worth over the option's seconds as it
 ## does the gain. Off, both reached only the positional part, which the worth
 ## beside it outweighed thirteen to one in midfield: `--ablate` had the worth
-## flipping half the picks and retention 2-3%. False is the worth on its own.
-static var plan_on_worth := false
+## flipping half the picks and retention 2-3%. On since 2026-10-22; false is
+## the worth on its own.
+static var plan_on_worth := true
+## Experiment switch, with `measured`: a kept option is worth the better of
+## what it buys (its positional gain, the shot it sets up) and the worth of
+## the ball where it ends, not their sum -- the measured worth already holds
+## the shots possessions from there go on to take. Off, `cross-byline`'s
+## winger valued holding the ball at the byline (0.26) over the cut-back
+## (82% -> 52% of trials). On since 2026-10-22; false is the sum.
+static var one_currency := true
 ## `tools/_attack_value_probe.gd`, ten matches at 1.0 v 1.0 on 2026-10-22,
 ## after honest prices' steps 1 and 2, the shots and goals the rest of a
 ## possession made, by where the ball was: 0.044 in one's own box, 0.06 at

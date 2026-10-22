@@ -206,8 +206,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    discounts it -- and the levers come up among the terms that decide
    (`--ablate`, block v block: retention 1.9% -> 17%, territory weight 4.9%
    -> 11%; press v press: retention 2.8% -> 5.7%), the worth 48-50% -> 40-43%.
-   Off for now: with both, `cross-byline` cuts it back in half the trials
-   rather than all of them.
+   Both on, with two more: a kept option is worth the better of what it
+   buys and the ball's worth where it ends, not both -- the measured worth
+   already holds the shots possessions from there take (`one_currency`) --
+   and the cut-back's receiver, priced meeting it first time, no longer
+   pays `SQUARE_CONVERT` for taking and hitting it (`square_priced`, the
+   first of step 4's priors). `cross-byline` cuts it back in 88% of 40
+   trials; `--ablate` block v block has retention flipping 16.5% and
+   territory weight 10.2%, press v press its tempo 10.9%, the worth 47%.
+   Five matches: 2.9 goals a side, 9.8 shots. Still to do: the levers on
+   the loss, and the possession value's own share.
 
 4. **Priors that stand in for a price.** One at a time, each in item 3 and 6:
    name the part of the act it stands in for, price that part, delete the
