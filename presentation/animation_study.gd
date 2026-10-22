@@ -137,14 +137,15 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 					if u >= 0.5 and u < 1.2:
 						s.player_anim[0] = SimConsts.Anim.KEEPER_SPREAD
 					return "The spread at a man's feet"
-			# A ball k_at his chest, held: the reference catch.
-			var k_at := Vector3(0.0, 1.2, 0.3)
+			# A ball rolled at his feet, scooped up.
+			var k_at := Vector3(0.0, SimConsts.BALL_RADIUS, 0.3)
 			var k_arr := u - k_meet
-			s.ball_pos = k_at + Vector3(0.0, 0.0, -k_arr * 12.0) if k_arr < 0.0 else s.player_pos[0] + Vector3(0.0, 1.15, 0.3)
+			s.ball_pos = k_at + Vector3(0.0, 0.0, -k_arr * 12.0) if k_arr < 0.0 else \
+				s.player_pos[0] + Vector3(0.0, lerpf(SimConsts.BALL_RADIUS, 1.15, smoothstep(0.0, 0.4, k_arr)), 0.3)
 			if k_arr >= 0.0:
 				_touch(s, tick_meet, SimTelemetry.Touch.KEEPER_CATCH, k_at, Vector3(0.0, 0.0, -12.0), Vector3.ZERO)
 				s.player_anim[0] = SimConsts.Anim.KEEPER_CATCH if k_arr < 0.6 else SimConsts.Anim.KEEPER_HOLD
-			return "Caught k_at the chest"
+			return "Scooped up off the grass"
 		16:
 			s.player_facing[0] = PI * 0.5
 			if clip == 0:

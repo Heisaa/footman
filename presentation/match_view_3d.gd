@@ -6124,21 +6124,24 @@ static func _pose_catch(node: Node3D, u: float) -> void:
 	var height: float = node.get_meta("contact_y", 1.2)
 	var low := 1.0 - smoothstep(0.4, 1.1, height)
 	var high := smoothstep(1.3, 2.0, height)
-	var shoulder := lerpf(-1.25 + low * 0.7 - high * 1.0, -0.63, gather)
-	var elbow := lerpf(-0.3, -1.3, gather)
+	# Off the grass it is a scoop: down to it, knees well bent, chest over the
+	# ball, both hands low behind it, and up with it into the chest. Seen in
+	# the animation study, the old depth was a man stooping a little.
+	var shoulder := lerpf(-1.25 + low * 0.95 - high * 1.0, -0.63, gather)
+	var elbow := lerpf(-0.3 + low * 0.15, -1.3, gather)
 	# Give through the elbows and knees, then finish in the carrying pose.
 	# A catch no longer adds an unrelated upward hop after contact.
 	var absorb := sin(u * PI)
-	node.position.y -= low * 0.16 * (1.0 - gather) + absorb * 0.045
-	_rotate(node, "ShoulderL", shoulder, 0.34)
-	_rotate(node, "ShoulderR", shoulder, -0.34)
+	node.position.y -= low * 0.26 * (1.0 - gather) + absorb * 0.045
+	_rotate(node, "ShoulderL", shoulder, 0.34 - low * 0.2)
+	_rotate(node, "ShoulderR", shoulder, -0.34 + low * 0.2)
 	_rotate(node, "ElbowL", elbow)
 	_rotate(node, "ElbowR", elbow)
-	_lean(node, lerpf(0.18 + low * 0.25, 0.1, gather))
-	_rotate(node, "HipL", -low * 0.25 * (1.0 - gather))
-	_rotate(node, "HipR", -low * 0.25 * (1.0 - gather))
-	_rotate(node, "KneeL", low * 0.65 * (1.0 - gather) + absorb * 0.2)
-	_rotate(node, "KneeR", low * 0.65 * (1.0 - gather) + absorb * 0.2)
+	_lean(node, lerpf(0.18 + low * 0.45, 0.1, gather))
+	_rotate(node, "HipL", -low * 0.6 * (1.0 - gather))
+	_rotate(node, "HipR", -low * 0.6 * (1.0 - gather))
+	_rotate(node, "KneeL", low * 1.05 * (1.0 - gather) + absorb * 0.2)
+	_rotate(node, "KneeR", low * 1.05 * (1.0 - gather) + absorb * 0.2)
 	# Above his standing reach it is a claim: he goes up for it, the near knee
 	# driven up in front of him, both hands over his head at the touch, and
 	# brings it down to his chest as he lands.
