@@ -210,9 +210,9 @@ static func add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 	if goal_dist <= 36.0 and goal_dist > 1.0:
 		var scale := SimStrikeModel.strike_scale(player, goal - from)
 		if scale < SET_FACING:
-			var q := SimShotOptions.expected_goals(ctx, player, from, Vector3(goal.x, 0.9, 0.0))
+			var q := SimShotOptions.goals_at_best(ctx, player, from)
 			# The shot once he is over it, against the defence as it will be then.
-			var q_later := SimShotOptions.expected_goals(ctx, player, from, Vector3(goal.x, 0.9, 0.0), false, SET_SECONDS)
+			var q_later := SimShotOptions.goals_at_best(ctx, player, from, false, SET_SECONDS)
 			var q_set: float = clampf(q_later / maxf(scale, 0.05), 0.0, 0.9)
 			if q_set - q > 0.01:
 				best_gain = q_set

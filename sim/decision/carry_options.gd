@@ -349,7 +349,7 @@ static func carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3)
 	# which shot gets taken.
 	# Struck once he gets there and has set himself: the carry and a beat.
 	var delay := SimValueField.time_to_arrive(player, target, 0.0) + CARRY_SHOT_BEAT
-	var chance := SimShotOptions.expected_goals(ctx, player, target, Vector3(goal.x, 0.9, 0.0), false, delay)
+	var chance := SimShotOptions.goals_at_best(ctx, player, target, false, delay)
 	return chance * CARRY_SHOT_CONVERT * ctx.config.shot_appetite_at(chance,
 		SimConsts.horizontal_length(goal - target))
 

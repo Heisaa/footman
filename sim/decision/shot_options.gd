@@ -387,9 +387,12 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	return clampf(q, 0.002, 0.92)
 
 
-## Experiment switch: the shot a ball into the box buys is priced at the
-## receiver's best of the corners and the middle (`goals_at_best`), not at
-## the middle of the goal. Off, with the keeper at his station, the cut-back
+## Experiment switch: a shot not yet chosen -- the one a ball into the box
+## buys, the carry toward a shot, the shot once he has turned onto it -- is
+## priced at the best of the corners and the middle (`goals_at_best`), not
+## at the middle of the goal; priced at the middle in some places and the
+## corner in others, the ball into the box beat the carry and goals a side
+## fell 1.8 -> 1.0 over five matches. Off, with the keeper at his station, the cut-back
 ## read a shot straight at him: `cross-byline`'s was priced 0.002 on arrival
 ## (`SimPassOptions.shot_when_met`), 0.31 at its best corner, about what a
 ## cut-back there scores. On since 2026-10-22; false is the middle.

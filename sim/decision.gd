@@ -629,15 +629,21 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		# as it priced a five-metre pass. A candidate that knows its own duration
 		# says so; everything else is a second, which is what the flat version
 		# assumed for all of them.
-		gain *= pow(_discount(ctx, player.team, ablate),
+		var later: float = pow(_discount(ctx, player.team, ablate),
 			float(c.get("seconds", DISCOUNT_SECONDS)) / DISCOUNT_SECONDS)
+		gain *= later
 		# The bias scales the positional value of the option, never the whole
 		# expression: a penalty applied to a negative score would make a bad
 		# option look better. Possession value is added after it for the same
 		# reason it is not discounted: it is not a claim about a position the
 		# plan has an opinion on, it is the ball.
-		gain = gain * bias + SimPossessionValue.possession_value(ctx, player.team, settles, ablate,
+		var kept := SimPossessionValue.possession_value(ctx, player.team, settles, ablate,
 			tactics.territory_weight())
+		if SimPossessionValue.plan_on_worth and SimPossessionValue.measured:
+			# The plan's say on the ball itself: how much its side wants it,
+			# and how soon it wants what it is worth.
+			kept *= later * (1.0 if ablate == SimAblation.T_RETENTION else tactics.retention_bias())
+		gain = gain * bias + kept
 		if SimPossessionValue.given_back > 0.0:
 			gain -= SimPossessionValue.attack_given_back(ctx, player.team, ctx.ball.pos, settles)
 	else:

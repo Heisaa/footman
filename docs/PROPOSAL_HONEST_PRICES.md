@@ -178,7 +178,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    read the cap, 0.92, at the decision; on, it is played in 40% of
    `cross-byline` trials rather than 85%, losing to keeping the ball, which
    the possession value overprices. It waits for step 3. The appetite's
-   code is still there, switched off.
+   code is still there, switched off. Every shot not yet chosen -- the ball
+   into the box, the carry toward a shot, the shot once he has turned -- is
+   read at the best corner; read at the middle in some places and the
+   corner in others, goals a side fell 1.8 -> 1.0 (five matches), 2.5 with
+   all of them at the corner. `2v1` gets its shot away 48% of 40 trials
+   rather than 65%, from 16 m rather than 20, and runs out of the drill's
+   six seconds more often.
 3. **The ball worth what it makes.** Replace the flat `POSSESSION_VALUE x
    value_scale x tilt` with the measured worth of having the ball at a point
    (`measured_worth`, refit after step 2 because it is measured off the
@@ -187,6 +193,22 @@ makes the football worse to the eye is reverted, whatever its numbers.
    worth and its discount, risk on the loss, territory on the curve itself,
    not only on the positional part. Done when the ablation and fingerprint
    readings above move.
+
+   Where it stands, built and off. Re-measured after steps 1 and 2 (ten
+   matches): possessions make 0.044 from their own box, 0.08 about halfway,
+   0.19 at +25 m and 0.26 from +30 m -- two to four times the old fit, and
+   steeper than the flat value, which is about right at halfway and a third
+   too little at both ends. `SimPossessionValue.measured` puts that curve in
+   place of the flat value, the plan's territory weight bending it about
+   halfway; on its own it changes little (the worth still flips half the
+   picks). `plan_on_worth` with it lets the plan act on the ball itself --
+   the side's retention scales what keeping it is worth, its tempo
+   discounts it -- and the levers come up among the terms that decide
+   (`--ablate`, block v block: retention 1.9% -> 17%, territory weight 4.9%
+   -> 11%; press v press: retention 2.8% -> 5.7%), the worth 48-50% -> 40-43%.
+   Off for now: with both, `cross-byline` cuts it back in half the trials
+   rather than all of them.
+
 4. **Priors that stand in for a price.** One at a time, each in item 3 and 6:
    name the part of the act it stands in for, price that part, delete the
    prior, or move it to the plan or an attribute (the length prior becomes the

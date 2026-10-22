@@ -140,11 +140,44 @@ static func attack_given_back(ctx: SimContext, team: int, from: Vector3, to: Vec
 	var dir := ctx.pitch.attack_dir(team)
 	var x0 := from.x * dir
 	var x1 := to.x * dir
-	if x1 >= x0:
+	if x1 >= x0 or measured:
 		return 0.0
-	var measured := (measured_worth(x0) - measured_worth(x1)) * value_scale
+	var measured_back := (measured_worth(x0) - measured_worth(x1)) * value_scale
 	var tilt := POSSESSION_VALUE * value_scale * territory(ctx) * (x0 - x1) / ctx.pitch.half_length
-	return maxf(measured - tilt, 0.0) * given_back
+	return maxf(measured_back - tilt, 0.0) * given_back
+
+
+## Experiment switch: the ball worth what possessions make from where it is
+## (`worth_at`), in goals, the shot's currency, in place of the flat
+## `POSSESSION_VALUE` x `value_scale` tilted by `TERRITORY`. The plan's
+## territory weight bends the curve about its value at halfway, and
+## `attack_given_back` has nothing left to add. Off, it was the flat value:
+## about right at halfway (0.104 against 0.077 measured) and a third too
+## little at the back and in their box (0.037 against 0.044, 0.17 against
+## 0.26). False is the flat value.
+static var measured := false
+## Experiment switch, with `measured`: the plan acts on the ball's worth
+## (`SimDecision.score`). The side's retention scales what keeping it is
+## worth, and its tempo discounts that worth over the option's seconds as it
+## does the gain. Off, both reached only the positional part, which the worth
+## beside it outweighed thirteen to one in midfield: `--ablate` had the worth
+## flipping half the picks and retention 2-3%. False is the worth on its own.
+static var plan_on_worth := false
+## `tools/_attack_value_probe.gd`, ten matches at 1.0 v 1.0 on 2026-10-22,
+## after honest prices' steps 1 and 2, the shots and goals the rest of a
+## possession made, by where the ball was: 0.044 in one's own box, 0.06 at
+## -15 m, 0.08 about halfway, 0.11 at +15 m, 0.19 at +25 m, 0.26 from +30 m
+## to the goal. `WORTH_FLOOR` plus `WORTH_RISE` growing e-fold every
+## `WORTH_FOLD` metres, flat past `WORTH_TOP`.
+const WORTH_FLOOR := 0.04
+const WORTH_RISE := 0.03
+const WORTH_FOLD := 16.0
+const WORTH_TOP := 32.0
+
+
+## What possessions make from `x` metres toward their goal from halfway.
+static func worth_at(x: float) -> float:
+	return WORTH_FLOOR + WORTH_RISE * exp(minf(x, WORTH_TOP) / WORTH_FOLD)
 
 
 ## How far up the pitch a possession is worth more than at the back, for the
@@ -162,6 +195,13 @@ static func possession_value(ctx: SimContext, team: int, point: Vector3, ablate:
 		weight: float = 1.0) -> float:
 	if ablate == SimAblation.T_POSSESSION:
 		return 0.0
+	if measured:
+		var mid := worth_at(0.0)
+		if ablate == SimAblation.T_TERRITORY:
+			return mid
+		if ablate == SimAblation.T_TERRITORY_WEIGHT:
+			weight = 1.0
+		return maxf(mid + (worth_at(point.x * ctx.pitch.attack_dir(team)) - mid) * weight, 0.0)
 	var progress: float = clampf(
 		point.x * ctx.pitch.attack_dir(team) / ctx.pitch.half_length, -1.0, 1.0)
 	var tilt := 0.0 if ablate == SimAblation.T_TERRITORY else territory(ctx)
