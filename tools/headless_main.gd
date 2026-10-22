@@ -128,6 +128,8 @@ func _parse_flags(args: PackedStringArray) -> Dictionary:
 
 func _options(flags: Dictionary) -> SimRunner.Options:
 	var o := SimRunner.Options.new()
+	if flags.has("no-checkpoints"):
+		ToolCheckpoints.enabled = false
 	o.seed_value = int(flags.get("seed", "1"))
 	o.world_seed = int(flags.get("world", "-1"))
 	o.home_club = int(flags.get("home-club", "0"))
@@ -316,16 +318,19 @@ func _cmd_replay(flags: Dictionary) -> void:
 	var to_tick := tick + half
 
 	var opts := _options(flags)
+	# From the newest saved state before the window (`ToolCheckpoints`), and the
+	# sink on for the window alone: it keeps the last few hundred decisions, and
+	# nothing before the window is printed.
+	var m := ToolCheckpoints.reach(opts, from_tick)
 	SimDebug.enabled = true
 	SimDebug.reset()
-	var m := SimRunner.build(opts)
 	# The clock at the marked tick, not at the end of the window: on a compressed
 	# clock the two are minutes apart.
 	var marked_clock := 0.0
 	while not m.finished and m.ctx.tick_index <= to_tick:
 		if m.ctx.tick_index == tick:
 			marked_clock = m.ctx.clock
-		m.tick()
+		ToolCheckpoints.step(m, opts)
 	SimDebug.enabled = false
 
 	var ctx := m.ctx

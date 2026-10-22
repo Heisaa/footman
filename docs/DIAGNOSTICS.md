@@ -382,7 +382,16 @@ plays on; `N` next match; `R` again.
 
 It sees nothing off-ball, and `--debug` drops to real time because the compressed
 clock is unreadable. The sink never touches `ctx.rng` and `sim/` never reads it;
-`determinism --debug` checks that.
+`determinism --debug` checks that. The panel bottom right is what the frames
+and the ticks cost, and how far ahead of the picture the match's thread is.
+
+**Saved states.** `replay`, a bookmark opened in `view3d` and `enter`'s rewind
+start from the newest state saved at or before where they are going
+(`ToolCheckpoints`, `runs/checkpoints/`), and save one every 30 s of football
+they play past: a late moment costs seconds the second time it is opened (a
+replay at t10257, 12.7 s to 3.7 s). A folder per build, options and `--exp`
+switches, so a state is only read by what wrote it. `--no-checkpoints` plays
+from the kick-off.
 
 ## Batches
 

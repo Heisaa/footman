@@ -35,13 +35,17 @@ func _plays_on_identically(at: int, dead_ball: bool) -> void:
 	check(dead_ball == not a.ctx.in_play, "the clone is taken %s" % where)
 	var c := SimClone.of_match(b)
 	check_equal(SimClone.fingerprint(c), SimClone.fingerprint(b), "the clone is the match to the bit %s" % where)
+	var read := SimClone.from_bytes(SimClone.to_bytes(b))
+	check_equal(SimClone.fingerprint(read), SimClone.fingerprint(b), "the match read back from bytes is the match %s" % where)
 	check(c != b and c.ctx != b.ctx and c.ctx.ball != b.ctx.ball and c.ctx.players[0] != b.ctx.players[0],
 		"the clone shares no object with the original")
 	check(c.ctx.players[0].team == b.ctx.players[0].team and c.ctx.teams[0].players.has(c.ctx.players[0]) \
 		== b.ctx.teams[0].players.has(b.ctx.players[0]), "what was shared within the match is shared within the clone")
 	var baseline := _record(a)
 	var cloned := _record(c)
+	var reread := _record(read)
 	var original := _record(b)
+	check_equal(_first_difference(reread, baseline), -1, "the match read back plays on as the match does %s" % where)
 	check_equal(_first_difference(cloned, baseline), -1,
 		"the clone plays on as the match does %s (first differing tick from t%d)" % [where, from])
 	check_equal(_first_difference(original, baseline), -1,
@@ -49,6 +53,7 @@ func _plays_on_identically(at: int, dead_ball: bool) -> void:
 	var played := SimClone.fingerprint(a)
 	check_equal(SimClone.fingerprint(c), played, "the clone played on is the match played on, to the bit, %s" % where)
 	check_equal(SimClone.fingerprint(b), played, "so is the original %s" % where)
+	check_equal(SimClone.fingerprint(read), played, "and the match read back %s" % where)
 	check_equal(c.ctx.telemetry.digest(), a.ctx.telemetry.digest(), "the clone's event log %s" % where)
 	check_equal(b.ctx.telemetry.digest(), a.ctx.telemetry.digest(), "the original's event log %s" % where)
 

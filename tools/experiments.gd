@@ -17,6 +17,21 @@ static func flip(spec: String) -> String:
 	return _switch(spec, false)
 
 
+## Every switch moved off the value the build gave it, as a spec, sorted: part
+## of what a match is, for a cache of matches (`ToolCheckpoints`).
+static func changed() -> String:
+	var out := PackedStringArray()
+	for key in _now:
+		if str(_now[key]) != str(_was[key]):
+			out.append("%s=%s" % [key, str(_now[key])])
+	out.sort()
+	return ",".join(out)
+
+
+static var _was := {}
+static var _now := {}
+
+
 static func _switch(spec: String, loud: bool) -> String:
 	var undo := PackedStringArray()
 	if spec == "":
@@ -49,6 +64,10 @@ static func _switch(spec: String, loud: bool) -> String:
 			value = int(value)
 		script.set(key, value)
 		undo.append("%s.%s=%s" % [cls, key, str(before)])
+		var name := "%s.%s" % [cls, key]
+		if not _was.has(name):
+			_was[name] = before
+		_now[name] = script.get(key)
 		if loud:
 			print("exp: %s.%s = %s (was %s)" % [cls, key, str(script.get(key)), str(before)])
 	return ",".join(undo)

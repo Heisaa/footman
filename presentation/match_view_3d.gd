@@ -341,6 +341,11 @@ var _marked_at := -1
 ## differently: a mark is walked into at quarter speed, a rewind carries on at
 ## whatever speed the owner was watching at.
 var _seek_is_rewind := false
+## Whether this seek has started from the newest saved state yet
+## (`_jump_toward`), and what the match was built from, which is what names
+## its saved states.
+var _seek_jumped := false
+var _match_opts: SimRunner.Options = null
 ## The pinned player, held across a rewind. The overlay drops the pin whenever it
 ## is handed a new context, which is right for a new match and wrong for the same
 ## match rebuilt: it is the same eleven, and the man being watched is the reason
@@ -658,6 +663,8 @@ func _start_match(seed_value: int) -> void:
 	if _feed != null:
 		_feed.stop()
 	var opts := _match_options(seed_value)
+	_match_opts = opts
+	_seek_jumped = false
 	_match = SimRunner.build(opts)
 	_feed = MatchFeed.new(_match)
 	_feed.perf = _perf
@@ -2378,12 +2385,37 @@ func _load_bookmark(arg: String) -> void:
 		break
 
 
+## Starts a seek from the newest saved state short of `tick`, if that is
+## further on than the match (`ToolCheckpoints`): a late bookmark or a rewind
+## then costs the stretch since it rather than the match so far. Short of the
+## recording's reach before the target, so the step-back still has its thirty
+## seconds. A seek saves the states it plays past.
+func _jump_toward(tick: int) -> void:
+	var at := ToolCheckpoints.nearest(_match_opts, tick)
+	if at <= _match.ctx.tick_index:
+		return
+	_feed.stop()
+	_match = ToolCheckpoints.read(_match_opts, at)
+	_feed = MatchFeed.new(_match)
+	_feed.perf = _perf
+	if _tap != null:
+		_attach_tap()
+	_match.write_snapshot(_curr)
+	_prev.copy_from(_curr)
+	print("seek: from the state saved at t%d" % at)
+
+
 ## Fast-forwards toward the mark, a frame's worth at a time.
 func _run_seek() -> void:
+	if not _seek_jumped:
+		_seek_jumped = true
+		_jump_toward(_seek_target - HISTORY_MAX * HISTORY_EVERY)
 	var deadline := Time.get_ticks_msec() + _seek_budget_ms
 	while _match.ctx.tick_index < _seek_target and not _match.finished:
 		_prev.copy_from(_curr)
 		_tick_here()
+		if _curr.tick % ToolCheckpoints.EVERY == 0:
+			ToolCheckpoints.save(_match, _match_opts)
 		# Copied out only for the stretch the recording can reach: an hour of
 		# frames on the way there is an hour of copying nobody reads.
 		var near := _curr.tick >= _seek_target - HISTORY_MAX * HISTORY_EVERY
