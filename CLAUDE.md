@@ -27,6 +27,10 @@ what is next. Read `docs/INVARIANTS.md` before changing `sim/`.
   (`--trace`, `--draw`), audit the price against the act part by part, change
   behind a switch (`--exp Class.var=value`, off and bit-identical by default),
   and confirm in matches last. `docs/DIAGNOSTICS.md`, *The drill lab*.
+- A switch's effect on the moments matches reach: `./run.sh branch --b
+  Class.var=value` (paired, ~1 min), or `--at SEED:TICK` for one bookmark
+  (seconds). Late ticks are cheap: `replay` and bookmarks start from saved
+  states (`docs/DIAGNOSTICS.md`).
 - Tests assert the mechanism, not a number downstream of it.
 - Docs describe the current state in plain words. History goes in commit
   messages.
