@@ -148,7 +148,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    from a tight angle; from 6-10 m, with the spread, 0.60 and 0.71. The
    price's keeper (`--chosen` prints both) is beaten as often as the act's
    from 11-32 m, about 0.1 more often from 6-10 m, and 0.12 more often from
-   the angle. That agreement at range is partly luck: the price's three
+   the angle. (The angle's on-target share was a separate fault, the miss
+   read along the goal line as if struck square to it, now fixed:
+   `SimStrikeModel.angle_spread`, 0.81 priced against 0.67 played -> 0.68.)
+   What is left at the angle is the shot across the face to the far post:
+   the price reads the keeper where it passes him, with 0.07-0.12 s of dive
+   and 1.0-1.2 m of reach, the act gives him 1.2-1.7 m on the same balls. That agreement at range is partly luck: the price's three
    aim-error samples count a ball pushed past the post as the keeper beaten,
    and priced as the keeper beaten given it is on target -- the honest
    definition -- range halves (17-23 m 0.20 against 0.30 played, 24-32 m
