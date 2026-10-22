@@ -793,11 +793,20 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 			"shot": shot_id,
 			"react_ticks": int(round(reaction * float(SimConsts.TICK_HZ))),
 			"resolved": false,
+			"spread": body_blocks and _spreads(k, ctx.ball.last_touch_pos),
 		}
 		ctx.keeper_state[k.id] = state
 
 	if state["resolved"]:
 		_take_the_save(ctx, k, state)
+		return
+	# Through his body while he is still reading it: it hits him
+	# (`body_blocks`). Off, nothing asked until he had reacted, and a ball
+	# struck at a keeper from close went through him.
+	if body_blocks and _through_body(ctx, k, bool(state["spread"])):
+		state["resolved"] = true
+		_body_save(ctx, k, state, ctx.ball.pos, SimConsts.horizontal_length(ctx.ball.pos - k.pos), 0.0,
+			ctx.ball.vel.length())
 		return
 	if state["react_ticks"] > 0:
 		state["react_ticks"] -= 1
@@ -871,7 +880,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# In his line and no higher than his hands over his head: the reach-space
 	# margin weighs height up from the hips, and read alone it sent a keeper
 	# diving at a ball at his own face.
-	if SimConsts.horizontal_length(at - k.pos) <= BODY_SAVE * k.reach_scale() \
+	if SimConsts.horizontal_length(at - k.pos) <= _body_width(k, bool(state.get("spread", false)), at.y) \
 			and misread < BODY_SAVE and at.y <= k.head_reach() + BODY_HANDS_UP and k.recovery_ticks <= 0:
 		_body_save(ctx, k, state, at, margin, arrive, ball_speed)
 		return
@@ -1060,7 +1069,8 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 		var side := SimConsts.horizontal_length(at + shift - hands)
 		var dy := _lifted(at.y - hands.y, side)
 		# At his body he is behind it (`_body_save`), unless the bend took him.
-		if side <= BODY_SAVE * k.reach_scale() and misread < BODY_SAVE and dy <= 0.0:
+		var body := _body_width(k, body_blocks and _spreads_at(kp, from), at.y)
+		if side <= body and misread < BODY_SAVE and (dy <= 0.0 or body > BODY_SAVE * k.reach_scale()):
 			continue
 		var margin := sqrt(side * side + dy * dy) + misread
 		var p := 1.0
@@ -1182,6 +1192,53 @@ static func _body_save(ctx: SimContext, k: SimPlayer, state: Dictionary, at: Vec
 	state["closeness"] = 1.0
 	state["spill"] = true
 	state["save_tick"] = ctx.tick_index + int(round(arrive * float(SimConsts.TICK_HZ)))
+
+
+## Experiment switch: his body is a body from the strike. A ball through it
+## while he is still reacting hits him (`_through_body`), and a keeper this
+## close to the man striking it (`SPREAD_RANGE`) has made himself big, the
+## spread at a man's feet: `SPREAD_POOR` to `SPREAD_GOOD` either side, by how
+## well his positioning times and shapes it, up to `SPREAD_HIGH`.
+## Off, a ball that reached him inside his reaction went through him, and
+## from 6-10 m the act's keeper was beaten 0.77 of the time the price had at
+## 0.68 (`tools/_keeper_drill.gd --chosen`). On since 2026-10-22; false is
+## the engine before it.
+static var body_blocks := true
+const SPREAD_RANGE := 3.0
+const SPREAD_POOR := 0.55
+const SPREAD_GOOD := 0.85
+const SPREAD_HIGH := 1.7
+
+
+## Whether he spreads for a strike from `from`.
+static func _spreads(k: SimPlayer, from: Vector3) -> bool:
+	return _spreads_at(k.pos, from)
+
+
+static func _spreads_at(stand: Vector3, from: Vector3) -> bool:
+	return SimConsts.horizontal_length(stand - from) < SPREAD_RANGE
+
+
+## How far either side of him his body takes a ball at `height`.
+static func _body_width(k: SimPlayer, spread: bool, height: float) -> float:
+	if spread and height <= SPREAD_HIGH * k.reach_scale():
+		return lerpf(SPREAD_POOR, SPREAD_GOOD, k.attrs.positioning) * k.reach_scale()
+	return BODY_SAVE * k.reach_scale()
+
+
+## The ball this tick passes through his body: within its width of him on
+## the way between where it is and where it will be, and no higher than his
+## hands go.
+static func _through_body(ctx: SimContext, k: SimPlayer, spread: bool) -> bool:
+	var a := SimConsts.horizontal(ctx.ball.pos)
+	var b := a + SimConsts.horizontal(ctx.ball.vel) * SimConsts.DT
+	var p := SimConsts.horizontal(k.pos)
+	var ab := b - a
+	var f: float = clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	var y: float = ctx.ball.pos.y + ctx.ball.vel.y * SimConsts.DT * f
+	if y > k.head_reach() + BODY_HANDS_UP:
+		return false
+	return (a + ab * f).distance_to(p) <= _body_width(k, spread, y)
 
 
 ## How short of the ball's line a dive that does not save it lands.

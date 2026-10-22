@@ -73,6 +73,7 @@ func _initialize() -> void:
 				for kv in v.split(","):
 					var pair := kv.split("=")
 					_sets[pair[0]] = float(pair[1])
+	SimShotOptions.keep_parts = true
 	print("keeper drill: keeper %.2f%s, %.2f m; striker %.2f%s; urgency %.2f; %d trials a row" % [_gk,
 		"" if _sets.is_empty() else " " + str(_sets), _height, _att, ", the shot he chooses" if _chosen else "",
 		urgency, trials])
@@ -81,6 +82,7 @@ func _initialize() -> void:
 		var t0 := Time.get_ticks_msec()
 		var acc := {"n": 0, "on": 0, "kept": 0, "held": 0, "wide": 0, "over": 0, "front": 0,
 			"out_reach": 0, "within": 0, "off": 0.0, "angle": 0.0, "moving": 0,
+			"said": 0.0, "goals": 0, "beat": 0.0, "beat_n": 0, "p_on": 0.0, "rest": 0.0, "p_played_on": 0, "p_kept": 0,
 			"curve_n": PackedInt32Array(), "curve_k": PackedInt32Array()}
 		acc["curve_n"].resize(CURVE.size() + 1)
 		acc["curve_k"].resize(CURVE.size() + 1)
@@ -92,6 +94,17 @@ func _initialize() -> void:
 			acc["off"] += float(r["off"])
 			acc["angle"] += float(r["angle"])
 			acc["moving"] += 1 if float(r["speed"]) > 0.5 else 0
+			# Driven shots only: the chip is priced by its own model.
+			if r.has("said") and not is_nan(float(r["beat"])):
+				acc["said"] += float(r["said"])
+				acc["goals"] += 1 if r["end"] == "goal" else 0
+				acc["p_played_on"] += 1 if r["on"] else 0
+				acc["p_kept"] += 1 if bool(r["on"]) and r["end"] != "goal" else 0
+				if true:
+					acc["beat_n"] += 1
+					acc["beat"] += float(r["beat"])
+					acc["p_on"] += float(r["p_on"])
+					acc["rest"] += float(r["rest"])
 			if not bool(r["on"]):
 				continue
 			acc["on"] += 1
@@ -123,6 +136,14 @@ func _initialize() -> void:
 			row, acc["on"] / n, acc["kept"] / on, acc["held"] / on, acc["wide"] / on, acc["over"] / on,
 			acc["front"] / on, acc["out_reach"] / on, acc["within"] / on, acc["off"] / n, acc["angle"] / n,
 			acc["moving"] / n, curve, (Time.get_ticks_msec() - t0) / 1000])
+		if _chosen:
+			# The price against the act: goals a shot, and the keeper beaten on
+			# target, as priced and as played.
+			var pn := maxf(float(acc["beat_n"]), 1.0)
+			var played := 1.0 - float(acc["p_kept"]) / maxf(float(acc["p_played_on"]), 1.0)
+			print("         driven %d: priced %.2f a shot, scored %.2f | on target: priced %.2f, played %.2f | keeper beaten: priced %.2f, played %.2f | bodies %.2f" % [
+				acc["beat_n"], acc["said"] / pn, acc["goals"] / pn, acc["p_on"] / pn, acc["p_played_on"] / pn,
+				acc["beat"] / pn, played, acc["rest"] / pn])
 	quit()
 
 
@@ -184,6 +205,7 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 	ctx.ball.pos.y = SimConsts.BALL_RADIUS
 	shooter.touch_cooldown = 0.0
 	var aim := Vector3(goal.x, aim_y, goal.z + aim_z * (ctx.pitch.goal_half_width - 0.3))
+	var priced := {}
 	var c := {"action": SimDecision.Action.SHOOT, "aim": aim, "power": power, "first_time": false, "success": 0.0}
 	if _chosen:
 		c = {}
@@ -194,6 +216,9 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 			return {}
 		aim = c["aim"]
 		power = float(c["power"])
+		var parts: Dictionary = c.get("parts", {})
+		priced = {"said": float(c["success"]), "p_on": float(parts.get("on", NAN)), "beat": float(parts.get("beat", NAN)),
+			"rest": float(parts.get("lunge", 1.0)) * float(parts.get("corridor", 1.0)), "chip": bool(c.get("chip", false))}
 	SimExecution.execute(ctx, shooter, c, false)
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
@@ -248,13 +273,15 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 		end = "none"
 	var on: bool = end != "out" and end != "none" or bool(shot_rec.get("on_target", false))
 	var r := {"end": end, "on": on, "off": at_strike["off"], "angle": at_strike["angle"], "speed": at_strike["speed"]}
+	r.merge(priced)
 	if shot_rec.has("k_margin"):
 		r["margin"] = float(shot_rec["k_margin"])
 		r["reached"] = bool(shot_rec["k_reached"])
 	if _list:
-		print("    %s t%-3d from %.1f m %+3.0f deg, at z %+.1f y %.1f p %.2f | keeper %.1f off, %.2f off angle, %.1f m/s | %s%s" % [
+		print("    %s t%-3d from %.1f m %+3.0f deg, at z %+.1f y %.1f p %.2f | keeper %.1f off, %.2f off angle, %.1f m/s | %s%s%s" % [
 			row, t, d, rad_to_deg(ang), aim.z - goal.z, aim.y, power, at_strike["off"], at_strike["angle"],
 			at_strike["speed"], end, (" margin %.2f reach %.2f%s%s" % [r["margin"], float(shot_rec["k_reach"]),
 			" saved" if bool(shot_rec.get("k_saved", false)) else "",
-			(" misread %.2f" % float(shot_rec["k_misread"])) if float(shot_rec.get("k_misread", 0.0)) > 0.05 else ""]) if r.has("margin") else ""])
+			(" misread %.2f" % float(shot_rec["k_misread"])) if float(shot_rec.get("k_misread", 0.0)) > 0.05 else ""]) if r.has("margin") else "",
+			(" | priced on %.2f beat %.2f" % [float(r["p_on"]), float(r["beat"])]) if r.has("beat") and not is_nan(float(r["beat"])) else ""])
 	return r

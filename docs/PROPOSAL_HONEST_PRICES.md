@@ -140,12 +140,20 @@ makes the football worse to the eye is reverted, whatever its numbers.
    positioning, the depth his own model leaves least open, the set on the
    read, going back for a ball over him), and the get-up (`get_up`).
    A shot dropping where he can claim it he goes to meet, and a ball over
-   his own head costs him no dive (`_lifted`). `tools/_keeper_drill.gd`
+   his own head costs him no dive (`_lifted`). His body is a body from the
+   strike, and close to the man he spreads, by positioning (`body_blocks`). `tools/_keeper_drill.gd`
    reads it. Against the shot the engine chooses (striker 0.75), a 0.6 and
    a 1.0 keeper keep 0.42 and 0.56 from 6-10 m, 0.63 and 0.78 from 11-17 m,
    0.63 and 0.79 from 17-23 m, 0.78 and 0.84 from 24-32 m, 0.60 and 0.81
-   from a tight angle. Open: the moves (the spread, the scoop, the claim and
-   the punch are the old acts), and the eye.
+   from a tight angle; from 6-10 m, with the spread, 0.60 and 0.71. The
+   price's keeper (`--chosen` prints both) is beaten as often as the act's
+   from 11-32 m, about 0.1 more often from 6-10 m, and 0.08 more often from
+   the angle. `1v1-chased` gets its shot away 32% of the time, 72% with the
+   keeper switches off: he carries on for a closer shot against this
+   keeper and the chasing man fouls him on the way, which the carry's price
+   does not see coming (steps 3-4). Open: the moves have no poses of their
+   own yet (the spread is drawn as a catch; the scoop, the claim and the
+   punch are the old acts), and the eye.
 2. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
    `shot_restart`. Fix the price of a shot against the bodies from the angle
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in
