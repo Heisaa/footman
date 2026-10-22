@@ -447,6 +447,16 @@ const SHOT_PRICED_SPEED := 22.0
 ## The share of his top speed a defender closes the shooting corridor at, over a
 ## delay: sideways, off a standing start, reading it.
 const CORRIDOR_CLOSE := 0.4
+## How near a shot's line a man has to be to be a leg in it.
+const CORRIDOR := 1.1
+## Experiment switch: over a delay, a man is a body in the shot's lane if his
+## legs get him into it in time (`SimValueField.time_to_arrive`, his momentum
+## and reaction included), not if he is within a corridor widened at
+## `CORRIDOR_CLOSE` of his pace. Off, a cut-back's shot priced on arrival two
+## seconds on had every defender within seven metres of its line in the way,
+## the men running back toward their own goal included (x0.37,
+## `cross-byline`). False is the widened corridor.
+static var blockers_run := false
 
 
 ## Bodies on a shot's corridor, the count `expected_goals` charges -- and, with
@@ -459,11 +469,33 @@ static func shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim
 		var o := ctx.players[oid]
 		# Inside lunge range he is `block_chance`'s, not a leg in the corridor.
 		# A shot `delay` from now has the corridor as wide as he can close in it.
-		var corridor := 1.1 + o.max_speed() * CORRIDOR_CLOSE * delay
-		if o.on_pitch and o.recovery_ticks == 0 \
-				and SimExecution.near_segment(o.pos, from, aim, corridor, bow) and o.dist_to(from) > SimDuel.BLOCK_RANGE:
+		if not o.on_pitch or o.recovery_ticks != 0 or o.dist_to(from) <= SimDuel.BLOCK_RANGE:
+			continue
+		if blockers_run and delay > 0.0:
+			# In it, or his legs get him into it before it is struck.
+			if SimExecution.near_segment(o.pos, from, aim, CORRIDOR, bow) \
+					or SimValueField.time_to_arrive(o, _lane_point(o.pos, from, aim, bow),
+						SimValueField.reaction_of(o)) <= delay:
+				blockers += 1
+			continue
+		var corridor := CORRIDOR + o.max_speed() * CORRIDOR_CLOSE * delay
+		if SimExecution.near_segment(o.pos, from, aim, corridor, bow):
 			blockers += 1
 	return blockers
+
+
+## The point of a shot's lane (bent by `bow`) nearest `p`.
+static func _lane_point(p: Vector3, a: Vector3, b: Vector3, bow: float) -> Vector3:
+	var ab := SimConsts.horizontal(b - a)
+	var length_sq: float = ab.length_squared()
+	if length_sq < 1e-6:
+		return a
+	var t: float = clampf(SimConsts.horizontal(p - a).dot(ab) / length_sq, 0.0, 1.0)
+	var at := a + ab * t
+	if bow != 0.0:
+		var dir := ab / sqrt(length_sq)
+		at += Vector3(-dir.z, 0.0, dir.x) * (-4.0 * bow * t * (1.0 - t))
+	return Vector3(at.x, 0.0, at.z)
 
 
 ## How far off his line the keeper has to be before there is anything to chip

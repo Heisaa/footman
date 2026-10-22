@@ -217,11 +217,15 @@ makes the football worse to the eye is reverted, whatever its numbers.
    Measured again by width, the worth near their goal is the angle the
    posts make as much as the depth: inside the box's depth 0.47 in the
    middle, 0.14 wide of the box (`by_angle`). With it the cut-back is 92%
-   and the pull-back 100%, five matches give 1.7 goals a side and 7.6
+   and the pull-back 100%, five matches give 1.8 goals a side and 7.7
    shots, `1v1-chased` gets its shot away 62% of 40 trials, and
    `through-ball` finds its runner 35% (48% without). `shot_when_met` still
-   loses the cut-back: on arrival the price expects three defenders in the
-   lane (x0.37). Still to do: that, the levers on the loss, and the
+   loses the cut-back (32% of trials), though its shot on arrival is now
+   priced about what it scores (0.31): the winger carries in instead, three
+   dribbles a trial, which is the carry toward a shot and its prior
+   (`CARRY_SHOT_CONVERT`, step 4). `SimShotOptions.blockers_run` (built,
+   off) counts a body in a shot's lane by whether his legs get him there in
+   time rather than a corridor widened by the delay. Still to do: that, the levers on the loss, and the
    possession value's own share (47% of picks).
 
 4. **Priors that stand in for a price.** One at a time, each in item 3 and 6:

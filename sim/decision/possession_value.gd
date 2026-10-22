@@ -208,7 +208,7 @@ const ANGLE_POW := 1.3
 ## The worth of the ball at `point` for `team`, in goals.
 static func worth_of(ctx: SimContext, team: int, point: Vector3) -> float:
 	var x := point.x * ctx.pitch.attack_dir(team)
-	if not by_angle:
+	if not by_angle or x < ANGLE_FROM:
 		return worth_at(x)
 	var goal := ctx.pitch.target_goal(team)
 	var dx: float = maxf(absf(goal.x - point.x), 0.4)
