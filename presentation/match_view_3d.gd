@@ -5963,8 +5963,11 @@ static func _pose_dive(node: Node3D, yaw: float, u: float, roll: float, gather :
 	# Both arms reach past the head, along the line of the dive, fanned enough to
 	# clear its silhouette; with the ball in them, they come in to the chest.
 	var reach := lerpf(2.6, 2.3, 1.0 - high)
-	_rotate(node, "ShoulderL", lerpf(reach * launch, -0.7, gather), -0.5 * (1.0 - gather))
-	_rotate(node, "ShoulderR", lerpf(reach * launch, -0.7, gather), 0.5 * (1.0 - gather))
+	# The fan closes as he lands: rolled on his side, the top arm of it pointed
+	# at the sky while he lay there (animation study).
+	var fan := 0.5 * (1.0 - gather) * (1.0 - land)
+	_rotate(node, "ShoulderL", lerpf(reach * launch, -0.7, gather), -fan)
+	_rotate(node, "ShoulderR", lerpf(reach * launch, -0.7, gather), fan)
 	_rotate(node, "ElbowL", lerpf(0.05, -1.4, gather))
 	_rotate(node, "ElbowR", lerpf(0.05, -1.4, gather))
 	# The push leg straight behind him, the other drawn up; both bend to land.
@@ -5993,7 +5996,7 @@ static func _pose_dive_recover(node: Node3D, yaw: float, r: float, roll: float, 
 	_rotate(node, "HipR", lerpf(-0.05, 0.3 * down, kneel))
 	_rotate(node, "KneeR", lerpf(0.5, 1.9 * down, kneel))
 	var shoulder := lerpf(reach, -0.7, gather)
-	var spread := 0.5 * (1.0 - gather)
+	var spread := 0.0
 	_rotate(node, "ShoulderL", lerpf(shoulder, -0.6 * down, arms), lerpf(-spread, -0.2 * down, arms))
 	_rotate(node, "ShoulderR", lerpf(shoulder, -0.6 * down, arms), lerpf(spread, 0.2 * down, arms))
 	var elbow := lerpf(0.05, -1.4, gather)
