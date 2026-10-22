@@ -16,6 +16,21 @@ var checks := 0
 ## `accept` rather than in the check that runs on every change.
 static var bands := false
 
+## Which of the case's `pieces` this run is. A case that is many independent
+## checks can say so, and `./run.sh test` runs its pieces on different cores;
+## run whole, `piece` is -1 and every piece runs.
+var piece := -1
+
+
+## How many independent pieces the case splits into. One unless it overrides.
+func pieces() -> int:
+	return 1
+
+
+## Whether this run includes piece `i`.
+func in_piece(i: int) -> bool:
+	return piece < 0 or piece == i % pieces()
+
 
 ## Override with the tests. Use the check_* helpers; they record rather than
 ## abort, so one broken assumption does not hide the next five.

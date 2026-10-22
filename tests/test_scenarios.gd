@@ -6,9 +6,16 @@ extends SimTestCase
 ## tuning does not. About fifty seconds.
 
 
+## Each scenario is its own piece of work; four shares of them run apart.
+func pieces() -> int:
+	return 4
+
+
 func run() -> void:
-	for s in SimScenarios.all():
-		if s.checks.is_empty():
+	var all := SimScenarios.all()
+	for si in all.size():
+		var s := all[si]
+		if s.checks.is_empty() or not in_piece(si):
 			continue
 		var results := ScenarioBench._results(s, ScenarioBench.CHECK_TRIALS, 0.6)
 		for k in s.checks.size():

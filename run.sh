@@ -18,7 +18,7 @@ usage() {
 	cat <<'EOF'
 usage: ./run.sh <command> [args]
 
-  test [--only NAME]        run the test suite
+  test [--only NAME]        run the test suite, over every core (--serial: one)
   record-golden             re-baseline the golden replay hashes
 
   smoke                     6 full matches, reduced fidelity  (~40 s)
@@ -338,6 +338,39 @@ parallel_batch() {
 # The Phase 5 distinguishability test: two contrasting plans, each an ordinary
 # sharded batch over the same seeds, judged against each other. Running the two
 # arms serially in one process was hours; this is minutes.
+test_parallel() {
+	local workers="$WORKERS_DEFAULT"
+	local out
+	out="$(mktemp -d "${TMPDIR:-/tmp}/footman-test-XXXXXX")"
+	local started=$SECONDS
+	local pids=()
+	local w
+	for (( w = 0; w < workers; w++ )); do
+		"$GODOT" --headless --script res://tests/run_tests.gd -- "$@" --shard "$w/$workers" \
+			> "$out/$w.log" 2>&1 &
+		pids+=($!)
+	done
+	for pid in "${pids[@]}"; do wait "$pid" || true; done
+	local checks=0 failures=0 failing=0 missing=0
+	for (( w = 0; w < workers; w++ )); do
+		grep -E '^  (ok|FAIL) |^         - ' "$out/$w.log" || true
+		local line
+		line=$(grep -E '^SHARD ' "$out/$w.log" | tail -1 || true)
+		if [ -z "$line" ]; then
+			echo "  shard $w did not finish; its log:"; tail -20 "$out/$w.log"
+			missing=1
+			continue
+		fi
+		read -r _ c f x <<< "$line"
+		checks=$((checks + c)); failures=$((failures + f)); failing=$((failing + x))
+	done
+	echo
+	echo "$checks checks, $failures failures, $failing failing cases, $((SECONDS - started)) s over $workers workers"
+	rm -rf "$out"
+	if [ "$failures" = 0 ] && [ "$missing" = 0 ]; then echo "PASS"; return 0; fi
+	echo "FAIL"; return 1
+}
+
 branch_parallel() {
 	local workers="$WORKERS_DEFAULT"
 	local args=()
@@ -470,7 +503,16 @@ cmd="${1:-}"
 shift || true
 
 case "$cmd" in
-	test)          exec "$GODOT" --headless --script res://tests/run_tests.gd -- "$@" ;;
+	test)
+		# The cases shared over the cores, longest first, unless one is asked for
+		# or `--serial`: about the slowest case rather than the sum.
+		if [[ " $* " == *" --only "* || " $* " == *" --serial "* ]]; then
+			args=()
+			for a in "$@"; do [ "$a" = "--serial" ] || args+=("$a"); done
+			exec "$GODOT" --headless --script res://tests/run_tests.gd -- ${args+"${args[@]}"}
+		fi
+		test_parallel "$@"
+		;;
 	record-golden) exec "$GODOT" --headless --script res://tests/record_golden.gd ;;
 	view)          exec "$GODOT" res://presentation/debug_match.tscn ;;
 	view3d)        exec "$GODOT" res://presentation/match_3d.tscn -- "$@" ;;

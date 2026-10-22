@@ -103,6 +103,11 @@ has so far unbalanced it against the others.
 
 ## Checks that need no eye
 
+- **`./run.sh test`**: the suite over every core, each case dealt longest first
+  by the time it took last (`runs/test_times/`); a case that is many checks
+  splits into pieces (`SimTestCase.pieces`: the scenarios four ways,
+  determinism two). `--only NAME` or `--serial` runs in one process.
+
 - **`./run.sh scenario --checks`** (~50 s): every scenario and drill, 8 fixed
   trials, and the mechanism each should contain (`sim/scenario_checks.gd`). A
   held check fails only when its mechanism never happened in any trial; exit 1

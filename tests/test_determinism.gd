@@ -26,12 +26,20 @@ const SEED := 4242
 const MINUTES := 30.0
 
 
+## Two halves, each with its own baseline: one run more in all, half the time
+## on two cores.
+func pieces() -> int:
+	return 2
+
+
 func run() -> void:
 	var baseline := _run_match(SEED)
-	_same_seed_same_events(baseline)
-	_different_seeds_differ(baseline)
-	_snapshots_do_not_perturb_the_sim(baseline)
-	_reading_the_value_field_does_not_consume_randomness(baseline)
+	if in_piece(0):
+		_same_seed_same_events(baseline)
+		_different_seeds_differ(baseline)
+	if in_piece(1):
+		_snapshots_do_not_perturb_the_sim(baseline)
+		_reading_the_value_field_does_not_consume_randomness(baseline)
 
 
 static func _run_match(seed_value: int, minutes: float = MINUTES) -> SimMatch:
