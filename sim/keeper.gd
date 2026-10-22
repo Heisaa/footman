@@ -276,6 +276,17 @@ static func station(ctx: SimContext, k: SimPlayer, ball: Vector3) -> Vector3:
 	var at := goal + dir * depth + _misjudged(k, dir)
 	# Never stray outside the width of the six-yard area unless coming for a ball.
 	at.z = clampf(at.z, -ctx.pitch.goal_area_half_width - 2.5, ctx.pitch.goal_area_half_width + 2.5)
+	if honest_station:
+		# Out wide, the line to the ball runs along his goal line, and
+		# following it put him outside his post and further off his line than
+		# the ball: he holds the near post instead, inside it, and is no
+		# further out than `WIDE_DEPTH` of the ball's own distance.
+		var line := ctx.pitch.own_goal(k.team)
+		var side := signf(line.x)
+		at.z = clampf(at.z, line.z - ctx.pitch.goal_half_width + POST_INSIDE, line.z + ctx.pitch.goal_half_width - POST_INSIDE)
+		var most := maxf(0.45, absf(ball.x - line.x) * WIDE_DEPTH)
+		if (line.x - at.x) * side > most:
+			at.x = line.x - side * most
 	return at
 
 
@@ -289,6 +300,10 @@ static func station(ctx: SimContext, k: SimPlayer, ball: Vector3) -> Vector3:
 ## his read `positioning`. On since 2026-10-22; false is the middle's line.
 static var honest_station := true
 const MISJUDGE_ACROSS := 0.6
+## Out wide: how far inside the post he stands, and how far off his line, as
+## a share of the ball's distance from it.
+const POST_INSIDE := 0.4
+const WIDE_DEPTH := 0.6
 const MISJUDGE_DEPTH := 1.0
 const MISJUDGE_GOOD := 0.08
 ## How long a misjudgement lasts, in seconds, before it is another.
@@ -705,6 +720,11 @@ static func _one_on_one(ctx: SimContext, k: SimPlayer) -> Vector3:
 	# byline is not through, however close he is.
 	if carrier.vel.dot(dir) < RUNNING_AT_GOAL:
 		return Vector3.INF
+	# Nor is a man in along the byline running at it (`honest_station`): out
+	# there the keeper holds his near post, and going out at him left the
+	# cut-back an open goal.
+	if honest_station and absf(to_goal.z) > absf(to_goal.x) * NARROW_ANGLE:
+		return Vector3.INF
 
 	for pid in ctx.team_players[k.team]:
 		var d := ctx.players[pid]
@@ -1055,13 +1075,13 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 	var u := clampf(SimConsts.horizontal(kp - from).dot(along) / length, 0.0, 1.0)
 	var bow := SimBallistics.curl_bow(curl, speed, length)
 	var left := Vector3.UP.cross(along)
+	var hands := Vector3(kp.x, 0.85, kp.z)
 	var at := from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
 	var dive_time := _priced_dive_time(k, u * length / maxf(speed, 1.0), windup)
 	var reach := reach_at(ctx, k, dive_time, length)
 	if k.recovery_ticks > 0:
 		reach *= PARRY_DOWN_REACH
 	var read_at := _priced_read(k, at, left, speed, curl, dive_time)
-	var hands := Vector3(kp.x, 0.85, kp.z)
 	var across := Vector3(-along.z, 0.0, along.x)
 	var beaten := 0.0
 	for w in [[-1.0, 0.25], [0.0, 0.5], [1.0, 0.25]]:

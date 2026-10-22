@@ -311,6 +311,11 @@ func settle(ctx: SimContext, ball_at: Vector3, holder: SimPlayer) -> void:
 	# And only now the bodies, on a shape that knows all of it.
 	for p in ctx.players:
 		p.pos = SimShape.shape_position(ctx, p, ball_at)
+		# A keeper where a keeper stands (`SimKeeper.station`), not on a
+		# formation slot: `cross-pullback` began with him four metres out and
+		# outside his near post, and the cut-back was struck before he was back.
+		if p.is_keeper:
+			p.pos = SimKeeper.station(ctx, p, ball_at)
 		var toward := SimConsts.horizontal(ctx.pitch.target_goal(p.team) - p.pos)
 		if toward.length() > 1e-3:
 			p.facing = atan2(toward.z, toward.x)
