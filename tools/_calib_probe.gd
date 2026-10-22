@@ -2,7 +2,14 @@ extends SceneTree
 ## Pass-model calibration pooled over several matches: what the model said
 ## against what arrived, by kind and bucket, and each factor's mean on the
 ## balls that arrived against the ones that did not.
+##
+##   godot --headless --script res://tools/_calib_probe.gd -- [--exp Class.var=v,...]
+##   (CAL_MIN=minutes in the environment, 30 by default)
 func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	for i in args.size() - 1:
+		if args[i] == "--exp":
+			ToolExperiments.apply(args[i + 1])
 	var sums := PackedFloat32Array()
 	var parts := PackedFloat32Array()
 	var minutes := float(OS.get_environment("CAL_MIN")) if OS.has_environment("CAL_MIN") else 30.0

@@ -800,14 +800,27 @@ const FEET_TAIL := 2.0
 ## Fitted 2026-08-25, the seven rows read 0.07, 0.18, 0.51, 0.72, 0.91, 0.98,
 ## 0.99 against a ball kept 0.05, 0.18, 0.45, 0.80, 0.90, 1.00, 1.00.
 ##
+## Refitted 2026-10-22 (0.16 wide, 0.0 late before): the engine's defender had
+## sharpened -- block B cut 100% at half a metre and one, 68% at one and a
+## half, 28% at two and never from three -- and the old width priced 0.24,
+## 0.34, 0.56, 0.72, 0.87, so a defender three metres off a line still cost a
+## pass a tenth, and several such men compounded into the matches' cheap
+## passes arriving two times in three. Now 0.03, 0.11, 0.40, 0.73, 0.97, 0.99.
+## Over ten matches ground passes said 0.80 -> 0.82 against 0.89 arrived.
+##
 ## `AIMED_STEP_IN` in `SimValueField` is the same measurement one factor along,
 ## and the two say opposite-looking things for one reason: at the *end* of a pass
 ## the receiver is standing on the ball and a defender has to beat him to it,
 ## while *along* it there is nobody in the way and a defender only has to reach
 ## it. The same bench measures both, and it should be re-read when the defensive
 ## pass lands.
-const LANE_TAU := 0.16
-const LANE_LATE := 0.0
+const LANE_TAU := 0.06
+const LANE_LATE := 0.08
+## Experiment knobs for the refit `LANE_TAU`'s note asks for when the engine's
+## defender changes: the width and centre the lane is read at. The constants
+## by default.
+static var lane_tau := LANE_TAU
+static var lane_late := LANE_LATE
 ## And what being well placed is worth, as time rather than as odds: the gap
 ## in effective arrival between a defender who reads it and one who does not.
 const LANE_POSITION := 0.08
@@ -1376,7 +1389,7 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		+ lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	if margin <= -0.9:
 		return 0.0
-	return clampf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), 0.0, 0.995)
+	return clampf(1.0 / (1.0 + exp(-(margin + lane_late) / lane_tau)), 0.0, 0.995)
 
 
 ## Experiment switch: the man in the lane carried on his own velocity through
@@ -1543,7 +1556,7 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 			# the aimed ball's `AIMED_STEP_IN` on him, as at the point.
 			var ahead := _road_his[k] - (ball_time - lead)
 			station_take = maxf(station_take,
-				1.0 / (1.0 + exp(-(lead + shift + LANE_LATE) / LANE_TAU))
+				1.0 / (1.0 + exp(-(lead + shift + lane_late) / lane_tau))
 				* 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU)))
 	var point_take := 0.0
 	if _point_time >= 0.0:
@@ -1558,7 +1571,7 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	var margin := best + shift
 	if margin <= -0.9:
 		return clampf(point_take, 0.0, 0.995)
-	return clampf(maxf(1.0 / (1.0 + exp(-(margin + LANE_LATE) / LANE_TAU)), point_take), 0.0, 0.995)
+	return clampf(maxf(1.0 / (1.0 + exp(-(margin + lane_late) / lane_tau)), point_take), 0.0, 0.995)
 
 
 ## The ball's road for `_cut_by_intercept`: at each of `LANE_STATIONS`, where
