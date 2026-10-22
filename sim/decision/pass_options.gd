@@ -284,7 +284,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var one_two := SimExecution.one_two_gain(ctx, player, mate, tactics)
 			var for_the_return := one_two > gain
 			gain = maxf(gain, one_two)
-			var length_bias := 1.0 / (1.0 + raw_distance * 0.21 * tactics.length_tax()) \
+			var length_bias := (SimPassModel.plan_length(raw_distance, tactics.length_tax())
+				if SimPassModel.length_plan_only
+				else 1.0 / (1.0 + raw_distance * 0.21 * tactics.length_tax())) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			# The prior is football's pass-length distribution, which is about
 			# circulation. A ball played for the shot -- the square ball, the
@@ -689,7 +691,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# `docs/THE_FOOTBALL.md` 8b.
 			var l_xt := ctx.value.xt_at(player.team, lofted_target, ctx.pitch)
 			var l_focus := tactics.focus_at(lofted_target.z, ctx.pitch)
-			var l_length := 1.0 / (1.0 + raw_distance * 0.055 * tactics.length_tax()) \
+			var l_length := (SimPassModel.plan_length(raw_distance, tactics.length_tax())
+				if SimPassModel.length_plan_only
+				else 1.0 / (1.0 + raw_distance * 0.055 * tactics.length_tax())) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			var l_pattern := SimPatterns.pass_bias(ctx, player, mate_id, lofted_target)
 			var l_call := SimPassModel.call_bias(ctx, mate)

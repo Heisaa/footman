@@ -104,7 +104,31 @@ const BEHIND_LENGTH := 0.16
 const BEHIND_WORTH := 1.0
 
 
+## Experiment switch: the length of a pass priced by the plan alone. Its
+## risk is in the price -- the lane, the strike's error growing with distance
+## (`SimStrikeModel.aim_sigma`), the receiver's time -- and the generic curve
+## on top was football's distribution of pass lengths applied as a cost, the
+## same for every side: a 20 m ball kept a fifth of its positional gain
+## before anything was asked of it. With it, `plan_length` is the plan's lean
+## (`SimTactics.length_tax`), neutral for a neutral plan. On since
+## 2026-10-22: press v block (eight matches) passes a spell 1.86 v 2.28 (1.71
+## v 2.13 with the curve), forward per pass 6.4 v 2.6 m (5.1 v 2.6), balls
+## of 30 m+ 10% v 7%; at 0.03 a metre the plans converged (2.0 v 2.1). Ten
+## matches 1.7 goals a side, 9.2 shots. False is the curve.
+static var length_plan_only := true
+## How strongly the plan's lean bends a pass's gain, per metre.
+const PLAN_LENGTH := 0.06
+
+
+## The plan's lean on a pass of `distance` (`length_plan_only`): above one
+## for a direct plan's long ball, below for a patient plan's.
+static func plan_length(distance: float, tax: float) -> float:
+	return exp(-(tax - 1.0) * distance * PLAN_LENGTH)
+
+
 static func behind_length_bias(distance: float, tax: float = 1.0) -> float:
+	if length_plan_only:
+		return BEHIND_WORTH * plan_length(distance, tax)
 	return BEHIND_WORTH / (1.0 + maxf(distance - BEHIND_FREE, 0.0) * BEHIND_LENGTH * tax)
 
 

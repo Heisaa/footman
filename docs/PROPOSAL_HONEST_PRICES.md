@@ -241,7 +241,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    read only where it beats the ball's measured worth: `--ablate` (press and
    block, twenty minutes) finds `LOFTED_BIAS` never applied and the plan's
    `direct_bias` applied to 4-30% of picks and flipping none, while the
-   length prior still flips 14-20% where it applies. The lane's width and
+   length prior still flips 14-20% where it applies. It is now the plan's
+   alone (`SimPassModel.length_plan_only`): the generic curve is gone -- a
+   pass's length is priced by its lane, the strike's error over distance and
+   the receiver's time -- and the plan's lean bends it, so a direct plan
+   gains on a long ball and a patient one loses. Press v block: passes a
+   spell 1.86 v 2.28, forward per pass 6.4 v 2.6 m, 30 m+ balls 10% v 7%. The lane's width and
    centre were refitted to the engine's defender (`SimPassModel.LANE_TAU`),
    which let the block keep the ball again: 2.13 passes a spell against the
    press's 1.71 (they had converged at 1.75), and the first difference in
