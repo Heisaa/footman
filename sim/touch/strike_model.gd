@@ -722,10 +722,26 @@ static func _within(r: float, sigma: float) -> float:
 ## Read as a ratio of two strikes at the same aim, which is how the decision
 ## prices what a harder strike costs (`SimShotOptions.add_shot`); the absolute
 ## figure leaves out the flight's own curve.
+## Experiment switch: the aim error read along the goal line through the
+## angle the shot meets it at (`on_target`). Off, it was read as if every
+## shot were struck square to the line, so from a tight angle the miss was
+## half what the struck ball's is: the keeper drill's angle row priced on
+## target 0.81 and played 0.67 (0.68 with it). On since 2026-10-22: ten
+## matches, shots from the box a side 4.3 -> 5.1, goals from it 1.25 ->
+## 1.55, goals 1.7 either way. False is the square line.
+static var angle_spread := true
+## The flattest a shot meets the goal line at, as the cosine, for the spread.
+const ANGLE_SPREAD_MIN := 0.25
+
+
 static func on_target(ctx: SimContext, from: Vector3, aim: Vector3, sigma_rad: float,
 		elevation_scale: float) -> float:
 	var d: float = maxf(SimConsts.horizontal_length(aim - from), 1.0)
 	var sz: float = maxf(sigma_rad * d, 1e-3)
+	if angle_spread:
+		# The miss is across the line it was struck on, and the goal line is
+		# met at an angle: from out wide the same miss lands further along it.
+		sz /= maxf(absf(aim.x - from.x) / d, ANGLE_SPREAD_MIN)
 	var sy: float = maxf(sigma_rad * ELEVATION_SHARE * elevation_scale * d, 1e-3)
 	var half := ctx.pitch.goal_half_width
 	var across := normal_cdf((half - aim.z) / sz) - normal_cdf((-half - aim.z) / sz)
