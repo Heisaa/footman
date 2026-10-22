@@ -14,10 +14,12 @@ const FREE_SIDE_STEP := 1.1
 const FREE_SIDE_RANGE := 4.5
 
 
-## Standing penalties on the two passes that flatter themselves: they look
-## valuable because they end up further forward, and they are much harder than
-## the value function alone admits.
-const THROUGH_BALL_BIAS := 0.55
+## A standing penalty on a pass that flatters itself: it looks valuable
+## because it ends up further forward, and it is harder than the value
+## function alone admits. It scales only the positional gain, and with
+## `SimPossessionValue.one_currency` a ball is worth the better of that gain
+## and the ball's measured worth where it ends -- the worth nearly always --
+## so it is rarely read (`--ablate`: never in twenty minutes, press and block).
 const LOFTED_BIAS := 0.30
 
 

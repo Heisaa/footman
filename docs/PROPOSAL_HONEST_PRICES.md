@@ -67,7 +67,7 @@ the `_attack.gd` drills (`docs/BACKLOG.md`, Management 3, *Penetration*).
    honest price for a wrong keeper is still a wrong price. Step 1 makes him a
    model worth pricing against before the shot is priced on him.
 6. **Flat penalties for prices that flatter themselves**: `THROUGH_BALL_BIAS`
-   0.55, `LOFTED_BIAS` 0.3-0.6, `SQUARE_CONVERT` 0.6, `CARRY_SHOT_CONVERT` 0.9,
+   0.55 (since deleted, never read), `LOFTED_BIAS` 0.3-0.6, `SQUARE_CONVERT` 0.6, `CARRY_SHOT_CONVERT` 0.9,
    the hold and take-down priors. Each stands in for a part of the act the price
    does not model, the same for a good passer and a bad one. Most flip few
    picks now; each is audited, not assumed.
@@ -233,6 +233,21 @@ makes the football worse to the eye is reverted, whatever its numbers.
    prior, or move it to the plan or an attribute (the length prior becomes the
    plan's length and the passer's range). Done when each is gone or has a
    stated owner.
+
+   Where it stands. `SQUARE_CONVERT` is gone from the cut-back, where the
+   first-time strike it stood in for is priced (`square_priced`).
+   `THROUGH_BALL_BIAS` was never read and is deleted. Most priors now
+   multiply only an option's positional gain, which with `one_currency` is
+   read only where it beats the ball's measured worth: `--ablate` (press and
+   block, twenty minutes) finds `LOFTED_BIAS` never applied and the plan's
+   `direct_bias` applied to 4-30% of picks and flipping none, while the
+   length prior still flips 14-20% where it applies. The lane's width and
+   centre were refitted to the engine's defender (`SimPassModel.LANE_TAU`),
+   which let the block keep the ball again: 2.13 passes a spell against the
+   press's 1.71 (they had converged at 1.75), and the first difference in
+   pass length between the plans (19.1 m against 17.8). Ground passes still
+   say 0.82 and arrive 0.89; a joint fit of their parts against arrival has
+   the end contest and the strike's error about twice as harsh as the act.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
