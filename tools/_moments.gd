@@ -6,7 +6,7 @@ extends SceneTree
 ## `MARK_PRELUDE` (5 s) before the tick.
 ##
 ##   godot --headless --script res://tools/_moments.gd -- [--seed 2] [--minutes 30]
-##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...] [--bookmarks]
+##       [--home 1.0] [--away 1.0] [--exp Class.var=v,...] [--urgency U] [--bookmarks]
 ##       [--turns]: the turns instead -- a man within `TURN_NEAR` of the ball
 ##       going from `TURN_FROM` or faster to running the other way, 120
 ##       degrees or more, inside `TURN_WITHIN`
@@ -68,6 +68,7 @@ func _initialize() -> void:
 			"--home": opts.home_quality = float(v)
 			"--away": opts.away_quality = float(v)
 			"--exp": ToolExperiments.apply(v)
+			"--urgency": opts.urgency = float(v)
 			"--bookmarks": bookmarks = true
 			"--turns": turns = true
 			"--cuts": cuts = true
@@ -381,5 +382,7 @@ func _write_bookmark(opts: SimRunner.Options, tick: int, what: String) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://bookmarks/reel"))
 	var path := "res://bookmarks/reel/seed%d-t%d.md" % [opts.seed_value, tick]
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string("# seed %d, tick %d: %s\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --home %s --away %s\n" % [
-		opts.seed_value, tick, what, opts.seed_value, tick, str(opts.clock_rate), str(opts.home_quality), str(opts.away_quality)])
+	f.store_string("# seed %d, tick %d: %s\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --home %s --away %s --minutes %s%s\n" % [
+		opts.seed_value, tick, what, opts.seed_value, tick, str(opts.clock_rate), str(opts.home_quality), str(opts.away_quality),
+		str(opts.minutes),
+		" --urgency %s" % str(opts.urgency) if opts.urgency >= 0.0 else ""])

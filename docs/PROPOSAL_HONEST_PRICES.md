@@ -121,7 +121,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    `clock_rate` 10 with the format's fit off (`--urgency 0`) so the keeper
    seen is the model, not the fit. Then fix the act part by part (where he
    stands, when he sets, how far he reaches, what he holds), each part read
-   by the attribute that should own it. Then make the price's keeper the
+   by the attribute that should own it. His positioning is in it (the arc,
+   the angle, the set, the start for a cross, the recovery), and so are the
+   moves he needs to read as a keeper (owner): the set stance, the shuffle
+   along his line, dives low and high, the collapse and the scoop, the high
+   catch and the claim, the tip and the parry, the spread at a man's feet,
+   the get-up, the punt and the roll. Then make the price's keeper the
    act's: `priced_stand` is where he gets to, `beaten_chance` is what he
    keeps out, checked against the drill shot by shot. Done when a 1.0 keeper
    and a 0.6 keeper visibly differ, and the price's keeper beats what the

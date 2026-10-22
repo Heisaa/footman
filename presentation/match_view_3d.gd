@@ -121,6 +121,9 @@ const TURF_MESH_STEP := 1.0
 ## Match-clock seconds per simulated second. At 10 a full ninety is played out
 ## in nine minutes of football, with the scoreboard still reading 0-90.
 @export var clock_rate := 10.0
+## `--urgency U`: the scoring fit forced, `SimMatchConfig.urgency_override`;
+## below zero, the clock rate's own.
+var urgency := -1.0
 ## Six a side on a reduced pitch. Everything geometric in the world is built
 ## from `_pitch`, so this changes the markings, the goals and the stands with it.
 @export var small_sided := false
@@ -481,6 +484,10 @@ func _ready() -> void:
 		elif args[i] == "--clock-rate" and i + 1 < args.size():
 			clock_rate = float(args[i + 1])
 			_clock_rate_given = true
+		# The format's scoring fit, as `./run.sh match --urgency`: 0 is the
+		# engine without it, to watch the keeper and the strike as modelled.
+		elif args[i] == "--urgency" and i + 1 < args.size():
+			urgency = float(args[i + 1])
 		# Either one pins both: a session watching one mismatch wants that
 		# mismatch on every N, not the ladder walking away from it.
 		elif args[i] == "--home" and i + 1 < args.size():
@@ -637,6 +644,7 @@ func _match_options(seed_value: int) -> SimRunner.Options:
 	opts.away_club = away_club
 	opts.minutes = minutes
 	opts.clock_rate = clock_rate
+	opts.urgency = urgency
 	opts.small_sided = small_sided
 	opts.pitch_scale = pitch_scale
 	var quality := _quality()
@@ -2500,6 +2508,12 @@ func _load_bookmark(arg: String) -> void:
 			if words[i] == "--clock-rate" and i + 1 < words.size():
 				clock_rate = float(words[i + 1])
 				_clock_rate_given = true
+			elif words[i] == "--urgency" and i + 1 < words.size():
+				urgency = float(words[i + 1])
+			# Half time is at half the match's length, so a moment marked in
+			# a shorter run only replays at the same length.
+			elif words[i] == "--minutes" and i + 1 < words.size():
+				minutes = float(words[i + 1])
 			elif words[i] == "--pitch-scale" and i + 1 < words.size():
 				pitch_scale = float(words[i + 1])
 			elif words[i] == "--home" and i + 1 < words.size():
