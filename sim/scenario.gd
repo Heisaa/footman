@@ -327,11 +327,17 @@ func settle(ctx: SimContext, ball_at: Vector3, holder: SimPlayer) -> void:
 ## begins dead, and without that flag every corner and every free kick would be
 ## scored as over before the taker had reached the ball.
 func live(ctx: SimContext, started: bool) -> bool:
-	if not ctx.in_play:
+	return live_at(ctx.in_play, ctx.possession_team, started)
+
+
+## The same rule on the two things it reads, so the view can ask it of a
+## snapshot while the match runs on another thread.
+func live_at(in_play: bool, possession_team: int, started: bool) -> bool:
+	if not in_play:
 		return not started
 	if defending:
-		return ctx.possession_team != attacking_team
-	return ctx.possession_team < 0 or ctx.possession_team == attacking_team
+		return possession_team != attacking_team
+	return possession_team < 0 or possession_team == attacking_team
 
 
 ## Every event of one trial, as `[seconds, event]`, when `traced` is on.

@@ -85,6 +85,8 @@ var half_width := SimConsts.HALF_WIDTH
 ## Set when the ball is out of play or the whistle has gone, so the presentation
 ## can show a restart marker without asking the sim any further questions.
 var in_play := true
+## The side in possession, or -1. With `in_play`, what `SimScenario.live` reads.
+var possession_team := -1
 ## Index into SimTelemetry.Ev of the most recent notable event, or -1.
 var last_event := -1
 
@@ -191,4 +193,5 @@ func copy_from(other: SimSnapshot) -> void:
 	half_length = other.half_length
 	half_width = other.half_width
 	in_play = other.in_play
+	possession_team = other.possession_team
 	last_event = other.last_event

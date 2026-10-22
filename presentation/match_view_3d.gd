@@ -1774,15 +1774,7 @@ func _process(delta: float) -> void:
 	# A scenario plays itself out and starts again on the next seed. The quality
 	# ladder is deliberately not walked: the situation is the variable being
 	# watched, and changing the squads under it every repeat would be a second.
-	# The situation ending is what ends the watch, and the clock is only the
-	# backstop. `SimScenario.live` is the rule the table scores by, so the last
-	# thing on screen is the thing the row counted.
-	if _scenario != null and not _scenario_started:
-		_scenario_started = _match.ctx.in_play
-	if _scenario != null and _scenario_end_tick > _scenario_hold_end \
-			and not _scenario.live(_match.ctx, _scenario_started):
-		_scenario_hold_end = _curr.tick + int(SCENARIO_HOLD / SimConsts.DT)
-		_scenario_end_tick = mini(_scenario_end_tick, _scenario_hold_end)
+	# Where it ends is `_watch_scenario`'s.
 	if _scenario_end_tick >= 0 and _curr.tick >= _scenario_end_tick and not _paused:
 		# On the tour the repeat stays on this scenario, a new seed each time,
 		# like the single-scenario watch; only N steps to the next one.
@@ -1812,14 +1804,14 @@ func _process(delta: float) -> void:
 	_maybe_bookmark()
 
 
-## Plain watching runs the match on its own thread; everything else steps it
-## here. The debug overlay, a scenario's end and the pose audit read the live
+## Watching runs the match on its own thread, a scenario and the study included;
+## the rest steps it here. The debug overlay and the pose audit read the live
 ## context every frame, and a seek has to stop on a tick, so those keep the
 ## match on this thread. Turning one on mid-match stops the thread and draws
 ## what it had queued first, so for that second the overlay is reading a context
 ## a little ahead of the picture.
 func _sync_feed() -> void:
-	var threaded := not _debug and _audit == null and _scenario == null \
+	var threaded := not _debug and _audit == null \
 		and _seek_target < 0 and _bookmark_after <= 0.0
 	if threaded:
 		_feed.start()
@@ -1835,13 +1827,30 @@ func _advance() -> bool:
 	if _feed.buffered() > 0:
 		_prev.copy_from(_curr)
 		_feed.take(_curr)
+		_watch_scenario()
 		return true
 	if _match.finished:
 		return false
 	_prev.copy_from(_curr)
 	_match.tick()
 	_match.write_snapshot(_curr)
+	_watch_scenario()
 	return true
+
+
+## The situation ending is what ends a scenario's watch, and the clock is only
+## the backstop. `SimScenario.live` is the rule the table scores by, so the last
+## thing on screen is the thing the row counted. Asked of every tick rather than
+## of the last one in each frame, or where it ends would depend on the frame rate.
+func _watch_scenario() -> void:
+	if _scenario == null:
+		return
+	if not _scenario_started:
+		_scenario_started = _curr.in_play
+	if _scenario_end_tick > _scenario_hold_end \
+			and not _scenario.live_at(_curr.in_play, _curr.possession_team, _scenario_started):
+		_scenario_hold_end = _curr.tick + int(SCENARIO_HOLD / SimConsts.DT)
+		_scenario_end_tick = mini(_scenario_end_tick, _scenario_hold_end)
 
 
 ## Full time on the picture, which is behind the match while the thread runs.
@@ -2332,6 +2341,7 @@ func _run_seek() -> void:
 		_prev.copy_from(_curr)
 		_match.tick()
 		_match.write_snapshot(_curr)
+		_watch_scenario()
 		_record_history()
 		if Time.get_ticks_msec() >= deadline:
 			return

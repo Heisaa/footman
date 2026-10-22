@@ -745,6 +745,7 @@ func write_snapshot(snap: SimSnapshot) -> void:
 	snap.half_length = ctx.pitch.half_length
 	snap.half_width = ctx.pitch.half_width
 	snap.in_play = ctx.in_play
+	snap.possession_team = ctx.possession_team
 
 
 ## What his arms say (`SimSnapshot.Gesture`), read off what the sim already
