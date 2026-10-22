@@ -151,6 +151,8 @@ var _quality_step := 0
 var _quality_pinned: Array = [-1.0, -1.0]
 
 var _match: SimMatch
+## The match on its own thread, for plain watching (`_sync_feed`).
+var _feed: MatchFeed = null
 ## The pitch's surface. Held separately from the match because the world — the
 ## ground mesh above all — is built before the match is started, and it is the
 ## same object either way.
@@ -644,8 +646,13 @@ func _advance_scenario() -> void:
 ## and floating over the next.
 func _start_match(seed_value: int) -> void:
 	match_seed = seed_value
+	# The old match's thread is joined before the new one is built: both would
+	# be ticking through the same `sim/` statics.
+	if _feed != null:
+		_feed.stop()
 	var opts := _match_options(seed_value)
 	_match = SimRunner.build(opts)
+	_feed = MatchFeed.new(_match)
 	_env = _match.ctx.env
 	_match.write_snapshot(_curr)
 	_prev.copy_from(_curr)
@@ -1746,14 +1753,14 @@ func _process(delta: float) -> void:
 		_draw_frame(1.0, 0.0)
 		_update_debug(delta)
 		return
+	_sync_feed()
 	var stepped := 0
-	if not _paused and not _match.finished and (not _study or _elapsed >= _study_ready_at):
+	if not _paused and not _finished() and (not _study or _elapsed >= _study_ready_at):
 		_accumulator += delta * _speed
 		var budget := 0
 		while _accumulator >= SimConsts.DT and budget < 2000:
-			_prev.copy_from(_curr)
-			_match.tick()
-			_match.write_snapshot(_curr)
+			if not _advance():
+				break
 			_accumulator -= SimConsts.DT
 			budget += 1
 			_record_history()
@@ -1805,6 +1812,50 @@ func _process(delta: float) -> void:
 	_maybe_bookmark()
 
 
+## Plain watching runs the match on its own thread; everything else steps it
+## here. The debug overlay, a scenario's end and the pose audit read the live
+## context every frame, and a seek has to stop on a tick, so those keep the
+## match on this thread. Turning one on mid-match stops the thread and draws
+## what it had queued first, so for that second the overlay is reading a context
+## a little ahead of the picture.
+func _sync_feed() -> void:
+	var threaded := not _debug and _audit == null and _scenario == null \
+		and _seek_target < 0 and _bookmark_after <= 0.0
+	if threaded:
+		_feed.start()
+	else:
+		_feed.stop()
+
+
+## One tick onto the picture: the next the thread has queued, or one stepped
+## here once it is stopped and its queue drawn. False at full time.
+func _advance() -> bool:
+	if _feed.running() and not _feed.wait():
+		return false
+	if _feed.buffered() > 0:
+		_prev.copy_from(_curr)
+		_feed.take(_curr)
+		return true
+	if _match.finished:
+		return false
+	_prev.copy_from(_curr)
+	_match.tick()
+	_match.write_snapshot(_curr)
+	return true
+
+
+## Full time on the picture, which is behind the match while the thread runs.
+func _finished() -> bool:
+	if _feed.running():
+		return _feed.drained()
+	return _feed.buffered() == 0 and _match.finished
+
+
+func _exit_tree() -> void:
+	if _feed != null:
+		_feed.stop()
+
+
 ## Full time. The match stops of its own accord and the board already says so;
 ## what was missing was any way out of it. Without this the view sat on a still
 ## pitch until it was killed, and watching a second match meant relaunching.
@@ -1813,7 +1864,7 @@ func _process(delta: float) -> void:
 ## happens in a match is usually the thing worth looking at, and a view that cut
 ## to a fresh kick-off after a few seconds would take it away.
 func _check_full_time() -> void:
-	if not _match.finished or _full_time:
+	if not _finished() or _full_time:
 		return
 	_full_time = true
 	print("full time: seed %d, %s %d - %d %s, %s" % [
@@ -2041,11 +2092,8 @@ func _step_forward(samples := STEP_SAMPLES) -> void:
 			_show_scrub()
 		return
 	_paused = true
-	if _match.finished:
+	if not _advance():
 		return
-	_prev.copy_from(_curr)
-	_match.tick()
-	_match.write_snapshot(_curr)
 	# A manual step displays the tick just taken, even when interpolation's
 	# accumulator was zero when playback was paused.
 	_prev.copy_from(_curr)
@@ -6125,6 +6173,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## when it is built, so a main-scene match opened this way is being read at 30x
 ## and says so.
 func _toggle_debug() -> void:
+	# The sink is a `sim/` static, flipped below; the thread may not be ticking
+	# through it when it is.
+	_feed.stop()
 	if _overlay == null:
 		_debug = true
 		_build_debug()
