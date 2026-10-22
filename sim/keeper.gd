@@ -24,6 +24,15 @@ const DIVE_TIME := 0.55
 const DIVE_MIN := 0.2
 const DIVE_DOWN := 0.3
 const DIVE_PACE := 8.0
+## Experiment switch: up off the floor after a dive takes time, on a knee and
+## then up, and nothing moves or turns him until he is stood (`_dive`). Off, he
+## was on his feet and running `DIVE_DOWN` after he landed while the view still
+## had him lying, so a body on its side slid and spun across the grass. On
+## since 2026-10-22; false is the engine before it.
+static var get_up := true
+## How long the getting up takes, slow to quick by agility, in seconds.
+const RISE_SLOW := 0.8
+const RISE_QUICK := 0.45
 ## Distance from the line the keeper holds, per metre of ball distance.
 const DEPTH_PER_METRE := 0.17
 const DEPTH_MAX := 13.0
@@ -162,7 +171,8 @@ static func _hold_and_distribute(ctx: SimContext, k: SimPlayer) -> void:
 	# front of him whichever way the walk drifts.
 	k.look_target = carry
 	k.steer_to(carry, k.max_speed() * 0.45)
-	if to_release > 0:
+	# Not from the floor: he is up before it goes.
+	if to_release > 0 or k.recovery_ticks > 0:
 		return
 	ctx.keeper_state.erase(k.id)
 	_release(ctx, k, throwing)
@@ -666,24 +676,22 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		# lands short of the ball's line, not on it (`MISS_SHORT`). Beaten by
 		# the bend, he dives at the ball he read.
 		var dive_at := read_at if misread > MISS_SHORT else at
-		_dive(ctx, k, dive_at, dive_time, _short_of(k, dive_at, reach))
+		var side := SimConsts.Anim.DIVE_LEFT if dive_at.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT
+		_dive(ctx, k, dive_at, dive_time, _short_of(k, dive_at, reach), side)
 		_record_facing(ctx, k, margin, reach, false, false, misread)
-		k.anim_dive_at = dive_at
-		k.play_anim(SimConsts.Anim.DIVE_LEFT if dive_at.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
 		return
 
 	var closeness: float = 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0)
 	var save_chance := save_odds(ctx, k, closeness, ball_speed, struck_from)
-	k.anim_dive_at = at
-	k.play_anim(SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT, 0.8)
+	var side := SimConsts.Anim.DIVE_LEFT if point.z < k.pos.z else SimConsts.Anim.DIVE_RIGHT
 	if not ctx.rng.chance(save_chance):
 		# Within reach and not saved: he got there a hand short, and the dive
 		# says so. Dived all the way, his body landed in the ball's line and
 		# it went through him.
-		_dive(ctx, k, at, dive_time, _short_of(k, at, reach))
+		_dive(ctx, k, at, dive_time, _short_of(k, at, reach), side)
 		_record_facing(ctx, k, margin, reach, true, false, misread)
 		return
-	_dive(ctx, k, at, dive_time, reach)
+	_dive(ctx, k, at, dive_time, reach, side)
 	_record_facing(ctx, k, margin, reach, true, true, misread)
 
 	# Saved. Parry versus catch is decided by margin and ball speed.
@@ -891,8 +899,12 @@ static func _short_of(k: SimPlayer, at: Vector3, reach: float) -> float:
 ## The dive: the body thrown at the ball (`SimPlayer.commit_move`), as far as
 ## his reach, timed to be there when it is, and nothing turns it in the air.
 ## Whether he gets a hand to it was decided before he left the ground; this is
-## only the flight. A keeper already on the floor does not leave it again.
-static func _dive(ctx: SimContext, k: SimPlayer, at: Vector3, dive_time: float, reach: float) -> void:
+## only the flight, then the floor and, with `get_up`, the getting up
+## (`SimPlayer.rise_ticks`). `side` is the anim, `DIVE_LEFT` or `DIVE_RIGHT`,
+## held until he is up. A keeper already on the floor does not leave it again,
+## and is not shown diving.
+static func _dive(ctx: SimContext, k: SimPlayer, at: Vector3, dive_time: float, reach: float,
+		side: int) -> void:
 	if k.recovery_ticks > 0:
 		return
 	var to := SimConsts.horizontal(at - k.pos)
@@ -901,7 +913,11 @@ static func _dive(ctx: SimContext, k: SimPlayer, at: Vector3, dive_time: float, 
 	var v := Vector3.ZERO
 	if d > 1e-3:
 		v = to / d * minf(minf(d, reach) / flight, DIVE_PACE)
-	k.commit_move(v, flight, true, DIVE_DOWN)
+	var rise: float = lerpf(RISE_SLOW, RISE_QUICK, k.attrs.agility) if get_up else 0.0
+	k.commit_move(v, flight, true, DIVE_DOWN + rise)
+	k.rise_ticks = int(round(rise * float(SimConsts.TICK_HZ)))
+	k.anim_dive_at = at
+	k.play_anim(side, flight + DIVE_DOWN + rise if get_up else 0.8)
 
 
 ## Records which of the save model's two stages resolved a shot, on the shot's

@@ -47,6 +47,9 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 	s.player_scan_tick.fill(-1000)
 	s.player_bump_tick.fill(-1000)
 	s.player_dive_at.fill(Vector3.INF)
+	s.player_air.fill(0)
+	s.player_down.fill(0)
+	s.player_rise.fill(0)
 	s.player_gesture.fill(SimSnapshot.Gesture.NONE)
 	s.player_bump_from.fill(Vector3.ZERO)
 	s.player_aerial_tick.fill(-1)
@@ -120,8 +123,12 @@ static func sample(s: SimSnapshot, group: int, tick: int) -> String:
 			s.player_dive_at[0] = point
 			var arrive := u - 0.9
 			s.ball_pos = point + Vector3(0.0, 0.0, 1.0) * -arrive * 14.0 if arrive < 0.0 else point + Vector3(0.0, 0.0, -1.0) * arrive * 14.0
-			if u >= 0.5 and u < 1.3:
+			# In the air 0.4 s, on the floor 0.3 s, up in 0.6 s.
+			if u >= 0.5 and u < 1.8:
 				s.player_anim[0] = SimConsts.Anim.DIVE_RIGHT
+				s.player_air[0] = maxi(int(ceil((0.9 - u) / SimConsts.DT)), 0)
+				s.player_down[0] = int(ceil((1.8 - u) / SimConsts.DT))
+				s.player_rise[0] = int(round(0.6 / SimConsts.DT))
 			if clip == 3 and arrive >= 0.0:
 				s.ball_pos = s.player_pos[0] + Vector3(0.0, 0.3, 0.0)
 				_touch(s, int(round((float(clip) * 2.0 + 0.9) / SimConsts.DT)), SimTelemetry.Touch.KEEPER_CATCH, point, Vector3(0.0, 0.0, -14.0), Vector3.ZERO)

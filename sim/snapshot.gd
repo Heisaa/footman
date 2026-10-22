@@ -60,6 +60,12 @@ enum Gesture { NONE, CALL, TRAP, WALL, TAKER, ORGANISE }
 var player_gesture := PackedInt32Array()
 ## Where the keeper's dive meets the ball (`SimPlayer.anim_dive_at`).
 var player_dive_at := PackedVector3Array()
+## Off his feet, in ticks (`SimPlayer`, the committed move): `player_air` left
+## in the air, `player_down` until he is stood, and `player_rise` the getting
+## up at the end of that. The view poses a keeper's dive on them.
+var player_air := PackedInt32Array()
+var player_down := PackedInt32Array()
+var player_rise := PackedInt32Array()
 ## The last body contact (`SimPlayer.anim_bump_*`).
 var player_bump_tick := PackedInt32Array()
 var player_bump_from := PackedVector3Array()
@@ -127,6 +133,9 @@ func resize(n: int) -> void:
 	player_strike_style.resize(n)
 	player_bump_tick.resize(n)
 	player_dive_at.resize(n)
+	player_air.resize(n)
+	player_down.resize(n)
+	player_rise.resize(n)
 	player_gesture.resize(n)
 	player_dive_at.fill(Vector3.INF)
 	player_bump_tick.fill(-1000)
@@ -179,6 +188,9 @@ func copy_from(other: SimSnapshot) -> void:
 	player_strike_style = other.player_strike_style.duplicate()
 	player_bump_tick = other.player_bump_tick.duplicate()
 	player_dive_at = other.player_dive_at.duplicate()
+	player_air = other.player_air.duplicate()
+	player_down = other.player_down.duplicate()
+	player_rise = other.player_rise.duplicate()
 	player_gesture = other.player_gesture.duplicate()
 	player_bump_from = other.player_bump_from.duplicate()
 	player_touch_kind = other.player_touch_kind.duplicate()

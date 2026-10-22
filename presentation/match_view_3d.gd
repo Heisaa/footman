@@ -2806,8 +2806,9 @@ func _spin_ball(sim_dt: float) -> void:
 ## but the snapshot carries only *which* anim is current, never how far through
 ## it is. The view times it instead, the same way it derives turn rate — so the
 ## sim is not asked for anything it does not already need for itself.
-## How long a keeper takes to get up off his side after a dive.
-const DIVE_RECOVER_SECONDS := 0.6
+## Where in `_pose_dive`'s arc he comes back to the ground: the flight is
+## drawn up to it and the floor after it.
+const DIVE_LAND := 0.61
 const ANIM_SECONDS := {
 	SimConsts.Anim.KICK_LIGHT: 0.28,
 	SimConsts.Anim.KICK_HARD: 0.36,
@@ -2913,7 +2914,12 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 		# which way the keeper faces.
 		if anim == SimConsts.Anim.FALL or anim == SimConsts.Anim.GET_UP:
 			node.set_meta("fall_dir", _fall_dir(node, index))
-		if anim == SimConsts.Anim.DIVE_LEFT or anim == SimConsts.Anim.DIVE_RIGHT:
+		# Read once, as he leaves the ground: read every frame, the side flipped
+		# when his slide carried him level with the dive point, and he turned
+		# over onto his other side in a frame.
+		if (anim == SimConsts.Anim.DIVE_LEFT or anim == SimConsts.Anim.DIVE_RIGHT) \
+				and node.get_meta("dive_key", -1.0) != node.get_meta("anim_started"):
+			node.set_meta("dive_key", node.get_meta("anim_started"))
 			var at: Vector3 = _curr.player_dive_at[index]
 			node.set_meta("dive_at_y", at.y if at.is_finite() else 1.0)
 			node.set_meta("dive_start", clock - t)
@@ -2935,28 +2941,45 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 			var at: Vector3 = _curr.player_touch_pos[index]
 			if at.is_finite() and _curr.player_touch_kind[index] == SimTelemetry.Touch.KEEPER_PARRY:
 				node.set_meta("punch_side", signf((node.global_basis.inverse() * (at - node.global_position)).x))
-		named = pose_state(node, anim, u, t, yaw, cos(_facing(index)), _curr.player_foot[index])
+		if anim != SimConsts.Anim.DIVE_LEFT and anim != SimConsts.Anim.DIVE_RIGHT:
+			named = pose_state(node, anim, u, t, yaw, cos(_facing(index)), _curr.player_foot[index])
 	if not named and shield > 0.0:
 		_pose_shield(node, _shield_side(node, index), shield)
-	# After a dive: the sim names a catch the moment the ball is his and a run
-	# the moment the dive's hold ends, and both are a man on his side in the
-	# view -- the catch is taken lying, with the ball gathered in, and he gets
-	# up after. `dive_catch` puts the ball in his hands (`_ball_in_hands`).
+	# The dive, on the sim's clock: in the air while it has him in the air, on
+	# his side while he is on the floor, getting up while he gets up, and stood
+	# when it lets him go -- so a body drawn lying is a body the sim holds
+	# still. A catch is taken lying, with the ball gathered in, and he gets up
+	# after; `dive_catch` puts the ball in his hands (`_ball_in_hands`).
 	node.set_meta("dive_catch", false)
 	var dive_since := clock - float(node.get_meta("dive_start", -100.0))
-	var dive_span: float = ANIM_SECONDS[SimConsts.Anim.DIVE_LEFT]
-	if anim != SimConsts.Anim.DIVE_LEFT and anim != SimConsts.Anim.DIVE_RIGHT \
-			and dive_since >= 0.0 and dive_since < dive_span + DIVE_RECOVER_SECONDS \
-			and (locomotion or anim == SimConsts.Anim.KEEPER_CATCH or anim == SimConsts.Anim.KEEPER_HOLD):
+	var air: int = _curr.player_air[index]
+	var down: int = _curr.player_down[index]
+	var diving := anim == SimConsts.Anim.DIVE_LEFT or anim == SimConsts.Anim.DIVE_RIGHT
+	if dive_since >= 0.0 and (air > 0 or down > 0) and (diving or locomotion
+			or anim == SimConsts.Anim.KEEPER_CATCH or anim == SimConsts.Anim.KEEPER_HOLD):
 		var roll: float = node.get_meta("dive_roll", 1.0)
 		var caught := anim == SimConsts.Anim.KEEPER_CATCH or anim == SimConsts.Anim.KEEPER_HOLD
-		if dive_since < dive_span:
-			_pose_dive(node, yaw, dive_since / dive_span, roll, smoothstep(0.0, 0.2, t) if caught else 0.0)
+		var gather := smoothstep(0.0, 0.2, t) if caught else 0.0
+		# Ticks left are counted from the newest tick, which is ahead of the
+		# frame by the part of a tick not yet drawn.
+		var ahead := 1.0 - _alpha
+		var rise: int = _curr.player_rise[index]
+		if air > 0:
+			node.set_meta("dive_landed", -100.0)
+			var left := (float(air) + ahead) * SimConsts.DT
+			_pose_dive(node, yaw, DIVE_LAND * dive_since / maxf(dive_since + left, 1e-3), roll, gather)
+		elif down > rise:
+			if float(node.get_meta("dive_landed", -100.0)) < 0.0:
+				node.set_meta("dive_landed", clock)
+			var lying := clock - float(node.get_meta("dive_landed"))
+			var left := (float(down - rise) + ahead) * SimConsts.DT
+			_pose_dive(node, yaw, lerpf(DIVE_LAND, 1.0, lying / maxf(lying + left, 1e-3)), roll, gather)
 		else:
-			_pose_dive_recover(node, yaw, (dive_since - dive_span) / DIVE_RECOVER_SECONDS, roll)
+			_pose_dive_recover(node, yaw, 1.0 - clampf((float(down) + ahead) / float(rise), 0.0, 1.0), roll,
+				1.0 if caught else 0.0)
 		node.set_meta("dive_catch", caught)
 		named = true
-	elif dive_since < 0.0 or dive_since > dive_span + DIVE_RECOVER_SECONDS:
+	elif dive_since < 0.0 or (air == 0 and down == 0):
 		node.set_meta("dive_start", -100.0)
 	if not named and locomotion and kick.x <= 0.0 and _curr.in_play and node.get_meta("keeper", false):
 		var d := SimConsts.horizontal_length(_curr.ball_pos - _curr.player_pos[index])
@@ -5931,20 +5954,30 @@ static func _pose_dive(node: Node3D, yaw: float, u: float, roll: float, gather :
 
 
 ## Up off his side after a dive: onto a knee, then up. `r` 0 lying, 1 stood.
-static func _pose_dive_recover(node: Node3D, yaw: float, r: float, roll: float) -> void:
+## It starts from where `_pose_dive` left him -- arms past his head, or round
+## the ball with `gather` -- and brings the arms down under him first: started
+## from arms at his sides, the hands jumped a metre in a frame.
+static func _pose_dive_recover(node: Node3D, yaw: float, r: float, roll: float, gather := 0.0) -> void:
+	var high := smoothstep(0.4, 1.8, float(node.get_meta("dive_at_y", 1.0)))
+	var reach := lerpf(2.6, 2.3, 1.0 - high)
+	var arms := smoothstep(0.0, 0.35, r)
 	var down := 1.0 - smoothstep(0.35, 1.0, r)
 	var kneel := smoothstep(0.0, 0.45, r)
 	_orient(node, yaw, 0.2 * kneel * down, roll * 1.45 * (1.0 - kneel))
 	node.position.y -= 0.35 * kneel * down
-	_rotate(node, "HipL", -1.2 * kneel * down)
-	_rotate(node, "KneeL", 1.4 * kneel * down)
-	_rotate(node, "HipR", 0.3 * kneel * down)
-	_rotate(node, "KneeR", 1.9 * kneel * down)
-	_rotate(node, "ShoulderL", -0.6 * down, -0.2 * down)
-	_rotate(node, "ShoulderR", -0.6 * down, 0.2 * down)
-	_rotate(node, "ElbowL", -1.3 * down)
-	_rotate(node, "ElbowR", -1.3 * down)
-	_lean(node, 0.3 * kneel * down)
+	# The legs from the landing (`_pose_dive` at its end) onto the knee.
+	_rotate(node, "HipL", lerpf(-0.6, -1.2 * down, kneel))
+	_rotate(node, "KneeL", lerpf(0.85, 1.4 * down, kneel))
+	_rotate(node, "HipR", lerpf(-0.05, 0.3 * down, kneel))
+	_rotate(node, "KneeR", lerpf(0.5, 1.9 * down, kneel))
+	var shoulder := lerpf(reach, -0.7, gather)
+	var spread := 0.5 * (1.0 - gather)
+	_rotate(node, "ShoulderL", lerpf(shoulder, -0.6 * down, arms), lerpf(-spread, -0.2 * down, arms))
+	_rotate(node, "ShoulderR", lerpf(shoulder, -0.6 * down, arms), lerpf(spread, 0.2 * down, arms))
+	var elbow := lerpf(0.05, -1.4, gather)
+	_rotate(node, "ElbowL", lerpf(elbow, -1.3 * down, arms))
+	_rotate(node, "ElbowR", lerpf(elbow, -1.3 * down, arms))
+	_lean(node, lerpf(-0.1 + 0.2 * gather, 0.3 * down, kneel))
 
 
 ## The keeper set: weight forward on bent knees, hands out low and apart, as

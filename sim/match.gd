@@ -727,6 +727,9 @@ func write_snapshot(snap: SimSnapshot) -> void:
 		snap.player_strike_style[i] = p.anim_strike_style
 		snap.player_bump_tick[i] = p.anim_bump_tick
 		snap.player_dive_at[i] = p.anim_dive_at
+		snap.player_air[i] = p.commit_ticks if p.commit_airborne else 0
+		snap.player_down[i] = p.recovery_ticks
+		snap.player_rise[i] = p.rise_ticks
 		snap.player_gesture[i] = _gesture_of(p, deepest)
 		snap.player_bump_from[i] = p.anim_bump_from
 		snap.player_touch_kind[i] = p.anim_touch_kind

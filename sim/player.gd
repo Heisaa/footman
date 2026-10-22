@@ -233,6 +233,9 @@ var block_hit := false
 ## into `recovery_ticks`, the floor. `docs/THE_FOOTBALL.md` 52.
 var commit_ticks := 0
 var commit_airborne := false
+## The getting up: the last `rise_ticks` of `recovery_ticks` are him on his
+## way to his feet (`SimKeeper._dive`), zero for a body that rises at once.
+var rise_ticks := 0
 ## On his feet: approach the strike spot, then brake over the supporting leg.
 var commit_planted := false
 var plant_ticks := 0
@@ -497,6 +500,7 @@ func commit_move(v: Vector3, seconds: float, airborne: bool, down_seconds: float
 	commit_ticks = maxi(int(ceil(seconds * float(SimConsts.TICK_HZ))), 1)
 	commit_airborne = airborne
 	commit_planted = planted
+	rise_ticks = 0
 	plant_ticks = mini(int(round(plant_seconds * float(SimConsts.TICK_HZ))), commit_ticks) if planted else 0
 	plant_face = INF
 	plant_turn = 0.0
@@ -559,7 +563,11 @@ func locomote(dt: float) -> void:
 		desired_vel = follow_through_vel
 	if recovery_ticks > 0:
 		recovery_ticks -= 1
-		vel = vel.move_toward(Vector3.ZERO, max_decel() * RECOVERY_BRAKE * dt)
+		# On the floor he slows as a slide does, not as a man on his feet
+		# braking (`SimKeeper.get_up`): landed from a dive at that he skidded a
+		# metre and a half on his side.
+		var brake: float = SLIDE_DECEL if down and SimKeeper.get_up else max_decel() * RECOVERY_BRAKE
+		vel = vel.move_toward(Vector3.ZERO, brake * dt)
 		pos += vel * dt
 		if recovery_ticks == 0:
 			down = false
