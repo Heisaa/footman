@@ -485,7 +485,18 @@ makes the football worse to the eye is reverted, whatever its numbers.
    scores what it is priced. Open: the square ball's man still shoots about
    a fifth of the balls that reach him. Pricing the shot his take-down
    defers to a beat later, as the setting touch prices its own (tried),
-   changed nothing (18% against 20%).
+   changed nothing (18% against 20%). Measured across the attack drill,
+   the shot a carry leads to was priced about twice the best shot its man
+   had when the carry landed (4v3 0.24 v 0.03, `shot-edge` 0.20 v 0.03,
+   `1v1-clear` 0.42 v 0.35), and priced again at landing the function
+   agreed with what was on offer: the gap was the bodies, the lane read
+   clear a second ahead (0.86-1.00) and shut when he got there
+   (0.29-0.74), by men level with the carry's end or behind it, chasing,
+   jockeying or covering, who got goal-side of it. Over a delay those men
+   are now priced where their errands take them relative to the ball
+   (`SimDuel.goal_side_bodies`): the drill's rows as they were, ten matches
+   1.50 -> 1.45 goals a side against a price of 1.66 -> 1.45. The same
+   men's own movement targets for everyone else (tried) changed nothing.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

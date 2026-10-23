@@ -362,7 +362,17 @@ static func standing_block(o: SimPlayer, from: Vector3, dir: Vector3, length: fl
 	var along: float = SimConsts.horizontal(o.pos + run * (delay + windup) - from).dot(dir)
 	var seconds := delay + windup + maxf(along, 0.0) / maxf(speed, 1.0)
 	var at := o.pos + run * seconds
-	if _closes_ball(o):
+	if goal_side_bodies and delay > 0.0 and (_closes_ball(o) or o.errand == SimMovement.Errand.COVER):
+		# Where his errand is taking him relative to the ball, from where the
+		# strike will be: goal-side of it, at the jockey's stand-off or the
+		# cover's depth (`SimDefending.jockey_point`, `cover_point`), at his
+		# pace -- he is already running.
+		var depth: float = minf(SimDefending.COVER_DEPTH, length * 0.6) \
+			if o.errand == SimMovement.Errand.COVER else minf(SimDefending.JOCKEY_STANDOFF, length * 0.5)
+		var spot := from + dir * depth
+		var to_spot := SimConsts.horizontal(spot - o.pos)
+		at = o.pos + to_spot.limit_length(o.max_speed() * seconds)
+	elif _closes_ball(o):
 		var to := SimConsts.horizontal(from - o.pos)
 		var gap := to.length()
 		var pace := maxf(run.dot(to / maxf(gap, 1e-3)), o.max_speed() * SimMovement.PRESS_PACE)
@@ -379,6 +389,21 @@ static func standing_block(o: SimPlayer, from: Vector3, dir: Vector3, length: fl
 	var r := SimConsts.CONTROL_RANGE
 	return clampf(SimStrikeModel.normal_cdf((r - lateral) / spread)
 		- SimStrikeModel.normal_cdf((-r - lateral) / spread), 0.0, 1.0)
+
+
+## Experiment switch: over a delay, the man sent to the ball and the cover go
+## where their errands take them relative to the ball, from where the strike
+## will be: goal-side of it (`SimDefending.jockey_point`, `cover_point`), at
+## their pace. Off, the man sent to the ball runs at the strike's spot and
+## stops a metre short, and the cover carries on as he is moving: in
+## `tools/_attack.gd` the shot a carry leads to read its lane clear (bodies
+## 0.86-1.00) and found it shut when the carry landed (0.29-0.74), by men
+## who had been level or behind and got goal-side of it. On, the drill's
+## rows score and lose as they did (goals 11.8% -> 11.5% a trial, lost 48.2%
+## -> 47.5%), the carry rarely priced on the shot it leads to; ten matches,
+## goals a side 1.50 -> 1.45 against a price of 1.66 -> 1.45, shots 5.45 ->
+## 5.15. On since 2026-10-23; false is the run at the spot.
+static var goal_side_bodies := true
 
 
 ## Whether his errand is the ball: the man sent to it, the one supporting

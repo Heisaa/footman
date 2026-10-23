@@ -43,6 +43,8 @@ var _draw := -1
 var _sets := {}
 ## Long carries of ours (`> 6 m`): [priced success, kept].
 var _lc := []
+## Carries priced on their shot: [the shot priced, the best shot once it lands, the carry's success].
+var _cs := []
 var _list := false
 ## `--balls`: the band of through-ball prices to print one by one; empty, none.
 var _balls := PackedFloat32Array()
@@ -313,6 +315,24 @@ func _row(name: String, trials: int) -> Dictionary:
 		shots, taken_sum / maxf(shots, 1), float(ends["goal"]) / maxf(shots, 1), best_sum / maxf(shots, 1), let_go, late,
 		dist_sum / maxf(shots, 1), far,
 		k_off / maxf(shots, 1), int(100.0 * k_committed / maxf(shots, 1)), k_dive_sum / maxf(k_dive_n, 1)])
+	if not _cs.is_empty():
+		var a := 0.0
+		var b := 0.0
+		var c := 0.0
+		var pd := {"on": 0.0, "beat": 0.0, "lunge": 0.0, "sigma": 0.0}
+		var pn := {"on": 0.0, "beat": 0.0, "lunge": 0.0, "sigma": 0.0}
+		for x in _cs:
+			a += float(x[0])
+			b += float(x[1])
+			c += float(x[3])
+			for k in pd:
+				pd[k] += float(x[4].get(k, 0.0))
+				pn[k] += float(x[5].get(k, 0.0))
+		var n := float(_cs.size())
+		print("  %-14s   carries toward a shot %d: the shot priced %.3f, priced on landing %.3f, his best on landing %.3f" % ["", _cs.size(), a / n, c / n, b / n])
+		print("  %-14s     middle aim, decision v landing: on %.2f v %.2f, beat %.2f v %.2f, lunge %.2f v %.2f, sigma %.3f v %.3f" % ["",
+			pd["on"] / n, pn["on"] / n, pd["beat"] / n, pn["beat"] / n, pd["lunge"] / n, pn["lunge"] / n, pd["sigma"] / n, pn["sigma"] / n])
+		_cs.clear()
 	if not _lc.is_empty():
 		var said := 0.0
 		var kept := 0.0
@@ -412,6 +432,32 @@ func _trial(name: String, t: int) -> Dictionary:
 				var nm: String = SimDecision.Action.keys()[int(SimDecision.candidates[pick]["action"])] \
 					if pick >= 0 and pick < SimDecision.candidates.size() else "?"
 				_thr_won[nm] = int(_thr_won.get(nm, 0)) + 1
+		# A carry priced on the shot it leads to, against the best shot he has
+		# once it lands.
+		if _pending != null and _pending.team == team:
+			if res.has("cs") and _pending.id == int(res["cs"][1]) and ctx.tick_index >= int(res["cs"][2]):
+				var bs := 0.0
+				for c2 in SimDecision.candidates:
+					if int(c2["action"]) == SimDecision.Action.SHOOT:
+						bs = maxf(bs, float(c2["success"]))
+				var now := SimCarryOptions.carry_shot_gain(ctx, _pending, ctx.ball.pos) / SimCarryOptions.CARRY_SHOT_CONVERT
+				var goal_l := ctx.pitch.target_goal(team)
+				SimShotOptions.expected_goals(ctx, _pending, ctx.ball.pos, goal_l, false, SimCarryOptions.CARRY_SHOT_BEAT)
+				var p_now: Dictionary = SimShotOptions.last_parts.duplicate()
+				_cs.append([res["cs"][0], bs, res["cs"][3], now, res["cs"][4], p_now])
+				res.erase("cs")
+			var cp := SimDecision._last_pick
+			if not res.has("cs") and cp >= 0 and cp < SimDecision.candidates.size():
+				var cc: Dictionary = SimDecision.candidates[cp]
+				if int(cc["action"]) == SimDecision.Action.DRIBBLE and cc.has("point"):
+					var csg := SimCarryOptions.carry_shot_gain(ctx, _pending, Vector3(cc["point"]))
+					if csg > 0.0 and absf(csg - float(cc.get("gain", -1.0))) < 1e-4:
+						var goal_d := ctx.pitch.target_goal(team)
+						var dl := SimValueField.time_to_arrive(_pending, Vector3(cc["point"]), 0.0) + SimCarryOptions.CARRY_SHOT_BEAT
+						SimShotOptions.expected_goals(ctx, _pending, Vector3(cc["point"]), goal_d, false, dl)
+						res["cs"] = [csg / SimCarryOptions.CARRY_SHOT_CONVERT, _pending.id,
+							ctx.tick_index + int(float(cc.get("when", 0.5)) * SimConsts.TICK_HZ), float(cc["success"]),
+							SimShotOptions.last_parts.duplicate()]
 		# A long carry of ours: priced to keep it, and whether he did.
 		if _pending != null and _pending.team == team:
 			if res.has("lc") and _pending.id == int(res["lc"][1]) and ctx.tick_index > int(res["lc"][2]):
