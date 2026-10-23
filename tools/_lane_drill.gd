@@ -212,7 +212,7 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 		"v_back": -SimConsts.horizontal(dman0.vel).dot(ldir),
 		"faces_ball": SimConsts.horizontal(dman0.heading_dir()).dot(-drel.normalized()) if drel.length() > 0.1 else 1.0,
 		"errand": SimMovement.ERRAND_NAMES[dman0.errand], "react": SimValueField.reaction_of(dman0),
-		"driven": bool(best.get("driven", false)), "pace": float(best.get("pace", 0.0)),
+		"driven": bool(best.get("driven", false)), "into_space": bool(best.get("into_space", false)), "runs_on": bool(best.get("runs_on", true)), "sp": Array(best.get("sp_dbg", PackedFloat32Array())), "pace": float(best.get("pace", 0.0)),
 		"windup": SimExecution.windup_of(ctx, passer, best)}
 	SimExecution.execute(ctx, passer, best, false)
 	var ev: Array[Dictionary] = ctx.telemetry.events

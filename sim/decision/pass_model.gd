@@ -716,7 +716,10 @@ static func run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector
 		return at_point
 	var rolling := arrival_pace(ctx, line.length(), player.team)
 	var past := keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
-	var beyond := ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
+	# Past it, the same race for the same ball (`SimValueField.space_race`):
+	# the man it was played for knows it is coming.
+	var beyond := ctx.value.control_at_pass(ctx, past, player.team, ball_time + RUN_ON, receiver.id, player.id, true) \
+		if SimValueField.space_race else ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
 	_dbg_meet = meet
 	_dbg_beyond = beyond
 	return lerpf(beyond, at_point, meet)

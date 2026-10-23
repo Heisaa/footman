@@ -550,8 +550,22 @@ func control_at_time(ctx: SimContext, point: Vector3, team: int, ball_time: floa
 ## it, and it decides which clock the contest is settled on. See `AIMED_TAU`.
 func control_at_pass(ctx: SimContext, point: Vector3, team: int, ball_time: float,
 		receiver_id: int, ignore_id: int = -1, into_space: bool = false) -> float:
+	if into_space and space_race:
+		return _control(ctx, point, team, maxf(ball_time, 0.0), ignore_id, receiver_id, SimPassModel.lane_tau)
 	return _control(ctx, point, team, maxf(ball_time, 0.0), ignore_id, receiver_id,
 		CONTROL_TAU if into_space else AIMED_TAU)
+
+
+## Experiment switch: a ball played into space contested at its point, and
+## past it (`SimPassModel.run_on`), on the lane's width
+## (`SimPassModel.lane_tau`, fitted to the engine's defender), the step-in
+## kept. Off, on the neutral race's `CONTROL_TAU`, seven times as wide, and
+## past the point a neutral race with the receiver reacting to his own pass:
+## in the lane drill a ball into space with the defender three metres nearer
+## its point was priced 0.45 and taken 86% of the time, and one with the
+## receiver nearer priced 0.67 and kept 93%. Brier 0.1215 -> 0.1063. On
+## since 2026-10-23; false is the neutral race.
+static var space_race := true
 
 
 ## Scratch arrival times, parallel to `_dist`.

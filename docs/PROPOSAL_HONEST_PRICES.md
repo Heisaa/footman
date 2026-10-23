@@ -290,7 +290,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.90, now 0.85 and 0.92; the keep-ball drills keep it 40-67% of trials
    rather than 20-53%. Taking the body's charge (`carry_facing`) off the
    carry as well overpriced the touch across the body and lost keep-ball
-   ground, so it stands for something the act has.
+   ground, so it stands for something the act has. A ball into space is
+   contested at its point, and past it, on the lane's width too
+   (`SimValueField.space_race`), not the neutral race's, seven times as
+   wide: the lane drill's Brier 0.1215 -> 0.1063, `through-ball` plays its
+   ball 35% -> 92% of 40 trials and finds the runner 30% -> 75%, ten
+   matches 1.45 -> 1.65 goals a side. Ground passes in matches say 0.85
+   and arrive 0.93; what is left is in the lane and the strike.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
