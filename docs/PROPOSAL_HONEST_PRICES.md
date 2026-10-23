@@ -159,12 +159,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    balls the error leaves on target (`beaten_on_target`). The keeper's own
    depth search still prices its typical shots on a straight road, for cost.
    A goal is given where the ball went over the line (`SimMatch.goal_at_line`).
-   Goals a shot priced against scored (`--chosen`, striker 0.75): 0.62 v 0.63
+   Goals a shot priced against scored (`--chosen`, striker 0.75): 0.66 v 0.64
    from 6-10 m, 0.25 v 0.30 from 11-17 m, 0.13 v 0.16 from 17-23 m, 0.10 v
-   0.13 from 24-32 m, 0.19 v 0.22 from the angle; the keeper beaten 0.77 v
-   0.71, 0.35 v 0.38, 0.20 v 0.23, 0.16 v 0.20, 0.28 v 0.30. From 6-10 m about
-   0.02 of the excess is the five-point aim error: when the band where he is
+   0.13 from 24-32 m, 0.19 v 0.23 from the angle; the keeper beaten 0.82 v
+   0.73, 0.35 v 0.38, 0.20 v 0.23, 0.16 v 0.20, 0.29 v 0.30. From 6-10 m part
+   of the excess is the five-point aim error: when the band where he is
    beaten is narrower than its spacing, a fine grid reads 0.75 to its 0.77.
+   An even grid of thirteen (tried) took 6-10 m to 0.77 v 0.74 and 24-32 m
+   to 0.11 v 0.22, at a tenth more match time; not taken.
    On target from 24-32 m the bar is read through the
    flight (`SimStrikeModel.bar_by_flight`: a shot from range is struck up and
    dropping, a low one skids in off a bounce): 0.53 -> 0.60 priced, 0.65
