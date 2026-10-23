@@ -354,8 +354,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    the contact rule reaches (`lane_contact_reach`). The lane drill's Brier
    0.0958 -> 0.0909; ten matches 1.70 -> 1.45 goals a side. A man 0.6 m
    off the line close to the passer, too soon to react, is still priced
-   to let it past three times in five and stops it nearly always; the
-   body at the contact rule's width (tried) overcharged everyone else.
+   to let it past three times in five and stops it nearly always. The
+   act's stop before a reaction is the body rule (`SimTouch`'s
+   `BODY_RADIUS`, which `BODY_LINE` mirrors), not the contact reach; the
+   lane at the contact reach (tried, with and without its falloff, with
+   the reach arc) fitted those rows and read the random drill worse
+   (Brier 0.0909 -> 0.106-0.124).
    With the lane fixed, the square ball without `SQUARE_CONVERT` no longer
    collapses `cross-pullback`: attack drill goals 18% a trial either way,
    `cross-byline` 31% -> 38%, `cross-pullback` 28% -> 20%. Mixed, so the
