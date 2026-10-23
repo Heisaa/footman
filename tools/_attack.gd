@@ -423,7 +423,7 @@ func _trial(name: String, t: int) -> Dictionary:
 							and int(wp.strike_act["c"]["action"]) == SimDecision.Action.GROUND_PASS \
 							and float(wp.strike_act["c"].get("square_xg", -1.0)) > 0.0:
 						res["sq"] = {"xg": float(wp.strike_act["c"]["square_xg"]), "to": int(wp.strike_act["c"].get("target", -1)),
-							"tick": ctx.tick_index, "said": float(wp.strike_act["c"]["success"])}
+							"tick": ctx.tick_index, "said": float(wp.strike_act["c"]["success"]), "from": wp.id}
 					if wp.team == team and wp.strike_act.has("c") and int(wp.strike_act["c"]["action"]) == SimDecision.Action.SHOOT:
 						said = float(wp.strike_act["c"].get("success", 0.0))
 						parts = wp.strike_act["c"].get("parts", {})
@@ -472,6 +472,9 @@ func _trial(name: String, t: int) -> Dictionary:
 							done = "saved" if bool(shot_rec.get("on_target", false)) else "missed"
 				SimTelemetry.Ev.TOUCH:
 					var by := ctx.players[int(e["p"])]
+					if res.has("sq") and not res["sq"].has("next") and ctx.tick_index > int(res["sq"]["tick"]) \
+							and int(e["p"]) != int(res["sq"]["from"]):
+						res["sq"]["next"] = 1 if int(e["p"]) == int(res["sq"]["to"]) else (0 if by.team != team else 2)
 					var tk := int(e.get("kind", -1))
 					if by.team == team and shot_tick < 0 and not res.has("behind") \
 							and not SimTelemetry.is_pass_kind(tk) and tk != SimTelemetry.Touch.SHOT:
@@ -522,6 +525,7 @@ func _trial(name: String, t: int) -> Dictionary:
 		var by_him := shot_tick >= 0 and int(shot_rec.get("p", -1)) == int(sq["to"])
 		print("SQ " + JSON.stringify({"xg": sq["xg"], "said": sq["said"], "shot": by_him,
 			"after": (shot_tick - int(sq["tick"])) * SimConsts.DT if by_him else -1.0,
+			"next": int(sq.get("next", -1)),
 			"ft": bool(shot_rec.get("first_time", false)) if by_him else false,
 			"goal": by_him and res["end"] == "goal", "end": res["end"], "row": name}))
 	res["best"] = best

@@ -374,7 +374,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    pass. Priced as the better of the two (first time with the arriving
    ball's turn charged, or set after `PREPARE_SECONDS`; tried), a ball read
    0.25 and scored 0.06, against 0.14 and 0.09 with the prior: the
-   shortfall is before any shot, the ball lost or no shot taken.
+   shortfall is before any shot. Split (127 balls at 0.75 and 1.0): priced
+   to arrive 0.79, reached him 0.68 (theirs first 0.20); reached, he shot
+   37% of the time, and those shots scored 0.41 against 0.23 priced;
+   otherwise the ball was lost (25) or no shot came (16). The prior nets
+   out a chain: the shot he gets on arrival reads too low to him, he
+   passes it up for options that lose the ball. Next: the receiver's own
+   first-time shot as he prices it on arrival.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
