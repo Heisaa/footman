@@ -19,6 +19,7 @@ extends SceneTree
 ##   godot --headless --script res://tools/_keeper_drill.gd -- [--rows close,box,...|all]
 ##       [--trials 200] [--gk 0.75] [--set reflexes=1.0,handling=0.4] [--att 1.0]
 ##       [--height 1.88] [--urgency 0] [--exp Class.var=v,...] [--list] [--chosen] [--trace N]
+##       [--keeper-off M]
 ##
 ## `--list` prints every trial: where it was struck from and at, where the
 ## keeper was, and how it ended.
@@ -44,6 +45,9 @@ var _sets := {}
 var _att := 1.0
 var _height := 1.88
 var _list := false
+## `--keeper-off M`: he stands M m off his line toward the ball at the strike's
+## start, not where he settled.
+var _keeper_off := 0.0
 ## `--chosen`: the shot the engine offers him instead of the drawn one, so a
 ## keeper out of position is shot past where he is not.
 var _chosen := false
@@ -64,6 +68,7 @@ func _initialize() -> void:
 			"--gk": _gk = float(v)
 			"--att": _att = float(v)
 			"--height": _height = float(v)
+			"--keeper-off": _keeper_off = float(v)
 			"--urgency": urgency = float(v)
 			"--exp": ToolExperiments.apply(v)
 			"--list": _list = true
@@ -198,6 +203,11 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 		shooter.next_decision_tick = ctx.tick_index + 2
 		shooter.vel = Vector3.ZERO
 		m.tick()
+	if _keeper_off > 0.0:
+		# Caught off his line, as he is in matches when play was upfield.
+		var g := ctx.pitch.target_goal(shooter.team)
+		keeper.pos = g + SimConsts.horizontal(shooter.pos - g).normalized() * _keeper_off
+		keeper.vel = Vector3.ZERO
 	var goal := ctx.pitch.target_goal(shooter.team)
 	SimScenarios._face(shooter, goal)
 	ctx.ball.vel = Vector3.ZERO

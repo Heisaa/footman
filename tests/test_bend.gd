@@ -23,7 +23,8 @@ func run() -> void:
 	var along := SimConsts.horizontal(aim - from).normalized()
 	# The sign whose swerve carries the ball toward +z, away from him.
 	var away_sign := signf(Vector3.UP.cross(along).z)
-	var speed := 24.0
+	# Quick enough that he has no time to go and claim it (`SimKeeper._claims`).
+	var speed := 28.0
 	var curl := 40.0
 	k.attrs.awareness = 0.2
 	var straight := SimKeeper.beaten_chance(ctx, k, from, aim, speed, 0.0, 0.2, 0.0)

@@ -150,54 +150,22 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (striker 0.75), a 0.6 and a 1.0 keeper keep 0.58 and 0.74 from 6-10 m,
    0.67 and 0.86 from 11-17 m, 0.75 and 0.85 from 17-23 m, 0.78 and 0.86
    from 24-32 m, 0.64 and 0.77 from a tight angle. The price's keeper
-   (`--chosen` prints both; 2026-10-23, after the step: beaten priced v
-   played 0.73 v 0.64 from 6-10 m, 0.38 v 0.37 from 11-17 m, 0.21 v 0.27
-   from 17-23 m, 0.13 v 0.17 from 24-32 m, 0.35 v 0.30 from the angle; from
-   6-10 m each band of the price is within about 0.05 of play and the gap
-   is the shots priced above 0.8, 0.94 v 0.88, most of the saves there on
-   his body, which price and act read off one function; from 17-23 m low
-   shots at the middle priced him beaten 0.04-0.10 and beat him 30% of the
-   time, because the price draws the ball's road as a straight line and a
-   shot from range is struck up and dropping: aimed 0.6 m up, it passed a
-   keeper 6 m out at 2.0 m where the price had 0.4. Priced off the flight
-   (tried, with the later points of it and his run back to them, and
-   again with the whole dive at the best of four points), every row from
-   17 m read him beaten far more than he was -- 24-32 m 0.28 v 0.10. The
-   act saves those balls diving late and long, 0.6-0.8 s and 2.6-3.5 m of
-   reach, at margins of 0.2-1.5 m the priced flight never comes within.
-   Mirroring the act's recovery for a ball over him (`_over`, back to
-   where it crosses his line) changed nothing (0.28 v 0.11): the price's
-   excess is on the balls passing him at 1.7-3 m, which the act still
-   saves. Read trial by trial (long t70, a top corner priced beaten 0.82
-   off the flight): the struck ball went lower and toward him -- apex 2.2
-   m, not 3.6 -- and he came out a metre to it. With his recovery on the
-   flight's own clock, and with the aim error's heights each off their own
-   flight (both tried), 24-32 m still read 0.28 v 0.11: four forms of the
-   flight-based price, one excess. A fifth form read the aim error at
-   five points (Gauss-Hermite), since at three a top corner from 30 m had
-   both outer points off target and was priced as if every ball on target
-   hit the corner: 24-32 m 0.28 -> 0.24 against 0.13, part of it. The rest
-   is how the act's keeper meets a real dropping ball, which the price
-   approximates point by point; the way to one model is the price running
-   the act's own response (`_shot_response`'s approach, reach and odds) on
-   the forecast of the ball it prices. The straight-line price is the closer
-   (0.13 v 0.17) for reasons the trace says are not the right ones. At the
-   angle the act's keeper reaches 0.07-0.10 m further than priced, at the
-   same margins and pace; pricing his best point along the road as the
-   act's `best_approach` chooses it (tried) changed nothing to the last
-   digit -- on a straight road the point level with him is always his best.
-   Timed in the act, he dives 0.18 s to the price's 0.16, at a point 0.04 s
-   past level with him, where his reach grows faster than the ball leaves
-   him; priced at points just past him (5-15% of the road, tried): angle
-   0.37 -> 0.36, close 0.72 -> 0.70, matches unchanged, the match 20%
-   slower. Taken out for the cost. Open)
-   is the act's draws
-   priced, not their means
-   (`priced_draws`: the reaction, the pace, the aim error across and up), and
-   beaten only by balls the error leaves on target (`beaten_on_target`).
-   Beaten, priced against played: 0.72 v 0.69 from 6-10 m, 0.42 v 0.37 from
-   11-17 m, 0.22 v 0.27 from 17-23 m, 0.14 v 0.18 from 24-32 m, 0.37 v 0.31
-   from the angle. On target from 24-32 m the bar is read through the
+   is the act's response run on the forecast of the ball priced
+   (`priced_by_forecast`): the ball's own flight to the line, through his
+   body anywhere along it, his recovery under one going over him, his claim
+   of one coming down in front of him, else where along it he has most reach
+   to spare after his reaction, the bend he misreads, his reach there and the
+   odds; over the act's draws of the aim error across and up, beaten only by
+   balls the error leaves on target (`beaten_on_target`). The keeper's own
+   depth search still prices its typical shots on a straight road, for cost.
+   A goal is given where the ball went over the line (`SimMatch.goal_at_line`).
+   Goals a shot priced against scored (`--chosen`, striker 0.75): 0.62 v 0.63
+   from 6-10 m, 0.25 v 0.30 from 11-17 m, 0.13 v 0.16 from 17-23 m, 0.10 v
+   0.13 from 24-32 m, 0.19 v 0.22 from the angle; the keeper beaten 0.77 v
+   0.71, 0.35 v 0.38, 0.20 v 0.23, 0.16 v 0.20, 0.28 v 0.30. From 6-10 m about
+   0.02 of the excess is the five-point aim error: when the band where he is
+   beaten is narrower than its spacing, a fine grid reads 0.75 to its 0.77.
+   On target from 24-32 m the bar is read through the
    flight (`SimStrikeModel.bar_by_flight`: a shot from range is struck up and
    dropping, a low one skids in off a bounce): 0.53 -> 0.60 priced, 0.65
    played. The angle's on-target share was the miss read as if struck

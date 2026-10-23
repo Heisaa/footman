@@ -336,6 +336,25 @@ func _separate_players() -> void:
 		p.pos.z = clampf(p.pos.z, -ctx.pitch.half_width - 3.0, ctx.pitch.half_width + 3.0)
 
 
+## Experiment switch: a ball over the goal line is judged where it went over,
+## between this tick and the last, not where this tick has carried it. Off, a
+## shot crossing just inside the post at an angle was judged a step behind the
+## line, up to a few tenths of a metre further along: going away from the goal
+## it was out, coming across it a ball wide of the post was in: from 6-10 m
+## in `tools/_keeper_drill.gd`, 7 shots in 95 that beat the keeper. On since
+## 2026-10-23; false is the step behind.
+static var goal_at_line := true
+
+
+## Where the ball went wholly over the line it is now over: back along its last
+## step to that line (`goal_at_line`), else where it is.
+func _where_over(b: SimBall) -> Vector3:
+	if not goal_at_line or not b.over_goal_line(ctx.pitch):
+		return b.pos
+	var past := absf(b.pos.x) - ctx.pitch.half_length - SimConsts.BALL_RADIUS
+	return b.pos - b.vel * clampf(past / maxf(absf(b.vel.x), 0.01), 0.0, SimConsts.DT)
+
+
 func _check_ball_out_of_play() -> void:
 	var b := ctx.ball
 	if b.over_goal_line(ctx.pitch) or b.over_touch_line(ctx.pitch):
@@ -349,17 +368,19 @@ func _check_ball_out_of_play() -> void:
 		# kicks the gather gate had just given back.
 		# A goal crosses the same line: `_score_goal` below stamps its own fate
 		# and clears the record, so close only what is not one.
-		if not (b.over_goal_line(ctx.pitch) and absf(b.pos.z) <= ctx.pitch.goal_half_width \
-				and b.pos.y <= ctx.pitch.goal_height):
+		var at := _where_over(b)
+		if not (b.over_goal_line(ctx.pitch) and absf(at.z) <= ctx.pitch.goal_half_width \
+				and at.y <= ctx.pitch.goal_height):
 			SimReferee.close_shot(ctx, false)
 	if b.over_goal_line(ctx.pitch):
 		# Goal, corner, or goal kick.
-		var crossing_z := b.pos.z
+		var crossing := _where_over(b)
+		var crossing_z := crossing.z
 		var scoring_end: int = 0 if b.pos.x > 0.0 else 1
 		var scorer_team := SimConsts.TEAM_HOME if ctx.pitch.attack_dir(SimConsts.TEAM_HOME) > 0.0 else SimConsts.TEAM_AWAY
 		if scoring_end == 1:
 			scorer_team = SimConsts.other_team(scorer_team)
-		if absf(crossing_z) <= ctx.pitch.goal_half_width and b.pos.y <= ctx.pitch.goal_height:
+		if absf(crossing_z) <= ctx.pitch.goal_half_width and crossing.y <= ctx.pitch.goal_height:
 			_score_goal(scorer_team)
 			return
 		var defending := SimConsts.other_team(scorer_team)

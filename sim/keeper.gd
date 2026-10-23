@@ -638,7 +638,8 @@ static func _best_depth(ctx: SimContext, k: SimPlayer, ball: Vector3, mid: Vecto
 		for i in GOAL_COLUMNS:
 			var z := goal.z + lerpf(-half, half, float(i) / float(GOAL_COLUMNS - 1))
 			for y in GOAL_HEIGHTS:
-				open += beaten_chance(ctx, k, from, Vector3(goal.x, y, z), speed, 0.0, TYPICAL_WINDUP, 0.0, stand)
+				open += beaten_chance(ctx, k, from, Vector3(goal.x, y, z), speed, 0.0, TYPICAL_WINDUP, 0.0, stand,
+					0.0, 0.0, false)
 		open /= float(GOAL_COLUMNS * GOAL_HEIGHTS.size())
 		if shooter != null and _chipped(ctx, k, SimConsts.horizontal_length(goal - from), float(depth), stand):
 			open = 1.0
@@ -1007,6 +1008,289 @@ const SET_UNTIL := 0.9
 ## keeper drill's settled keeper is as he was. On since 2026-10-23; false is
 ## where he stood.
 static var priced_step := true
+## Experiment switch: the keeper's half of a shot priced by the act's own
+## response run on the forecast of the ball priced (`_beaten_on_forecast`):
+## its real flight, the ball through his body on the way, his recovery under
+## one going over him, his claim of one coming down in front of him, else
+## where along it he has most reach to spare after his reaction
+## (`best_approach`), his reach by then and the save odds. Off, a straight
+## road read level with him: a shot from range is struck up and dropping, and
+## passed a keeper 6 m out at 2 m where the line had 0.4. The keeper's own
+## depth search (`_best_depth`, a hundred typical shots a look) stays on the
+## straight road: on the forecast it cost a match 1.6 s. In
+## `tools/_keeper_drill.gd --chosen` (with `SimMatch.goal_at_line`) goals a
+## shot priced against scored, off:
+## 6-10 m 0.59 v 0.61, 11-17 m 0.29 v 0.29, 17-23 m 0.14 v 0.16, 24-32 m
+## 0.08 v 0.13, the angle 0.24 v 0.22; on: 0.62 v 0.63, 0.25 v 0.30, 0.13 v
+## 0.16, 0.10 v 0.13, 0.19 v 0.22. On since 2026-10-23; false is the road.
+static var priced_by_forecast := true
+static var _fc_ball := SimBall.new()
+static var _fc_cache := {}
+static var _fc_tick := -1
+## How many of the shared forecast's horizons the price's runs to the line,
+## and the pace below which a ball on the grass has died short of it.
+const FORECAST_LONG := 4
+const SHORT_PACE := 0.5
+
+
+## The forecast of a ball struck from `from` at `aim` at `speed` with `curl`,
+## to the goal line: kept for the tick, since a decision prices the same
+## strike at several aims and from several men.
+static func _forecast(ctx: SimContext, from: Vector3, aim: Vector3, speed: float,
+		curl: float) -> Array:
+	if _fc_tick != ctx.tick_index:
+		_fc_cache.clear()
+		_fc_tick = ctx.tick_index
+	var key := [from.snappedf(0.05), aim.snappedf(0.05), roundi(speed * 4.0), roundi(curl * 10.0)]
+	if _fc_cache.has(key):
+		return _fc_cache[key]
+	var spin := Vector3.UP * curl
+	_fc_ball.pos = from
+	_fc_ball.grounded = from.y <= SimConsts.BALL_RADIUS + 0.01
+	_fc_ball.launch(ctx.ballistics.solve_direct(from, aim, speed, ctx.env, spin), spin)
+	_fc_ball.grounded = _fc_ball.vel.y <= 0.0 and _fc_ball.grounded
+	# Stepped to the line, the ball's own steps (`SimTrajectory.recompute`)
+	# and no further, however long a soft one takes; one that dies short of
+	# it never gets there.
+	var out := PackedVector3Array()
+	var vels := PackedVector3Array()
+	var gx := absf(aim.x)
+	for i in SimConsts.FORECAST_STEPS * FORECAST_LONG:
+		_fc_ball.integrate(SimConsts.FORECAST_DT, ctx.env)
+		out.append(_fc_ball.pos)
+		vels.append(_fc_ball.vel)
+		if absf(_fc_ball.pos.x) >= gx:
+			break
+		if _fc_ball.grounded and _fc_ball.vel.length() < SHORT_PACE:
+			out.clear()
+			break
+	_fc_cache[key] = [out, vels]
+	return _fc_cache[key]
+
+
+## The ball from step `i` of `points` on as a man reads it who cannot see the
+## bend still to come: the same ball with its sidespin taken off there
+## (`SimTrajectory.seen`), to step `n`.
+static func _seen_from(ctx: SimContext, points: PackedVector3Array, vels: PackedVector3Array,
+		i: int, n: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	_fc_ball.pos = points[i]
+	_fc_ball.vel = vels[i]
+	_fc_ball.spin = Vector3.ZERO
+	_fc_ball.grounded = false
+	out.append(points[i])
+	for j in range(i + 1, n):
+		_fc_ball.integrate(SimConsts.FORECAST_DT, ctx.env)
+		out.append(_fc_ball.pos)
+	return out
+
+
+## `beaten_chance` by the act's own response (`priced_by_forecast`): over the
+## aim error across and up, each ball the forecast's points moved by the
+## error in proportion to how far they are from the boot; for each, his body
+## if it passes through it, else the point after his reaction where he has
+## most reach to spare (`_best_approach`), his reach there and the odds.
+static func _beaten_on_forecast(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vector3,
+		speed: float, curl: float, windup: float, spread: float, rise: float, kp: Vector3,
+		stepped: float) -> float:
+	var fc := _forecast(ctx, from, aim, speed, curl)
+	var pts: PackedVector3Array = fc[0]
+	if pts.is_empty():
+		return 0.0
+	var chord := SimConsts.horizontal(aim - from)
+	var length := maxf(chord.length(), 1.0)
+	var across := Vector3(-chord.z, 0.0, chord.x) / length
+	# The error is an angle off the boot (`SimStrikeModel.perturb`), handed
+	# over as the miss at the goal's distance; at the aim it is in proportion.
+	var at_goal := maxf(SimConsts.horizontal_length(ctx.pitch.own_goal(k.team) - from), 1.0)
+	spread *= length / at_goal
+	rise *= length / at_goal
+	var hands := Vector3(kp.x, 0.85, kp.z)
+	var react0 := reaction_for(k, windup) + stepped
+	var reaction := react0
+	# Over him where it passes him, with time, he goes back toward where it
+	# crosses (`honest_station`'s recovery) until `RECOVER_COMMIT` before it
+	# does, and goes for it from there.
+	if honest_station and pts.size() > 0:
+		var level := pts[0]
+		var nearest := INF
+		for q in pts:
+			var hq := SimConsts.horizontal_length(q - hands)
+			if hq < nearest:
+				nearest = hq
+				level = q
+		var crossing_t := float(pts.size()) * SimConsts.FORECAST_DT
+		if _over(ctx, k, level.y) and crossing_t - react0 > RECOVER_COMMIT:
+			var back := Vector3(aim.x - signf(aim.x) * RECOVER_DEPTH, 0.0,
+				clampf(pts[pts.size() - 1].z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width))
+			var run := crossing_t - react0 - RECOVER_COMMIT
+			var vmax: float = maxf(k.max_speed(), 0.1)
+			var acc: float = maxf(k.max_accel(), 0.1)
+			var ramp := vmax / acc
+			var covered := 0.5 * acc * run * run if run < ramp else vmax * (run - 0.5 * ramp)
+			var to_back := SimConsts.horizontal(back - kp)
+			if to_back.length() > 1e-3:
+				kp += to_back / to_back.length() * minf(to_back.length(), covered)
+			hands = Vector3(kp.x, 0.85, kp.z)
+			reaction = crossing_t - RECOVER_COMMIT
+	var spread_body := body_blocks and _spreads_at(kp, from)
+	var lats: Array = FIVE_POINTS if spread > 0.0 else [[0.0, 1.0]]
+	var ups: Array = [[-DRAW_STEP, 1.0 / 6.0], [0.0, 2.0 / 3.0], [DRAW_STEP, 1.0 / 6.0]] if rise > 0.0 else [[0.0, 1.0]]
+	# With time to go to it (the act's `time_left > SET_UNTIL`), a ball coming
+	# down where he can take it he goes and claims (`_claim_target`).
+	var n := pts.size()
+	var can_claim: bool = honest_station and n > 0 and float(n) * SimConsts.FORECAST_DT - react0 > SET_UNTIL
+	# What does not change with the error: how far along each point is, and
+	# his reach by then.
+	var fracs := PackedFloat32Array()
+	var reaches := PackedFloat32Array()
+	var rel := PackedVector3Array()
+	fracs.resize(n)
+	reaches.resize(n)
+	rel.resize(n)
+	# `reach_at`, unrolled.
+	var scale: float = ctx.config.keeper_reach_scale(length)
+	var arm_near: float = ARM_NEAR * k.reach_scale()
+	var arm_full: float = ARM_FULL * k.reach_scale()
+	var dive_v: float = lerpf(DIVE_SPEED_POOR, DIVE_SPEED_GOOD, k.attrs.agility)
+	var dive_cap: float = lerpf(DIVE_TRAVEL_POOR, DIVE_TRAVEL_GOOD, k.attrs.agility)
+	for i in n:
+		var q := pts[i]
+		var fx := q.x - from.x
+		var fz := q.z - from.z
+		fracs[i] = clampf(sqrt(fx * fx + fz * fz) / length, 0.0, 1.0)
+		rel[i] = q - hands
+		var t := float(i + 1) * SimConsts.FORECAST_DT - reaction
+		if t <= 0.0:
+			reaches[i] = -INF
+		elif honest_dive:
+			var travel: float = 0.5 * dive_v / PUSH_TIME * t * t if t < PUSH_TIME else dive_v * (t - 0.5 * PUSH_TIME)
+			reaches[i] = (lerpf(arm_near, arm_full, smoothstep(0.0, ARM_TIME, t)) + minf(travel, dive_cap)) * scale
+		else:
+			reaches[i] = reach_at(ctx, k, t, length)
+	# A ball bent hard enough to misread (`SimTrajectory.SEEN_YAW_MIN`), read
+	# from where it is when he moves.
+	var seen := PackedVector3Array()
+	var first := 0
+	var read := SimTrajectory.bend_read(k)
+	if absf(curl) >= SimTrajectory.SEEN_YAW_MIN and read < 1.0:
+		first = clampi(int(ceil(reaction / SimConsts.FORECAST_DT)) - 1, 0, n - 1)
+		seen = _seen_from(ctx, pts, fc[1], first, n)
+	var top := k.head_reach() + BODY_HANDS_UP
+	# `_body_width` and `_lifted`, unrolled: this loop runs for every aim of
+	# every shot the decisions weigh.
+	var wide_body := _body_width(k, spread_body, 0.0)
+	var narrow_body := _body_width(k, false, 0.0)
+	var spread_top := SPREAD_HIGH * k.reach_scale() if spread_body else -INF
+	var free := OVERHEAD_FREE if honest_dive else 0.0
+	var wide2 := wide_body * wide_body
+	var narrow2 := narrow_body * narrow_body
+	var total := 0.0
+	var weight := 0.0
+	for g in ups:
+		var high := float(g[0]) * rise
+		if beaten_on_target and aim.y + high > ctx.pitch.goal_height:
+			continue
+		for w in lats:
+			var side_shift := float(w[0]) * spread
+			if beaten_on_target and _wide_at(ctx, from, aim + across * side_shift, aim.x):
+				continue
+			var share := float(w[1]) * float(g[1])
+			weight += share
+			var shift := across * side_shift + Vector3.UP * high
+			var best := -INF
+			var best_d := INF
+			var best_i := -1
+			var body := can_claim and _claims(ctx, k, pts, from, across, side_shift, high, length)
+			# From his hands, and on the way from the last point to this one
+			# through him, as the act asks it every tick (`_through_body`).
+			var lx := from.x - hands.x
+			var ly := from.y
+			var lz := from.z - hands.z
+			for i in (n if not body else 0):
+				var fr := fracs[i]
+				var r := rel[i]
+				var hx := r.x + shift.x * fr
+				var py := r.y + hands.y + shift.y * fr
+				var hz := r.z + shift.z * fr
+				var ax := hx - lx
+				var az := hz - lz
+				var f: float = clampf(-(lx * ax + lz * az) / maxf(ax * ax + az * az, 1e-6), 0.0, 1.0)
+				var by := ly + (py - ly) * f
+				var ox := lx + ax * f
+				var oz := lz + az * f
+				lx = hx
+				ly = py
+				lz = hz
+				if by <= top and ox * ox + oz * oz <= (wide2 if by <= spread_top else narrow2):
+					body = true
+					break
+				var reach_i := reaches[i]
+				if reach_i == -INF:
+					continue
+				var hd := sqrt(hx * hx + hz * hz)
+				var dy := maxf(maxf(py - 0.85, 0.0) - free * maxf(1.0 - hd / OVERHEAD_SPAN, 0.0), 0.0) * VERTICAL_REACH_RATIO
+				var d := sqrt(hd * hd + dy * dy)
+				if reach_i - d > best:
+					best = reach_i - d
+					best_d = d
+					best_i = i
+			var b := 1.0
+			if body:
+				b = 0.0
+			elif best_i >= 0:
+				# He went for the ball he read, and pays what the bend took
+				# from him on top (`_misread_cost`).
+				var reach := best_d + best
+				var margin := best_d
+				if not seen.is_empty() and best_i >= first:
+					var at := pts[best_i] + shift * fracs[best_i]
+					var read_at := (seen[best_i - first] + shift * fracs[best_i]).lerp(at, read)
+					margin += _misread_cost(k, at, read_at, kp)
+				if margin <= reach:
+					b = 1.0 - save_odds(ctx, k, 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0), speed, length)
+			total += share * clampf(b, 0.0, 1.0)
+	if weight <= 0.0:
+		return 1.0
+	return total / weight
+
+
+## Whether he would claim this ball (`_claim_target`'s test, on the
+## forecast moved by the aim error): coming down in his area between his feet
+## and his claiming height where he gets to it in time, and before anyone of
+## theirs if it is not above their heads.
+static func _claims(ctx: SimContext, k: SimPlayer, pts: PackedVector3Array, from: Vector3,
+		across: Vector3, side_shift: float, high: float, length: float) -> bool:
+	var boldness: float = lerpf(0.8, 1.2, k.attrs.command)
+	for i in range(0, pts.size(), 2):
+		var frac := clampf(SimConsts.horizontal(pts[i] - from).length() / length, 0.0, 1.0)
+		var p := pts[i] + across * (side_shift * frac) + Vector3.UP * (high * frac)
+		if p.y <= SimConsts.FOOT_REACH_HEIGHT or p.y > CLAIM_HEIGHT * boldness:
+			continue
+		var at := Vector3(p.x, 0.0, p.z)
+		if not ctx.pitch.in_own_penalty_area(k.team, at):
+			continue
+		var t := float(i + 1) * SimConsts.FORECAST_DT
+		var mine := SimValueField.time_to_arrive(k, at, SimValueField.reaction_of(k) * 0.6)
+		if mine > t:
+			continue
+		if p.y > SimConsts.HEAD_REACH_HEIGHT:
+			return true
+		var needed := CLAIM_LEAD / boldness
+		var contested := false
+		for oid in ctx.opponent_ids(k.team):
+			var o := ctx.players[oid]
+			if o.on_pitch and SimValueField.time_to_arrive(o, at, SimValueField.reaction_of(o)) < mine + needed:
+				contested = true
+				break
+		if not contested:
+			return true
+	return false
+
+
+## Five-point Gauss-Hermite for a standard normal: [node, weight].
+const FIVE_POINTS := [[-2.856970, 0.011257], [-1.355626, 0.222076], [0.0, 0.533333],
+	[1.355626, 0.222076], [2.856970, 0.011257]]
 
 
 ## A shot coming down where he can claim it he goes to, and commits to when it
@@ -1121,7 +1405,7 @@ static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float, distance: 
 ## later (`expected_goals`' delay) meets him where he will be by then.
 static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vector3,
 		speed: float, curl: float, windup: float, spread: float, stand := Vector3.INF,
-		pace_sd := 0.0, rise := 0.0) -> float:
+		pace_sd := 0.0, rise := 0.0, by_forecast := true) -> float:
 	if k == null or not k.on_pitch:
 		return 1.0
 	var chord := SimConsts.horizontal(aim - from)
@@ -1152,6 +1436,8 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 				kp += to / to.length() * go
 			u = clampf(SimConsts.horizontal(kp - from).dot(along) / length, 0.0, 1.0)
 			at = from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
+	if priced_by_forecast and by_forecast:
+		return _beaten_on_forecast(ctx, k, from, aim, speed, curl, windup, spread, rise, kp, stepped)
 	var arrive := u * length / maxf(speed, 1.0)
 	var dive_time := maxf(_priced_dive_time(k, arrive, windup) - stepped, 0.0)
 	# His reaction is a draw and so is the pace off the boot (`pace_sd`, a
