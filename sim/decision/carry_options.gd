@@ -258,7 +258,22 @@ static func _escape_value(challenger: SimPlayer, player: SimPlayer, target: Vect
 	# The carrier is not reacting to anything: he has just chosen this himself.
 	var mine := SimValueField.time_to_arrive(player, target, 0.0)
 	var theirs := SimValueField.time_to_arrive(challenger, target, challenger.reaction)
+	if escape_by_lane:
+		# The lane's race, refitted to the engine's defender: he has it if
+		# he is there before it, or up to `lane_late` after.
+		return clampf(1.0 - 1.0 / (1.0 + exp(-(mine - theirs + SimPassModel.lane_late) / SimPassModel.lane_tau)),
+			0.02, 1.0)
 	return clampf(1.0 / (1.0 + exp(-(theirs - mine) / ESCAPE_TAU)), 0.02, 1.0)
+
+
+## Experiment switch: the race for a carry's landing read as the lane's race
+## for a ball (`SimPassModel.lane_tau`, `lane_late`, fitted to the defender
+## the engine has), not on `ESCAPE_TAU`'s own width. Off, a carrier a third
+## of a second ahead was priced caught one time in four: in keep-ball a carry
+## under a man within 2 m said 0.77 and was kept 0.90 (0.87 with it), and
+## the drills kept the ball 20-53% of trials (40-67% with it). On since
+## 2026-10-23; false is the width.
+static var escape_by_lane := true
 
 
 ## Beating a man with the cut. The knock past a man is a foot race; this is the other

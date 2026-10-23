@@ -283,8 +283,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    the end contest and the strike's error about twice as harsh as the act.
    A lane asked with no pace -- the carry's knock-on, the burst, the
    shielded ball -- is timed over its own travel (`lane_travel`); it had
-   been timed as a one-second ball whatever its length. Dribbles under
-   pressure still keep about 0.12 more than they are priced at.
+   been timed as a one-second ball whatever its length. The race for a
+   carry's landing is the lane's race, on the same fitted defender
+   (`SimCarryOptions.escape_by_lane`), not a width of its own three times
+   as wide: in matches a dribble under pressure said 0.78 and was kept
+   0.90, now 0.85 and 0.92; the keep-ball drills keep it 40-67% of trials
+   rather than 20-53%. Taking the body's charge (`carry_facing`) off the
+   carry as well overpriced the touch across the body and lost keep-ball
+   ground, so it stands for something the act has.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
