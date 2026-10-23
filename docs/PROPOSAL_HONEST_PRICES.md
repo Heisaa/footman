@@ -559,6 +559,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    loses the ball more (53% -> 66%, 300 trials): the fast man knocks it 13
    m on and then tries the through ball; the long carry itself keeps the
    ball as priced or better (0.90 priced, 0.94-0.98 kept at both paces).
+   `decisions` (how sharply the best-priced option is taken, 1200 trials a
+   setting): goals 11.3% -> 12.9% a trial, balls lost 49.4% -> 44.3%,
+   shots 40 -> 49 a row, each priced as it scores (0.32 v 0.34 and 0.31) --
+   sharper choosing on honest prices plays better.
 
 6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.
