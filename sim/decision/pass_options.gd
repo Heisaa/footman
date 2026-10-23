@@ -103,14 +103,34 @@ static var square_priced := true
 ## across the face reads the open goal it will not find (the cap, 0.92) and a
 ## square ball priced 0.15 to arrive took the whole softmax in the `block` row.
 ## On, it is priced after the wind-up and the flight, as the carry toward a
-## shot is (`SimCarryOptions.carry_shot_gain`). Off for now: on, the
-## cut-back in `cross-byline` is played in 40% of trials rather than 85%. Its
-## price on arrival is honest -- 0.31 at the receiver's best corner
-## (`SimShotOptions.best_aim`), about what a cut-back there scores -- and it
-## loses to keeping the ball, which the possession value overprices (honest
-## prices, step 3). The keeper moves only once it is struck, and to his
-## station rather than narrowed (`expected_goals`' `keeper_run`).
-static var shot_when_met := false
+## shot is (`SimCarryOptions.carry_shot_gain`). It lost the cut-back while
+## the cut-back's pass was priced at its point and not where it is met
+## (`SimPassModel.space_met`); with that, `cross-byline` cuts it back in 98%
+## of 40 trials. The keeper moves only once it is struck, and to his station
+## rather than narrowed (`expected_goals`' `keeper_run`). On since
+## 2026-10-23; false is the shot struck now.
+static var shot_when_met := true
+## Experiment switch, with `shot_when_met`: that shot struck from where its
+## man meets the ball and when (`SimPassModel.meeting`), not from its aimed
+## point. Off, a cut-back met 8 m short of a point aimed past the striker
+## was priced as a shot from the point. With `shot_when_met`, the attack
+## drill's passes Brier 0.114 -> 0.090, goals a trial the same (19%). On
+## since 2026-10-23; false is the point.
+static var shot_from_meeting := true
+
+
+## What a ball into the box is worth as the shot its man takes on it: struck
+## now from its point, or (`shot_when_met`) when it gets to him -- with
+## `shot_from_meeting` from where he meets it.
+static func _shot_on_arrival(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from: Vector3,
+		to: Vector3, travel: float, windup: float, first_time: bool) -> float:
+	if not shot_when_met:
+		return SimShotOptions.goals_at_best(ctx, mate, to, first_time, 0.0, travel)
+	if shot_from_meeting:
+		var met := SimPassModel.meeting(ctx, from, to, travel, windup, mate)
+		var at := Vector3(met.x, to.y, met.z)
+		return SimShotOptions.goals_at_best(ctx, mate, at, first_time, met.w, maxf(met.w - windup, 0.0))
+	return SimShotOptions.goals_at_best(ctx, mate, to, first_time, travel + windup, travel)
 
 
 static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
@@ -270,8 +290,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# does: the shot this ball buys competes with the shot the
 				# passer would take himself, and only one of them was being
 				# multiplied by the fit.
-				var square_xg := SimShotOptions.goals_at_best(ctx, mate, lead,
-					false, travel + windup if shot_when_met else 0.0, travel)
+				var square_xg := _shot_on_arrival(ctx, player, mate, from, lead, travel, windup, false)
 				var square: float = square_xg * SQUARE_CONVERT \
 					* ctx.config.shot_appetite_at(square_xg,
 						SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead))
@@ -402,8 +421,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
 				var d_gain: float = xt * focus + d_arrival
 				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
-					var d_xg := SimShotOptions.goals_at_best(ctx, mate, lead,
-						false, d_travel + d_windup if shot_when_met else 0.0, d_travel)
+					var d_xg := _shot_on_arrival(ctx, player, mate, from, lead, d_travel, d_windup, false)
 					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT
 						* ctx.config.shot_appetite_at(d_xg,
 							SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead)))
@@ -942,14 +960,12 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 		# and the softmax would read the pair as evidence for the act.
 		if _has_pullback_to(mate):
 			continue
-		var met := 0.0
-		if shot_when_met:
-			met = travel + SimExecution.plant_wait(ctx, player, from, point,
-				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, 0.0, uncontrolled))
 		# Met first time by the man arriving onto it (`best_aim`): no wind-up
 		# for the bodies in front of him to read.
-		var worth := SimShotOptions.goals_at_best(ctx, ctx.players[mate], point,
-			SimShotOptions.best_aim, met, travel)
+		var worth := _shot_on_arrival(ctx, player, ctx.players[mate], from, point, travel,
+			SimExecution.plant_wait(ctx, player, from, point,
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, 0.0, uncontrolled)),
+			SimShotOptions.best_aim)
 		_emit_pullback(ctx, player, uncontrolled, tactics, from, point, mate, worth, travel, pace)
 		offered = true
 	# Once a decision, not once a point: the ratio this feeds is how often the act

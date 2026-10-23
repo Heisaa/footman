@@ -319,7 +319,11 @@ makes the football worse to the eye is reverted, whatever its numbers.
    its line (`time_leg_reach`). Pass Brier in the cut-back rows 0.236 ->
    0.132, the lane drill's 0.1063 -> 0.0971; `cross-pullback` scores 20%
    of 40 trials and loses it 22% (5% and 68%), `cross-byline` 22% (12%).
-   `shot_when_met` still loses the cut-back.
+   With the meeting priced, `shot_when_met` no longer loses the cut-back
+   (`cross-byline` cuts it back 98%, `cross-pullback` pulls it back 88%),
+   and the shot is struck from where he meets it (`shot_from_meeting`): it
+   is on, and step 2's three switches with it. Ten matches 1.65 -> 1.75
+   goals a side, headers 1.20 -> 1.55.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
