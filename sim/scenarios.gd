@@ -1094,8 +1094,8 @@ static func volley() -> SimScenario:
 
 ## Twenty-eight metres out, square on, with the space in front of him to hit it.
 ##
-## Whether the engine ever strikes one from range at all. `shot_appetite` is part
-## of what decides it and is fitted to the compressed clock, so a zero here is a
+## Whether the engine ever strikes one from range at all. The format's fit is
+## part of what decides it (`SimMatchConfig.fit_by_range`), so a zero here is a
 ## fact about the format as much as about the striker.
 static func long_range() -> SimScenario:
 	return _make("long-range", "twenty-eight metres, square on, space in front",

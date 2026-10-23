@@ -29,7 +29,7 @@ defensive pass ends with a re-watch of the attack.
 | Hold — the settling touch | built | `SimHoldOptions.add_hold`, `SimExecution.play_hold` |
 | The dwell — a free man keeps it a beat and looks again | built | `SimDecision.scan_gain` |
 | Time on the ball, read as time | built — how soon the first opponent he knows of can reach him, beside the man on him now; the take-down, the dwell, the cost of a wait and the run worth waiting for read it. A man he has not looked for is late in his reckoning | `SimContext.time_free`, `closed_on` |
-| Orient before the act | built — a price, and a gate, because the price alone loses to the shot appetite | `readiness`, `_apply_set_damp`, `SET_STRIKE_FLOOR` |
+| Orient before the act | built — a price, and a gate | `readiness`, `_apply_set_damp`, `SET_STRIKE_FLOOR` |
 | First touch, and the turn | built | `SimReceive.first_touch` |
 | Receive on the half-turn | built — the hips opened while the ball travels | `SimMovement.orient_receiver`, `SimPlayer.look_target` |
 | The layoff | built | `SimTouch.redirect_share` |
@@ -201,7 +201,7 @@ Cited from code comments as `docs/THE_FOOTBALL.md N`. Open ones are in
 | 46 | Where the shot is taken from, the settling touch | built |
 | 47 | The ball running away from its carrier | built |
 | 48 | The carry's run-out | built |
-| 49 | The shot appetite | built, a first fit; to come out (`docs/PROPOSAL_HONEST_PRICES.md`) |
+| 49 | The shot appetite | taken out; how often a side shoots is the shot's own price (`docs/PROPOSAL_HONEST_PRICES.md`) |
 | 50 | Corners | put-outs and cross blocks built; about 1.6 a team a match |
 | 51 | The byline | open |
 | 52 | The committed move | built |

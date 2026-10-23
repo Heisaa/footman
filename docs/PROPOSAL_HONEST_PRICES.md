@@ -179,7 +179,8 @@ makes the football worse to the eye is reverted, whatever its numbers.
    `cross-pullback`. Then delete the appetite. Done when the shot rows price
    what they score and the one-on-ones and the cut-back look like football.
 
-   Where it stands. On: `keeper_moves`, `shot_restart` and `appetite_off`.
+   Where it stands. On: `keeper_moves`, `shot_restart`, `shot_when_met`,
+   and the appetite is deleted.
    With the keeper holding his near post, `cross-pullback` no longer shoots
    into the bodies (blocked 41-53% -> 13%) and pulls it back; the attack
    drill's rows price within about 0.05 of what they score, but
@@ -189,8 +190,7 @@ makes the football worse to the eye is reverted, whatever its numbers.
    arrival the cut-back reads 0.31 -- about what it scores -- where it
    read the cap, 0.92, at the decision; on, it is played in 40% of
    `cross-byline` trials rather than 85%, losing to keeping the ball, which
-   the possession value overprices. It waits for step 3. The appetite's
-   code is still there, switched off. Why the cut-back loses with
+   the possession value overprices. It waits for step 3. Why the cut-back lost with
    `shot_when_met` on, traced (`cross-byline`): its pass is priced at 0.27,
    space 0.38-0.45, as a ball into space raced to its aimed point (39, 0),
    where a midfielder standing 4 m off reaches it as soon as the receiver.

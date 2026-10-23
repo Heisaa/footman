@@ -5,9 +5,7 @@ extends RefCounted
 
 ## And below this much orientation there is no strike at goal on the list at all.
 ##
-## The damp above prices a rushed strike and cannot forbid one, and half of
-## `success` is not enough to lose the pick against the compressed match's
-## `shot_appetite`, which is 5.7 at the nine-minute clock. Measured on
+## The damp above prices a rushed strike and cannot forbid one. Measured on
 ## `shot-edge` (`./run.sh replay --scenario shot-edge --seed 4001 --tick 1`):
 ## with `set 0.50` already applied the shot scores 0.1356 against the settling
 ## touch's 0.0820, takes **98%** of the softmax, and is struck at **0.01 s** --
@@ -15,11 +13,8 @@ extends RefCounted
 ## instant come by the ball with two centre-backs four metres in front of him
 ## (`docs/THE_FOOTBALL.md` 41).
 ##
-## Two multipliers on opposite sides of one product cannot be compared by
-## tuning either: the appetite is the compressed clock's scoring fit and is one
-## object (`docs/INVARIANTS.md`), and the beat is a fact about a body. So the
-## beat is a gate as well as a price, and the gate is narrow -- only a man whose
-## ball is already under his control and who has had *no* look at all. A ball
+## The beat is a fact about a body, so it is a gate as well as a price, and
+## the gate is narrow -- only a man whose ball is already under his control and who has had *no* look at all. A ball
 ## arriving with pace is a first-time strike and a different act: `readiness`
 ## counts its flight as preparation, and this is skipped for it besides.
 ## Everything above the floor is priced by the damp exactly as before.
@@ -156,9 +151,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		# worth about 0.12 once `expected_goals` has counted them -- so carrying
 		# the ball in the six-yard box scored better than striking it, every time,
 		# and the carry is what got played.
-		# `shot_appetite` is 1.0 at real time and only leaves it under compression:
-		# see `SimMatchConfig`, "the compressed match's scoring fit".
-		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality, distance),
+		"bias": lerpf(0.75, 1.25, tactics.directness),
 		"power": power,
 	})
 	if keep_parts:
@@ -574,7 +567,7 @@ static func add_chip(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Ve
 		"gain": 1.0,
 		"loss": loss,
 		"first_time": first_time,
-		"bias": lerpf(0.75, 1.25, tactics.directness) * ctx.config.shot_appetite_at(quality, distance),
+		"bias": lerpf(0.75, 1.25, tactics.directness),
 		"power": 0.4,
 	})
 	if first_time:

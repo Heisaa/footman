@@ -17,9 +17,9 @@ extends RefCounted
 ## The verdict column names the best-scoring option; the owner says whether
 ## that is football.
 ##
-## It runs at the standard compressed clock on purpose: `shot_appetite` is part
-## of what decides this, and a bench that turned it off would be describing a
-## match nobody watches.
+## It runs at the standard compressed clock on purpose: the format's fit is
+## part of what decides this, and a bench that turned it off would be
+## describing a match nobody watches.
 
 ## Striker distance from goal, in metres.
 const STRIKER_FROM := [16.0, 11.0, 7.0]
@@ -46,7 +46,7 @@ static func run(flags: Dictionary) -> void:
 	opts.seed_value = int(flags.get("seed", 7))
 	opts.minutes = 1.0
 	var ctx := SimRunner.build(opts).ctx
-	print("The one-on-one, in a set geometry  (standard clock, so the appetite is on)")
+	print("The one-on-one, in a set geometry  (standard clock, so the format's fit is on)")
 	print("  a striker at pace with the ball, a keeper off his line, a man recovering behind")
 	print("  %-8s %-7s %-9s | %8s %8s %8s %8s %8s  %s" % [
 		"striker", "keeper", "trailing", "drive", "chip", "carry", "square", "hold", "best"])

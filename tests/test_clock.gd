@@ -41,7 +41,6 @@ func _default_is_the_standard_match() -> void:
 func _no_op_at_real_time() -> void:
 	var c := _config(1.0)
 	check_near(c.urgency(), 0.0, 0.0001, "urgency must be 0 at real time")
-	check_near(c.shot_appetite(), 1.0, 0.0001, "shot appetite must be a no-op at 1x")
 	check_near(c.shot_sigma_scale(), 1.0, 0.0001, "shot sigma must be a no-op at 1x")
 	check_near(c.keeper_save_scale(), 1.0, 0.0001, "keeper save must be a no-op at 1x")
 	check_near(c.keeper_reach_scale(), 1.0, 0.0001, "keeper reach must be a no-op at 1x")
@@ -56,8 +55,6 @@ func _standard_match_urgency() -> void:
 func _anchor_at_thirty() -> void:
 	var c := _config(30.0)
 	check_near(c.urgency(), 1.0, 0.0001, "urgency must be 1 at the 30x anchor")
-	check_near(c.shot_appetite(), SimMatchConfig.SHOT_APPETITE_URGENT, 0.0001,
-		"appetite must reach its fitted value at the anchor")
 	check_near(_config(60.0).urgency(), 1.0, 0.0001, "urgency must cap at 1 past the anchor")
 
 
@@ -65,8 +62,6 @@ func _anchor_at_thirty() -> void:
 ## values, on the fitted side of 1.
 func _standard_scales_sit_between() -> void:
 	var c := _config(STANDARD_RATE)
-	check_between(c.shot_appetite(), 1.0, SimMatchConfig.SHOT_APPETITE_URGENT,
-		"appetite at 10x must sit between the endpoints")
 	check_between(c.shot_sigma_scale(), SimMatchConfig.SHOT_SIGMA_URGENT, 1.0,
 		"shot sigma at 10x must sit between the endpoints")
 	check_between(c.keeper_save_scale(), SimMatchConfig.KEEPER_SAVE_URGENT, 1.0,

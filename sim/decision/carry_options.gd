@@ -356,17 +356,10 @@ static func carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3)
 	var goal := ctx.pitch.target_goal(player.team)
 	if SimConsts.horizontal_length(goal - target) > CARRY_SHOT_RANGE:
 		return 0.0
-	# The compressed fit's appetite multiplies the shot he would take *now*, so
-	# it has to multiply the shot he is carrying toward or the fit itself is
-	# what shoots early: at urgency 0.68 the appetite is nearly 6x, and no
-	# amount of patient pricing survives a 6:1 handicap. With it on both
-	# sides, the fit decides how much shots are worth and the football decides
-	# which shot gets taken.
 	# Struck once he gets there and has set himself: the carry and a beat.
 	var delay := SimValueField.time_to_arrive(player, target, 0.0) + CARRY_SHOT_BEAT
 	var chance := SimShotOptions.goals_at_best(ctx, player, target, false, delay)
-	return chance * CARRY_SHOT_CONVERT * ctx.config.shot_appetite_at(chance,
-		SimConsts.horizontal_length(goal - target))
+	return chance * CARRY_SHOT_CONVERT
 
 
 ## Whether a knock past the man in front is a finish round the keeper: he is

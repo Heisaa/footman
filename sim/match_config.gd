@@ -102,26 +102,12 @@ var urgency_override := -1.0
 # therefore part of every shooting number the instruments print. `--urgency U`
 # separates the fit from the shortened match when the fit itself is the question.
 #
-# Why these three. Goals are shots times conversion, so a fit needs one knob on
-# each and a third to keep the shape from going somewhere silly. Appetite decides
-# how often a sight of goal is taken rather than worked; the aim scale decides how
-# many of those are on target; the keeper scale decides how many on target go in.
+# Why these. Goals are shots times conversion: the aim scale decides how many
+# shots are on target, the keeper scale how many on target go in. How often a
+# sight of goal is taken is the shot's own price against the rest of the list.
 # Nothing here touches where players run, what a pass is worth or how the ball
 # behaves, so the football between the shots is the football that was built.
 
-## What a shot is worth over and above the goal it might be, multiplied. The
-## engine's own comment beside `SimShotOptions.add_shot`'s bias says this is not the knob for
-## how often it shoots. In a football-first engine that is right. This is the
-## format admitting it is using it as one anyway.
-##
-## Unsettled, and the only one of the four that is. It sits at 8 because forty
-## compressed matches said it did nothing -- shots per team 2.29 to 2.40 across
-## 1 to 8 -- and a knob that does nothing costs nothing to leave alone. Three
-## seeds during the re-fit suggested it now moves shots by a fifth, but three
-## seeds cannot see a shot count at all: the same seed swung 14 to 32 between
-## configurations that never touched shooting. Forty matches beat three seeds, so
-## it stays until a batch says otherwise.
-const SHOT_APPETITE_URGENT := 8.0
 ## Multiplier on `SimTouch.SHOT_AIM_BASE`, so below one is a straighter shot.
 ##
 ## Load-bearing, and it is what lets the two below stay near one. The fit reduces
@@ -133,28 +119,6 @@ const SHOT_APPETITE_URGENT := 8.0
 ## strength -- measured, the aim knob alone reached 1.80 goals against the old
 ## fit's 4.10 on the same instrument. That is the reason the format's unrealism
 ## is placed on the shooting rather than on the goalkeeper.
-## Where that appetite is paid in full, in expected goals.
-##
-## A flat multiplier does not only make a side shoot more -- it moves the point
-## at which shooting beats everything else, and it moves it furthest out exactly
-## where the shot is worst. Measured on `1v1-clear`, twenty-seven metres from
-## goal with nobody near him: a **three per cent** shot scored 0.137 against the
-## best carry's 0.091 and took 98% of the softmax. A striker through on goal shot
-## from range because the fit had made hitting and hoping the best thing on his
-## list -- the owner's "long shots should be an option, but not the default,
-## especially in 1v1 situations".
-##
-## The fit's job is goals per second, and goals come from the chances a side
-## has, not from shots taken from anywhere: its own note above records forty
-## matches in which moving the appetite from 1 to 8 changed shots per team by
-## 2.29 to 2.40, which is nothing. It was never buying shots. It was buying them
-## from the wrong places. Paid in full on a chance worth this much and in
-## proportion below it, a compressed match makes a side keener to *take* its
-## chances instead.
-##
-## A no-op at `clock_rate` 1 like the rest of the block: the appetite is 1.0
-## there and a share of nothing is nothing.
-const SHOT_APPETITE_KNEE := 0.10
 const SHOT_SIGMA_URGENT := 0.15
 ## Multiplier on the keeper's save chance. He still dives, still reads it, still
 ## has his attributes -- he just keeps out fewer of them.
@@ -173,41 +137,11 @@ const KEEPER_SAVE_URGENT := 0.7
 const KEEPER_REACH_URGENT := 0.75
 
 
-func shot_appetite(distance: float = NAN) -> float:
-	return lerpf(1.0, SHOT_APPETITE_URGENT, _fit(distance))
-
-
-## The appetite a shot of this quality earns. `quality` is expected goals, on the
-## scale `SimShotOptions.expected_goals` returns. Everything that prices a strike --
-## the shot, the chip, the square ball to a man facing goal, and the carry toward
-## a shot -- asks this rather than the flat one, so the fit stays one object and
-## the football decides which shot gets taken.
-## Experiment switch: no appetite. The ramp lifted a shot the fitted
-## `expected_goals` under-priced; priced off the act
-## (`SimShotOptions.shot_from_act`) the same shot already reads what the fit's
-## straighter strike and weaker keeper make of it, and the appetite counts it
-## twice. On since 2026-10-22; false is the appetite.
-static var appetite_off := true
-
-
-func shot_appetite_at(quality: float, distance: float = NAN) -> float:
-	if appetite_off:
-		return 1.0
-	# Squared, because the ramp scales both sides of the question. The shot he
-	# could take now and the shot he is carrying toward both ask this, so a
-	# gentle ramp lifts them together and decides nothing; what tells them apart
-	# is how fast it rises between the two. Measured on `1v1-clear`, a linear
-	# ramp moved the shot in by a metre and moving the knee out made it worse.
-	var share := clampf(quality / SHOT_APPETITE_KNEE, 0.0, 1.0)
-	return lerpf(1.0, shot_appetite(distance), share * share)
-
-
 ## Experiment switch: the fit by range. Flat, the straighter strike and the
 ## weaker keeper are paid on every shot, so a strike from thirty metres is
 ## worth what the format meant a chance in the box to be worth, and priced
-## off the act (`SimShotOptions.shot_from_act`) the long shot is taken; the
-## appetite then pays it again, in full on anything over its knee. On, all
-## four are paid in full on a shot struck from `fit_near` or closer, in
+## off the act (`SimShotOptions.shot_from_act`) the long shot is taken. On,
+## the fit is paid in full on a shot struck from `fit_near` or closer, in
 ## proportion out to `fit_far`, and not at all beyond: the format's goals
 ## come from its chances, and a strike from distance is the real-time
 ## engine's. `distance` is from where the ball is struck to the goal; NAN

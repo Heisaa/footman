@@ -286,14 +286,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# chain's focus column is approximate for these rare candidates.)
 			var for_a_shot := false
 			if ctx.pitch.in_opponent_penalty_area(player.team, lead):
-				# Carries the appetite for the same reason `SimCarryOptions.carry_shot_gain`
-				# does: the shot this ball buys competes with the shot the
-				# passer would take himself, and only one of them was being
-				# multiplied by the fit.
 				var square_xg := _shot_on_arrival(ctx, player, mate, from, lead, travel, windup, false)
-				var square: float = square_xg * SQUARE_CONVERT \
-					* ctx.config.shot_appetite_at(square_xg,
-						SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead))
+				var square: float = square_xg * SQUARE_CONVERT
 				for_a_shot = square > gain
 				gain = maxf(gain, square)
 			# The wall pass: a ball into a man ahead, with the passer's marker on
@@ -422,9 +416,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_gain: float = xt * focus + d_arrival
 				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
 					var d_xg := _shot_on_arrival(ctx, player, mate, from, lead, d_travel, d_windup, false)
-					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT
-						* ctx.config.shot_appetite_at(d_xg,
-							SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - lead)))
+					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT)
 				d_gain = maxf(d_gain, one_two)
 				SimDecision.note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
 				SimDecision.note_factor(SimAblation.F_ARRIVAL, d_arrival)
@@ -1011,8 +1003,7 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	# thirteen metres out reads much like any other patch of the D on the map, and
 	# the difference — that he is facing goal and nobody is — is the whole act.
 	var convert := 1.0 if square_priced and SimShotOptions.best_aim else SQUARE_CONVERT
-	var gain: float = best_worth * convert * ctx.config.shot_appetite_at(best_worth,
-		SimConsts.horizontal_length(ctx.pitch.target_goal(player.team) - point))
+	var gain: float = best_worth * convert
 	var call := SimPassModel.call_bias(ctx, mate)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, point)
 	SimDecision.note_factor(SimAblation.F_CALL, call)

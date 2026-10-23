@@ -31,8 +31,8 @@ matters.
   lists them. Next is penetration, which became the honest-prices mission.
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
-  outcomes come out right for every side alike (the shot appetite, the flat
-  possession value, priors standing in for a price) and build the prices they
+  outcomes come out right for every side alike (the flat possession value,
+  priors standing in for a price; the shot appetite is gone) and build the prices they
   stood in for, so the plan and the squad decide more. Benchmarks may get
   worse while it runs.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
@@ -47,10 +47,7 @@ matters.
 
 Direction, not measurements to quote; re-measure if a quantity matters.
 
-- **Two held scenario checks fail**: `take-on`'s knock past him (the shot
-  appetite prices the wide man's square ball into the box above it;
-  `docs/PROPOSAL_HONEST_PRICES.md`) and `corner-right`'s clearance.
-  `2v1`'s "draws the defender" holds 12% at the default 8 trials: the
+- `2v1`'s "draws the defender" holds 12% at the default 8 trials: the
   carrier shoots or plays the through ball first.
 - **Four tests fail on their own**: `test_tactics`' `_plans_change_the_ball_played` (21% against 25%, since the press fix of 2026-10-18), `test_value_field` (peak threat 0.13
   against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m

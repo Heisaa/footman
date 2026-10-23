@@ -84,7 +84,7 @@ and goals are mostly scrambles.
    - `SimKeeper.patient`: changed nothing in the drill.
    - `SimDuel.RECEIVE_STRETCH` 0, and `SimReceiving.DEFENCE_READ` 1, the
      owner's: whether the defence reads the plant.
-   - `appetite_off`, `keeper_moves`, `shot_restart`, `shot_when_met`:
+   - `keeper_moves`, `shot_restart`, `shot_when_met`:
      *Penetration*, below, and `docs/PROPOSAL_HONEST_PRICES.md`.
 
    **Removed**, measured no better: `follow_scale`, `follow_relative`,
@@ -284,9 +284,6 @@ recompute interval, and a view of whether the deadband is the look wanted.
 `scenario --checks` at 8 trials on the defaults. Watch a check's bookmark
 before building on it.
 
-- **Held checks failing**: `take-on`'s knock past him (the appetite prices the
-  square ball into the box above it, Management 3) and `corner-right`'s
-  clearance.
 - **Never in 8 trials**: chipping or rounding the keeper (the chip on the list
   16 of 43 decisions, never played), every crossing row's cross and a runner
   meeting it (29), the first-time finish off the pull-back, the long diagonal

@@ -150,22 +150,16 @@ the **repositioning pace** at a restart, which pays for the shorter window; and
 know.
 
 **The scoring fit is deliberately one object.** `SimMatchConfig.urgency` is a
-single scalar, 0 at real time and 1 at 30x, and exactly six constants read it:
-`SHOT_APPETITE_URGENT`, `SHOT_APPETITE_KNEE`, `SHOT_SIGMA_URGENT`,
-`KEEPER_SAVE_URGENT`, `KEEPER_REACH_URGENT`, `SimPossessionValue.TERRITORY_URGENT`. A
-seventh goes in that list and in `SimMatchConfig`'s own block, never beside the
-mechanic it scales.
+single scalar, 0 at real time and 1 at 30x, and exactly four constants read it:
+`SHOT_SIGMA_URGENT`, `KEEPER_SAVE_URGENT`, `KEEPER_REACH_URGENT`,
+`SimPossessionValue.TERRITORY_URGENT`. A fifth goes in that list and in
+`SimMatchConfig`'s own block, never beside the mechanic it scales.
 
-**And an appetite paid flat decides where a side shoots from, not how often.**
-`SHOT_APPETITE_URGENT`'s own note records forty matches in which moving it from
-1 to 8 changed shots per team by 2.29 to 2.40 — nothing. What it did move was the
-point at which shooting beats everything else, and it moved it furthest out
-exactly where the shot is worst: a **three per cent** chance from twenty-seven
-metres scored 0.137 against the best carry's 0.091 and took 98% of the softmax.
-`SHOT_APPETITE_KNEE` pays it on the chance rather than on the attempt. It has to
-ramp *steeply*, because the shot he could take now and the shot he is carrying
-toward both ask the same function — a gentle ramp lifts them together and decides
-nothing. **Every
+**No multiplier on what a shot is worth.** A flat appetite on the shot's score
+decides where a side shoots from, not how often: it moves the point at which
+shooting beats everything else furthest out exactly where the shot is worst. How
+often a sight of goal is taken is the shot's own price against the rest of the
+list. **Every
 one must be a no-op at `clock_rate` 1**, and `test_clock` guards it: that
 property is what keeps `--clock-rate 1` meaning the patient engine. The check
 after changing one is `./run.sh diagnose --seed 7 --minutes 10 --clock-rate 1`,
@@ -262,12 +256,8 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   temperature is either random or argmax.
 
 - **A damp and a bias on opposite sides of one product cannot be tuned against
-  each other.** The orientation beat multiplied a strike's `success` by 0.5 and
-  the compressed clock's `shot_appetite` multiplied its bias by 5.7, so the beat
-  could never win the pick however it was priced — measured, a man handed the
-  ball at the top of the box shot at 0.01 s in every trial with the damp fully
-  applied. When one of the two is a fixed object (the scoring fit is), the other
-  has to become a gate. `SET_STRIKE_FLOOR`.
+  each other.** When one of the two is a fixed object, the other has to become
+  a gate: the orientation beat on a strike is one (`SET_STRIKE_FLOOR`).
 
 - **A heuristic bias multiplies the gain, not the whole score.** Multiplying a
   negative score by a penalty of 0.5 makes the option *better*.
