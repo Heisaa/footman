@@ -476,8 +476,8 @@ func update_pressure() -> void:
 			if SimConsts.horizontal_length(seen - p.pos) < TIME_FREE_RANGE:
 				soonest = minf(soonest, SimValueField.time_to_arrive_from(o, seen, p.pos, o.reaction))
 			var pc := press_and_challenge(p.pos, p.vel, p.heading_dir(), o.pos, o.vel, o.attrs.tackling)
-			total += pc.x
-			closing_in += pc.y
+			total += pc[0]
+			closing_in += pc[1]
 		pressure[i] = clampf(total, 0.0, 2.5)
 		challenge[i] = clampf(closing_in, 0.0, 2.0)
 		time_free[i] = soonest
@@ -488,11 +488,11 @@ func update_pressure() -> void:
 ## strike priced for later reads with both carried on to then
 ## (`SimShotOptions.strike_closing`).
 static func press_and_challenge(p_pos: Vector3, p_vel: Vector3, heading: Vector3, o_pos: Vector3,
-		o_vel: Vector3, tackling: float) -> Vector2:
+		o_vel: Vector3, tackling: float) -> PackedFloat64Array:
 	var to_opp := o_pos - p_pos
 	var d2 := to_opp.x * to_opp.x + to_opp.z * to_opp.z
 	if d2 > 36.0:
-		return Vector2.ZERO
+		return PackedFloat64Array([0.0, 0.0])
 	var d := sqrt(d2)
 	# An opponent closing from in front presses harder than one behind.
 	# The body, not the run: a receiver opened on the half-turn rates
@@ -517,7 +517,8 @@ static func press_and_challenge(p_pos: Vector3, p_vel: Vector3, heading: Vector3
 	var chal := 0.0
 	if d < CHALLENGE_SIGHT and d > 0.1:
 		chal = _challenge_from(p_vel, o_vel, tackling, to_opp / d, d)
-	return Vector2(press, chal)
+	# Not a Vector2: its single precision is not the field's double.
+	return PackedFloat64Array([press, chal])
 
 
 ## One opponent's contribution to the threat of being tackled.

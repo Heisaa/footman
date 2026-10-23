@@ -392,16 +392,19 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 		# the keeper too, carried on as he is moving, against him at the ball.
 		var then := delay + windup
 		var facing := SimConsts.horizontal(aim - from).normalized()
-		var sum := Vector2.ZERO
+		var press_then := 0.0
+		var chal_then := 0.0
 		for oid in ctx.opponent_ids(player.team):
 			var o := ctx.players[oid]
 			if o.on_pitch:
-				sum += SimContext.press_and_challenge(from, player.vel, facing, o.pos + o.vel * then, o.vel,
+				var pc := SimContext.press_and_challenge(from, player.vel, facing, o.pos + o.vel * then, o.vel,
 					o.attrs.tackling)
+				press_then += pc[0]
+				chal_then += pc[1]
 		var press_now := ctx.pressure_on(player)
 		var chal_now := ctx.challenge_on(player)
-		sigma *= (1.0 + 0.16 * clampf(sum.x, 0.0, 2.5)) / (1.0 + 0.16 * press_now) \
-			* (1.0 + SimStrikeModel.CHALLENGE_AIM * clampf(sum.y, 0.0, 2.0)) \
+		sigma *= (1.0 + 0.16 * clampf(press_then, 0.0, 2.5)) / (1.0 + 0.16 * press_now) \
+			* (1.0 + SimStrikeModel.CHALLENGE_AIM * clampf(chal_then, 0.0, 2.0)) \
 			/ (1.0 + SimStrikeModel.CHALLENGE_AIM * chal_now)
 	elif until > 0.0:
 		# Struck later, against the pressure that will be on him then.

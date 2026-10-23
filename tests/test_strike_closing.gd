@@ -22,13 +22,16 @@ func run() -> void:
 	for p in ctx.players:
 		if not p.on_pitch:
 			continue
-		var sum := Vector2.ZERO
+		var press := 0.0
+		var chal := 0.0
 		for oid in ctx.opponent_ids(p.team):
 			var o := ctx.players[oid]
 			if o.on_pitch:
-				sum += SimContext.press_and_challenge(p.pos, p.vel, p.heading_dir(), o.pos, o.vel, o.attrs.tackling)
-		check_near(ctx.pressure_on(p), clampf(sum.x, 0.0, 2.5), 1e-5, "pressure is the sum of each man's")
-		check_near(ctx.challenge_on(p), clampf(sum.y, 0.0, 2.0), 1e-5, "challenge is the sum of each man's")
+				var pc := SimContext.press_and_challenge(p.pos, p.vel, p.heading_dir(), o.pos, o.vel, o.attrs.tackling)
+				press += pc[0]
+				chal += pc[1]
+		check_near(ctx.pressure_on(p), clampf(press, 0.0, 2.5), 1e-5, "pressure is the sum of each man's")
+		check_near(ctx.challenge_on(p), clampf(chal, 0.0, 2.0), 1e-5, "challenge is the sum of each man's")
 
 	# A clear sight of goal from 15 m, nobody else near.
 	for p in ctx.players:
