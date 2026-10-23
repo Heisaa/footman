@@ -449,7 +449,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.36 before) and a square ball scores 0.145 against 0.20 priced; but
    from 16-20 m the corner goes on target 0.41 against 0.58 priced, and in
    matches shots from 23-40 m went 14 -> 31, from 17-23 m priced 0.22 and
-   scored 0.12. Open: the corner's on-target price at range.
+   scored 0.12. Read by outcome in the attack drill (goal or saved, blocks
+   left out), the corner aimed at goes on target 0.70 v 0.70 priced from
+   12-16 m, 0.51 v 0.61 from 16-20 m (41 shots), 0.42 v 0.54 beyond (26);
+   the strike's error there is the error priced (0.076 v 0.077), and the
+   bent ball's solve lands within 0.2 m of its aim. Open: too few shots to
+   say whether the corner at range is priced high.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
