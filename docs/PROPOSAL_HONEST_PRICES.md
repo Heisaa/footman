@@ -512,7 +512,18 @@ makes the football worse to the eye is reverted, whatever its numbers.
    whatever their quality; the five under pressure were kept 60%. The act
    does charge a poor touch under pressure; first touch decides little
    because the ball is played to free men -- a fact about selection, not a
-   missing cost.
+   missing cost. In the attack drill (`tools/_attack.gd --set`, ours 0.75,
+   one attribute at 0.3 and 1.0, 400 trials): finishing takes goals a trial
+   6.8% -> 16.7%, pace 9.7% -> 13.5%, technique 10.3% -> 13.5%, composure
+   7.9% -> 11.6%; dribbling 9.0% -> 10.5% and crossing hardly move it. A
+   better first touch plays rather than runs the clock down (`3v2` none 58%
+   -> 32%) and loses more balls for a little more scored. Dribbling moves
+   the take-on's price (the full-back beaten 0.73 -> 0.91), but against a
+   full-back the winger passes forward first: the carry past him is worth
+   the grass it reaches, a fifth of the ball inside. Pace in `1v1-chased`
+   loses the ball more (53% -> 66%, 300 trials): the fast man knocks it 13
+   m on and then tries the through ball; the long carry itself keeps the
+   ball as priced or better (0.90 priced, 0.94-0.98 kept at both paces).
 
 6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.

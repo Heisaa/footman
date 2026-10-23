@@ -41,6 +41,8 @@ var _trace := -1
 var _draw := -1
 ## `--set first_touch=0.4,...`: those attributes of ours, after `--att`.
 var _sets := {}
+## Long carries of ours (`> 6 m`): [priced success, kept].
+var _lc := []
 var _list := false
 ## `--balls`: the band of through-ball prices to print one by one; empty, none.
 var _balls := PackedFloat32Array()
@@ -311,6 +313,14 @@ func _row(name: String, trials: int) -> Dictionary:
 		shots, taken_sum / maxf(shots, 1), float(ends["goal"]) / maxf(shots, 1), best_sum / maxf(shots, 1), let_go, late,
 		dist_sum / maxf(shots, 1), far,
 		k_off / maxf(shots, 1), int(100.0 * k_committed / maxf(shots, 1)), k_dive_sum / maxf(k_dive_n, 1)])
+	if not _lc.is_empty():
+		var said := 0.0
+		var kept := 0.0
+		for x in _lc:
+			said += float(x[0])
+			kept += 1.0 if x[1] else 0.0
+		print("  %-14s   long carries %d: priced to keep %.2f, kept %.2f" % ["", _lc.size(), said / _lc.size(), kept / _lc.size()])
+		_lc.clear()
 	if behind > 0 or name == "block":
 		print("  %-14s   a man in behind in %d of %d trials, %d of them ending in a shot; a man of ours on a run in behind %.0f%% of ticks" % [
 			"", behind, trials, behind_shot, 100.0 * _run_ticks / maxf(_ticks, 1)])
@@ -402,6 +412,17 @@ func _trial(name: String, t: int) -> Dictionary:
 				var nm: String = SimDecision.Action.keys()[int(SimDecision.candidates[pick]["action"])] \
 					if pick >= 0 and pick < SimDecision.candidates.size() else "?"
 				_thr_won[nm] = int(_thr_won.get(nm, 0)) + 1
+		# A long carry of ours: priced to keep it, and whether he did.
+		if _pending != null and _pending.team == team:
+			if res.has("lc") and _pending.id == int(res["lc"][1]) and ctx.tick_index > int(res["lc"][2]):
+				_lc.append([res["lc"][0], true])
+				res.erase("lc")
+			var lp := SimDecision._last_pick
+			if lp >= 0 and lp < SimDecision.candidates.size():
+				var lcand: Dictionary = SimDecision.candidates[lp]
+				if int(lcand["action"]) == SimDecision.Action.DRIBBLE \
+						and SimConsts.horizontal_length(Vector3(lcand.get("point", _pending.pos)) - _pending.pos) > 6.0:
+					res["lc"] = [float(lcand["success"]), _pending.id, ctx.tick_index]
 		# The best shot on offer at any decision of ours so far.
 		if _pending != null and _pending.team == team and shot_tick < 0:
 			for c in SimDecision.candidates:
@@ -486,6 +507,9 @@ func _trial(name: String, t: int) -> Dictionary:
 							done = "saved" if bool(shot_rec.get("on_target", false)) else "missed"
 				SimTelemetry.Ev.TOUCH:
 					var by := ctx.players[int(e["p"])]
+					if res.has("lc") and int(e["p"]) != int(res["lc"][1]) and ctx.tick_index > int(res["lc"][2]):
+						_lc.append([res["lc"][0], by.team == team])
+						res.erase("lc")
 					if res.has("sq") and not res["sq"].has("next") and ctx.tick_index > int(res["sq"]["tick"]) \
 							and int(e["p"]) != int(res["sq"]["from"]):
 						res["sq"]["next"] = 1 if int(e["p"]) == int(res["sq"]["to"]) else (0 if by.team != team else 2)
