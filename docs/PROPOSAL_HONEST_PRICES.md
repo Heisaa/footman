@@ -299,7 +299,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    and arrive 0.93; what is left is in the lane and the strike. Open: the
    cut-back's shot. From 12-16 m in `cross-byline` it is priced 0.50 and
    scores 0.30: through the bodies 0.98 priced and 0.64 played, the keeper
-   beaten 0.93 and 0.61. The blocks are mostly not thrown (`block_chance`
+   beaten 0.93 and 0.61 -- though the attack drill's keeper column counts
+   a ball off the post or cleared off the line as the keeper not beaten,
+   and on its own (`tools/_keeper_drill.gd`) his price holds within about
+   0.05 of the act. The blocks are mostly not thrown (`block_chance`
    had rolled for half of them): men 4-7 m out step into the ball's road
    while it flies, inside a reach the corridor (1.1 m at decision) and
    the lunge do not see. Priced with the pass lane's race the row came
