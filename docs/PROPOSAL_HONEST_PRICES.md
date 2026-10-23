@@ -174,7 +174,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    flight's own clock, and with the aim error's heights each off their own
    flight (both tried), 24-32 m still read 0.28 v 0.11: four forms of the
    flight-based price, one excess. The straight-line price is the closer
-   (0.13 v 0.17) for reasons the trace says are not the right ones. Open)
+   (0.13 v 0.17) for reasons the trace says are not the right ones. At the
+   angle the act's keeper reaches 0.07-0.10 m further than priced, at the
+   same margins and pace; pricing his best point along the road as the
+   act's `best_approach` chooses it (tried) changed nothing to the last
+   digit -- on a straight road the point level with him is always his best.
+   Open)
    is the act's draws
    priced, not their means
    (`priced_draws`: the reaction, the pace, the aim error across and up), and
