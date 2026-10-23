@@ -662,7 +662,21 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# 64%. To feet the miss is the ball running past a standing man, and the
 	# pass to feet was already calibrated, so it stays as it was.
 	var delivered := struck
-	if into_space and space > 1e-4 and not met_on_road:
+	if feet_miss and not into_space and struck < 0.999 and distance > 1.0:
+		# Missed, it is a ball on other grass: his, unless one of theirs gets
+		# there first -- the race for a ball into space, where it lands.
+		var sig := SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
+			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced) * distance
+		var line := SimConsts.horizontal(to - from) / distance
+		var across := Vector3(-line.z, 0.0, line.x) * sig * SQRT3
+		var kept := 0.0
+		for v in [across, -across]:
+			var at: Vector3 = to + v
+			if ctx.pitch.in_bounds(at):
+				kept += 0.5 * ctx.value.control_at_pass(ctx, keep_in_play(ctx, at), player.team,
+					travel + windup, receiver.id, player.id, true)
+		delivered = struck + (1.0 - struck) * kept
+	elif into_space and space > 1e-4 and not met_on_road:
 		delivered = clampf(landed(ctx, player, to, travel + windup, space,
 			SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
 				SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced) * distance,
@@ -1550,6 +1564,13 @@ static var feet_time_at_meet := true
 ## comes in front of does reach the point. On since 2026-10-21; false is the
 ## meeting alone.
 static var feet_time_either := true
+## Experiment switch: a ball to feet struck off its man is a ball on other
+## grass, his unless one of theirs wins the race to it there
+## (`pass_success`). Off, lost: in keep-ball, balls clear of every other
+## part priced 0.80-0.97 on the strike arrived 48 of 48. In matches ground
+## passes said 0.85 and arrived 0.93, 0.88 and 0.90 with it. On since
+## 2026-10-23; false is lost.
+static var feet_miss := true
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0

@@ -295,8 +295,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (`SimValueField.space_race`), not the neutral race's, seven times as
    wide: the lane drill's Brier 0.1215 -> 0.1063, `through-ball` plays its
    ball 35% -> 92% of 40 trials and finds the runner 30% -> 75%, ten
-   matches 1.45 -> 1.65 goals a side. Ground passes in matches say 0.85
-   and arrive 0.93; what is left is in the lane and the strike. Open: the
+   matches 1.45 -> 1.65 goals a side. A ball to feet struck off its man
+   is a ball on other grass, his unless one of theirs wins the race to it
+   there (`feet_miss`), not lost: ground passes in matches said 0.85 and
+   arrived 0.93, now 0.88 and 0.90, every price bucket within about 0.07.
+   Priced instead by the neutral race where it lands (`landed`, as the
+   ball into space), they said 0.75. Open: the
    cut-back's shot. From 12-16 m in `cross-byline` it is priced 0.50 and
    scores 0.30: through the bodies 0.98 priced and 0.64 played, the keeper
    beaten 0.93 and 0.61 -- though the attack drill's keeper column counts
