@@ -155,7 +155,15 @@ makes the football worse to the eye is reverted, whatever its numbers.
    from 17-23 m, 0.13 v 0.17 from 24-32 m, 0.35 v 0.30 from the angle; from
    6-10 m each band of the price is within about 0.05 of play and the gap
    is the shots priced above 0.8, 0.94 v 0.88, most of the saves there on
-   his body, which price and act read off one function) is the act's draws
+   his body, which price and act read off one function; from 17-23 m low
+   shots at the middle priced him beaten 0.04-0.10 and beat him 30% of the
+   time, because the price draws the ball's road as a straight line and a
+   shot from range is struck up and dropping: aimed 0.6 m up, it passed a
+   keeper 6 m out at 2.0 m where the price had 0.4. Priced off the flight
+   (tried, with the later points of it and his run back to them), every
+   row from 17 m read him beaten far more than he was -- 24-32 m 0.28 v
+   0.10 -- so the act's keeper takes those high balls in a way the price
+   does not yet see. Open) is the act's draws
    priced, not their means
    (`priced_draws`: the reaction, the pace, the aim error across and up), and
    beaten only by balls the error leaves on target (`beaten_on_target`).

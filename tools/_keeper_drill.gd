@@ -228,9 +228,11 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 			var speed := SimTouch.shot_speed(shooter, float(c["power"]), aim - from)
 			var windup := SimTouch.windup_for(SimTelemetry.Touch.SHOT, dg, float(c["power"]), false)
 			var dive := SimKeeper._priced_dive_time(keeper, u * chord.length() / maxf(speed, 1.0), windup)
-			priced_why = " | price: %.1f m/s, windup %.2f, dive %.2f, reach %.2f, across %.2f" % [speed, windup, dive,
-				SimKeeper.reach_at(ctx, keeper, dive, dg),
-				SimConsts.horizontal_length(from.lerp(aim, u) - keeper.pos)]
+			var atp := from.lerp(aim, u)
+			var side := SimConsts.horizontal_length(atp - keeper.pos)
+			var dyp := SimKeeper._lifted(atp.y - 0.85, side)
+			priced_why = " | price: %.1f m/s, windup %.2f, dive %.2f, reach %.2f, across %.2f, margin %.2f" % [speed, windup, dive,
+				SimKeeper.reach_at(ctx, keeper, dive, dg), side, sqrt(side * side + dyp * dyp)]
 		priced = {"said": float(c["success"]), "p_on": float(parts.get("on", NAN)), "beat": float(parts.get("beat", NAN)),
 			"rest": float(parts.get("lunge", 1.0)) * float(parts.get("corridor", 1.0)), "chip": bool(c.get("chip", false))}
 	SimExecution.execute(ctx, shooter, c, false)
