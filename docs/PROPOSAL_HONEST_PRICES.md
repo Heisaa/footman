@@ -363,7 +363,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    With the lane fixed, the square ball without `SQUARE_CONVERT` no longer
    collapses `cross-pullback`: attack drill goals 18% a trial either way,
    `cross-byline` 31% -> 38%, `cross-pullback` 28% -> 20%. Mixed, so the
-   prior stays until the square ball's own first-time strike is read.
+   prior stays. Read on the act (`tools/_attack.gd` with `SQUARE=1`, about
+   135 square balls into the box): the receiver's shot scores what it is
+   priced (0.25 v 0.24 at 0.6, 0.39 v 0.30 at 1.0), but only 25-32% of
+   those balls become his shot, and per ball they score 0.06-0.13 against
+   0.11-0.14 priced with the prior and 0.18-0.23 without. The prior is
+   about right, and what it stands for is the share of balls that become
+   his shot -- the thing to price in its place.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

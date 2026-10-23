@@ -285,8 +285,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# one-on-one. (Folds into `gain` before the factors are noted, so the
 			# chain's focus column is approximate for these rare candidates.)
 			var for_a_shot := false
+			var square_xg := -1.0
 			if ctx.pitch.in_opponent_penalty_area(player.team, lead):
-				var square_xg := _shot_on_arrival(ctx, player, mate, from, lead, travel, windup, false)
+				square_xg = _shot_on_arrival(ctx, player, mate, from, lead, travel, windup, false)
 				var square: float = square_xg * SQUARE_CONVERT
 				for_a_shot = square > gain
 				gain = maxf(gain, square)
@@ -334,6 +335,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				"end": lead,
 				"into_space": into_space,
 				"first_time": uncontrolled,
+				# The shot it buys on arrival, before `SQUARE_CONVERT`; -1 outside the area.
+				"square_xg": square_xg,
 				"success": success,
 				# Read where the ball is going and nowhere else. The floor that
 				# used to be here -- worth at least 85% of the grass it left --

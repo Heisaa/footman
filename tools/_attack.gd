@@ -19,6 +19,9 @@ extends SceneTree
 ##   godot --headless --script res://tools/_attack.gd -- [--rows 2v1,3v2,...|all] [--trials 40]
 ##       [--att 1.0] [--def 0.6] [--exp Class.var=v,...] [--trace N --row NAME]
 ##       [--list]: each trial's end; [--draw N]: trial N of each row as a contact sheet (`tools/board.gd`)
+##       With SQUARE=1 in the environment, one `SQ {json}` line a trial with a
+##       square ball into the box: the shot it bought as priced (before
+##       `SQUARE_CONVERT`), the pass's success, whether its man shot, and the end.
 ##       [--balls 0.6-0.8]: every through ball of ours priced in that band, who
 ##       touched it first and where -- on its road, at its point -- and where he
 ##       stood when it was struck
@@ -416,6 +419,11 @@ func _trial(name: String, t: int) -> Dictionary:
 							c.get("point", Vector3.INF), int(c.get("target", -1)), _through_kind(ctx, c)]
 						if _balls.size() == 2 and int(c["action"]) == SimDecision.Action.THROUGH_BALL:
 							_priced[wp.id] = _race(ctx, wp, c)
+					if OS.has_environment("SQUARE") and wp.team == team and wp.strike_act.has("c") \
+							and int(wp.strike_act["c"]["action"]) == SimDecision.Action.GROUND_PASS \
+							and float(wp.strike_act["c"].get("square_xg", -1.0)) > 0.0:
+						res["sq"] = {"xg": float(wp.strike_act["c"]["square_xg"]), "to": int(wp.strike_act["c"].get("target", -1)),
+							"tick": ctx.tick_index, "said": float(wp.strike_act["c"]["success"])}
 					if wp.team == team and wp.strike_act.has("c") and int(wp.strike_act["c"]["action"]) == SimDecision.Action.SHOOT:
 						said = float(wp.strike_act["c"].get("success", 0.0))
 						parts = wp.strike_act["c"].get("parts", {})
@@ -509,6 +517,11 @@ func _trial(name: String, t: int) -> Dictionary:
 	# it was ever on target.
 	if res["end"] == "none" and shot_tick >= 0:
 		res["end"] = "saved" if bool(shot_rec.get("on_target", false)) else "missed"
+	if OS.has_environment("SQUARE") and res.has("sq"):
+		var sq: Dictionary = res["sq"]
+		var by_him := shot_tick >= 0 and int(shot_rec.get("p", -1)) == int(sq["to"])
+		print("SQ " + JSON.stringify({"xg": sq["xg"], "said": sq["said"], "shot": by_him,
+			"goal": by_him and res["end"] == "goal", "end": res["end"], "row": name}))
 	res["best"] = best
 	if t == _draw:
 		frames.append(ToolBoard.snapshot(ctx, ctx.ball.intended_target))
