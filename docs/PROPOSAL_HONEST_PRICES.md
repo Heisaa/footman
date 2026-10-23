@@ -296,7 +296,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    wide: the lane drill's Brier 0.1215 -> 0.1063, `through-ball` plays its
    ball 35% -> 92% of 40 trials and finds the runner 30% -> 75%, ten
    matches 1.45 -> 1.65 goals a side. Ground passes in matches say 0.85
-   and arrive 0.93; what is left is in the lane and the strike.
+   and arrive 0.93; what is left is in the lane and the strike. Open: the
+   ball to a runner with a man at his shoulder. `cross-pullback` plays its
+   pull-back 98% of 40 trials and loses it 68% of them, 18 to a defender's
+   leg; the attack drill prices those balls 0.2-0.4 and 14% arrive. The
+   contest at his feet is the standing receiver's (`AIMED_STEP_IN`, fitted
+   with the receiver still), and a defender running with a running
+   receiver is not that race. `shot_when_met` still loses the cut-back
+   (`cross-byline` 52%, `cross-pullback` 70% of 40 trials).
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
