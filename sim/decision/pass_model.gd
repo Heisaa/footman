@@ -1332,7 +1332,7 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		drift = maxf(SimValueField.reaction_of(o) - head, 0.0)
 		at = at + SimConsts.horizontal(o.vel) * drift
 	if lane_intercept:
-		return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift)
+		return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift, travel)
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
 	if along <= 0.5 or along >= journey:
@@ -1495,6 +1495,16 @@ static var through_struck := true
 ## foot of the perpendicular. The best margin over the road goes through the
 ## same logistic. On since 2026-10-19; false is the engine before it.
 static var lane_intercept := true
+## Experiment switch: a lane asked with no pace (`cut_chance`'s `speed` 0 --
+## the carry's knock-on, the burst, the shielded ball) times the ball over the
+## `travel` it was given, evenly. Off, the intercept's road timed every one
+## of them as a one-second journey, whatever its length: a knock-past the
+## man reaches in 0.6 s gave the defender four tenths it never had. Six
+## ten-minute seeds: dribbles under pressure priced 0.75 and kept 0.82
+## before, 0.77 and 0.90 with it, and 126 -> 185 of them; `through-ball`
+## plays its ball 58% -> 40% of 40 trials, carrying instead. On since
+## 2026-10-23; false is the second.
+static var lane_travel := true
 ## Experiment switch: the through ball priced as one contest per defender
 ## (`pass_success`): his best chance on the whole road and at its point,
 ## with no `space` term beside it. A station is his only if he is there before
@@ -1551,7 +1561,8 @@ const LANE_STATIONS := 16
 
 
 static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3,
-		dir: Vector3, length: float, journey: float, bow: float, speed: float, head: float, drift: float) -> float:
+		dir: Vector3, length: float, journey: float, bow: float, speed: float, head: float, drift: float,
+		travel := 1.0) -> float:
 	var rel := SimConsts.horizontal(at - from)
 	var lat_dir := Vector3(-dir.z, 0.0, dir.x)
 	var side: float = rel.dot(lat_dir)
@@ -1563,7 +1574,7 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	var shift := lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 	var station_take := 0.0
 	var contest := _point_time >= 0.0 and _receiver != null
-	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed)
+	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed, travel if lane_travel else 1.0)
 	var priced := LANE_STATIONS
 	if not contest and lane_drift and not lane_unseen:
 		best = _best_lead(ctx, passer, o, at, reaction, drift, shift)
@@ -1615,9 +1626,9 @@ static var _road_key := []
 
 
 static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Vector3, length: float,
-		journey: float, bow: float, speed: float) -> void:
+		journey: float, bow: float, speed: float, travel: float) -> void:
 	var contest := _point_time >= 0.0 and _receiver != null
-	var key := [ctx, ctx.tick_index, from, dir, length, journey, bow, speed, SimChase.one_reach, _point_time,
+	var key := [ctx, ctx.tick_index, from, dir, length, journey, bow, speed, travel, SimChase.one_reach, _point_time,
 		_receiver, _receiver_from, _receiver_to,
 		_receiver.max_speed() if contest else 0.0, _receiver.max_accel() if contest else 0.0]
 	if key == _road_key:
@@ -1633,7 +1644,7 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 		var u := along / length
 		var point := from + dir * along + lat_dir * (-4.0 * bow * u * (1.0 - u))
 		var ball_time := ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 \
-			else along / maxf(length, 0.1)
+			else travel * along / maxf(length, 0.1)
 		var ball_y := SimConsts.BALL_RADIUS
 		if SimChase.one_reach and speed > 0.0:
 			ball_y = ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
@@ -1646,7 +1657,7 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 			_road_his[k] = ball_time + SimValueField.arrive_time(gap, 0.0, maxf(_receiver.max_speed(), 1.0),
 				maxf(_receiver.max_accel(), 0.5))
 	_road_end = from + dir * length
-	_road_end_time = ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else 1.0
+	_road_end_time = ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else travel
 	_road_end_y = ctx.ballistics.ground_height_at(speed, length, ctx.env, bow != 0.0) \
 		if SimChase.one_reach and speed > 0.0 else SimConsts.BALL_RADIUS
 

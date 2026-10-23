@@ -281,6 +281,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    pass length between the plans (19.1 m against 17.8). Ground passes still
    say 0.82 and arrive 0.89; a joint fit of their parts against arrival has
    the end contest and the strike's error about twice as harsh as the act.
+   A lane asked with no pace -- the carry's knock-on, the burst, the
+   shielded ball -- is timed over its own travel (`lane_travel`); it had
+   been timed as a one-second ball whatever its length. Dribbles under
+   pressure still keep about 0.12 more than they are priced at.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
