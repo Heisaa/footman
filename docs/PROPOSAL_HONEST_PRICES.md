@@ -388,7 +388,15 @@ makes the football worse to the eye is reverted, whatever its numbers.
    trial, `cross-byline` 31% -> 39%, ten matches 1.80 -> 1.85. The
    owner's knob is otherwise untouched. With it, the square ball without
    the prior is still priced twice what it scores (0.23 v 0.10 a ball,
-   0.12 v 0.08 with it), so `SQUARE_CONVERT` stays.
+   0.12 v 0.08 with it), so `SQUARE_CONVERT` stays. Its arrival (priced
+   0.79, reaches him 0.68) is lost two ways: a full-back or midfielder
+   reaching its point from 5-8 m while the receiver is late (`space`
+   0.94-1.00), and a man 2-4 m out from the passer stepping into its line,
+   some at 5-9 m/s, between the decision and the strike. At the decision
+   the lane sees a man already on the line (body 0.7-0.9, foot 0.99); the
+   balls lost this way were priced with no wind-up, so the step in is not
+   in their price. Open: a drill for the man stepping into a ball's line
+   while it is struck.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
