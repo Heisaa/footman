@@ -366,8 +366,17 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.73 and 0.94 without (`tools/_keeper_drill.gd --att`). Goals a side held
    in the band without it (1.95 -> 1.65, ten matches; on target 56% -> 44%
    of shots), so the fit is off the strike (`SimMatchConfig.strike_fit`);
-   the weaker keeper is still on, and step 6 is still the owner's. Passing,
-   vision and first touch are not yet read by attribute.
+   the weaker keeper is still on, and step 6 is still the owner's. Read in
+   keep-ball (ours 0.75, one attribute set to 0.3 or 1.0, 80 trials a
+   drill): `decisions` moves the act (kept 25-56% -> 42-61%); `passing`
+   and `first_touch` hardly do. Passing's error is real but a receiver
+   steps across to it: a 25 m ball from a 0.0 passer to a free man arrives
+   every time. And in matches a first touch almost never loses the ball --
+   his side has the next touch 96-100% of the time, whatever the touch's
+   quality -- so a worse touch decides little. A touch made harder by how
+   far off its line it is met (tried) took quality from 0.42 to 0.33 on
+   the most stretched and kept the ball as often. What a poor touch costs
+   is the act's question before it is the price's.
 
 6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.
