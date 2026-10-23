@@ -469,7 +469,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.23. Every shot not yet chosen priced by the lottery (tried, the ball
    into the box without the prior): a square ball 0.11 v 0.07, its man
    shooting 20%, `cross-pullback` 28% -> 16% goals. The cut-back priced at
-   the best aim is about what it scores; by the lottery it reads low. Open.
+   the best aim is about what it scores; by the lottery it reads low. In
+   that trace the carry's shot was priced with nobody in its way a second
+   on and was blocked when it came: the man pressing him, run at the spot
+   it would be struck from, ended beside it. Run with the carrier instead,
+   keeping his side of him (tried), the drill's rows moved a trial or two.
+   And the hold there was worth 0.58 against the shot's 0.57: the ball's
+   measured worth in the middle of the box counts the shots men take from
+   there, so a man who holds is credited with the shot he declines. Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
