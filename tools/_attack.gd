@@ -611,7 +611,8 @@ func _trial(name: String, t: int) -> Dictionary:
 			"after": (shot_tick - int(sq["tick"])) * SimConsts.DT if by_him else -1.0,
 			"next": int(sq.get("next", -1)), "t": t,
 			"ft": bool(shot_rec.get("first_time", false)) if by_him else false,
-			"goal": by_him and res["end"] == "goal", "end": res["end"], "row": name}))
+			"goal": by_him and res["end"] == "goal", "end": res["end"], "row": name,
+			"taken": float(res.get("taken", -1.0)) if by_him else -1.0}))
 	res["best"] = best
 	if t == _draw:
 		frames.append(ToolBoard.snapshot(ctx, ctx.ball.intended_target))

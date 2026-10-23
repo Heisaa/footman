@@ -498,7 +498,15 @@ makes the football worse to the eye is reverted, whatever its numbers.
    matches 1.50 -> 1.70 goals a side against a price of 1.66 both, shots
    5.45 -> 5.75. For every strike after a delay (tried) the ball into the
    box read 0.002 to a man it scored 0.09 for. The men's own movement
-   targets for everyone else (tried) changed nothing.
+   targets for everyone else (tried) changed nothing. With that, the
+   square ball (93 at 0.75 and 1.0): the shots its man takes are priced
+   0.43 and score 0.45 (first time 0.46 v 0.47, after control 0.36 v
+   0.40), and the ball reads 0.095 with `SQUARE_CONVERT` against 0.097
+   scored. He shoots about a fifth of the balls that reach him and the
+   prices say why: what he declines is priced low. `SQUARE_CONVERT` is
+   still a prior -- it stands for the aim he draws, the ball reaching him
+   and his choice, each tried as a price and none taken -- and it is
+   calibrated.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
