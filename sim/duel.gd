@@ -344,6 +344,50 @@ static func block_survival(ctx: SimContext, shooter: SimPlayer, from: Vector3, a
 	return survival
 
 
+## The chance a struck ball meets a man without his throwing himself at it:
+## it passes within his reach (`SimConsts.CONTROL_RANGE`, the contact rule's)
+## of where his own run has taken him when it gets there, over the strike's
+## aim error at that distance, and low enough for a leg or a body
+## (`SimShotOptions.bodies_by_reach`).
+##
+## `windup` is the strike's: he moves through it as through the flight. A man
+## whose errand is the ball (`_closes_ball`) runs at the striker from his
+## reaction on, at the press's pace -- from in front of him that is along the
+## shot's own road.
+static func standing_block(o: SimPlayer, from: Vector3, dir: Vector3, length: float, speed: float,
+		sigma: float, delay: float, aim_y: float, windup := 0.0) -> float:
+	if not o.on_pitch or o.is_keeper:
+		return 0.0
+	var run := SimConsts.horizontal(o.vel)
+	var along: float = SimConsts.horizontal(o.pos + run * (delay + windup) - from).dot(dir)
+	var seconds := delay + windup + maxf(along, 0.0) / maxf(speed, 1.0)
+	var at := o.pos + run * seconds
+	if _closes_ball(o):
+		var to := SimConsts.horizontal(from - o.pos)
+		var gap := to.length()
+		var pace := maxf(run.dot(to / maxf(gap, 1e-3)), o.max_speed() * SimMovement.PRESS_PACE)
+		var went := minf(pace * maxf(seconds - SimValueField.reaction_of(o), 0.0), maxf(gap - 1.0, 0.0))
+		at = o.pos + run * minf(seconds, SimValueField.reaction_of(o)) + to / maxf(gap, 1e-3) * went
+	along = SimConsts.horizontal(at - from).dot(dir)
+	if along < 0.8 or along > length:
+		return 0.0
+	if lerpf(from.y, aim_y, along / length) > BLOCK_HEIGHT:
+		return 0.0
+	var rel := SimConsts.horizontal(at - from)
+	var lateral: float = rel.x * dir.z - rel.z * dir.x
+	var spread: float = maxf(sigma * along, 0.05)
+	var r := SimConsts.CONTROL_RANGE
+	return clampf(SimStrikeModel.normal_cdf((r - lateral) / spread)
+		- SimStrikeModel.normal_cdf((-r - lateral) / spread), 0.0, 1.0)
+
+
+## Whether his errand is the ball: the man sent to it, the one supporting
+## him, or one already on it.
+static func _closes_ball(o: SimPlayer) -> bool:
+	return o.errand in [SimMovement.Errand.CHASE, SimMovement.Errand.PRESS, SimMovement.Errand.JOCKEY,
+		SimMovement.Errand.STEP_IN, SimMovement.Errand.CLOSE]
+
+
 ## The bodies in front of a strike throw themselves at it, once. On the
 ## shooter's plant (`SimExecution.wind_up`), with the wind-up as their window
 ## and the line the ball is forecast to leave on; at the strike, the men

@@ -300,24 +300,20 @@ makes the football worse to the eye is reverted, whatever its numbers.
    there (`feet_miss`), not lost: ground passes in matches said 0.85 and
    arrived 0.93, now 0.88 and 0.90, every price bucket within about 0.07.
    Priced instead by the neutral race where it lands (`landed`, as the
-   ball into space), they said 0.75. Open: the
-   cut-back's shot. From 12-16 m in `cross-byline` it is priced 0.50 and
-   scores 0.30: through the bodies 0.98 priced and 0.64 played, the keeper
-   beaten 0.93 and 0.61 -- though the attack drill's keeper column counts
-   a ball off the post or cleared off the line as the keeper not beaten,
-   and on its own (`tools/_keeper_drill.gd`) his price holds within about
-   0.05 of the act. The blocks are mostly not thrown (`block_chance`
-   had rolled for half of them): men 4-7 m out step into the ball's road
-   while it flies, inside a reach the corridor (1.1 m at decision) and
-   the lunge do not see. Priced with the pass lane's race the row came
-   right (0.67 v 0.68) and every other attack row overcharged its bodies
-   (12-16 m 0.67 v 0.91, shots taken a half to a quarter), so neither is
-   it. `./run.sh control` block E (a marker running with a runner onto a
-   ball to feet) shows the ball-side marker the lane says is on the road
-   first, and in the act he often keeps running with his man; a lane that
-   asks for the receiver to be beaten too (tried) moved nothing the
-   drills could see. `shot_when_met` still loses the cut-back
-   (`cross-byline` 52%, `cross-pullback` 70% of 40 trials).
+   ball into space), they said 0.75. A shot's bodies are each man's
+   thrown block or the ball running into him within his reach where his
+   run takes him through the wind-up and the flight, a man sent to the
+   ball running at the striker (`SimShotOptions.bodies_by_reach`): most
+   cut-back shots were blocked by the man pressing the shooter from in
+   front, standing when the shot was chosen. Attack drill, through the
+   bodies priced against played: 12-16 m 0.95 v 0.83 -> 0.96 v 0.94;
+   `cross-byline` blocked 26% -> 11%; ten matches 1.45 -> 1.70 goals a
+   side. It moved the scenario `cross-byline` (both sides 0.60) the other
+   way, goals 32% -> 12% of 40 trials: the shot it was pulled back for
+   had carried an overpriced pay-off that hid the cut-back pass's own
+   price, 0.34 against 97-100% arriving (space, lane and strike each
+   about 0.7). Open: that pass. `shot_when_met` still loses the
+   cut-back.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

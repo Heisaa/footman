@@ -383,6 +383,19 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var q := on * beat
 	var lunge := SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
 	var corridor := pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
+	if bodies_by_reach:
+		# Each man in front: the better of his thrown block and the ball
+		# running into him where his run has him (`SimDuel.standing_block`).
+		var dir := SimConsts.horizontal(aim - from)
+		var length := dir.length()
+		dir /= maxf(length, 1e-3)
+		lunge = 1.0
+		corridor = 1.0
+		for oid in ctx.opponent_ids(player.team):
+			var o := ctx.players[oid]
+			var thrown := SimDuel.block_chance(ctx, o, player, from, dir, speed, 0.0, 0.0, windup + delay)
+			var standing := SimDuel.standing_block(o, from, dir, length, speed, sigma, delay, aim.y, windup)
+			lunge *= 1.0 - maxf(thrown, standing)
 	q *= lunge * corridor
 	if keep_parts:
 		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": corridor}
@@ -459,6 +472,16 @@ const CORRIDOR := 1.1
 ## the men running back toward their own goal included (x0.37,
 ## `cross-byline`). False is the widened corridor.
 static var blockers_run := false
+## Experiment switch: a shot's bodies as each man's thrown block or the ball
+## running into him within his reach where his run takes him, through the
+## wind-up and the flight, a man sent to the ball running at the striker
+## (`SimDuel.standing_block`). Off, a man inside lunge range was the thrown
+## block's alone and anyone else a leg in a 1.1 m corridor at 0.72 each: in
+## the attack drill shots from 12-16 m priced through the bodies 0.95 and
+## got through 0.83 (0.96 and 0.94 with it), `cross-byline` 0.98 and 0.64,
+## blocked mostly by the man pressing the shooter from in front, standing
+## when the shot was chosen. On since 2026-10-23; false is the corridor.
+static var bodies_by_reach := true
 
 
 ## Bodies on a shot's corridor, the count `expected_goals` charges -- and, with
