@@ -79,7 +79,11 @@ The method, in order:
    trust it.
 5. **Change behind a switch.** A `static var` on the class, off by default and
    bit-identical when off (compare `SimTelemetry.digest` on two seeds before
-   and after). Flip it from the command line with `--exp Class.var=value,...`
+   and after). A change that moves shared arithmetic -- a field's sum split
+   into a function, a `Vector3` difference where doubles were -- can differ
+   in the last bit on a path the golden's three minutes never reach: compare
+   whole matches as well (`tools/_goal_chain_probe.gd --seeds 1-10`, its
+   `live` by seed, ~1 min over five workers). Flip it from the command line with `--exp Class.var=value,...`
    (`tools/experiments.gd`), which `diagnose`, `replay`, `view3d` and the
    probes take. Record each switch's numbers in `docs/BACKLOG.md`, worked or
    not.
