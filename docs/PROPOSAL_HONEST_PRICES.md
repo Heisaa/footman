@@ -334,8 +334,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    decision and the strike comes a wind-up later: priced against the
    pressure forecast for the strike (`SimShotOptions.windup_pressure`),
    shots from 12-20 m in matches price 0.31 and score 0.34 (0.31 and 0.16
-   before), and twenty matches score 1.45 a side. From beyond 20 m they
-   still price 0.14 and score 0.03.
+   before), and twenty matches score 1.45 a side. From beyond 20 m the
+   keeper, 3-12 m off his line, was priced beaten 0.71 where the act's
+   steps to the ball's path before he dives; the price takes that step on
+   his own legs (`SimKeeper.priced_step`): beyond 20 m 0.18 priced and
+   0.21 scored, every shot of twenty matches 74.6 priced against 74
+   goals.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

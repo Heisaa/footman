@@ -5,6 +5,10 @@ extends SceneTree
 ## the price at the strike and the headers' share of it, goals; and how much
 ## of the match the ball is in play.
 ##
+## With `SHOTS=1` in the environment, one `SHOTREC {json}` line a shot: its
+## price, its parts as chosen (with `--exp SimShotOptions.keep_parts=true`),
+## the strike's own aim error, where the keeper stood, and what it did.
+##
 ## A spell is an unbroken run of one side's touches; a tackle, block or poke
 ## by the other side ends it and starts none. One `CHAIN {json}` line per
 ## match.
@@ -106,7 +110,7 @@ func _initialize() -> void:
 				print("SHOTREC " + JSON.stringify({"q": price, "goal": bool(s.get("goal", false)),
 					"ft": bool(s.get("first_time", false)), "header": header, "dist": float(s.get("dist", 0.0)),
 					"on": bool(s.get("on_target", false)), "blocked": bool(s.get("blocked", false)),
-					"sigma": float(s.get("sigma", -1.0)), "parts": s.get("_parts", {})}))
+					"sigma": float(s.get("sigma", -1.0)), "koff": float(s.get("k_off", -1.0)), "parts": s.get("_parts", {})}))
 			if price > 0.0:
 				d["price"] += price
 				d["priced"] += 1

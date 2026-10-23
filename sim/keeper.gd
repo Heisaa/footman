@@ -871,7 +871,7 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 		k.steer_to(Vector3(back, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
 		k.look_target = ctx.ball.ground_pos()
 		return
-	if time_left > 0.9:
+	if time_left > SET_UNTIL:
 		# Coming down in front of him where he can take it: he goes to meet
 		# it, as he would a cross (`_claim_target`), rather than waiting on his
 		# spot for it to bounce past him (`honest_station`).
@@ -992,6 +992,21 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 ## him 2.1 m away where the straight ball priced it at 0.8. On since
 ## 2026-10-22; false is the goal line.
 static var meets_path := true
+
+
+## Seconds before it crosses his line that he stops setting and goes for it
+## (`_shot_response`).
+const SET_UNTIL := 0.9
+## Experiment switch: the price's keeper takes the step the act's does
+## (`beaten_chance`): with flight to spare past his reaction and `SET_UNTIL`,
+## toward where it passes him on his own legs, then the dive
+## with what is left. Off, he dived from where he stood: in matches, shots
+## from beyond 20 m at a keeper 3-12 m off his line priced him beaten 0.71
+## and beat him once in eleven on target. On, twenty matches: beyond 20 m
+## priced 0.18 a shot and scored 0.21, the keeper beaten 0.40 and 0.40; the
+## keeper drill's settled keeper is as he was. On since 2026-10-23; false is
+## where he stood.
+static var priced_step := true
 
 
 ## A shot coming down where he can claim it he goes to, and commits to when it
@@ -1119,8 +1134,26 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 	var bow := SimBallistics.curl_bow(curl, speed, length)
 	var left := Vector3.UP.cross(along)
 	var at := from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
+	# With time to set before it crosses (`SET_UNTIL`), he steps toward where
+	# it passes him (`meets_path`) at his pace, and dives with what is left.
+	var stepped := 0.0
+	if priced_step and meets_path:
+		stepped = maxf(length / maxf(speed, 1.0) - reaction_for(k, windup) - SET_UNTIL, 0.0)
+		if stepped > 0.0:
+			var to := SimConsts.horizontal(at - kp)
+			# From a set start, by his own legs: accelerating to his top
+			# speed, then at it.
+			var vmax: float = maxf(k.max_speed(), 0.1)
+			var acc: float = maxf(k.max_accel(), 0.1)
+			var ramp := vmax / acc
+			var reach := 0.5 * acc * stepped * stepped if stepped < ramp else vmax * (stepped - 0.5 * ramp)
+			var go := minf(to.length(), reach)
+			if to.length() > 1e-3:
+				kp += to / to.length() * go
+			u = clampf(SimConsts.horizontal(kp - from).dot(along) / length, 0.0, 1.0)
+			at = from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
 	var arrive := u * length / maxf(speed, 1.0)
-	var dive_time := _priced_dive_time(k, arrive, windup)
+	var dive_time := maxf(_priced_dive_time(k, arrive, windup) - stepped, 0.0)
 	# His reaction is a draw and so is the pace off the boot (`pace_sd`, a
 	# share of `speed`): with `priced_draws` the dive is priced over both,
 	# the way the margin is over the aim error, so a ball he reaches only on
