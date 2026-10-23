@@ -150,7 +150,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (striker 0.75), a 0.6 and a 1.0 keeper keep 0.58 and 0.74 from 6-10 m,
    0.67 and 0.86 from 11-17 m, 0.75 and 0.85 from 17-23 m, 0.78 and 0.86
    from 24-32 m, 0.64 and 0.77 from a tight angle. The price's keeper
-   (`--chosen` prints both) is the act's draws priced, not their means
+   (`--chosen` prints both; 2026-10-23, after the step: beaten priced v
+   played 0.73 v 0.64 from 6-10 m, 0.38 v 0.37 from 11-17 m, 0.21 v 0.27
+   from 17-23 m, 0.13 v 0.17 from 24-32 m, 0.35 v 0.30 from the angle; from
+   6-10 m each band of the price is within about 0.05 of play and the gap
+   is the shots priced above 0.8, 0.94 v 0.88, most of the saves there on
+   his body, which price and act read off one function) is the act's draws
+   priced, not their means
    (`priced_draws`: the reaction, the pace, the aim error across and up), and
    beaten only by balls the error leaves on target (`beaten_on_target`).
    Beaten, priced against played: 0.72 v 0.69 from 6-10 m, 0.42 v 0.37 from
