@@ -483,7 +483,9 @@ makes the football worse to the eye is reverted, whatever its numbers.
    they were; ten matches 1.65 -> 1.50 goals a side, shots 5.45 both. The
    ball into the box stays priced at the best aim, where the cut-back
    scores what it is priced. Open: the square ball's man still shoots about
-   a fifth of the balls that reach him.
+   a fifth of the balls that reach him. Pricing the shot his take-down
+   defers to a beat later, as the setting touch prices its own (tried),
+   changed nothing (18% against 20%).
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
