@@ -160,10 +160,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    time, because the price draws the ball's road as a straight line and a
    shot from range is struck up and dropping: aimed 0.6 m up, it passed a
    keeper 6 m out at 2.0 m where the price had 0.4. Priced off the flight
-   (tried, with the later points of it and his run back to them), every
-   row from 17 m read him beaten far more than he was -- 24-32 m 0.28 v
-   0.10 -- so the act's keeper takes those high balls in a way the price
-   does not yet see. Open) is the act's draws
+   (tried, with the later points of it and his run back to them, and
+   again with the whole dive at the best of four points), every row from
+   17 m read him beaten far more than he was -- 24-32 m 0.28 v 0.10. The
+   act saves those balls diving late and long, 0.6-0.8 s and 2.6-3.5 m of
+   reach, at margins of 0.2-1.5 m the priced flight never comes within;
+   where it does is still to be traced. Open) is the act's draws
    priced, not their means
    (`priced_draws`: the reaction, the pace, the aim error across and up), and
    beaten only by balls the error leaves on target (`beaten_on_target`).
