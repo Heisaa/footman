@@ -409,8 +409,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    his side has the next touch 96-100% of the time, whatever the touch's
    quality -- so a worse touch decides little. A touch made harder by how
    far off its line it is met (tried) took quality from 0.42 to 0.33 on
-   the most stretched and kept the ball as often. What a poor touch costs
-   is the act's question before it is the price's.
+   the most stretched and kept the ball as often. Split by the press on
+   him (`tools/_goal_chain_probe.gd` with `TOUCHES=1`, ten matches): 708 of
+   715 first touches were taken with pressure under 0.3, kept 98-100%
+   whatever their quality; the five under pressure were kept 60%. The act
+   does charge a poor touch under pressure; first touch decides little
+   because the ball is played to free men -- a fact about selection, not a
+   missing cost.
 
 6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.

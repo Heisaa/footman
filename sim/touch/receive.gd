@@ -261,7 +261,7 @@ static func first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3)
 	var set_dot: float = flat.normalized().dot(wanted) if flat.length() > 0.05 else 1.0
 	SimTouch.apply(ctx, player, SimTelemetry.Touch.FIRST_TOUCH, vel, spin, -1, {
 		"quality": quality, "residual": residual, "set": set_dot, "pace": flat.length(),
-		"in": incoming_speed,
+		"in": incoming_speed, "press": ctx.pressure_on(player),
 	})
 
 

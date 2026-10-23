@@ -5,6 +5,9 @@ extends SceneTree
 ## the price at the strike and the headers' share of it, goals; and how much
 ## of the match the ball is in play.
 ##
+## With `TOUCHES=1`, one `FT {json}` line a first touch: its quality, the
+## press on him, the pace it left on the ball, whether his side touched next.
+##
 ## With `SHOTS=1` in the environment, one `SHOTREC {json}` line a shot: its
 ## price, its parts as chosen (with `--exp SimShotOptions.keep_parts=true`),
 ## the strike's own aim error, where the keeper stood, and what it did.
@@ -120,6 +123,20 @@ func _initialize() -> void:
 				d["box_goals"] += 1 if box else 0
 				d["goal_price"] += price
 				d["header_goals"] += 1 if header else 0
+		if OS.has_environment("TOUCHES"):
+			# Every first touch: its quality, the press on him, the pace it left
+			# on the ball, and whether the next touch was his side's.
+			for i in ev.size():
+				var e: Dictionary = ev[i]
+				if int(e["ev"]) != SimTelemetry.Ev.TOUCH or int(e.get("kind", -1)) != SimTelemetry.Touch.FIRST_TOUCH:
+					continue
+				var kept := -1
+				for j in range(i + 1, mini(i + 40, ev.size())):
+					if int(ev[j]["ev"]) == SimTelemetry.Ev.TOUCH:
+						kept = 1 if int(ev[j]["team"]) == int(e["team"]) else 0
+						break
+				print("FT " + JSON.stringify({"q": float(e.get("quality", -1.0)), "press": float(e.get("press", -1.0)),
+					"res": float(e.get("pace", 0.0)), "kept": kept}))
 		out["sides"] = side
 		print("CHAIN " + JSON.stringify(out))
 	quit()
