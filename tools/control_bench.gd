@@ -95,7 +95,18 @@ static var _receiver: SimPlayer
 static var _marker: SimPlayer
 static var _aim := Vector3.ZERO
 
-enum { MODE_FEET, MODE_LANE, MODE_RUN, MODE_TAIL, MODE_TAIL_CROSS }
+## Block E: the man it is for running across the line onto a ball to his
+## feet, and a marker running with him at his pace -- the cut-back to a man
+## arriving, with his defender at his shoulder. `d` metres from him, on the
+## ball's side of him, trailing his run, or beyond him. Block A's contest
+## is the receiver standing still; a defender who arrives with him is not
+## that race, and `cross-pullback` loses most of its pull-backs to this leg.
+const MARKED_AT := [1.0, 2.0, 3.0]
+## Where the runner starts, short of the line, and how far he has to run to it.
+const MARKED_RUN := 6.0
+
+enum { MODE_FEET, MODE_LANE, MODE_RUN, MODE_TAIL, MODE_TAIL_CROSS,
+	MODE_MARKED_BALL, MODE_MARKED_TRAIL, MODE_MARKED_FAR }
 
 
 static func run(flags: Dictionary) -> void:
@@ -130,6 +141,17 @@ static func run(flags: Dictionary) -> void:
 		print("  d1" + _row(l, trials, base, MODE_TAIL))
 	for l in TAIL_AT:
 		print("  d2" + _row(l, trials, base, MODE_TAIL_CROSS))
+	print("")
+	print("E. the man it is for running across the line onto it at %.0f m/s, a marker with him" % RUN_PACE)
+	print("   e1: d metres on the ball's side of him.  e2: trailing him.  e3: beyond him")
+	print("  %6s %7s %9s %10s %10s %18s" % [
+		"d (m)", "space", "success", "arrived", "cut out", "never controlled"])
+	for l in MARKED_AT:
+		print("  e1" + _row(l, trials, base, MODE_MARKED_BALL))
+	for l in MARKED_AT:
+		print("  e2" + _row(l, trials, base, MODE_MARKED_TRAIL))
+	for l in MARKED_AT:
+		print("  e3" + _row(l, trials, base, MODE_MARKED_FAR))
 	print("")
 	print("  `space` is control_at_pass and `success` is the whole pass model, both")
 	print("  read off the candidate the decision layer would score. The rest is what")
@@ -176,8 +198,13 @@ static func _row(d: float, trials: int, base: int, mode: int) -> String:
 		else:
 			loose += 1
 	var n := float(trials)
-	return "%6.1f %7.2f %9.2f %9.0f%% %9.0f%% %17.0f%%" % [
+	var row := "%6.1f %7.2f %9.2f %9.0f%% %9.0f%% %17.0f%%" % [
 		d, said, whole, 100.0 * got / n, 100.0 * cut / n, 100.0 * loose / n]
+	if mode >= MODE_MARKED_BALL:
+		row += "   parts: space %.2f in time %.2f lane %.2f struck %.2f%s" % [_parts[SimDecision.PART_SPACE],
+			_parts[SimDecision.PART_IN_TIME], _parts[SimDecision.PART_LANE], _parts[SimDecision.PART_STRUCK],
+			" into space" if bool(c.get("into_space", false)) else ""]
+	return row
 
 
 ## The rolled ground pass to the receiver, as the decision layer would score it,
@@ -185,13 +212,20 @@ static func _row(d: float, trials: int, base: int, mode: int) -> String:
 ## it is a different ball and `DRIVEN_LANE` prices its lane differently on
 ## purpose, and it is always the second of the pair.
 static func _candidate() -> Dictionary:
-	for c in SimDecision.options_for(_ctx, _passer):
+	var options := SimDecision.options_for(_ctx, _passer)
+	for ci in options.size():
+		var c: Dictionary = options[ci]
 		if int(c.get("action", -1)) != SimDecision.Action.GROUND_PASS:
 			continue
 		if int(c.get("target", -1)) != _receiver.id:
 			continue
+		_parts = SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS)
 		return c
 	return {}
+
+
+## The parts of the last candidate `_candidate` returned.
+static var _parts := PackedFloat32Array()
 
 
 ## Who touches the ball next, or -1 if nobody does before it is called dead.
@@ -274,6 +308,16 @@ static func _stage(d: float, mode: int = MODE_FEET) -> void:
 			if mode == MODE_TAIL_CROSS:
 				_marker.vel = Vector3(0.0, 0.0, -signf(d) * TAIL_CROSS_PACE)
 				_marker.facing = -signf(d) * PI * 0.5
+		MODE_MARKED_BALL, MODE_MARKED_TRAIL, MODE_MARKED_FAR:
+			# Running across the line, to cross it at the aim point.
+			_receiver.pos = _aim + Vector3(0.0, 0.0, -MARKED_RUN)
+			_receiver.vel = Vector3(0.0, 0.0, RUN_PACE)
+			_receiver.facing = PI * 0.5
+			var off := Vector3(-d, 0.0, 0.0) if mode == MODE_MARKED_BALL \
+				else (Vector3(0.0, 0.0, -d) if mode == MODE_MARKED_TRAIL else Vector3(d, 0.0, 0.0))
+			_marker.pos = _receiver.pos + off
+			_marker.vel = _receiver.vel
+			_marker.facing = PI * 0.5
 	# The passer faces the ball he is about to play, so the body angle is not
 	# quietly a different number from row to row.
 	_passer.facing = 0.0

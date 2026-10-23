@@ -297,12 +297,19 @@ makes the football worse to the eye is reverted, whatever its numbers.
    ball 35% -> 92% of 40 trials and finds the runner 30% -> 75%, ten
    matches 1.45 -> 1.65 goals a side. Ground passes in matches say 0.85
    and arrive 0.93; what is left is in the lane and the strike. Open: the
-   ball to a runner with a man at his shoulder. `cross-pullback` plays its
-   pull-back 98% of 40 trials and loses it 68% of them, 18 to a defender's
-   leg; the attack drill prices those balls 0.2-0.4 and 14% arrive. The
-   contest at his feet is the standing receiver's (`AIMED_STEP_IN`, fitted
-   with the receiver still), and a defender running with a running
-   receiver is not that race. `shot_when_met` still loses the cut-back
+   cut-back's shot. From 12-16 m in `cross-byline` it is priced 0.50 and
+   scores 0.30: through the bodies 0.98 priced and 0.64 played, the keeper
+   beaten 0.93 and 0.61. The blocks are mostly not thrown (`block_chance`
+   had rolled for half of them): men 4-7 m out step into the ball's road
+   while it flies, inside a reach the corridor (1.1 m at decision) and
+   the lunge do not see. Priced with the pass lane's race the row came
+   right (0.67 v 0.68) and every other attack row overcharged its bodies
+   (12-16 m 0.67 v 0.91, shots taken a half to a quarter), so neither is
+   it. `./run.sh control` block E (a marker running with a runner onto a
+   ball to feet) shows the ball-side marker the lane says is on the road
+   first, and in the act he often keeps running with his man; a lane that
+   asks for the receiver to be beaten too (tried) moved nothing the
+   drills could see. `shot_when_met` still loses the cut-back
    (`cross-byline` 52%, `cross-pullback` 70% of 40 trials).
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
