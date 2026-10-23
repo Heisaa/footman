@@ -598,7 +598,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 				at += toward / toward.length() * minf(SimConsts.CONTROL_RANGE, toward.length())
 		in_time = _in_time(raced.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
 			SimConsts.horizontal_length(at - receiver.pos))
-		if feet_time_either and is_inf(met_at.x) and in_time < 0.999 and space > 1e-3:
+		if feet_time_either and (is_inf(met_at.x) or met_either) and in_time < 0.999 and space > 1e-3:
 			# A stride late to the meeting, he takes it at its point -- if he is
 			# in time there and nobody beats him to it. `space` above is the
 			# meeting's; the share is folded into `in_time` so the product reads
@@ -1593,6 +1593,16 @@ const SPACE_MET_SHORT := 2.0
 ## the lane drill's Brier 0.1063 -> 0.0971. On since 2026-10-23; false is
 ## its line.
 static var time_leg_reach := true
+## Experiment switch: the met-on-road branch (`space_met`, the through ball
+## to feet) keeps the ball to feet's fallback (`feet_time_either`): a stride
+## late to the meeting, he takes it at its point if he is in time there.
+## Off, his race was to the meeting alone -- the furthest forward he can just
+## reach, near even by construction: `cross-pullback`'s pull-back to a
+## striker standing on its point read 0.6 and arrived nearly always. On:
+## the attack drill's passes Brier 0.090 -> 0.077, the lane drill's 0.0971 ->
+## 0.0958, match calibration unchanged. On since 2026-10-23; false is the
+## meeting alone.
+static var met_either := true
 ## Experiment switch: a ball to feet struck off its man is a ball on other
 ## grass, his unless one of theirs wins the race to it there
 ## (`pass_success`). Off, lost: in keep-ball, balls clear of every other

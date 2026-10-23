@@ -323,7 +323,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (`cross-byline` cuts it back 98%, `cross-pullback` pulls it back 88%),
    and the shot is struck from where he meets it (`shot_from_meeting`): it
    is on, and step 2's three switches with it. Ten matches 1.65 -> 1.75
-   goals a side, headers 1.20 -> 1.55.
+   goals a side, headers 1.20 -> 1.55. The met-on-road branch keeps the
+   ball to feet's fallback, the point if he is late to the meeting
+   (`met_either`): the attack drill's passes Brier 0.077. In twenty
+   matches it took goals a side 1.63 -> 1.25 while the price of the shots
+   taken rose 1.61 -> 1.90 (seeds 11-20): the shots those balls lead to
+   are priced above what they score at the strike. Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
