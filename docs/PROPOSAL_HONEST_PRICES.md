@@ -168,7 +168,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    Mirroring the act's recovery for a ball over him (`_over`, back to
    where it crosses his line) changed nothing (0.28 v 0.11): the price's
    excess is on the balls passing him at 1.7-3 m, which the act still
-   saves -- the next thing to read trial by trial. Open) is the act's draws
+   saves. Read trial by trial (long t70, a top corner priced beaten 0.82
+   off the flight): the struck ball went lower and toward him -- apex 2.2
+   m, not 3.6 -- and he came out a metre to it. With his recovery on the
+   flight's own clock, and with the aim error's heights each off their own
+   flight (both tried), 24-32 m still read 0.28 v 0.11: four forms of the
+   flight-based price, one excess. The straight-line price is the closer
+   (0.13 v 0.17) for reasons the trace says are not the right ones. Open)
+   is the act's draws
    priced, not their means
    (`priced_draws`: the reaction, the pace, the aim error across and up), and
    beaten only by balls the error leaves on target (`beaten_on_target`).

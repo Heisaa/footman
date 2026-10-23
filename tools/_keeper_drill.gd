@@ -233,8 +233,9 @@ func _trial(row: String, t: int, urgency: float) -> Dictionary:
 			var fh := ctx.ballistics._height_at_distance(from, fvel, Vector3.ZERO, ctx.env, maxf(u * chord.length(), 0.1)).x
 			var side := SimConsts.horizontal_length(atp - keeper.pos)
 			var dyp := SimKeeper._lifted(atp.y - 0.85, side)
-			priced_why = " | price: %.1f m/s, windup %.2f, dive %.2f, reach %.2f, across %.2f, margin %.2f, flight height %.2f" % [speed, windup, dive,
-				SimKeeper.reach_at(ctx, keeper, dive, dg), side, sqrt(side * side + dyp * dyp), fh]
+			var dyf := SimKeeper._lifted(fh - 0.85, side)
+			priced_why = " | price: %.1f m/s, windup %.2f, dive %.2f, reach %.2f, across %.2f, margin %.2f, flight height %.2f, flight margin %.2f" % [speed, windup, dive,
+				SimKeeper.reach_at(ctx, keeper, dive, dg), side, sqrt(side * side + dyp * dyp), fh, sqrt(side * side + dyf * dyf)]
 		priced = {"said": float(c["success"]), "p_on": float(parts.get("on", NAN)), "beat": float(parts.get("beat", NAN)),
 			"rest": float(parts.get("lunge", 1.0)) * float(parts.get("corridor", 1.0)), "chip": bool(c.get("chip", false))}
 	SimExecution.execute(ctx, shooter, c, false)
