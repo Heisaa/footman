@@ -309,6 +309,19 @@ const BEAT_FOUL := 0.16
 ## and a shot a touch from now is not, and `score_of`'s own discount charges
 ## the wait on top.
 const CARRY_SHOT_RANGE := 26.0
+## Experiment switch: the shot a carry leads to priced as he will take it,
+## over the aims he draws by lottery (`SimShotOptions.goals_by_lottery`), not
+## at his best aim. Off, every carry promised the shot at the corner and the
+## shot he took was drawn: in `cross-pullback` a striker 9 m out with his
+## shot priced 0.57 carried on, each carry priced 0.70-0.83 a second on,
+## until a man was on him and it read 0.23. On, in `tools/_attack.gd` balls
+## lost fall 50.8% -> 47.6% of trials at 0.75 and 43.3% -> 39.7% at 1.0,
+## goals as they were (12.6% -> 11.9%, 18.2% -> 18.1%); ten matches, goals
+## a side 1.65 -> 1.50, shots 5.45 both. A ball into the box stays priced at
+## its man's best aim (`SimShotOptions.goals_at_best`): by the lottery the
+## cut-back read below what it scores. On since 2026-10-23; false is the
+## best aim.
+static var carry_by_lottery := true
 const CARRY_SHOT_CONVERT := 0.9
 
 ## The wide sibling of the pair. A carry toward the byline is worth the
@@ -358,7 +371,8 @@ static func carry_shot_gain(ctx: SimContext, player: SimPlayer, target: Vector3)
 		return 0.0
 	# Struck once he gets there and has set himself: the carry and a beat.
 	var delay := SimValueField.time_to_arrive(player, target, 0.0) + CARRY_SHOT_BEAT
-	var chance := SimShotOptions.goals_at_best(ctx, player, target, false, delay)
+	var chance := SimShotOptions.goals_by_lottery(ctx, player, target, false, delay) if carry_by_lottery \
+		else SimShotOptions.goals_at_best(ctx, player, target, false, delay)
 	return chance * CARRY_SHOT_CONVERT
 
 

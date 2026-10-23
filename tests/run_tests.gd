@@ -33,6 +33,7 @@ const CASES := [
 	"res://tests/test_bend.gd",
 	"res://tests/test_forecast_price.gd",
 	"res://tests/test_strike_closing.gd",
+	"res://tests/test_carry_lottery.gd",
 	"res://tests/test_distances.gd",
 	"res://tests/test_locomotion.gd",
 	"res://tests/test_value_field.gd",

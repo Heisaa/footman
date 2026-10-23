@@ -195,6 +195,15 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 ## three times what football produces. Composure and finishing sharpen the
 ## choice; a hurried player often just hits it down the middle.
 static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> Vector3:
+	var options := _aim_lottery(ctx, player, ctx.ball.pos, goal, SimDecision.aim_weights)
+	var idx: int = ctx.rng.weighted_index(SimDecision.aim_weights)
+	return options[maxi(idx, 0)]
+
+
+## The aims `pick_shot_aim` draws from, for a strike from `from`, with their
+## weights written into `weights`.
+static func _aim_lottery(ctx: SimContext, player: SimPlayer, from: Vector3, goal: Vector3,
+		weights: PackedFloat32Array) -> Array:
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var half := ctx.pitch.goal_half_width - 0.5
 	var options := [
@@ -206,8 +215,8 @@ static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> 
 		Vector3(goal.x, 0.6, half * 0.35),
 		Vector3(goal.x, 0.5, 0.0),
 	]
-	if SimDecision.aim_weights.size() != options.size():
-		SimDecision.aim_weights.resize(options.size())
+	if weights.size() != options.size():
+		weights.resize(options.size())
 	var scores := PackedFloat32Array()
 	scores.resize(options.size())
 	var best := -INF
@@ -215,7 +224,6 @@ static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> 
 	# the keeper is further from him by what he reads short
 	# (`SimKeeper.bend_cost`), and a finisher picks the corner his foot bends
 	# into. The same metres as the distance beside it.
-	var from := ctx.ball.pos
 	var power := shot_power(SimConsts.horizontal_length(goal - from))
 	var windup := SimExecution.plant_wait(ctx, player, from, goal, SimTouch.windup_for(SimTelemetry.Touch.SHOT,
 		SimConsts.horizontal_length(goal - from), power, false))
@@ -238,9 +246,31 @@ static func pick_shot_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> 
 	var temperature: float = lerpf(4.0, 0.7, (player.attrs.composure + player.attrs.finishing) * 0.5)
 	temperature /= maxf(1.0 + ctx.pressure_on(player) * 0.6, 1.0)
 	for i in options.size():
-		SimDecision.aim_weights[i] = exp((scores[i] - best) / maxf(temperature, 0.05))
-	var idx: int = ctx.rng.weighted_index(SimDecision.aim_weights)
-	return options[maxi(idx, 0)]
+		weights[i] = exp((scores[i] - best) / maxf(temperature, 0.05))
+	return options
+
+
+## `expected_goals` of a shot not yet chosen as he will take it: over the aims
+## he draws (`pick_shot_aim`), each by its weight.
+static func goals_by_lottery(ctx: SimContext, player: SimPlayer, from: Vector3,
+		first_time := false, delay := 0.0, keeper_run := NAN) -> float:
+	var goal := ctx.pitch.target_goal(player.team)
+	var options := _aim_lottery(ctx, player, from, goal, _lottery_weights)
+	var total := 0.0
+	var weight := 0.0
+	for i in options.size():
+		var w: float = _lottery_weights[i]
+		if w < LOTTERY_FLOOR:
+			continue
+		total += w * expected_goals(ctx, player, from, options[i], first_time, delay, keeper_run)
+		weight += w
+	return total / maxf(weight, 1e-6)
+
+
+static var _lottery_weights := PackedFloat32Array()
+## Aims drawn less often than this against the likeliest are left out of the
+## expectation: they add a forecast each and nothing to the sum.
+const LOTTERY_FLOOR := 0.02
 
 
 ## The engine's own estimate of shot quality. It informs the choice; the actual

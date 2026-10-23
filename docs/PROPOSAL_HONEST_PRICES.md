@@ -477,7 +477,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    The hold there (0.58 against the shot's 0.57) is the take-down: the
    same shot struck under control a touch later (`as_controlled`), which
    is an option; it was the carries after it, each priced at the best aim
-   a second on, that lost the ball. Open.
+   a second on, that lost the ball. The carry's shot is now priced over
+   the aims he draws (`SimCarryOptions.carry_by_lottery`): balls lost in the
+   attack drill 50.8% -> 47.6% at 0.75 and 43.3% -> 39.7% at 1.0, goals as
+   they were; ten matches 1.65 -> 1.50 goals a side, shots 5.45 both. The
+   ball into the box stays priced at the best aim, where the cut-back
+   scores what it is priced. Open: the square ball's man still shoots about
+   a fifth of the balls that reach him.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
