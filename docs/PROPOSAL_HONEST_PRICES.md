@@ -462,7 +462,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.09 (0.10 and 0.08 with the prior), its man still shot 24% of them, and
    at 1.0 `cross-pullback` fell 28% -> 19% goals as the cut-back, priced
    lower, lost to balls that were lost (25% -> 58%). Not taken: what is
-   left is his choice once it reaches him.
+   left is his choice once it reaches him. Traced (`cross-pullback` t28 at
+   1.0): a striker 9 m out with his shot priced 0.57 held (the ball's worth
+   there 0.58) and then carried, each carry priced 0.70-0.83 for the shot
+   it led to at his best aim, until a man was on him and the shot read
+   0.23. Every shot not yet chosen priced by the lottery (tried, the ball
+   into the box without the prior): a square ball 0.11 v 0.07, its man
+   shooting 20%, `cross-pullback` 28% -> 16% goals. The cut-back priced at
+   the best aim is about what it scores; by the lottery it reads low. Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
