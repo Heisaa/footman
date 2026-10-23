@@ -258,8 +258,11 @@ makes the football worse to the eye is reverted, whatever its numbers.
    threat a ball lost hands them and their measured worth of it there, as
    the gain is, not both (`SimDecision.loss_one_currency`); the plan's risk
    scales it. Ten matches 1.45 -> 1.80 goals a side, the shots taken
-   priced 1.76 against them. Still to do: the possession value's own share
-   (47% of picks).
+   priced 1.76 against them. The possession value decides about half the
+   picks (`--ablate`, 47%): with `one_currency` the ball's measured worth
+   is what keeping it is priced at, so that share is the price doing its
+   job, and the plan's levers act on it (retention 17%, territory weight
+   10%, tempo 11% of picks flipped) -- what this step asked of it.
 
 4. **Priors that stand in for a price.** One at a time, each in item 3 and 6:
    name the part of the act it stands in for, price that part, delete the
