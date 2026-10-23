@@ -658,7 +658,13 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 			gain -= SimPossessionValue.attack_given_back(ctx, player.team, ctx.ball.pos, settles)
 	else:
 		gain *= bias
-	loss += SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
+	var theirs := SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
+	if loss_one_currency and SimPossessionValue.one_currency and SimPossessionValue.measured:
+		# Their measured worth there holds the shots they would take from it:
+		# the threat and the ball are one price, the larger, as the gain's.
+		loss = maxf(loss, theirs)
+	else:
+		loss += theirs
 	if shot_restart and c["action"] == Action.SHOOT:
 		return success * gain - (1.0 - success) * risk * loss
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
@@ -748,6 +754,13 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## `docs/BACKLOG.md`, Management 3). The shot keeps its beat; this is the
 ## passes'.
 static var DAMP_PASSES := false
+## Experiment switch: a ball lost costs the larger of the threat it hands them
+## (`loss`) and their measured worth of the ball there, not both, as the
+## gain is priced (`SimPossessionValue.one_currency`). Off, the sum: the
+## worth already holds the shots possessions from there take. Ten matches:
+## goals a side 1.45 -> 1.80, the price of the shots taken 1.86 -> 1.76
+## against them; keep-ball unchanged. On since 2026-10-23; false is the sum.
+static var loss_one_currency := true
 const PREPARE_SECONDS := 0.8
 
 

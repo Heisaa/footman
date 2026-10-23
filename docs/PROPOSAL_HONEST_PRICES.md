@@ -253,8 +253,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    dribbles a trial, which is the carry toward a shot and its prior
    (`CARRY_SHOT_CONVERT`, step 4). `SimShotOptions.blockers_run` (built,
    off) counts a body in a shot's lane by whether his legs get him there in
-   time rather than a corridor widened by the delay. Still to do: that, the levers on the loss, and the
-   possession value's own share (47% of picks).
+   time rather than a corridor widened by the delay (`bodies_by_reach`,
+   step 2, now prices the shot's bodies). The loss is the larger of the
+   threat a ball lost hands them and their measured worth of it there, as
+   the gain is, not both (`SimDecision.loss_one_currency`); the plan's risk
+   scales it. Ten matches 1.45 -> 1.80 goals a side, the shots taken
+   priced 1.76 against them. Still to do: the possession value's own share
+   (47% of picks).
 
 4. **Priors that stand in for a price.** One at a time, each in item 3 and 6:
    name the part of the act it stands in for, price that part, delete the
