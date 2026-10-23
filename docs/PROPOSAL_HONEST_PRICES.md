@@ -433,7 +433,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    decision to 0.70 at the strike, and the strike drew 1.18 times the error
    priced; with it, 1.0. Pricing the keeper's run through the wind-up and
    the ball struck where it has rolled to (both tried) changed nothing.
-   Open: the keeper meeting a striker who carries it at him.
+   Each struck ball priced at the strike, the keeper where he is and no
+   aim error, reads him beaten as often as he is (0.60 v 0.59, at every
+   distance from the ball), and the same ball priced with the keeper and
+   the ball forecast from the decision moves it 0.05 either way. So the
+   response is right; what `aim_by_price` overprices is choosing the best
+   of three aims on a price that is off at each, and the low corner going
+   wide more than priced (on target 0.66 priced, 0.55 played; the miss
+   1.2 of the strike's own error across). Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
