@@ -507,6 +507,20 @@ makes the football worse to the eye is reverted, whatever its numbers.
    still a prior -- it stands for the aim he draws, the ball reaching him
    and his choice, each tried as a price and none taken -- and it is
    calibrated.
+
+   The priors left, and who owns each (`diagnose --ablate`, seeds 3 and 4,
+   on the engine above). `SQUARE_CONVERT` 0.6: the square ball's man's
+   aim, arrival and choice, calibrated as above. `CARRY_SHOT_CONVERT` 0.9:
+   that a shot a touch from now may not be taken; on open carries the shot
+   it multiplies reads 0.47-0.56 against 0.38-0.42 on offer when the carry
+   lands (`tools/_attack.gd`'s carry tally), so it is on the generous side.
+   `CARRY_DELIVERY_CONVERT` 0.55: a delivery two acts away. `LOFTED_BIAS`:
+   applied to 1-2% of picks and flipping none. The plan's levers --
+   `BREAK_BIAS` (1% of picks, no flips), `GIVE_AND_GO_BIAS` (2-3%, at most
+   one pick in eight of those), the patterns' and calls' biases -- are the
+   plan's, owned by its presets. `RECEIVE_FREE_BIAS` is the owner's
+   composed receive. Together the priors flip about one pick in ten,
+   mostly a hold that would otherwise have been a pass.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
