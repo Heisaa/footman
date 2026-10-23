@@ -173,7 +173,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    m, not 3.6 -- and he came out a metre to it. With his recovery on the
    flight's own clock, and with the aim error's heights each off their own
    flight (both tried), 24-32 m still read 0.28 v 0.11: four forms of the
-   flight-based price, one excess. The straight-line price is the closer
+   flight-based price, one excess. A fifth form read the aim error at
+   five points (Gauss-Hermite), since at three a top corner from 30 m had
+   both outer points off target and was priced as if every ball on target
+   hit the corner: 24-32 m 0.28 -> 0.24 against 0.13, part of it. The rest
+   is how the act's keeper meets a real dropping ball, which the price
+   approximates point by point; the way to one model is the price running
+   the act's own response (`_shot_response`'s approach, reach and odds) on
+   the forecast of the ball it prices. The straight-line price is the closer
    (0.13 v 0.17) for reasons the trace says are not the right ones. At the
    angle the act's keeper reaches 0.07-0.10 m further than priced, at the
    same margins and pace; pricing his best point along the road as the
