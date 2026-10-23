@@ -355,14 +355,14 @@ static func block_survival(ctx: SimContext, shooter: SimPlayer, from: Vector3, a
 ## reaction on, at the press's pace -- from in front of him that is along the
 ## shot's own road.
 static func standing_block(o: SimPlayer, from: Vector3, dir: Vector3, length: float, speed: float,
-		sigma: float, delay: float, aim_y: float, windup := 0.0) -> float:
+		sigma: float, delay: float, aim_y: float, windup := 0.0, carried := false) -> float:
 	if not o.on_pitch or o.is_keeper:
 		return 0.0
 	var run := SimConsts.horizontal(o.vel)
 	var along: float = SimConsts.horizontal(o.pos + run * (delay + windup) - from).dot(dir)
 	var seconds := delay + windup + maxf(along, 0.0) / maxf(speed, 1.0)
 	var at := o.pos + run * seconds
-	if goal_side_bodies and delay > 0.0 and (_closes_ball(o) or o.errand == SimMovement.Errand.COVER):
+	if goal_side_bodies and carried and delay > 0.0 and (_closes_ball(o) or o.errand == SimMovement.Errand.COVER):
 		# Where his errand is taking him relative to the ball, from where the
 		# strike will be: goal-side of it, at the jockey's stand-off or the
 		# cover's depth (`SimDefending.jockey_point`, `cover_point`), at his
@@ -394,15 +394,19 @@ static func standing_block(o: SimPlayer, from: Vector3, dir: Vector3, length: fl
 ## Experiment switch: over a delay, the man sent to the ball and the cover go
 ## where their errands take them relative to the ball, from where the strike
 ## will be: goal-side of it (`SimDefending.jockey_point`, `cover_point`), at
-## their pace. Off, the man sent to the ball runs at the strike's spot and
+## their pace -- for a ball he carries there (`carried`), where they are on
+## him already; a ball played to a man is a new errand they have to read.
+## Off, the man sent to the ball runs at the strike's spot and
 ## stops a metre short, and the cover carries on as he is moving: in
 ## `tools/_attack.gd` the shot a carry leads to read its lane clear (bodies
 ## 0.86-1.00) and found it shut when the carry landed (0.29-0.74), by men
 ## who had been level or behind and got goal-side of it. On, the drill's
-## rows score and lose as they did (goals 11.8% -> 11.5% a trial, lost 48.2%
-## -> 47.5%), the carry rarely priced on the shot it leads to; ten matches,
-## goals a side 1.50 -> 1.45 against a price of 1.66 -> 1.45, shots 5.45 ->
-## 5.15. On since 2026-10-23; false is the run at the spot.
+## rows score and lose a little better (goals 11.8% -> 12.1% a trial at
+## 0.75, lost 48.2% -> 46.5%); ten matches, goals a side 1.50 -> 1.70
+## against a price of 1.66 both, shots 5.45 -> 5.75. Read for every strike
+## after a delay, the ball into the box was priced 0.002 to a man it scored
+## 0.09 for: the men pressing the passer were sent goal-side of him at once.
+## On since 2026-10-23; false is the run at the spot.
 static var goal_side_bodies := true
 
 

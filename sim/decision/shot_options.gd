@@ -480,7 +480,8 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 		for oid in ctx.opponent_ids(player.team):
 			var o := ctx.players[oid]
 			var thrown := SimDuel.block_chance(ctx, o, player, from, dir, speed, 0.0, 0.0, windup + delay)
-			var standing := SimDuel.standing_block(o, from, dir, length, speed, sigma, delay, aim.y, windup)
+			var standing := SimDuel.standing_block(o, from, dir, length, speed, sigma, delay, aim.y, windup,
+				ctx.ball.last_touch_player == player.id)
 			lunge *= 1.0 - maxf(thrown, standing)
 	q *= lunge * corridor
 	if keep_parts:

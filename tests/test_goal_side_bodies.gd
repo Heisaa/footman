@@ -26,9 +26,11 @@ func run() -> void:
 	o.errand = SimMovement.Errand.CHASE
 	var keep := SimDuel.goal_side_bodies
 	SimDuel.goal_side_bodies = true
-	var goes := SimDuel.standing_block(o, from, dir, length, 22.0, 0.08, 1.0, 0.4, 0.3)
+	var goes := SimDuel.standing_block(o, from, dir, length, 22.0, 0.08, 1.0, 0.4, 0.3, true)
+	var played := SimDuel.standing_block(o, from, dir, length, 22.0, 0.08, 1.0, 0.4, 0.3, false)
 	SimDuel.goal_side_bodies = false
-	var stays := SimDuel.standing_block(o, from, dir, length, 22.0, 0.08, 1.0, 0.4, 0.3)
+	var stays := SimDuel.standing_block(o, from, dir, length, 22.0, 0.08, 1.0, 0.4, 0.3, true)
 	SimDuel.goal_side_bodies = keep
 	check_greater(goes, 0.3, "a chaser behind the spot is goal-side of it a second on")
 	check_near(stays, 0.0, 1e-6, "off, he runs at the spot and stops behind it")
+	check_near(played, 0.0, 1e-6, "a ball played to a man is not a ball he is already on")

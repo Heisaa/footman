@@ -493,10 +493,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    clear a second ahead (0.86-1.00) and shut when he got there
    (0.29-0.74), by men level with the carry's end or behind it, chasing,
    jockeying or covering, who got goal-side of it. Over a delay those men
-   are now priced where their errands take them relative to the ball
-   (`SimDuel.goal_side_bodies`): the drill's rows as they were, ten matches
-   1.50 -> 1.45 goals a side against a price of 1.66 -> 1.45. The same
-   men's own movement targets for everyone else (tried) changed nothing.
+   are now priced where their errands take them relative to the ball, for
+   a ball the striker carries there (`SimDuel.goal_side_bodies`): ten
+   matches 1.50 -> 1.70 goals a side against a price of 1.66 both, shots
+   5.45 -> 5.75. For every strike after a delay (tried) the ball into the
+   box read 0.002 to a man it scored 0.09 for. The men's own movement
+   targets for everyone else (tried) changed nothing.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
