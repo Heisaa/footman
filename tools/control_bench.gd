@@ -105,8 +105,15 @@ const MARKED_AT := [1.0, 2.0, 3.0]
 ## Where the runner starts, short of the line, and how far he has to run to it.
 const MARKED_RUN := 6.0
 
+## Block F: a man pressing the passer, a few metres out along the line and
+## `d` off it, running at the ball as it is struck -- the step into a ball's
+## line between the decision and the strike.
+const PRESS_AT := [1.0, 1.5, 2.0, 2.5]
+const PRESS_ALONG := 3.5
+const PRESS_PACE_MS := 5.0
+
 enum { MODE_FEET, MODE_LANE, MODE_RUN, MODE_TAIL, MODE_TAIL_CROSS,
-	MODE_MARKED_BALL, MODE_MARKED_TRAIL, MODE_MARKED_FAR }
+	MODE_MARKED_BALL, MODE_MARKED_TRAIL, MODE_MARKED_FAR, MODE_PRESSER }
 
 
 static func run(flags: Dictionary) -> void:
@@ -152,6 +159,12 @@ static func run(flags: Dictionary) -> void:
 		print("  e2" + _row(l, trials, base, MODE_MARKED_TRAIL))
 	for l in MARKED_AT:
 		print("  e3" + _row(l, trials, base, MODE_MARKED_FAR))
+	print("")
+	print("F. a man %.1f m out along the line, d off it, pressing the passer at %.0f m/s" % [PRESS_ALONG, PRESS_PACE_MS])
+	print("  %6s %7s %9s %10s %10s %18s" % [
+		"d (m)", "space", "success", "arrived", "cut out", "never controlled"])
+	for l in PRESS_AT:
+		print("  f " + _row(l, trials, base, MODE_PRESSER))
 	print("")
 	print("  `space` is control_at_pass and `success` is the whole pass model, both")
 	print("  read off the candidate the decision layer would score. The rest is what")
@@ -308,6 +321,11 @@ static func _stage(d: float, mode: int = MODE_FEET) -> void:
 			if mode == MODE_TAIL_CROSS:
 				_marker.vel = Vector3(0.0, 0.0, -signf(d) * TAIL_CROSS_PACE)
 				_marker.facing = -signf(d) * PI * 0.5
+		MODE_PRESSER:
+			_marker.pos = Vector3(PRESS_ALONG, 0.0, d)
+			var at_ball := (_passer.pos - _marker.pos).normalized()
+			_marker.vel = at_ball * PRESS_PACE_MS
+			_marker.facing = atan2(at_ball.z, at_ball.x)
 		MODE_MARKED_BALL, MODE_MARKED_TRAIL, MODE_MARKED_FAR:
 			# Running across the line, to cross it at the aim point.
 			_receiver.pos = _aim + Vector3(0.0, 0.0, -MARKED_RUN)

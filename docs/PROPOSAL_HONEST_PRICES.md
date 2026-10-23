@@ -395,8 +395,11 @@ makes the football worse to the eye is reverted, whatever its numbers.
    some at 5-9 m/s, between the decision and the strike. At the decision
    the lane sees a man already on the line (body 0.7-0.9, foot 0.99); the
    balls lost this way were priced with no wind-up, so the step in is not
-   in their price. Open: a drill for the man stepping into a ball's line
-   while it is struck.
+   in their price. `./run.sh control` block F sets a man pressing the
+   passer 3.5 m out at 5 m/s: priced against arrived, 1.0 m off the line
+   0.55 v 55%, 1.5 m 0.51 v 80%, 2.0 m 0.75 v 95% -- right or a little
+   harsh. The square balls lost to him are another shape, most likely a
+   ball priced with no wind-up that is struck after one. Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
