@@ -521,6 +521,8 @@ func _trial(name: String, t: int) -> Dictionary:
 		var sq: Dictionary = res["sq"]
 		var by_him := shot_tick >= 0 and int(shot_rec.get("p", -1)) == int(sq["to"])
 		print("SQ " + JSON.stringify({"xg": sq["xg"], "said": sq["said"], "shot": by_him,
+			"after": (shot_tick - int(sq["tick"])) * SimConsts.DT if by_him else -1.0,
+			"ft": bool(shot_rec.get("first_time", false)) if by_him else false,
 			"goal": by_him and res["end"] == "goal", "end": res["end"], "row": name}))
 	res["best"] = best
 	if t == _draw:

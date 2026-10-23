@@ -369,7 +369,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    those balls become his shot, and per ball they score 0.06-0.13 against
    0.11-0.14 priced with the prior and 0.18-0.23 without. The prior is
    about right, and what it stands for is the share of balls that become
-   his shot -- the thing to price in its place.
+   his shot -- the thing to price in its place. Half those shots are first
+   time and half come after a controlling touch, a median 1.7 s after the
+   pass. Priced as the better of the two (first time with the arriving
+   ball's turn charged, or set after `PREPARE_SECONDS`; tried), a ball read
+   0.25 and scored 0.06, against 0.14 and 0.09 with the prior: the
+   shortfall is before any shot, the ball lost or no shot taken.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
