@@ -474,9 +474,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    on and was blocked when it came: the man pressing him, run at the spot
    it would be struck from, ended beside it. Run with the carrier instead,
    keeping his side of him (tried), the drill's rows moved a trial or two.
-   And the hold there was worth 0.58 against the shot's 0.57: the ball's
-   measured worth in the middle of the box counts the shots men take from
-   there, so a man who holds is credited with the shot he declines. Open.
+   The hold there (0.58 against the shot's 0.57) is the take-down: the
+   same shot struck under control a touch later (`as_controlled`), which
+   is an option; it was the carries after it, each priced at the best aim
+   a second on, that lost the ball. Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
