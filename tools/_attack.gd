@@ -18,7 +18,8 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_attack.gd -- [--rows 2v1,3v2,...|all] [--trials 40]
 ##       [--att 1.0] [--def 0.6] [--exp Class.var=v,...] [--trace N --row NAME]
-##       [--set dribbling=0.3,...]: those attributes of ours, after `--att`
+##       [--set dribbling=0.3,...]: those attributes of ours, after `--att`;
+##       [--def-set tackling=0.3,...]: theirs, after `--def`
 ##       [--list]: each trial's end; [--draw N]: trial N of each row as a contact sheet (`tools/board.gd`)
 ##       With SQUARE=1 in the environment, one `SQ {json}` line a trial with a
 ##       square ball into the box: the shot it bought as priced (before
@@ -41,6 +42,8 @@ var _trace := -1
 var _draw := -1
 ## `--set first_touch=0.4,...`: those attributes of ours, after `--att`.
 var _sets := {}
+## `--def-set tackling=0.3,...`: those attributes of theirs, after `--def`.
+var _def_sets := {}
 ## Long carries of ours (`> 6 m`): [priced success, kept].
 var _lc := []
 ## Carries priced on their shot: [the shot priced, the best shot once it lands, the carry's success].
@@ -101,6 +104,10 @@ func _initialize() -> void:
 				for kv in v.split(","):
 					var pair: PackedStringArray = kv.split("=")
 					_sets[pair[0]] = float(pair[1])
+			"--def-set":
+				for kv in v.split(","):
+					var pair: PackedStringArray = kv.split("=")
+					_def_sets[pair[0]] = float(pair[1])
 			"--def": _def = float(v)
 			"--exp": ToolExperiments.apply(v)
 			"--trace": _trace = int(v)
@@ -382,11 +389,12 @@ func _trial(name: String, t: int) -> Dictionary:
 	var keeper := SimScenarios._keeper_of(ctx, SimConsts.other_team(team))
 	# One attribute of ours moved, everything else as `--att` drew it.
 	for p in ctx.players:
-		if p.team == team:
-			for a in _sets:
-				p.attrs.set(a, _sets[a])
-			if not _sets.is_empty():
-				p.refresh_caps()
+		# Their keeper keeps his own: `--def-set` is the outfield's.
+		var mine: Dictionary = _sets if p.team == team else ({} if p.is_keeper else _def_sets)
+		for a in mine:
+			p.attrs.set(a, mine[a])
+		if not mine.is_empty():
+			p.refresh_caps()
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
 	var best := 0.0
