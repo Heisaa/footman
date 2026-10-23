@@ -2,8 +2,8 @@ extends SceneTree
 ## Where goals come from, link by link, per team per match: the chain real
 ## football is read by (`docs/THE_FORMAT.md`). Possession spells, the share
 ## that touch the ball in their box, shots and where from, on target, blocked,
-## the price at the strike, goals; and how much of the match the ball is in
-## play.
+## the price at the strike and the headers' share of it, goals; and how much
+## of the match the ball is in play.
 ##
 ## A spell is an unbroken run of one side's touches; a tackle, block or poke
 ## by the other side ends it and starts none. One `CHAIN {json}` line per
@@ -44,7 +44,7 @@ func _initialize() -> void:
 		for t in 2:
 			side.append({"spells": 0, "box_spells": 0, "shots": 0, "box_shots": 0, "headers": 0,
 				"on_target": 0, "blocked": 0, "goals": 0, "box_goals": 0, "price": 0.0,
-				"priced": 0, "goal_price": 0.0})
+				"priced": 0, "goal_price": 0.0, "header_price": 0.0, "header_goals": 0})
 		var spell_team := -1
 		var spell_in_box := false
 		var shots: Array[Dictionary] = []
@@ -90,17 +90,20 @@ func _initialize() -> void:
 			var box := bool(s["_box"])
 			d["shots"] += 1
 			d["box_shots"] += 1 if box else 0
-			d["headers"] += 1 if headed.has("%d:%d" % [int(s["t"]), int(s["p"])]) else 0
+			var header := headed.has("%d:%d" % [int(s["t"]), int(s["p"])])
+			d["headers"] += 1 if header else 0
 			d["on_target"] += 1 if bool(s.get("on_target", false)) else 0
 			d["blocked"] += 1 if bool(s.get("blocked", false)) else 0
 			var price := float(s.get("quality", 0.0))
 			if price > 0.0:
 				d["price"] += price
 				d["priced"] += 1
+				d["header_price"] += price if header else 0.0
 			if bool(s.get("goal", false)):
 				d["goals"] += 1
 				d["box_goals"] += 1 if box else 0
 				d["goal_price"] += price
+				d["header_goals"] += 1 if header else 0
 		out["sides"] = side
 		print("CHAIN " + JSON.stringify(out))
 	quit()
