@@ -359,9 +359,10 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, d,
 		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(d),
 		SimStrikeModel.faced_line(player, line, windup))
-	if delay > 0.0:
+	var until := delay + (windup if windup_pressure else 0.0)
+	if until > 0.0:
 		# Struck later, against the pressure that will be on him then.
-		var later := _pressure_after(ctx, player, from, delay)
+		var later := _pressure_after(ctx, player, from, until)
 		sigma *= (1.0 + 0.16 * maxf(later, ctx.pressure_on(player))) / (1.0 + 0.16 * ctx.pressure_on(player))
 	var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) == SimAttributes.FOOT_RIGHT else -1.0
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
@@ -391,7 +392,7 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 			lunge *= 1.0 - maxf(thrown, standing)
 	q *= lunge * corridor
 	if keep_parts:
-		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": corridor}
+		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": corridor, "sigma": sigma}
 	return clampf(q, 0.002, 0.92)
 
 
@@ -465,6 +466,14 @@ const CORRIDOR := 1.1
 ## the men running back toward their own goal included (x0.37,
 ## `cross-byline`). False is the widened corridor.
 static var blockers_run := false
+## Experiment switch: the strike priced against the pressure forecast for
+## when it is struck, at the end of its wind-up (`_pressure_after`), and not
+## only after a delay. Off, against the pressure at the decision: in matches
+## the strike drew 1.2-1.35 times the aim error priced, and shots from 12-20 m
+## were priced on target 0.62 and went on 0.42 (0.59 and 0.55 with it),
+## priced 0.31 a shot and scored 0.16 (0.34 with it). On since 2026-10-23;
+## false is the decision's pressure.
+static var windup_pressure := true
 ## Experiment switch: a shot's bodies as each man's thrown block or the ball
 ## running into him within his reach where his run takes him, through the
 ## wind-up and the flight, a man sent to the ball running at the striker

@@ -965,6 +965,8 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	apply(ctx, player, SimTelemetry.Touch.SHOT, vel, spin, -1, {"first_time": first_time})
 	ctx.ball.dipping = dip > 0.0 and not chip
 	_log_shot(ctx, player, from, aim_point, chance_quality, first_time, distance)
+	# The strike's own aim error, for the instruments that price it.
+	ctx.active_shot["sigma"] = sigma
 
 
 ## Opens an attempt on goal in the log.

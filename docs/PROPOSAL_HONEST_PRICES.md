@@ -328,7 +328,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (`met_either`): the attack drill's passes Brier 0.077. In twenty
    matches it took goals a side 1.63 -> 1.25 while the price of the shots
    taken rose 1.61 -> 1.90 (seeds 11-20): the shots those balls lead to
-   are priced above what they score at the strike. Open.
+   are priced above what they score at the strike. Read shot by shot
+   (`tools/_goal_chain_probe.gd` with `SHOTS=1`), the strike drew 1.2-1.35
+   times the aim error priced, because the price read the pressure at the
+   decision and the strike comes a wind-up later: priced against the
+   pressure forecast for the strike (`SimShotOptions.windup_pressure`),
+   shots from 12-20 m in matches price 0.31 and score 0.34 (0.31 and 0.16
+   before), and twenty matches score 1.45 a side. From beyond 20 m they
+   still price 0.14 and score 0.03.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

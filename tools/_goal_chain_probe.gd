@@ -49,7 +49,12 @@ func _initialize() -> void:
 		var spell_in_box := false
 		var shots: Array[Dictionary] = []
 		var seen := 0
+		var planned := {}
 		while not m.finished:
+			if OS.has_environment("SHOTS"):
+				for pl in ctx.players:
+					if pl.strike_act.has("c") and int(pl.strike_act["c"]["action"]) == SimDecision.Action.SHOOT:
+						planned[pl.id] = pl.strike_act["c"].get("parts", {})
 			m.tick()
 			out["ticks"] += 1
 			if ctx.phase != SimConsts.Phase.SET_PIECE and ctx.phase != SimConsts.Phase.DEAD_BALL \
@@ -74,6 +79,8 @@ func _initialize() -> void:
 						if kind == SimTelemetry.Touch.HEADER:
 							e["_header"] = true
 					SimTelemetry.Ev.SHOT:
+						if OS.has_environment("SHOTS"):
+							e["_parts"] = planned.get(int(e["p"]), {})
 						# Filled in by the referee as the ball resolves: read at the end.
 						e["_box"] = ctx.pitch.in_opponent_penalty_area(int(e["team"]), e["from"])
 						shots.append(e)
@@ -95,6 +102,11 @@ func _initialize() -> void:
 			d["on_target"] += 1 if bool(s.get("on_target", false)) else 0
 			d["blocked"] += 1 if bool(s.get("blocked", false)) else 0
 			var price := float(s.get("quality", 0.0))
+			if OS.has_environment("SHOTS"):
+				print("SHOTREC " + JSON.stringify({"q": price, "goal": bool(s.get("goal", false)),
+					"ft": bool(s.get("first_time", false)), "header": header, "dist": float(s.get("dist", 0.0)),
+					"on": bool(s.get("on_target", false)), "blocked": bool(s.get("blocked", false)),
+					"sigma": float(s.get("sigma", -1.0)), "parts": s.get("_parts", {})}))
 			if price > 0.0:
 				d["price"] += price
 				d["priced"] += 1
