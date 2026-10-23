@@ -386,7 +386,9 @@ makes the football worse to the eye is reverted, whatever its numbers.
    shot priced 0.15. The lift is now open play's and not their box's
    (`SimHoldOptions.take_down_box`): attack drill goals 19% -> 20% a
    trial, `cross-byline` 31% -> 39%, ten matches 1.80 -> 1.85. The
-   owner's knob is otherwise untouched.
+   owner's knob is otherwise untouched. With it, the square ball without
+   the prior is still priced twice what it scores (0.23 v 0.10 a ball,
+   0.12 v 0.08 with it), so `SQUARE_CONVERT` stays.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
