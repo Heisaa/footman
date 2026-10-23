@@ -29,10 +29,13 @@ func run() -> void:
 	var straight := SimKeeper.beaten_chance(ctx, k, from, aim, speed, 0.0, 0.2, 0.0)
 	var away := SimKeeper.beaten_chance(ctx, k, from, aim, speed, curl * away_sign, 0.2, 0.0)
 	var into := SimKeeper.beaten_chance(ctx, k, from, aim, speed, -curl * away_sign, 0.2, 0.0)
+	# Awareness reads the plant as well (`SimKeeper.reaction_for`); with no
+	# wind-up there is no plant to read, and only the bend is left to it.
+	var unread := SimKeeper.beaten_chance(ctx, k, from, aim, speed, 0.0, 0.0, 0.0)
 	check_greater(away, straight + 0.02, "bent away from the keeper beats him more than the straight ball")
 	check_greater(away, into + 0.02, "bent away beats him more than bent into his dive")
 	k.attrs.awareness = 1.0
 	var read_well := SimKeeper.beaten_chance(ctx, k, from, aim, speed, curl * away_sign, 0.2, 0.0)
 	check_less(read_well, away - 0.01, "a keeper who reads the swerve is beaten by it less")
-	check_near(SimKeeper.beaten_chance(ctx, k, from, aim, speed, 0.0, 0.2, 0.0), straight, 1e-6,
+	check_near(SimKeeper.beaten_chance(ctx, k, from, aim, speed, 0.0, 0.0, 0.0), unread, 1e-6,
 		"reading has nothing to read on a straight ball")

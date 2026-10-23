@@ -720,8 +720,9 @@ static func _within(r: float, sigma: float) -> float:
 ## the frame. The error at the goal is the angle times the distance; a ball
 ## driven into the grass is still on target, so only the bar bounds it above.
 ## Read as a ratio of two strikes at the same aim, which is how the decision
-## prices what a harder strike costs (`SimShotOptions.add_shot`); the absolute
-## figure leaves out the flight's own curve.
+## prices what a harder strike costs (`SimShotOptions.add_shot`). Given the
+## `speed` it leaves the boot at, with `bar_by_flight`, the bar is read through
+## the flight's own curve.
 ## Experiment switch: the aim error read along the goal line through the
 ## angle the shot meets it at (`on_target`). Off, it was read as if every
 ## shot were struck square to the line, so from a tight angle the miss was
@@ -732,10 +733,18 @@ static func _within(r: float, sigma: float) -> float:
 static var angle_spread := true
 ## The flattest a shot meets the goal line at, as the cosine, for the spread.
 const ANGLE_SPREAD_MIN := 0.25
+## Experiment switch: over the bar priced by the launch that puts the ball at
+## the bar (`SimBallistics.bar_margin`), not by the pitch error times the
+## distance. A shot from range is struck up and dropping when it gets there,
+## a low one skids in off a bounce, and the height at the goal follows the
+## launch by half the straight line's rate: from 25-32 m the keeper drill's
+## shots priced on target 0.53 and played 0.65 (0.60 with it). On since
+## 2026-10-22; false is the straight line.
+static var bar_by_flight := true
 
 
 static func on_target(ctx: SimContext, from: Vector3, aim: Vector3, sigma_rad: float,
-		elevation_scale: float) -> float:
+		elevation_scale: float, speed := 0.0) -> float:
 	var d: float = maxf(SimConsts.horizontal_length(aim - from), 1.0)
 	var sz: float = maxf(sigma_rad * d, 1e-3)
 	if angle_spread:
@@ -746,6 +755,9 @@ static func on_target(ctx: SimContext, from: Vector3, aim: Vector3, sigma_rad: f
 	var half := ctx.pitch.goal_half_width
 	var across := normal_cdf((half - aim.z) / sz) - normal_cdf((-half - aim.z) / sz)
 	var under := normal_cdf((ctx.pitch.goal_height - aim.y) / sy)
+	if bar_by_flight and speed > 0.0:
+		under = normal_cdf(ctx.ballistics.bar_margin(ctx.env, from.y, d, aim.y, ctx.pitch.goal_height, speed)
+			/ maxf(sigma_rad * ELEVATION_SHARE * elevation_scale, 1e-4))
 	return clampf(across * under, 0.0, 1.0)
 
 

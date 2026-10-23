@@ -100,8 +100,8 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		* (SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), line) if first_time else 1.0)
 	var struck := 1.0
 	if sigma > set_sigma:
-		struck = SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD) \
-			/ maxf(SimStrikeModel.on_target(ctx, from, aim, set_sigma, SimTouch.SHOT_ELEVATION_SPREAD), 1e-3)
+		struck = SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD, speed) \
+			/ maxf(SimStrikeModel.on_target(ctx, from, aim, set_sigma, SimTouch.SHOT_ELEVATION_SPREAD, speed), 1e-3)
 		quality *= clampf(struck, 0.0, 1.0)
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var straight_blockers := shot_blockers(ctx, player, from, aim)
@@ -375,9 +375,11 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var stand := Vector3.INF
 	if keeper_moves and delay > 0.0 and keeper != null and keeper.on_pitch:
 		stand = SimKeeper.priced_stand(ctx, keeper, from, keeper_run, keeper_run == delay)
-	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD)
+	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD, speed)
 	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
-		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d, stand)
+		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d, stand,
+		SimStrikeModel.weight_sigma(player, player.attrs.finishing),
+		sigma * SimStrikeModel.ELEVATION_SHARE * SimTouch.SHOT_ELEVATION_SPREAD * d)
 	var q := on * beat
 	var lunge := SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
 	var corridor := pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))

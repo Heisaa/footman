@@ -579,6 +579,27 @@ func solve_direct(from: Vector3, to: Vector3, speed: float, env: SimEnv, spin: V
 	return best
 
 
+## How much higher a ball struck at `speed` has to leave the boot to cross
+## `distance` out at `bar` than at `aim_y`, in radians of launch
+## (`SimStrikeModel.bar_by_flight`). Solved on a flat line through the centre
+## spot and kept by its inputs rounded, so a value is the same whenever it is
+## first asked for.
+func bar_margin(env: SimEnv, from_y: float, distance: float, aim_y: float, bar: float, speed: float) -> float:
+	var key := Vector4i(roundi(distance * 2.0), roundi(speed * 2.0), roundi(aim_y * 10.0), roundi(from_y * 10.0))
+	if _bar_margins.has(key):
+		return _bar_margins[key]
+	var d := float(key.x) * 0.5
+	var from := Vector3(-d * 0.5, float(key.w) * 0.1, 0.0)
+	var low := solve_direct(from, Vector3(d * 0.5, float(key.z) * 0.1, 0.0), float(key.y) * 0.5, env)
+	var high := solve_direct(from, Vector3(d * 0.5, bar, 0.0), float(key.y) * 0.5, env)
+	var margin := atan2(high.y, SimConsts.horizontal_length(high)) - atan2(low.y, SimConsts.horizontal_length(low))
+	_bar_margins[key] = margin
+	return margin
+
+
+var _bar_margins := {}
+
+
 ## Speed needed for a driven ground-height pass to cover `distance` in `time`.
 func speed_for_arrival(distance: float, time: float) -> float:
 	return clampf(distance / maxf(time, 0.15), 3.0, 34.0)

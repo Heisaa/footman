@@ -141,35 +141,38 @@ makes the football worse to the eye is reverted, whatever its numbers.
    read, going back for a ball over him), and the get-up (`get_up`).
    A shot dropping where he can claim it he goes to meet, and a ball over
    his own head costs him no dive (`_lifted`). His body is a body from the
-   strike, and close to the man he spreads, by positioning (`body_blocks`). `tools/_keeper_drill.gd`
-   reads it. Against the shot the engine chooses (striker 0.75), a 0.6 and
-   a 1.0 keeper keep 0.42 and 0.56 from 6-10 m, 0.63 and 0.78 from 11-17 m,
-   0.63 and 0.79 from 17-23 m, 0.78 and 0.84 from 24-32 m, 0.60 and 0.81
-   from a tight angle; from 6-10 m, with the spread, 0.60 and 0.71. The
-   price's keeper (`--chosen` prints both) is beaten as often as the act's
-   from 11-32 m, about 0.1 more often from 6-10 m, and 0.12 more often from
-   the angle. (The angle's on-target share was a separate fault, the miss
-   read along the goal line as if struck square to it, now fixed:
-   `SimStrikeModel.angle_spread`, 0.81 priced against 0.67 played -> 0.68.)
-   What is left at the angle is the shot across the face to the far post:
-   the price reads the keeper where it passes him, with 0.07-0.12 s of dive
-   and 1.0-1.2 m of reach, the act gives him 1.2-1.7 m on the same balls. That agreement at range is partly luck: the price's three
-   aim-error samples count a ball pushed past the post as the keeper beaten,
-   and priced as the keeper beaten given it is on target -- the honest
-   definition -- range halves (17-23 m 0.20 against 0.30 played, 24-32 m
-   0.12 against 0.24), so the price's keeper is still missing something the
-   act's has at range: the strike's pace spread, the curl he misreads, the
-   fingertip at full stretch on a hard ball. The angle does not move either
-   way. `1v1-chased` gets its shot away 32% of the time, 72% with the
-   keeper switches off: he carries on for a closer shot against this
+   strike, and close to the man he spreads, by positioning (`body_blocks`).
+   Struck at, he holds where he is until he has reacted (`still_on_strike`);
+   with time to set he steps to where he reads the ball passing him, not to
+   where it would cross his line (`meets_path`); and he goes for it where he
+   has most reach to spare, not where it is nearest (`best_approach`).
+   `tools/_keeper_drill.gd` reads it. Against the shot the engine chooses
+   (striker 0.75), a 0.6 and a 1.0 keeper keep 0.58 and 0.74 from 6-10 m,
+   0.67 and 0.86 from 11-17 m, 0.75 and 0.85 from 17-23 m, 0.78 and 0.86
+   from 24-32 m, 0.64 and 0.77 from a tight angle. The price's keeper
+   (`--chosen` prints both) is the act's draws priced, not their means
+   (`priced_draws`: the reaction, the pace, the aim error across and up), and
+   beaten only by balls the error leaves on target (`beaten_on_target`).
+   Beaten, priced against played: 0.72 v 0.69 from 6-10 m, 0.42 v 0.37 from
+   11-17 m, 0.22 v 0.27 from 17-23 m, 0.14 v 0.18 from 24-32 m, 0.37 v 0.31
+   from the angle. On target from 24-32 m the bar is read through the
+   flight (`SimStrikeModel.bar_by_flight`: a shot from range is struck up and
+   dropping, a low one skids in off a bounce): 0.53 -> 0.60 priced, 0.65
+   played. The angle's on-target share was the miss read as if struck
+   square to the line (`angle_spread`). Ten matches, these on against off:
+   shots a side 8.8 -> 5.7, goals 1.70 -> 1.50, and the price of the shots
+   taken 1.99 -> 1.46 a side against the goals they scored. Without
+   `beaten_on_target` it is 9.6 shots, 1.20 goals and 2.07 priced: the old
+   agreement at range was a ball wide counted as the keeper beaten, hiding
+   the bar priced too high. `1v1-chased` gets its shot away 32% of the
+   time, 72% with the keeper switches off: he carries on for a closer shot against this
    keeper and the chasing man fouls him on the way, which the carry's price
    does not see coming (steps 3-4). The spread has its own pose; a ball
    caught above his standing reach is a claim, taken in the air with both
    hands up and the near knee driven up (`_pose_catch`); the animation
    study's last group shows the claim, the punch, the spread and a chest
    catch close up (`./run.sh animation-study --group 19`, or `./run.sh shot
-   --animation-study --group 19` for a frame). Open: the scoop, and the
-   eye.
+   --animation-study --group 19` for a frame). Open: the eye.
 2. **One currency for the shot.** Turn on `keeper_moves`, `shot_when_met` and
    `shot_restart`. Fix the price of a shot against the bodies from the angle
    (`SimDuel.block_survival`, `shot_blockers`) against what blocks it, in

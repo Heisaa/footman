@@ -85,9 +85,28 @@ static func update(ctx: SimContext) -> void:
 			continue
 		if honest_station:
 			_drift_misjudgement(ctx, k)
-		_position(ctx, k)
+		if still_on_strike and _reacting(ctx, k):
+			k.steer_to(k.pos, INF)
+		else:
+			_position(ctx, k)
 		_shot_response(ctx, k)
 		_try_gather(ctx, k)
+
+
+## Experiment switch: struck at him, he holds where he is until he has
+## reacted (`_reacting`). Off, his positioning read the ball's flight before
+## he had: his station moved with it, he set off after it, and the run cost
+## him the dive (`_unset`) -- moving at 0.8 m/s when he went for it, in the
+## `tools/_keeper_drill.gd` box row, from a standing start. On since
+## 2026-10-22; false is his positioning.
+static var still_on_strike := true
+
+
+## Whether a shot at him is struck and he has not yet reacted to it.
+static func _reacting(ctx: SimContext, k: SimPlayer) -> bool:
+	var state: Dictionary = ctx.keeper_state.get(k.id, {})
+	return not state.is_empty() and not state["resolved"] and int(state["react_ticks"]) > 0 \
+		and state.get("shot", -1) == ctx.ball.last_touch_tick
 
 
 ## True while either goalkeeper has the ball in his hands.
@@ -867,7 +886,12 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 			# Still time to set: move along the line toward the shot. Gone to
 			# claim it and no longer first anywhere, he goes for it from where
 			# he is, now, and does not wait on the line he left.
-			k.steer_to(Vector3(k.pos.x, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
+			if meets_path:
+				var seen := ctx.trajectory_now().at(int(_closest_approach(ctx, k, crossing["index"]).z),
+					SimTrajectory.bend_read(k))
+				k.steer_to(Vector3(seen.x, 0.0, seen.z), INF)
+			else:
+				k.steer_to(Vector3(k.pos.x, 0.0, clampf(point.z, -ctx.pitch.goal_half_width, ctx.pitch.goal_half_width)), INF)
 			return
 
 	# Where does the ball actually come closest to the keeper, and when?
@@ -883,7 +907,8 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	# the sideways part when it bent into his dive. A shot with no bend to
 	# misread is the same save it was.
 	var traj := ctx.trajectory_now()
-	var approach := _closest_approach(ctx, k, crossing["index"])
+	var approach := _best_approach(ctx, k, crossing["index"]) if best_approach \
+		else _closest_approach(ctx, k, crossing["index"])
 	var at: Vector3 = traj.points[int(approach.z)]
 	var read_at := traj.at(int(approach.z), SimTrajectory.bend_read(k))
 	var misread := _misread_cost(k, at, read_at)
@@ -957,6 +982,16 @@ static func _shot_response(ctx: SimContext, k: SimPlayer) -> void:
 	state["caught"] = can_catch
 	state["closeness"] = closeness
 	state["save_tick"] = ctx.tick_index + int(round(arrive * float(SimConsts.TICK_HZ)))
+
+
+## Experiment switch: with time to set before a shot, he steps to where he
+## reads it passing him (`_shot_response`). Off, he went along his depth to
+## where it would cross the goal line, which off his line is not where it
+## passes him: from an angle, or bending, he set a metre or two off its path
+## and dived from there. In `tools/_keeper_drill.gd` a curler from 27 m passed
+## him 2.1 m away where the straight ball priced it at 0.8. On since
+## 2026-10-22; false is the goal line.
+static var meets_path := true
 
 
 ## A shot coming down where he can claim it he goes to, and commits to when it
@@ -1070,7 +1105,8 @@ static func reach_at(ctx: SimContext, k: SimPlayer, dive_time: float, distance: 
 ## `stand` is where to price him from instead of where he is: a shot struck
 ## later (`expected_goals`' delay) meets him where he will be by then.
 static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vector3,
-		speed: float, curl: float, windup: float, spread: float, stand := Vector3.INF) -> float:
+		speed: float, curl: float, windup: float, spread: float, stand := Vector3.INF,
+		pace_sd := 0.0, rise := 0.0) -> float:
 	if k == null or not k.on_pitch:
 		return 1.0
 	var chord := SimConsts.horizontal(aim - from)
@@ -1082,31 +1118,114 @@ static func beaten_chance(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vec
 	var u := clampf(SimConsts.horizontal(kp - from).dot(along) / length, 0.0, 1.0)
 	var bow := SimBallistics.curl_bow(curl, speed, length)
 	var left := Vector3.UP.cross(along)
-	var hands := Vector3(kp.x, 0.85, kp.z)
 	var at := from.lerp(aim, u) + left * (4.0 * bow * u * (1.0 - u))
-	var dive_time := _priced_dive_time(k, u * length / maxf(speed, 1.0), windup)
+	var arrive := u * length / maxf(speed, 1.0)
+	var dive_time := _priced_dive_time(k, arrive, windup)
+	# His reaction is a draw and so is the pace off the boot (`pace_sd`, a
+	# share of `speed`): with `priced_draws` the dive is priced over both,
+	# the way the margin is over the aim error, so a ball he reaches only on
+	# a quick read is priced as one he sometimes reaches.
+	var dives: Array = [[dive_time, 1.0]]
+	if priced_draws:
+		var sd := sqrt(pow(REACTION_SD * lerpf(1.35, 0.72, k.attrs.reflexes), 2.0) + pow(arrive * pace_sd, 2.0))
+		var mean := arrive - reaction_for(k, windup)
+		dives = [[maxf(mean - DRAW_STEP * sd, 0.0), 1.0 / 6.0], [dive_time, 2.0 / 3.0],
+			[maxf(mean + DRAW_STEP * sd, 0.0), 1.0 / 6.0]]
+	var beaten := 0.0
+	for dv in dives:
+		beaten += float(dv[1]) * _beaten_at(ctx, k, from, aim, at, along, left, kp, u, length, speed, curl,
+			float(dv[0]), spread, rise)
+	return beaten
+
+
+## Experiment switch: the keeper's half of a shot priced over the act's
+## draws (`beaten_chance`): his reaction, the pace off the boot, and the aim
+## error across and up, each at three points that carry its whole variance.
+## Off, reaction and pace at their means, a ball at the edge of his reach a
+## goal or a save for certain, and the aim error across only, at points that
+## carried half its variance. On since 2026-10-22; false is the means.
+static var priced_draws := true
+## The three-point rule's step, in standard deviations.
+const DRAW_STEP := 1.7320508
+## Experiment switch: the keeper beaten priced on the balls the aim error
+## leaves on target (`_beaten_at`); the shot's price is on target times
+## this. Off, a ball the error took past the post counted as beating him,
+## and a shot at the far post from the angle was priced on him beaten by
+## balls that went wide. On since 2026-10-22; false is every ball.
+static var beaten_on_target := true
+
+
+static func _beaten_at(ctx: SimContext, k: SimPlayer, from: Vector3, aim: Vector3, at: Vector3,
+		along: Vector3, left: Vector3, kp: Vector3, u: float, length: float, speed: float, curl: float,
+		dive_time: float, spread: float, rise: float) -> float:
+	var hands := Vector3(kp.x, 0.85, kp.z)
 	var reach := reach_at(ctx, k, dive_time, length)
 	if k.recovery_ticks > 0:
 		reach *= PARRY_DOWN_REACH
 	var read_at := _priced_read(k, at, left, speed, curl, dive_time)
 	var across := Vector3(-along.z, 0.0, along.x)
 	var beaten := 0.0
-	for w in [[-1.0, 0.25], [0.0, 0.5], [1.0, 0.25]]:
-		# The aim error moves the ball and the read with it.
-		var shift := across * (float(w[0]) * spread * u)
-		var misread := _misread_cost(k, at + shift, read_at + shift, kp)
-		var side := SimConsts.horizontal_length(at + shift - hands)
-		var dy := _lifted(at.y - hands.y, side)
-		# At his body he is behind it (`_body_save`), unless the bend took him.
-		var body := _body_width(k, body_blocks and _spreads_at(kp, from), at.y)
-		if side <= body and misread < BODY_SAVE and (dy <= 0.0 or body > BODY_SAVE * k.reach_scale()):
+	# At +-1 sd and weighted a quarter, the points carried half the aim
+	# error's variance; with `priced_draws` they carry all of it.
+	var points: Array = [[-DRAW_STEP, 1.0 / 6.0], [0.0, 2.0 / 3.0], [DRAW_STEP, 1.0 / 6.0]] \
+		if priced_draws else [[-1.0, 0.25], [0.0, 0.5], [1.0, 0.25]]
+	if priced_draws and spread <= 0.0:
+		points = [[0.0, 1.0]]
+	# And up (`rise`, its standard deviation at the goal): a ball struck a
+	# little high is over his hands where he meets it.
+	var ups: Array = [[0.0, 1.0]]
+	if priced_draws and rise > 0.0:
+		ups = [[-DRAW_STEP, 1.0 / 6.0], [0.0, 2.0 / 3.0], [DRAW_STEP, 1.0 / 6.0]]
+	var weight := 0.0
+	for g in ups:
+		var high := float(g[0]) * rise
+		if beaten_on_target and aim.y + high > ctx.pitch.goal_height:
 			continue
-		var margin := sqrt(side * side + dy * dy) + misread
-		var p := 1.0
-		if margin <= reach:
-			p = 1.0 - save_odds(ctx, k, 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0), speed, length)
-		beaten += float(w[1]) * clampf(p, 0.0, 1.0)
+		var y := maxf(at.y + high * u, SimConsts.BALL_RADIUS)
+		for w in points:
+			if beaten_on_target and _wide_at(ctx, from, aim + across * (float(w[0]) * spread), aim.x):
+				continue
+			var share := float(w[1]) * float(g[1])
+			weight += share
+			beaten += share * _beaten_point(ctx, k, from, at, read_at, across * (float(w[0]) * spread * u),
+				y, hands, kp, reach, speed, length)
+	if beaten_on_target:
+		# Every one of them wide: the shot is priced on target as near none,
+		# and he is beaten by the one that is not.
+		return beaten / weight if weight > 0.0 else 1.0
 	return beaten
+
+
+## One ball of `_beaten_at`'s: the aim error moved it `shift` across and to
+## height `y` where he meets it.
+static func _beaten_point(ctx: SimContext, k: SimPlayer, from: Vector3, at: Vector3, read_at: Vector3,
+		shift: Vector3, y: float, hands: Vector3, kp: Vector3, reach: float, speed: float,
+		length: float) -> float:
+	at = Vector3(at.x, y, at.z)
+	read_at = Vector3(read_at.x, y, read_at.z)
+	# The aim error moves the ball and the read with it.
+	var misread := _misread_cost(k, at + shift, read_at + shift, kp)
+	var side := SimConsts.horizontal_length(at + shift - hands)
+	var dy := _lifted(at.y - hands.y, side)
+	# At his body he is behind it (`_body_save`), unless the bend took him.
+	var body := _body_width(k, body_blocks and _spreads_at(kp, from), at.y)
+	if side <= body and misread < BODY_SAVE and (dy <= 0.0 or body > BODY_SAVE * k.reach_scale()):
+		return 0.0
+	var margin := sqrt(side * side + dy * dy) + misread
+	var p := 1.0
+	if margin <= reach:
+		p = 1.0 - save_odds(ctx, k, 1.0 - clampf(margin / maxf(reach, 0.01), 0.0, 1.0), speed, length)
+	return clampf(p, 0.0, 1.0)
+
+
+## Whether a ball from `from` through `to` passes the goal line, at
+## `goal_x`, outside the posts.
+static func _wide_at(ctx: SimContext, from: Vector3, to: Vector3, goal_x: float) -> bool:
+	var run := to.x - from.x
+	if absf(run) < 1e-3:
+		return true
+	var z := from.z + (to.z - from.z) * (goal_x - from.x) / run
+	return absf(z) > ctx.pitch.goal_half_width
 
 
 ## What the bend alone costs him on this ball, in reach-space metres: the
@@ -1485,6 +1604,37 @@ static func _closest_approach(ctx: SimContext, k: SimPlayer, crossing_index: int
 	if is_inf(best):
 		return Vector3(99.0, 0.0, 0.0)
 	return Vector3(best, best_time, float(best_i))
+
+
+## Experiment switch: he goes for the ball where he has most reach to spare
+## (`_best_approach`), not where it comes nearest him. Off, a ball rising past
+## him was dived at where it was nearest, early, with the dive he had by then,
+## and the reach a later point gave him was never asked. On since 2026-10-22;
+## false is the nearest point.
+static var best_approach := true
+
+
+## Where along its flight he has most reach to spare for the ball, as
+## `_closest_approach` returns it: his reach by then (`reach_at`, after the
+## time his run costs him, `_unset`) less how far it is from his hands.
+static func _best_approach(ctx: SimContext, k: SimPlayer, crossing_index: int) -> Vector3:
+	var traj := ctx.trajectory_now()
+	var struck_from := SimConsts.horizontal_length(ctx.ball.last_touch_pos - ctx.pitch.own_goal(k.team))
+	var best := -INF
+	var out := Vector3(99.0, 0.0, 0.0)
+	var limit: int = mini(crossing_index + 1, traj.count)
+	for i in limit:
+		var p := traj.points[i]
+		var dx := p.x - k.pos.x
+		var dz := p.z - k.pos.z
+		var dy := _lifted(p.y - 0.85, sqrt(dx * dx + dz * dz))
+		var d := sqrt(dx * dx + dz * dz + dy * dy)
+		var t := traj.time_of_index(i)
+		var spare := reach_at(ctx, k, t - _unset(k, p), struck_from) - d
+		if spare > best:
+			best = spare
+			out = Vector3(d, t, float(i))
+	return out
 
 
 ## What a bend he read short costs him, in reach-space metres (a metre up is
