@@ -437,7 +437,11 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.55 v 55%, 1.5 m 0.51 v 80%, 2.0 m 0.75 v 95% -- right or a little
    harsh. The square balls lost to him are another shape -- not the
    first-time ball, which is struck the tick it reaches the passer and is
-   priced so. Open.
+   priced so. Drawn one by one (`tools/_attack.gd --draw`, `shot-edge`
+   t52), a lost square ball is as often the full-back reaching its point
+   as the winger arrives, priced 0.73 -- the price's own odds of losing
+   it. The arrival's 0.11 over 127 balls is spread over those cases, not
+   one mechanism yet found. Open.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
