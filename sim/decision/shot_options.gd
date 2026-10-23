@@ -358,10 +358,12 @@ static var keeper_moves := true
 ## keeper and the challenge is the decision's: in `1v1-clear` the challenge
 ## on the striker went 0.14 at the decision to 0.70 at the strike, the keeper
 ## coming, and the strike drew 1.18 times the error priced (1.0 with it).
-## Shots by range in `tools/_attack.gd` priced against scored as before
-## (12-16 m 0.49 v 0.48 off, 0.47 v 0.45 on). On since 2026-10-23; false is
-## the decision's challenge and the pressure without the keeper.
-static var strike_closing := true
+## In matches it does not earn its place: ten matches, the struck error 1.08
+## times the priced at the median with it and without, on target priced
+## 0.61 and played 0.52 (0.60 and 0.58 off), and shots a side 6.05 -> 4.40.
+## Carried on at their pace, the men of theirs are not where they are when
+## he strikes.
+static var strike_closing := false
 ## Experiment switch: the bend in a shot priced on the bodies its path clears
 ## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
 ## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:

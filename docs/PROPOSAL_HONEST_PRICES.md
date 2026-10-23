@@ -427,11 +427,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    against 0.07; but where the keeper comes at the striker the low corner
    is priced over what it scores (`1v1-clear` 0.54 v 0.35), the act's
    keeper taking those on his body 2-6 m from the ball, so it stays off.
-   On that road, the strike's error is now priced with the press and the
-   challenge on him at the strike, the keeper's included
-   (`strike_closing`): in `1v1-clear` the challenge went 0.14 at the
-   decision to 0.70 at the strike, and the strike drew 1.18 times the error
-   priced; with it, 1.0. Pricing the keeper's run through the wind-up and
+   On that road, the strike's error priced with the press and the
+   challenge on him at the strike, the keeper's included, every man carried
+   on at his pace (`strike_closing`, off): in `1v1-clear` the challenge went
+   0.14 at the decision to 0.70 at the strike, and the strike drew 1.18
+   times the error priced; with it, 1.0. In matches it changed nothing in
+   the error (1.08 times the priced at the median either way), read on
+   target worse (0.61 v 0.52, 0.60 v 0.58 off) and cut shots a side 6.05 ->
+   4.40. Pricing the keeper's run through the wind-up and
    the ball struck where it has rolled to (both tried) changed nothing.
    Each struck ball priced at the strike, the keeper where he is and no
    aim error, reads him beaten as often as he is (0.60 v 0.59, at every
