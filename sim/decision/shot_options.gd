@@ -364,6 +364,15 @@ static var keeper_moves := true
 ## Carried on at their pace, the men of theirs are not where they are when
 ## he strikes.
 static var strike_closing := false
+## Experiment switch: a shot struck now is priced against the keeper where his
+## pace carries him through the wind-up. Off, where he stands at the
+## decision: the attack drill's struck balls, priced from where the keeper
+## was at the decision, read him beaten 0.82 where he was beaten 0.70 with
+## the corner aimed at (`aim_by_price`); carried on at his pace, 0.69. With
+## the aim drawn as now it moves the drill's rows little; ten matches, goals
+## a side 2.25 -> 1.65, priced 1.92 -> 1.74, shots 6.05 -> 5.45. On since
+## 2026-10-23; false is where he stands.
+static var keeper_carries := true
 ## Experiment switch: the bend in a shot priced on the bodies its path clears
 ## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
 ## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:
@@ -417,6 +426,11 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var stand := Vector3.INF
 	if keeper_moves and delay > 0.0 and keeper != null and keeper.on_pitch:
 		stand = SimKeeper.priced_stand(ctx, keeper, from, keeper_run, keeper_run == delay)
+	elif keeper_carries and keeper != null and keeper.on_pitch:
+		# Struck now, at the end of the wind-up: he is where his pace has
+		# carried him by then.
+		var carried := keeper.pos + SimConsts.horizontal(keeper.vel) * windup
+		stand = ctx.pitch.clamp_to_pitch(carried, 0.0)
 	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD, speed)
 	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
 		SimStrikeModel.SHOT_CURL * clampf(player.attrs.technique, 0.0, 1.0) * foot_sign, windup, sigma * d, stand,
@@ -464,7 +478,11 @@ static var best_aim := true
 ## (17%) and scores 0.12 a ball (0.07), but where the keeper comes at the
 ## striker the corner is priced above what it scores (`1v1-clear` 0.54 v
 ## 0.35): the act's keeper takes those on his body, 2-6 m from the ball at
-## the strike, more often than the price's.
+## the strike, more often than the price's -- most of it the keeper's run
+## through the wind-up, which `keeper_carries` now prices (12-16 m 0.43 v
+## 0.36 -> 0.43 v 0.42). Still off: from 16-20 m the corner goes on target
+## 0.41 against 0.58 priced, and in ten matches shots from 23-40 m went 14
+## -> 31 and from 17-23 m priced 0.22 and scored 0.12.
 static var aim_by_price := false
 ## The corners, low, this far inside the post.
 const BEST_AIM_IN := 0.5

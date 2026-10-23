@@ -4,6 +4,8 @@ extends SimTestCase
 ## it is struck (`SimShotOptions.strike_closing`): the field's own numbers are
 ## the sum of each man's (`SimContext.press_and_challenge`), and a keeper
 ## charging the striker makes the same shot worth less than one standing.
+## And a keeper on his way to a corner is priced where his pace carries him
+## by the strike (`SimShotOptions.keeper_carries`).
 
 
 func run() -> void:
@@ -47,6 +49,9 @@ func run() -> void:
 	ctx.update_pressure()
 	var aim := Vector3(goal.x, 0.4, 3.0)
 	var keep := SimShotOptions.strike_closing
+	# His run read by the press alone, not by where it carries him.
+	var keep_carry := SimShotOptions.keeper_carries
+	SimShotOptions.keeper_carries = false
 	for on in [true, false]:
 		SimShotOptions.strike_closing = on
 		k.vel = Vector3.ZERO
@@ -58,6 +63,21 @@ func run() -> void:
 		else:
 			check_near(charging, standing, 1e-6, "off, the keeper's run is not read")
 	SimShotOptions.strike_closing = keep
+
+	# A keeper already on his way to the corner aimed at is there by the
+	# strike (`keeper_carries`); off, he is read where he stands.
+	k.pos = Vector3(goal.x + out * 2.0, 0.0, 0.0)
+	for on in [true, false]:
+		SimShotOptions.keeper_carries = on
+		k.vel = Vector3.ZERO
+		var still := SimShotOptions.expected_goals(ctx, st, ctx.ball.pos, aim)
+		k.vel = Vector3(0.0, 0.0, 4.0)
+		var going := SimShotOptions.expected_goals(ctx, st, ctx.ball.pos, aim)
+		if on:
+			check_less(going, still - 0.02, "a keeper moving to the corner aimed at is there when it is struck")
+		else:
+			check_near(going, still, 1e-6, "off, his pace is not read")
+	SimShotOptions.keeper_carries = keep_carry
 
 
 func _striker(ctx: SimContext) -> SimPlayer:

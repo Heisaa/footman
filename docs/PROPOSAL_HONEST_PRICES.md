@@ -439,11 +439,17 @@ makes the football worse to the eye is reverted, whatever its numbers.
    Each struck ball priced at the strike, the keeper where he is and no
    aim error, reads him beaten as often as he is (0.60 v 0.59, at every
    distance from the ball), and the same ball priced with the keeper and
-   the ball forecast from the decision moves it 0.05 either way. So the
-   response is right; what `aim_by_price` overprices is choosing the best
-   of three aims on a price that is off at each, and the low corner going
-   wide more than priced (on target 0.66 priced, 0.55 played; the miss
-   1.2 of the strike's own error across). Open.
+   the ball forecast from the decision moves it 0.05 either way. With the
+   corner aimed at (`aim_by_price`) the same balls priced from where the
+   keeper was at the decision read him beaten 0.82 where he was beaten
+   0.70; carried on at his pace through the wind-up, 0.69. A shot struck
+   now is priced so (`keeper_carries`, on): ten matches, goals a side 2.25
+   -> 1.65 against a price of 1.92 -> 1.74, shots 6.05 -> 5.45. With it,
+   aiming by price reads 12-16 m 0.43 v 0.42 in the attack drill (0.43 v
+   0.36 before) and a square ball scores 0.145 against 0.20 priced; but
+   from 16-20 m the corner goes on target 0.41 against 0.58 priced, and in
+   matches shots from 23-40 m went 14 -> 31, from 17-23 m priced 0.22 and
+   scored 0.12. Open: the corner's on-target price at range.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
