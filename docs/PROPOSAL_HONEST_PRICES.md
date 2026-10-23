@@ -416,7 +416,24 @@ makes the football worse to the eye is reverted, whatever its numbers.
    t52), a lost square ball is as often the full-back reaching its point
    as the winger arrives, priced 0.73 -- the price's own odds of losing
    it. The arrival's 0.11 over 127 balls is spread over those cases, not
-   one mechanism yet found. Open.
+   one mechanism yet found. The bigger loss is after it arrives
+   (`tools/_attack.gd`, 90 square balls at 0.75 and 1.0): reached, its man
+   has his shot priced 0.29 at his best aim -- what the ball was priced on
+   -- but he is offered it at 0.16, since he aims by `pick_shot_aim`'s
+   lottery over its own score (distance from the keeper, height) and the
+   shot is priced at the aim drawn; under 0.025 it is not offered at all.
+   He shoots 17% of them. Aiming where his own price is highest
+   (`SimShotOptions.aim_by_price`, off): he shoots 45%, a ball scores 0.12
+   against 0.07; but where the keeper comes at the striker the low corner
+   is priced over what it scores (`1v1-clear` 0.54 v 0.35), the act's
+   keeper taking those on his body 2-6 m from the ball, so it stays off.
+   On that road, the strike's error is now priced with the press and the
+   challenge on him at the strike, the keeper's included
+   (`strike_closing`): in `1v1-clear` the challenge went 0.14 at the
+   decision to 0.70 at the strike, and the strike drew 1.18 times the error
+   priced; with it, 1.0. Pricing the keeper's run through the wind-up and
+   the ball struck where it has rolled to (both tried) changed nothing.
+   Open: the keeper meeting a striker who carries it at him.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

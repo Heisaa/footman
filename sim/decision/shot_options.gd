@@ -32,9 +32,25 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	# a strike and earns the same beat.
 	if not first_time and SimDecision.readiness(ctx, player) < SET_STRIKE_FLOOR:
 		return
-	var aim := pick_shot_aim(ctx, player, goal)
-	var quality := expected_goals(ctx, player, from, aim, first_time)
-	var parts: Dictionary = last_parts.duplicate() if keep_parts else {}
+	var aim := goal
+	var quality := 0.0
+	var parts := {}
+	if aim_by_price:
+		# Where his own price says: the middle or a low corner (`goals_at_best`,
+		# the aims the ball that found him was priced at).
+		quality = expected_goals(ctx, player, from, aim, first_time)
+		parts = last_parts.duplicate() if keep_parts else {}
+		for side in [-1.0, 1.0]:
+			var at := Vector3(goal.x, BEST_AIM_HIGH, goal.z + side * (ctx.pitch.goal_half_width - BEST_AIM_IN))
+			var q := expected_goals(ctx, player, from, at, first_time)
+			if q > quality:
+				quality = q
+				aim = at
+				parts = last_parts.duplicate() if keep_parts else {}
+	else:
+		aim = pick_shot_aim(ctx, player, goal)
+		quality = expected_goals(ctx, player, from, aim, first_time)
+		parts = last_parts.duplicate() if keep_parts else {}
 	# Not every sight of goal is a shot, and the floor is here to keep a hopeless
 	# attempt out of the softmax rather than to decide anything: a candidate
 	# nobody would ever take still widens the spread of scores, and the spread is
@@ -336,6 +352,16 @@ static var shot_from_act := true
 ## for certain: in `1v1-clear` a 1.7 m carry from a 0.37 shot was credited
 ## the cap, 0.92, and won. On since 2026-10-22; false is where he stands.
 static var keeper_moves := true
+## Experiment switch: the strike's aim error priced with the press and the
+## challenge on him when it is struck, every man of theirs carried on as he
+## is moving, the keeper too. Off, the pressure is forecast without the
+## keeper and the challenge is the decision's: in `1v1-clear` the challenge
+## on the striker went 0.14 at the decision to 0.70 at the strike, the keeper
+## coming, and the strike drew 1.18 times the error priced (1.0 with it).
+## Shots by range in `tools/_attack.gd` priced against scored as before
+## (12-16 m 0.49 v 0.48 off, 0.47 v 0.45 on). On since 2026-10-23; false is
+## the decision's challenge and the pressure without the keeper.
+static var strike_closing := true
 ## Experiment switch: the bend in a shot priced on the bodies its path clears
 ## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
 ## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:
@@ -360,7 +386,24 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(d),
 		SimStrikeModel.faced_line(player, line, windup))
 	var until := delay + (windup if windup_pressure else 0.0)
-	if until > 0.0:
+	if strike_closing and delay + windup > 0.0:
+		# The press and the challenge on him when he strikes, as the field
+		# reads them (`SimContext.press_and_challenge`): every man of theirs,
+		# the keeper too, carried on as he is moving, against him at the ball.
+		var then := delay + windup
+		var facing := SimConsts.horizontal(aim - from).normalized()
+		var sum := Vector2.ZERO
+		for oid in ctx.opponent_ids(player.team):
+			var o := ctx.players[oid]
+			if o.on_pitch:
+				sum += SimContext.press_and_challenge(from, player.vel, facing, o.pos + o.vel * then, o.vel,
+					o.attrs.tackling)
+		var press_now := ctx.pressure_on(player)
+		var chal_now := ctx.challenge_on(player)
+		sigma *= (1.0 + 0.16 * clampf(sum.x, 0.0, 2.5)) / (1.0 + 0.16 * press_now) \
+			* (1.0 + SimStrikeModel.CHALLENGE_AIM * clampf(sum.y, 0.0, 2.0)) \
+			/ (1.0 + SimStrikeModel.CHALLENGE_AIM * chal_now)
+	elif until > 0.0:
 		# Struck later, against the pressure that will be on him then.
 		var later := _pressure_after(ctx, player, from, until)
 		sigma *= (1.0 + 0.16 * maxf(later, ctx.pressure_on(player))) / (1.0 + 0.16 * ctx.pressure_on(player))
@@ -406,6 +449,18 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 ## (`SimPassOptions.shot_when_met`), 0.31 at its best corner, about what a
 ## cut-back there scores. On since 2026-10-22; false is the middle.
 static var best_aim := true
+## Experiment switch: he aims where his own price is highest, of the aims a
+## ball to him is priced at (`goals_at_best`). Off, the aim is drawn by
+## lottery over `pick_shot_aim`'s own score -- distance from the keeper and
+## height, sharper with composure and finishing -- and the shot is priced at
+## the aim drawn: a square ball into the box priced 0.29 at its best aim was
+## offered to its man at 0.16, and he passed it up for a hold or a pass. On,
+## in `tools/_attack.gd` the square ball becomes his shot 45% of the time
+## (17%) and scores 0.12 a ball (0.07), but where the keeper comes at the
+## striker the corner is priced above what it scores (`1v1-clear` 0.54 v
+## 0.35): the act's keeper takes those on his body, 2-6 m from the ball at
+## the strike, more often than the price's.
+static var aim_by_price := false
 ## The corners, low, this far inside the post.
 const BEST_AIM_IN := 0.5
 const BEST_AIM_HIGH := 0.4

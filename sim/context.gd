@@ -475,36 +475,49 @@ func update_pressure() -> void:
 			var seen := SimPerception.believed_pos(self, p, o)
 			if SimConsts.horizontal_length(seen - p.pos) < TIME_FREE_RANGE:
 				soonest = minf(soonest, SimValueField.time_to_arrive_from(o, seen, p.pos, o.reaction))
-			var d2 := p.dist_sq_to(o.pos)
-			if d2 > 36.0:
-				continue
-			var d := sqrt(d2)
-			# An opponent closing from in front presses harder than one behind.
-			# The body, not the run: a receiver opened on the half-turn rates
-			# the marker at his back lower than he did square to the ball.
-			var to_opp := (o.pos - p.pos)
-			var facing_factor := 1.0
-			var approach := 1.0
-			if d > 0.1:
-				var toward := to_opp / d
-				facing_factor = 0.65 + 0.35 * toward.dot(p.heading_dir())
-				# And whether he is coming. A man standing off at a jockey and a
-				# man charging in read the same at the same distance, so a
-				# carrier who had been shown wide was priced as a carrier being
-				# tackled: the dwell, the take-down and the free wait all read
-				# `pressure + challenge`, and a lone man standing off at two
-				# metres summed to 0.8 of the 1.0 that means "no time at all".
-				# The same shape as `_challenge_from`'s urgency, with the floor
-				# kept because a body inside reach can still lunge, and a man
-				# backing away is worth less than that.
-				var closing: float = (o.vel - p.vel).dot(-toward)
-				approach = PRESS_STANDING + (1.0 - PRESS_STANDING) * clampf(closing / PRESS_CLOSING, -0.5, 1.0)
-			total += facing_factor * approach * (1.0 - d / 6.0) * (1.0 - d / 6.0)
-			if d < CHALLENGE_SIGHT and d > 0.1:
-				closing_in += _challenge_from(p, o, to_opp / d, d)
+			var pc := press_and_challenge(p.pos, p.vel, p.heading_dir(), o.pos, o.vel, o.attrs.tackling)
+			total += pc.x
+			closing_in += pc.y
 		pressure[i] = clampf(total, 0.0, 2.5)
 		challenge[i] = clampf(closing_in, 0.0, 2.0)
 		time_free[i] = soonest
+
+
+## One opponent's press and challenge on a man, from where each is and how
+## each is moving: what the field sums (`pressure`, `challenge`), and what a
+## strike priced for later reads with both carried on to then
+## (`SimShotOptions.strike_closing`).
+static func press_and_challenge(p_pos: Vector3, p_vel: Vector3, heading: Vector3, o_pos: Vector3,
+		o_vel: Vector3, tackling: float) -> Vector2:
+	var to_opp := o_pos - p_pos
+	var d2 := to_opp.x * to_opp.x + to_opp.z * to_opp.z
+	if d2 > 36.0:
+		return Vector2.ZERO
+	var d := sqrt(d2)
+	# An opponent closing from in front presses harder than one behind.
+	# The body, not the run: a receiver opened on the half-turn rates
+	# the marker at his back lower than he did square to the ball.
+	var facing_factor := 1.0
+	var approach := 1.0
+	if d > 0.1:
+		var toward := to_opp / d
+		facing_factor = 0.65 + 0.35 * toward.dot(heading)
+		# And whether he is coming. A man standing off at a jockey and a
+		# man charging in read the same at the same distance, so a
+		# carrier who had been shown wide was priced as a carrier being
+		# tackled: the dwell, the take-down and the free wait all read
+		# `pressure + challenge`, and a lone man standing off at two
+		# metres summed to 0.8 of the 1.0 that means "no time at all".
+		# The same shape as `_challenge_from`'s urgency, with the floor
+		# kept because a body inside reach can still lunge, and a man
+		# backing away is worth less than that.
+		var closing: float = (o_vel - p_vel).dot(-toward)
+		approach = PRESS_STANDING + (1.0 - PRESS_STANDING) * clampf(closing / PRESS_CLOSING, -0.5, 1.0)
+	var press := facing_factor * approach * (1.0 - d / 6.0) * (1.0 - d / 6.0)
+	var chal := 0.0
+	if d < CHALLENGE_SIGHT and d > 0.1:
+		chal = _challenge_from(p_vel, o_vel, tackling, to_opp / d, d)
+	return Vector2(press, chal)
 
 
 ## One opponent's contribution to the threat of being tackled.
@@ -514,7 +527,7 @@ func update_pressure() -> void:
 ## still as the carrier runs at him is. Closing speed is what separates a man
 ## coming to win the ball from a man who merely happens to be nearby, and it is
 ## also what the carrier can actually see coming.
-func _challenge_from(p: SimPlayer, o: SimPlayer, toward: Vector3, d: float) -> float:
+static func _challenge_from(p_vel: Vector3, o_vel: Vector3, tackling: float, toward: Vector3, d: float) -> float:
 	# Anchored on the radius inside which the duel model will actually let him
 	# challenge, so that a reading of 1 means "he can take it off you now" and
 	# not some arbitrary fraction. Between that radius and challenge sight it
@@ -522,11 +535,11 @@ func _challenge_from(p: SimPlayer, o: SimPlayer, toward: Vector3, d: float) -> f
 	# proportional to the gap. Scaling it any other way makes every coefficient
 	# that reads this field a number with no meaning behind it.
 	var near: float = clampf((CHALLENGE_SIGHT - d) / (CHALLENGE_SIGHT - SimDuel.CHALLENGE_RADIUS), 0.0, 1.0)
-	var closing: float = (o.vel - p.vel).dot(-toward)
+	var closing: float = (o_vel - p_vel).dot(-toward)
 	# A share of the threat is simply proximity: a defender already inside
 	# tackling range does not have to close any further to take it.
 	var urgency: float = 0.4 + 0.6 * clampf(closing / 5.0, 0.0, 1.0)
-	return near * urgency * lerpf(0.75, 1.2, o.attrs.tackling)
+	return near * urgency * lerpf(0.75, 1.2, tackling)
 
 
 func pressure_on(player: SimPlayer) -> float:
