@@ -351,6 +351,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    off the line close to the passer, too soon to react, is still priced
    to let it past three times in five and stops it nearly always; the
    body at the contact rule's width (tried) overcharged everyone else.
+   With the lane fixed, the square ball without `SQUARE_CONVERT` no longer
+   collapses `cross-pullback`: attack drill goals 18% a trial either way,
+   `cross-byline` 31% -> 38%, `cross-pullback` 28% -> 20%. Mixed, so the
+   prior stays until the square ball's own first-time strike is read.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
