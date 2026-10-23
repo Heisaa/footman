@@ -379,8 +379,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    37% of the time, and those shots scored 0.41 against 0.23 priced;
    otherwise the ball was lost (25) or no shot came (16). The prior nets
    out a chain: the shot he gets on arrival reads too low to him, he
-   passes it up for options that lose the ball. Next: the receiver's own
-   first-time shot as he prices it on arrival.
+   passes it up for options that lose the ball. Traced: a free man meeting
+   it 13 m out took it down -- the hold 0.72, the best ball after control
+   times the take-down's lift for a free receiver (`RECEIVE_FREE_BIAS`,
+   the owner's composed receive, 1.68 with the plan's retention) -- over a
+   shot priced 0.15. The lift is now open play's and not their box's
+   (`SimHoldOptions.take_down_box`): attack drill goals 19% -> 20% a
+   trial, `cross-byline` 31% -> 39%, ten matches 1.80 -> 1.85. The
+   owner's knob is otherwise untouched.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

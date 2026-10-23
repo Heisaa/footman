@@ -65,9 +65,22 @@ const RECEIVE_SPACE_WORTH := 0.1
 ## by how free the receiver is. At 1.0 the pressed man keeps first-time
 ## football; the free man's end is the knob for how composed the receive looks.
 const RECEIVE_FREE_BIAS := 2.2
+## Experiment switch: the take-down's lift for a free receiver
+## (`RECEIVE_FREE_BIAS`, the owner's composed receive) is open play's, not
+## their box's. Off, a free man meeting a square ball 13 m out took it down
+## (hold 0.72 = the best ball after control x 1.68) over a shot priced 0.15:
+## in the attack drill such men shot on 37% of the balls that reached them,
+## and those shots scored 0.41. On: the attack drill's goals a trial 19% ->
+## 20%, `cross-byline` 31% -> 39%, chances let go fewer; ten matches 1.80 ->
+## 1.85 goals a side. On since 2026-10-23; false is everywhere.
+static var take_down_box := true
 
 
 static func _take_down_bias(ctx: SimContext, player: SimPlayer) -> float:
+	# In their box the first-time act it stands against is the shot, and a
+	# composed touch there is the defence's time to close.
+	if take_down_box and ctx.pitch.in_opponent_penalty_area(player.team, ctx.ball.pos):
+		return 1.0
 	var pressed := ctx.closed_on(player)
 	return lerpf(RECEIVE_FREE_BIAS, 1.0, pressed)
 
