@@ -312,8 +312,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    way, goals 32% -> 12% of 40 trials: the shot it was pulled back for
    had carried an overpriced pay-off that hid the cut-back pass's own
    price, 0.34 against 97-100% arriving (space, lane and strike each
-   about 0.7). Open: that pass. `shot_when_met` still loses the
-   cut-back.
+   about 0.7). That pass was priced at its point, 6.5 m past a striker
+   who meets it 8 m short of there on its road: a ball into space met
+   well short of its point is now the ball to feet he meets there
+   (`space_met`), and his race to it runs to the edge of his reach, not
+   its line (`time_leg_reach`). Pass Brier in the cut-back rows 0.236 ->
+   0.132, the lane drill's 0.1063 -> 0.0971; `cross-pullback` scores 20%
+   of 40 trials and loses it 22% (5% and 68%), `cross-byline` 22% (12%).
+   `shot_when_met` still loses the cut-back.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

@@ -514,6 +514,12 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# passer, at the strike if he cannot (`SimReceiving.announce`), so the man
 	# with his back to the passer is charged the wind-up on top.
 	var late := 0.0 if SimReceiving.warned_by(ctx, receiver, player, windup) else windup
+	if space_met and into_space and runs_on:
+		# Met on its road well short of its point, it is the ball to feet he
+		# meets there, and the grass past him is nobody's question.
+		var met := meeting(ctx, from, to, travel, windup, receiver, late)
+		if SimConsts.horizontal_length(to - Vector3(met.x, 0.0, met.z)) > SPACE_MET_SHORT:
+			return pass_success(ctx, player, from, to, travel, receiver, false, driven, bow, windup, false, aim_scale)
 	var space: float
 	# The through ball as one contest a defender: his best chance anywhere on
 	# its road or at its point (`_cut_by_intercept`), where he has until the
@@ -584,6 +590,12 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var raced := met_at if not is_inf(met_at.x) else time_at
 	if not into_space and not is_inf(raced.x):
 		var at := Vector3(raced.x, 0.0, raced.z)
+		if time_leg_reach:
+			# He takes it with a leg, not standing on its line: his race is to
+			# the edge of his reach of it, as the lane times the defender's.
+			var toward := SimConsts.horizontal(receiver.pos - at)
+			if toward.length() > 1e-3:
+				at += toward / toward.length() * minf(SimConsts.CONTROL_RANGE, toward.length())
 		in_time = _in_time(raced.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
 			SimConsts.horizontal_length(at - receiver.pos))
 		if feet_time_either and is_inf(met_at.x) and in_time < 0.999 and space > 1e-3:
@@ -1564,6 +1576,23 @@ static var feet_time_at_meet := true
 ## comes in front of does reach the point. On since 2026-10-21; false is the
 ## meeting alone.
 static var feet_time_either := true
+## Experiment switch: a ball into space its man meets on its road more than
+## `SPACE_MET_SHORT` short of its point (`meeting`) priced as the ball to
+## feet he meets there (`pass_success`'s met-on-road branch: the contest,
+## his race and the lane all stop at the meeting). Off, priced at the point:
+## `cross-byline`'s cut-back, met 8 m short of a point 6.5 m past the
+## striker, read 0.34-0.49 (space and lane about 0.7 each) and arrived
+## 97-100%. Pass Brier in the cut-back rows 0.236 -> 0.178. On since
+## 2026-10-23; false is the point.
+static var space_met := true
+const SPACE_MET_SHORT := 2.0
+## Experiment switch: the receiver's race to where he meets a ball to feet
+## (`_in_time`) run to the edge of his reach of it (`SimConsts.CONTROL_RANGE`),
+## not to its line. Off, a striker 1.6 m off a cut-back's road was timed to
+## stand on it: `in_time` about 0.57 where 96% arrived. With `space_met`,
+## the lane drill's Brier 0.1063 -> 0.0971. On since 2026-10-23; false is
+## its line.
+static var time_leg_reach := true
 ## Experiment switch: a ball to feet struck off its man is a ball on other
 ## grass, his unless one of theirs wins the race to it there
 ## (`pass_success`). Off, lost: in keep-ball, balls clear of every other
