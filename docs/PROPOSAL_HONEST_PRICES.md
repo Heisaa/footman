@@ -456,7 +456,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    12-16 m, 0.51 v 0.61 from 16-20 m (41 shots), 0.42 v 0.54 beyond (26);
    the strike's error there is the error priced (0.076 v 0.077), and the
    bent ball's solve lands within 0.2 m of its aim. Open: too few shots to
-   say whether the corner at range is priced high.
+   say whether the corner at range is priced high. Priced as he will take
+   it -- the lottery's own aims, each by its weight, and no
+   `SQUARE_CONVERT` (tried) -- a square ball read 0.13 a ball and scored
+   0.09 (0.10 and 0.08 with the prior), its man still shot 24% of them, and
+   at 1.0 `cross-pullback` fell 28% -> 19% goals as the cut-back, priced
+   lower, lost to balls that were lost (25% -> 58%). Not taken: what is
+   left is his choice once it reaches him.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every
