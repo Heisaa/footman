@@ -339,7 +339,18 @@ makes the football worse to the eye is reverted, whatever its numbers.
    steps to the ball's path before he dives; the price takes that step on
    his own legs (`SimKeeper.priced_step`): beyond 20 m 0.18 priced and
    0.21 scored, every shot of twenty matches 74.6 priced against 74
-   goals.
+   goals. `SQUARE_CONVERT` stays for now: without it the square ball
+   across the box is chosen over the pull-back and lost (`cross-pullback`
+   94%), to a centre-back standing on its line a few metres from the
+   passer. The lane read him through the driven ball's flat lift
+   (`DRIVEN_LANE`) on top of its road's own heights, and through a reach
+   that stopped at a leg's height where the contact rule's does not: a
+   driven ball's lane is now its road's (`driven_by_road`), reached as
+   the contact rule reaches (`lane_contact_reach`). The lane drill's Brier
+   0.0958 -> 0.0909; ten matches 1.70 -> 1.45 goals a side. A man 0.6 m
+   off the line close to the passer, too soon to react, is still priced
+   to let it past three times in five and stops it nearly always; the
+   body at the contact rule's width (tried) overcharged everyone else.
 5. **Each attribute decides its act.** The per-attribute drills above. Where an
    attribute saturates (finishing inside the box, item 4), move the format's
    fit to a place that keeps the spread between players. Done when every

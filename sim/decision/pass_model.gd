@@ -637,7 +637,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# the ball is only up for the middle of the flight: it leaves the floor and
 	# sits back down onto it, and a man standing right in front of the striker or
 	# right on the receiver can still take it.
-	if driven:
+	if driven and not (driven_by_road and SimChase.one_reach):
 		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE)
 	# The line is handed to the accuracy estimate, not just its length, so the ball
 	# the passer would have to hit blind off his back foot is priced as the harder
@@ -1603,6 +1603,23 @@ static var time_leg_reach := true
 ## 0.0958, match calibration unchanged. On since 2026-10-23; false is the
 ## meeting alone.
 static var met_either := true
+## Experiment switch: a driven ball's lane is its road's (`_ball_road`, the
+## ball's height at each station off the driven flight, `SimChase.one_reach`)
+## and no more. Off, `DRIVEN_LANE` lifted it a share toward clear on top,
+## wherever the man stood: in the lane drill, a man on the line a quarter of
+## the way out was priced 0.46-0.75 and took the ball, low, with his body.
+## On since 2026-10-23; false is the share.
+static var driven_by_road := true
+## Experiment switch: the lane reaches a passing ball as the contact rule does
+## (`SimDuel.resolve_contacts`: `CONTROL_RANGE` across the grass at any height
+## under `SimAerial.HEADER_FROM`), not only under `SimChase.LEG_HEIGHT`. Off,
+## a ball passing a man at thigh height had to meet him on its line: in the
+## lane drill a man 0.6 m off it took a driven ball at 0.65 m with his leg
+## 19 times in 20 and was priced to take it about two in five. With
+## `driven_by_road`, the lane drill's Brier 0.0958 -> 0.0909 and keep-ball's
+## ground passes within 0.02 of arriving under every press. On since
+## 2026-10-23; false is the leg's height.
+static var lane_contact_reach := true
 ## Experiment switch: a ball to feet struck off its man is a ball on other
 ## grass, his unless one of theirs wins the race to it there
 ## (`pass_success`). Off, lost: in keep-ball, balls clear of every other
@@ -1800,7 +1817,7 @@ static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: 
 	var to := SimConsts.horizontal(at - point)
 	var gap := to.length()
 	var meet := point if gap <= SimConsts.CONTROL_RANGE else point + to / gap * SimConsts.CONTROL_RANGE
-	if SimChase.one_reach and ball_y > SimChase.LEG_HEIGHT:
+	if SimChase.one_reach and ball_y > (SimAerial.HEADER_FROM if lane_contact_reach else SimChase.LEG_HEIGHT):
 		if ball_y > LANE_BODY_TOP:
 			return INF
 		meet = Vector3(point.x, 0.0, point.z)
