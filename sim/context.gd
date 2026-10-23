@@ -490,7 +490,10 @@ func update_pressure() -> void:
 static func press_and_challenge(p_pos: Vector3, p_vel: Vector3, heading: Vector3, o_pos: Vector3,
 		o_vel: Vector3, tackling: float) -> PackedFloat64Array:
 	var to_opp := o_pos - p_pos
-	var d2 := to_opp.x * to_opp.x + to_opp.z * to_opp.z
+	# In doubles, component by component, as `SimPlayer.dist_sq_to`.
+	var dx := p_pos.x - o_pos.x
+	var dz := p_pos.z - o_pos.z
+	var d2 := dx * dx + dz * dz
 	if d2 > 36.0:
 		return PackedFloat64Array([0.0, 0.0])
 	var d := sqrt(d2)
