@@ -179,7 +179,11 @@ makes the football worse to the eye is reverted, whatever its numbers.
    same margins and pace; pricing his best point along the road as the
    act's `best_approach` chooses it (tried) changed nothing to the last
    digit -- on a straight road the point level with him is always his best.
-   Open)
+   Timed in the act, he dives 0.18 s to the price's 0.16, at a point 0.04 s
+   past level with him, where his reach grows faster than the ball leaves
+   him; priced at points just past him (5-15% of the road, tried): angle
+   0.37 -> 0.36, close 0.72 -> 0.70, matches unchanged, the match 20%
+   slower. Taken out for the cost. Open)
    is the act's draws
    priced, not their means
    (`priced_draws`: the reaction, the pace, the aim error across and up), and
