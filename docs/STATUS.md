@@ -35,6 +35,11 @@ matters.
   priors standing in for a price; the shot appetite is gone) and build the prices they
   stood in for, so the plan and the squad decide more. Benchmarks may get
   worse while it runs.
+- **Set pieces**, from 2026-10-24: corners stood for by role, the goal kick's
+  shape and a priced kick, free kicks out of delivering range priced with
+  men coming for them (`SimSetPiece`'s switches). `tools/_restart_sheet.gd`
+  reads and draws each restart at the strike. Free kicks within 42 m and
+  throw-ins are as before.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh

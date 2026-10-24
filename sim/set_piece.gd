@@ -222,8 +222,8 @@ static func goal_kick(ctx: SimContext, team: int) -> void:
 ## man drops just outside it, its full-backs go high and wide and the rest
 ## stand `GK_REST` of the way up; the other side's shape is built as high as
 ## its press line takes it, from halfway for a deep block to the edge of the
-## area for a press. False is the engine before it.
-static var goal_kick_shape := false
+## area for a press. On since 2026-10-24; false is the engine before it.
+static var goal_kick_shape := true
 const GK_CB := Vector2(10.0, 19.0)  # metres out from the goal line, metres across
 const GK_CB_MIDDLE := Vector2(17.0, 0.0)
 const GK_PIVOT := Vector2(22.0, 0.0)
@@ -344,9 +344,9 @@ static func free_kick(ctx: SimContext, team: int, at: Vector3, indirect: bool) -
 ## `FK_OFFERS` teammates come for it, each to the most open point
 ## `FK_OFFER_NEAR`-`FK_OFFER_FAR` from the ball. Both sides stood on their
 ## shape and the shapes put men of the two sides on the same spot, so the
-## taker had one man free (`tools/_restart_sheet.gd`, `fk-deep`). False is the
-## engine before it.
-static var fk_offers := false
+## taker had one man free (`tools/_restart_sheet.gd`, `fk-deep`). On since
+## 2026-10-24; false is the engine before it.
+static var fk_offers := true
 const FK_OFFERS := 3
 const FK_OFFER_NEAR := 10.0
 const FK_OFFER_FAR := 24.0
@@ -690,8 +690,8 @@ static func _corner_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
 ## back at halfway; the defending side keeps its keeper on the line, leaves a
 ## forward up, puts a man on the edge of the box, marks each man in the box
 ## goal-side with its best in the air and covers the near post and the six-yard
-## area with the rest. False is the engine before it.
-static var corner_roles := false
+## area with the rest. On since 2026-10-24; false is the engine before it.
+static var corner_roles := true
 const CORNER_BOX := 5
 ## The attackers' places in the box, near post first (goal-relative, x out of
 ## the goal, z toward the flag the corner comes from), and where the two at the
@@ -1195,8 +1195,9 @@ static func _plan_goal_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 ## (the lane, the man it is for, the plan's directness), instead of scripted:
 ## a goal kick went long to the furthest man up 60% of the time whatever was
 ## around him, and a free kick to the teammate with the most grass round him
-## whatever stood in the lane. False is the engine before it.
-static var priced_restarts := false
+## whatever stood in the lane. On since 2026-10-24; false is the engine
+## before it.
+static var priced_restarts := true
 const GOAL_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
 	SimDecision.Action.THROUGH_BALL]
 const FREE_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
