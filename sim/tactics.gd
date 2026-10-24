@@ -25,6 +25,14 @@ var offside_trap := 0.35
 ## to the man in his zone, how tight, how far from the ball he goes with him,
 ## and how long he keeps him (`mark_pull` and the rest below).
 var marking := 0.5
+## Instrument switch: every plan marks at this when it is 0 or more, so a
+## marking can be watched or measured by `--exp` alone (reels, `branch`). -1
+## is each plan's own.
+static var marking_override := -1.0
+
+
+func _marking() -> float:
+	return marking if marking_override < 0.0 else marking_override
 
 ## Tempo: how quickly the ball is moved on. Raises the discount applied to
 ## future value, so a high-tempo side releases earlier.
@@ -175,12 +183,12 @@ func engage_distance() -> float:
 ## How far a marker's point goes from his zone to his man, goal-side of him,
 ## with the ball near (`SimMovement._defensive_adjust`).
 func mark_pull() -> float:
-	return clampf(marking * 0.5 + 0.35, 0.0, 0.9)
+	return clampf(_marking() * 0.5 + 0.35, 0.0, 0.9)
 
 
 ## How far goal-side of his man that point is, in metres.
 func mark_goal_side() -> float:
-	return lerpf(4.5, 2.4, marking)
+	return lerpf(4.5, 2.4, _marking())
 
 
 ## Within this of the ball his man is a threat and he goes with him; beyond
@@ -188,30 +196,30 @@ func mark_goal_side() -> float:
 ## zonal side lets a man run on into the next zone, a man-marking side follows
 ## him across the pitch. Neutral is 16 m and 40 m.
 func mark_tight_ball() -> float:
-	return lerpf(6.0, 26.0, marking)
+	return lerpf(6.0, 26.0, _marking())
 
 
 func mark_loose_ball() -> float:
-	return lerpf(26.0, 54.0, marking)
+	return lerpf(26.0, 54.0, _marking())
 
 
 ## What is left of the pull out there: a zonal marker hardly leans toward the
 ## man in his zone, a man-marker stays half with him.
 func mark_zonal() -> float:
-	return lerpf(0.0, 0.6, marking)
+	return lerpf(0.0, 0.6, _marking())
 
 
 ## How much of the way to his man the point goes as the ball nears him
 ## (`SimMovement.mark_full`): none for a zonal side, all of it from 0.5.
 func mark_full_weight() -> float:
-	return clampf(marking * 2.0, 0.0, 1.0)
+	return clampf(_marking() * 2.0, 0.0, 1.0)
 
 
 ## How strongly he keeps the man he has rather than take the nearest, in
 ## metres of the assignment's score: a zonal side hands men on, but not so
 ## freely that he flicks between two of them every look.
 func mark_stick() -> float:
-	return lerpf(2.0, 6.0, marking)
+	return lerpf(2.0, 6.0, _marking())
 
 
 ## Number of players the shape is willing to send at the ball at once.
