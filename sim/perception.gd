@@ -23,9 +23,9 @@ const NOISE_BEHIND := 1.5
 ## times a second, and a marker's point moved at 5.5 m/s to his man's 4
 ## (`tools/_mark_sheet.gd`). With it the error drifts, held about
 ## `ERROR_SECONDS`, with the spread it had; kept in units of the noise, so a
-## man coming into view is seen as sharply at once. False is the engine
-## before it.
-static var smooth_error := false
+## man coming into view is seen as sharply at once. On since 2026-10-24;
+## false is the engine before it.
+static var smooth_error := true
 const ERROR_SECONDS := 1.0
 
 
