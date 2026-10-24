@@ -1,0 +1,201 @@
+== Restarts, all 22 players at the strike (DFL open data, 7 Bundesliga matches 2022/23)
+   the kicking side attacks +x; the ball's side is mirrored to z <= 0 for every kind,
+   with L and R roles swapped where mirrored, so an R role is on the ball's side.
+   Both sides' spots are in the kicking side's frame, so for the other side
+   it is an L role (its own left) that is on the ball's side.
+
+== corner: 51
+  in the box they attack           kicking  5.0   other  9.1
+    six-yard box                   kicking  1.2   other  3.2
+    box edge to 25 m out           kicking  2.3   other  0.6
+  in the kicking side's own box    kicking  0.0   other  0.0
+  own half                         kicking  0.0   other  0.0
+  own third                        kicking  0.0   other  0.0
+  middle third                     kicking  0.3   other  0.0
+  attacking third                  kicking  9.6   other  9.9
+  kicking side's deepest outfield man, m from own goal line    72.3
+  other side's highest outfield man, m from that goal line     87.2
+  other side's deepest outfield man, m from that goal line    102.2
+  teammates 8-30 m from the ball 6.1, of them free (no opponent within 4 m) 2.2
+  ball 3 s on: own third 0%, middle 0%, final third 100%, in the box 63%
+  kicking side, mean spot by role (x from centre, z; n): GK -10,-1, RB +28,-6, LB +30,+1, RW +36,-3, LW +36,-7, LDM +38,-5, LST +39,+4, CB +39,-3, RDM +40,-6, LCB +40,+2, RCB +41,+1, RST +41,+2, AM +45,-16, ST +45,-0
+  other side, mean spot by role (x from centre, z; n): LW +38,-2, RW +40,-0, RDM +42,+0, LDM +43,-1, AM +43,-2, RST +45,-2, LCB +45,+1, RB +45,-0, RCB +45,+1, LST +46,-2, ST +46,-1, LB +46,+0, GK +51,-0
+
+== free kick, under 25 m to goal: 10
+  in the box they attack           kicking  4.3   other  6.5
+    six-yard box                   kicking  0.6   other  0.8
+    box edge to 25 m out           kicking  1.6   other  1.9
+  in the kicking side's own box    kicking  0.0   other  0.0
+  own half                         kicking  0.2   other  0.0
+  own third                        kicking  0.0   other  0.0
+  middle third                     kicking  1.9   other  0.7
+  attacking third                  kicking  7.7   other  9.0
+  kicking side's deepest outfield man, m from own goal line    61.5
+  other side's highest outfield man, m from that goal line     73.7
+  other side's deepest outfield man, m from that goal line     95.9
+  teammates 8-30 m from the ball 6.7, of them free (no opponent within 4 m) 3.1
+  ball 3 s on: own third 0%, middle 0%, final third 100%, in the box 50%
+  kicking side, mean spot by role (x from centre, z; n): GK -17,-0, LB +19,+6, RB +24,-7, RW +28,-8, RDM +28,-9, LDM +29,-4, AM +33,-9, LW +33,+3, RCB +38,-1, LCB +39,+1, ST +42,-0
+  other side, mean spot by role (x from centre, z; n): RW +27,+0, LW +31,-5, AM +36,-6, ST +36,-1, LB +37,-5, LDM +37,-2, RB +38,+5, RDM +40,-0, LCB +42,+1, RCB +42,+1, GK +51,-0
+
+== free kick, 25-40 m: 26
+  in the box they attack           kicking  2.1   other  3.2
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  3.0   other  4.3
+  in the kicking side's own box    kicking  0.0   other  0.0
+  own half                         kicking  0.6   other  0.2
+  own third                        kicking  0.0   other  0.0
+  middle third                     kicking  2.6   other  1.1
+  attacking third                  kicking  7.2   other  8.8
+  kicking side's deepest outfield man, m from own goal line    61.4
+  other side's highest outfield man, m from that goal line     72.6
+  other side's deepest outfield man, m from that goal line     88.9
+  teammates 8-30 m from the ball 6.3, of them free (no opponent within 4 m) 2.9
+  ball 3 s on: own third 0%, middle 12%, final third 88%, in the box 38%
+  kicking side, mean spot by role (x from centre, z; n): GK -17,-3, RB +15,-8, LB +19,+10, LCB +23,+5, RCB +24,-1, LDM +26,-4, RDM +26,-2, AM +27,-7, RW +29,-7, LW +30,-1, LST +31,+5, RST +32,+0, ST +35,+2
+  other side, mean spot by role (x from centre, z; n): ST +22,-2, AM +26,-6, RW +28,-0, LW +29,-8, RST +30,-1, LST +30,-2, RDM +32,+1, LDM +33,-1, RB +33,+5, LB +35,-3, LCB +35,+2, RCB +36,+4, GK +48,-0
+
+== free kick, 40-60 m: 38
+  in the box they attack           kicking  0.2   other  0.3
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  1.7   other  2.9
+  in the kicking side's own box    kicking  0.0   other  0.0
+  own half                         kicking  1.5   other  0.5
+  own third                        kicking  0.0   other  0.0
+  middle third                     kicking  5.3   other  3.2
+  attacking third                  kicking  4.7   other  6.7
+  kicking side's deepest outfield man, m from own goal line    50.9
+  other side's highest outfield man, m from that goal line     60.0
+  other side's deepest outfield man, m from that goal line     81.9
+  teammates 8-30 m from the ball 5.0, of them free (no opponent within 4 m) 3.4
+  ball 3 s on: own third 3%, middle 50%, final third 47%, in the box 13%
+  kicking side, mean spot by role (x from centre, z; n): GK -24,-4, LCB +5,+4, RCB +5,-9, RB +11,-25, LB +12,+15, RDM +13,-11, LDM +15,-3, AM +20,-7, RW +21,-19, LW +21,+10, RST +25,-4, ST +27,-1, LST +28,-6
+  other side, mean spot by role (x from centre, z; n): ST +9,-5, AM +16,-5, LST +17,-4, LW +17,-17, RST +17,-7, RW +18,+7, RDM +20,-3, LDM +20,-9, RB +25,+6, LB +25,-17, DM +28,-5, LCB +28,-6, RCB +29,+0, GK +45,-1
+
+== free kick, over 60 m (own half): 62
+  in the box they attack           kicking  0.0   other  0.0
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  0.1   other  0.1
+  in the kicking side's own box    kicking  0.2   other  0.0
+  own half                         kicking  5.4   other  3.7
+  own third                        kicking  1.9   other  0.8
+  middle third                     kicking  7.4   other  7.8
+  attacking third                  kicking  0.7   other  1.3
+  kicking side's deepest outfield man, m from own goal line    31.5
+  other side's highest outfield man, m from that goal line     38.1
+  other side's deepest outfield man, m from that goal line     67.6
+  teammates 8-30 m from the ball 3.9, of them free (no opponent within 4 m) 2.7
+  ball 3 s on: own third 44%, middle 45%, final third 11%, in the box 0%
+  kicking side, mean spot by role (x from centre, z; n): GK -36,-9, LCB -18,+3, RCB -18,-18, RB -8,-26, RDM -7,-13, LB -6,+14, LDM -5,-3, AM +3,-7, RW +7,-22, LW +8,+9, LST +11,-2, RST +12,-7, ST +12,-9
+  other side, mean spot by role (x from centre, z; n): RST -13,-10, ST -12,-9, LST -10,-7, AM -8,-9, LW -3,-20, RW -1,+8, LDM +4,-13, RDM +6,-4, LB +10,-20, RB +11,+8, RCB +14,-1, LCB +14,-12, GK +36,-3
+
+== goal kick, played short: 58
+  in the box they attack           kicking  0.0   other  0.0
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  0.0   other  0.0
+  in the kicking side's own box    kicking  1.7   other  0.3
+  own half                         kicking  7.6   other  6.1
+  own third                        kicking  4.7   other  3.3
+  middle third                     kicking  5.3   other  6.6
+  attacking third                  kicking  0.0   other  0.0
+  kicking side's deepest outfield man, m from own goal line    11.2
+  other side's highest outfield man, m from that goal line     21.6
+  other side's deepest outfield man, m from that goal line     59.5
+  teammates 8-30 m from the ball 2.6, of them free (no opponent within 4 m) 2.3
+  ball 3 s on: own third 100%, middle 0%, final third 0%, in the box 0%
+  kicking side, mean spot by role (x from centre, z; n): GK -49,-1, LCB -40,+11, RCB -39,-14, CB -36,-4, LB -28,+27, RB -27,-26, LDM -21,+5, RDM -20,-8, AM -5,+0, LW -4,+19, RW -2,-19, RST +3,+2, LST +3,-5, ST +6,-0
+  other side, mean spot by role (x from centre, z; n): RST -30,+3, LST -30,-4, ST -28,-1, AM -25,-2, RW -18,+14, LW -17,-14, LDM -8,-8, RDM -8,+4, LB +1,-14, RB +2,+13, LCB +4,-8, CB +5,+1, RCB +6,+5, GK +31,-1
+
+== goal kick, played long: 38
+  in the box they attack           kicking  0.0   other  0.0
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  0.0   other  0.0
+  in the kicking side's own box    kicking  0.6   other  0.3
+  own half                         kicking  6.4   other  4.7
+  own third                        kicking  2.1   other  1.4
+  middle third                     kicking  7.7   other  8.4
+  attacking third                  kicking  0.0   other  0.1
+  kicking side's deepest outfield man, m from own goal line    29.4
+  other side's highest outfield man, m from that goal line     32.5
+  other side's deepest outfield man, m from that goal line     63.1
+  teammates 8-30 m from the ball 3.0, of them free (no opponent within 4 m) 1.8
+  ball 3 s on: own third 0%, middle 100%, final third 0%, in the box 0%
+  kicking side, mean spot by role (x from centre, z; n): GK -49,-3, RCB -22,-12, LCB -20,-1, RB -14,-19, LB -14,+8, RDM -12,-9, LDM -12,+1, DM -5,-12, AM +1,-7, LW +1,+4, RW +2,-22, ST +6,-8, RST +9,-8, LST +10,-19
+  other side, mean spot by role (x from centre, z; n): ST -16,-8, LW -11,-18, AM -9,-7, RW -8,+5, RDM -2,-5, LDM -2,-10, LB +4,-19, RB +7,+6, LCB +8,-14, RCB +9,-4, GK +32,-4
+
+== throw-in, own third: 59
+  in the box they attack           kicking  0.0   other  0.0
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  0.0   other  0.0
+  in the kicking side's own box    kicking  0.4   other  0.1
+  own half                         kicking  8.8   other  7.7
+  own third                        kicking  5.4   other  3.4
+  middle third                     kicking  4.4   other  6.6
+  attacking third                  kicking  0.0   other  0.0
+  kicking side's deepest outfield man, m from own goal line    17.0
+  other side's highest outfield man, m from that goal line     21.6
+  other side's deepest outfield man, m from that goal line     56.4
+  teammates 8-30 m from the ball 5.2, of them free (no opponent within 4 m) 2.5
+  ball 3 s on: own third 56%, middle 44%, final third 0%, in the box 0%
+  kicking side, mean spot by role (x from centre, z; n): GK -47,-8, RCB -34,-26, CB -31,-18, LCB -31,-10, LB -25,+2, RB -24,-31, DM -24,-19, RDM -21,-26, LDM -21,-12, RWB -14,-19, AM -13,-16, RW -12,-29, LW -8,-0, RST -3,-20, ST -2,-22, LST -2,-18
+  other side, mean spot by role (x from centre, z; n): ST -29,-21, RST -28,-20, LST -27,-22, LW -22,-29, AM -20,-21, RW -16,-4, LDM -13,-23, RDM -12,-16, DM -10,-21, LB -8,-30, RB -2,-4, CB -2,-20, LCB +0,-25, RCB +3,-12, GK +29,-7
+
+== throw-in, middle third: 104
+  in the box they attack           kicking  0.1   other  0.2
+    six-yard box                   kicking  0.0   other  0.0
+    box edge to 25 m out           kicking  0.3   other  0.7
+  in the kicking side's own box    kicking  0.0   other  0.0
+  own half                         kicking  4.0   other  2.4
+  own third                        kicking  1.0   other  0.3
+  middle third                     kicking  7.0   other  6.4
+  attacking third                  kicking  1.9   other  3.2
+  kicking side's deepest outfield man, m from own goal line    38.5
+  other side's highest outfield man, m from that goal line     44.2
+  other side's deepest outfield man, m from that goal line     74.8
+  teammates 8-30 m from the ball 5.8, of them free (no opponent within 4 m) 3.0
+  ball 3 s on: own third 10%, middle 66%, final third 24%, in the box 1%
+  kicking side, mean spot by role (x from centre, z; n): GK -34,-9, LCB -12,-9, RCB -11,-26, LB -1,+5, RB +2,-29, RDM +2,-25, LDM +2,-16, AM +11,-19, RW +13,-27, LW +13,-0, ST +15,-22, LST +18,-11, RST +21,-16
+  other side, mean spot by role (x from centre, z; n): ST -7,-20, LST -4,-21, RST -4,-18, AM +1,-22, LW +5,-29, RW +6,-4, RDM +10,-16, LDM +11,-22, LB +16,-27, RB +18,-1, LCB +21,-22, RCB +21,-12, GK +41,-5
+
+== throw-in, final third: 91
+  in the box they attack           kicking  2.1   other  3.9
+    six-yard box                   kicking  0.1   other  0.1
+    box edge to 25 m out           kicking  1.4   other  1.6
+  in the kicking side's own box    kicking  0.0   other  0.0
+  own half                         kicking  0.4   other  0.1
+  own third                        kicking  0.0   other  0.0
+  middle third                     kicking  2.5   other  1.0
+  attacking third                  kicking  7.3   other  8.9
+  kicking side's deepest outfield man, m from own goal line    60.0
+  other side's highest outfield man, m from that goal line     67.9
+  other side's deepest outfield man, m from that goal line     94.8
+  teammates 8-30 m from the ball 4.9, of them free (no opponent within 4 m) 2.1
+  ball 3 s on: own third 0%, middle 16%, final third 84%, in the box 21%
+  kicking side, mean spot by role (x from centre, z; n): GK -19,-6, LCB +12,-9, RCB +14,-20, LB +19,+3, LDM +25,-13, RB +28,-30, RDM +30,-20, LW +33,-1, AM +33,-15, RW +36,-24, ST +38,-10, LST +39,-9, RST +40,-7
+  other side, mean spot by role (x from centre, z; n): ST +17,-19, RST +25,-14, LST +25,-11, AM +28,-15, RW +30,-1, LW +33,-25, RDM +34,-12, LDM +36,-18, RB +38,-0, LB +38,-20, RCB +40,-7, LCB +41,-14, GK +49,-3
+
+== Open play, one sample a second, by the ball's third (from the side on the ball)
+   length = deepest to highest outfield man; width = widest pair; 'last line' = deepest
+   outfield man from own goal line; 'highest' = the most advanced, from own goal line.
+   ball wide = more than 14 m from the middle (outside the box's width)
+   Spots are in the frame of the side on the ball, mirrored so the ball is on
+   z <= 0: an R role of the side on the ball, an L role of the other, is on the
+   ball's side.
+  own third, ball central (3637 s): on the ball length 38 width 47 last line 19 highest 57 | out of it length 36 width 38 last line 46 highest 82
+     on the ball, mean spot by role: GK -42,-3, CB -31,-3, RCB -30,-13, LCB -30,+8, RB -20,-21, LB -19,+17, LDM -18,+2, RDM -17,-8, AM -7,-3, LW -6,+14, RW -5,-18, RST +1,-2, LST +2,-3, ST +2,-2
+     out of it, mean spot by role: ST -26,-2, LST -25,-5, RST -25,-0, AM -20,-3, LW -17,-15, RW -15,+11, LDM -10,-8, RDM -9,+2, DM -5,-3, LB -2,-17, RB -1,+11, CB +2,-2, LCB +3,-9, RCB +3,+4, GK +32,-1
+  own third, ball wide (2715 s): on the ball length 38 width 46 last line 17 highest 55 | out of it length 37 width 39 last line 48 highest 84
+     on the ball, mean spot by role: GK -45,-5, RCB -33,-18, CB -32,-9, LCB -32,+2, RB -24,-25, DM -23,-10, LB -23,+12, RDM -21,-15, LDM -20,-4, AM -10,-9, RW -10,-23, LW -8,+10, LST -3,-7, RST -2,-7, ST -0,-9
+     out of it, mean spot by role: ST -28,-9, LST -28,-11, RST -27,-6, AM -22,-10, LW -21,-21, RW -18,+6, LDM -13,-15, RDM -11,-6, LB -8,-23, DM -7,-11, RB -2,+8, CB -0,-8, LCB +1,-15, RCB +2,-2, GK +31,-3
+  middle third, ball central (2916 s): on the ball length 33 width 47 last line 37 highest 70 | out of it length 30 width 36 last line 33 highest 63
+     on the ball, mean spot by role: GK -34,-1, LCB -12,+6, RCB -12,-11, LB -2,+18, RB -1,-22, LDM -0,+0, RDM +0,-8, AM +8,-3, LW +10,+11, RW +10,-17, ST +14,-3, LST +16,-3, RST +16,-3
+     out of it, mean spot by role: LST -8,-4, RST -8,-0, ST -7,-3, AM -1,-4, LW +2,-16, RW +3,+11, LDM +7,-8, RDM +8,+0, DM +8,-4, LB +13,-16, RB +14,+10, LCB +17,-9, RCB +18,+2, GK +40,-1
+  middle third, ball wide (5071 s): on the ball length 34 width 48 last line 36 highest 70 | out of it length 31 width 38 last line 33 highest 64
+     on the ball, mean spot by role: GK -35,-4, CB -15,-9, LCB -14,+2, RCB -13,-18, DM -4,-12, LB -3,+14, RB -2,-26, RDM -1,-15, LDM -1,-6, AM +8,-10, RW +9,-23, LW +10,+8, ST +15,-9, LST +15,-8, RST +15,-9
+     out of it, mean spot by role: ST -9,-10, LST -8,-11, RST -7,-8, AM -1,-11, LW +0,-22, RW +2,+6, LDM +6,-16, RDM +7,-7, DM +10,-12, LB +11,-23, RB +15,+6, LCB +17,-16, CB +18,-9, RCB +18,-3, GK +40,-3
+  final third, ball central (1217 s): on the ball length 36 width 38 last line 54 highest 90 | out of it length 31 width 29 last line 14 highest 45
+     on the ball, mean spot by role: GK -26,-1, LCB +9,+3, RCB +9,-8, CB +10,-3, DM +13,-3, LB +15,+11, RB +17,-16, LDM +20,+1, RDM +21,-7, LW +28,+6, RW +28,-12, AM +29,-4, RST +33,-4, LST +34,-3, ST +34,-2
+     out of it, mean spot by role: ST +10,-3, LST +15,-2, RST +16,-3, AM +20,-3, RW +22,+8, LW +24,-13, LDM +28,-6, RDM +29,-2, DM +31,-4, RB +33,+6, LB +33,-11, LCB +36,-6, RCB +36,+0, CB +36,-3, GK +48,-2
+  final third, ball wide (2683 s): on the ball length 36 width 43 last line 53 highest 88 | out of it length 31 width 34 last line 15 highest 46
+     on the ball, mean spot by role: GK -26,-3, LCB +5,-1, RCB +6,-15, CB +7,-8, LB +13,+9, LDM +19,-7, RB +19,-24, RDM +20,-14, AM +27,-10, LW +27,+4, RW +29,-22, ST +32,-7, LST +33,-6, RST +33,-8
+     out of it, mean spot by role: ST +9,-10, LST +12,-9, RST +13,-8, AM +18,-11, RW +21,+4, LW +23,-20, LDM +27,-15, RDM +27,-8, DM +30,-11, LB +31,-20, RB +32,+3, LCB +35,-13, RCB +35,-4, CB +36,-8, GK +48,-3

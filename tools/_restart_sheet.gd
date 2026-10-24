@@ -60,6 +60,9 @@ func _initialize() -> void:
 		var limit := ctx.tick_index + int(SCENARIO_SECONDS / SimConsts.DT) if scenario != "" else 1 << 30
 		_play(m, limit, drawn_kind, frames_wanted, rows, frames)
 	_report(rows)
+	if frames.is_empty():
+		quit()
+		return
 	ToolBoard.view_center = Vector2.ZERO
 	ToolBoard.view_half = Vector2(52.5, 34.0)
 	ToolBoard.px = 8.0
@@ -138,6 +141,34 @@ func _struck(ctx: SimContext, pending: Dictionary, taker: SimPlayer, touch: int)
 		if ctx.pitch.orient(p.team, p.pos).x < 0.0:
 			counts[2 if mine else 3] += 1
 	row["counts"] = counts
+	# The lines, from the kicking side's goal line: its deepest outfield man,
+	# and the other side's highest and deepest. Teammates 8-30 m from the
+	# ball, and those of them with no opponent within 4 m.
+	var hl := ctx.pitch.half_length
+	var ours_lo := INF
+	var theirs_lo := INF
+	var theirs_hi := -INF
+	var ball := ctx.pitch.orient(team, ctx.ball.pos)
+	var options := 0
+	var free := 0
+	for p in ctx.players:
+		if not p.on_pitch or p.is_keeper:
+			continue
+		var q := ctx.pitch.orient(team, p.pos)
+		if p.team == team:
+			ours_lo = minf(ours_lo, q.x + hl)
+			var d := Vector2(q.x - ball.x, q.z - ball.z).length()
+			if p != taker and d >= 8.0 and d <= 30.0:
+				options += 1
+				var open := true
+				for o in ctx.players:
+					if o.on_pitch and o.team == them and o.pos.distance_to(p.pos) < 4.0:
+						open = false
+				free += 1 if open else 0
+		else:
+			theirs_lo = minf(theirs_lo, q.x + hl)
+			theirs_hi = maxf(theirs_hi, q.x + hl)
+	row["lines"] = [ours_lo, theirs_lo, theirs_hi, options, free]
 	return row
 
 
@@ -153,7 +184,10 @@ func _report(rows: Array[Dictionary]) -> void:
 		var next := 0
 		var later := 0
 		var touches := {}
+		var ln := [0.0, 0.0, 0.0, 0.0, 0.0]
 		for r in of_kind:
+			for i in 5:
+				ln[i] += float(r["lines"][i])
 			for i in 4:
 				c[i] += float(r["counts"][i])
 			next += 1 if bool(r.get("next", false)) else 0
@@ -163,3 +197,5 @@ func _report(rows: Array[Dictionary]) -> void:
 		print("%s, %d: in the box ours %.1f theirs %.1f, back in their own half ours %.1f theirs %.1f; next touch ours %.0f%%, ours %.0f s on %.0f%%; struck as %s" % [
 			SimSetPiece.kind_name(kind), of_kind.size(), c[0] / n, c[1] / n, c[2] / n, c[3] / n,
 			100.0 * next / n, LATER, 100.0 * later / n, touches])
+		print("    from the kicking side's goal line: its deepest outfield man %.1f m, the other side's highest %.1f m and deepest %.1f m; teammates 8-30 m from the ball %.1f, free %.1f" % [
+			ln[0] / n, ln[1] / n, ln[2] / n, ln[3] / n, ln[4] / n])

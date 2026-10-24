@@ -40,6 +40,11 @@ matters.
   men coming for them (`SimSetPiece`'s switches). `tools/_restart_sheet.gd`
   reads and draws each restart at the strike. Free kicks within 42 m and
   throw-ins are as before.
+- **Reference shapes**: how real sides stand at restarts and in open play,
+  from open tracking data, beside the engine's numbers
+  (`docs/REFERENCE_SHAPES.md`; `tools/_shape_sheet.gd` measures the engine).
+  Both sides in the engine stand 8-18 m longer and defend 8-15 m wider than
+  real ones.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh

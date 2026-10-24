@@ -1,0 +1,104 @@
+# Reference shapes
+
+How real sides stand, from open positional data, set beside the engine. A
+reference for the eye and for shape work, not a target to tune to: the format
+is its own game (`docs/THE_FORMAT.md`), but the pitch is the same 105 x 68 and
+the sides are eleven, so where men stand carries over.
+
+## Sources
+
+- **DFL** (Bassek et al. 2025, *Scientific Data*, CC BY 4.0): 7 Bundesliga and
+  2. Bundesliga matches of 2022/23, every player tracked at 25 Hz.
+  [figshare](https://figshare.com/articles/dataset/An_integrated_dataset_of_spatiotemporal_and_event_data_in_elite_soccer/28196177),
+  2.6 GB. Whole shapes, but few restarts (51 corners, 96 goal kicks).
+- **StatsBomb open data, 360 frames** (credit StatsBomb if published):
+  Euro 2024 and Bundesliga 2023/24, 85 matches, about 7,000 restarts. Every
+  player the broadcast camera sees at the event. Good for what happens near
+  the ball (box counts, where the kick goes); blind to the far half.
+  [github](https://github.com/statsbomb/open-data).
+
+Full numbers: `docs/reference/dfl_summary.txt` and
+`docs/reference/statsbomb_summary.txt`. Pictures: `docs/reference/`. The
+first panel of each `dfl_*_examples.png` is every role's mean spot, the rest
+single moments. Blue is the kicking side (or the side on the ball), red the
+other, keepers black, the ball yellow. The kicking side attacks right.
+
+## Restarts at the strike
+
+Metres from the kicking side's goal line. "Real" is DFL (all 22) unless
+marked SB (StatsBomb). "Sim" is `tools/_restart_sheet.gd` on its scenarios
+(`corner-left`, `goal-kick`, `fk-deep`, 16 trials each), as built when this
+was written.
+
+| | Real | Sim |
+|---|---|---|
+| **Corner**: in the box, kicking / other | 5.0 / 9.1 (SB 5.7 / 9.4) | 5.0 / 8.0 |
+| six-yard box | 1.2 / 3.2 (SB 1.8 / 4.4) | |
+| kicking side's deepest man | 72 (no one in own half in 51 of 51) | 54 (halfway) |
+| other side's highest man | 87, i.e. 18 m from its goal; nobody further than 30 m out in 49 of 51 | 53 (one left on halfway) |
+| the kick (SB) | 15% short, 77% end in the box, 46% completed | |
+| **Goal kick played short** (57% of them, SB) | | |
+| kicking side's deepest man | 11 | 10 |
+| other side's highest (the press) | 22 (5 m outside the box) | 29 |
+| other side's deepest (its back line) | 60 (7 m into its own half) | 81 (25 m from its goal) |
+| teammates 8-30 m from ball, free | 2.6, 2.3 | 3.0, 2.9 |
+| **Goal kick played long** (43%, SB; median 59 m, 41% won) | | |
+| kicking side's deepest | 29 | |
+| other side's highest | 33 | |
+| **Free kick in own half** | | |
+| kicking side's deepest | 32 | 25 |
+| other side's highest / deepest | 38 / 68 | 28 / 79 |
+| teammates 8-30 m, free | 3.9, 2.7 | 4.0, 4.0 |
+| the kick (SB) | 31% short; 41% end in own third, 41% middle | |
+| **Free kick 40-60 m from goal** (SB) | 44% short, 75% along the ground, 84% completed, 16% into the box | |
+| **Free kick 25-40 m** (SB) | 80% into the box, 13% shot direct | |
+| **Throw-in** | median 14-16 m (SB), 83-91% completed; 5-6 teammates 8-30 m away, 2-3 free | |
+
+Where the men stand at a short goal kick (DFL means, metres from the goal line
+and from the middle): keeper at the six; centre-backs 12-13 out, 11-14 wide,
+inside the box at its corners; full-backs 24-25 out, 26-27 wide, near the
+touchline; the two holding midfielders 31-32 out; wingers and strikers near
+halfway. The other side's strikers 22-24 out, its wingers 35 out and 14
+wide, its back four 54-58 out.
+
+## Open play
+
+Every second with the ball in play, by the ball's third (from the side on
+the ball) and whether it is wide (over 14 m from the middle). Length is
+deepest to highest outfield man, width the widest pair, last line the deepest
+outfield man and high the most advanced, both from the side's own goal line.
+Real is DFL; sim is `tools/_shape_sheet.gd`, four seeds of 10 minutes,
+pooled.
+
+| ball | on the ball: len / wid / last / high | | out of it: len / wid / last / high | |
+|---|---|---|---|---|
+| | real | sim | real | sim |
+| own third, central | 38 / 47 / 19 / 57 | 47 / 52 / 23 / 70 | 36 / 38 / 46 / 82 | 46 / 45 / 30 / 77 |
+| own third, wide | 38 / 46 / 17 / 55 | 47 / 47 / 16 / 63 | 37 / 39 / 48 / 84 | 50 / 48 / 36 / 86 |
+| middle, central | 33 / 47 / 37 / 70 | 40 / 51 / 25 / 66 | 30 / 36 / 33 / 63 | 38 / 46 / 25 / 63 |
+| middle, wide | 34 / 48 / 36 / 70 | 45 / 49 / 26 / 71 | 31 / 38 / 33 / 64 | 41 / 46 / 28 / 68 |
+| final third, central | 36 / 38 / 54 / 90 | 50 / 46 / 36 / 86 | 31 / 29 / 14 / 45 | 43 / 44 / 18 / 61 |
+| final third, wide | 36 / 43 / 53 / 88 | 54 / 50 / 33 / 87 | 31 / 34 / 15 / 46 | 46 / 47 / 16 / 62 |
+
+Read across: real sides stay 30-38 m long whichever side has the ball, and
+defend 29-39 m wide. In the engine both sides are 8-18 m longer and defend
+8-15 m wider. The side on the ball leaves its back line behind (last line 33-36
+against 53-54 when the ball is in the final third). The side out of it keeps
+its forwards up (high 61-62 against 45-46) and does not narrow. Against a
+build-up in its own third, the pressing side's back line sits 10-18 m deeper
+than a real one.
+
+## Running it again
+
+    # Engine side (seconds each)
+    godot --headless --script res://tools/_shape_sheet.gd -- --seed 1 --minutes 10
+    godot --headless --script res://tools/_restart_sheet.gd -- --scenario goal-kick --trials 16
+
+    # Real side: download the data, then
+    python3 tools/reference/restart_shapes.py STATSBOMB_DIR OUT_DIR
+    python3 tools/reference/dfl_parse.py DFL_DIR CACHE_DIR
+    python3 tools/reference/dfl_shapes.py CACHE_DIR OUT_DIR
+
+StatsBomb files are `data/events/ID.json` and `data/three-sixty/ID.json`,
+saved as `ev_ID.json` and `360_ID.json` in one directory. DFL files go in one
+directory as downloaded. Python 3, no packages.
