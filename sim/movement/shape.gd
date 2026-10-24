@@ -105,6 +105,8 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 		var b := block_station(ctx, team, home, ball_c, tactics)
 		x = lerpf(x, b.x, 1.0 - phase)
 		z = lerpf(z, b.z, 1.0 - phase)
+	if possession_depth and not p.is_keeper and phase > 0.0:
+		x = lerpf(x, possession_x(ctx, team, home, ball_c), phase)
 
 	# Defensive line height. Only the back line and the pivot are anchored to
 	# it; the front line hangs off the shape ahead of them.
@@ -182,6 +184,29 @@ static func block_station(ctx: SimContext, team: SimTeam, home: Vector3, ball_c:
 	var mid := ctx.pitch.scale_point(Vector3(team.formation.mean_depth(), 0.0, 0.0)).x
 	return Vector3(mid + (home.x - mid) * BLOCK_DEPTH + BLOCK_PULL_X * ball_c.x, 0.0,
 		home.z * tactics.width_scale() * BLOCK_WIDTH + ball_c.z * BLOCK_PULL_Z)
+
+
+## In possession the side's depth is fitted the same way (`docs/REFERENCE_SHAPES.md`).
+## As built it was 40-54 m from its last man to its first against a real side's
+## 33-38, its back line left behind: 25 m from its own goal with the ball in
+## the middle third against 37, and 33-36 with the ball in the final third
+## against 53-54. Fitted on the DFL matches, each role in possession slides
+## 0.5-0.6 m for a metre of ball and the striker stands about 27 m ahead of
+## the centre-halves. Depth only: the width in possession is the owner's
+## (`BUILD_UP_WIDTH`, `BALL_PULL_Z_BUILD`). Off, the engine before it.
+static var possession_depth := false
+## The formation's depth about its own middle, the middle's place ahead of
+## the formation's with the ball on halfway, and the slide for a metre of
+## ball. The plan's tempo, the line and the score still move it after.
+const POSS_DEPTH := 0.80
+const POSS_AHEAD := 13.0
+const POSS_PULL_X := 0.58
+
+
+## A man's depth in his side's possession shape, canonical frame.
+static func possession_x(ctx: SimContext, team: SimTeam, home: Vector3, ball_c: Vector3) -> float:
+	var mid := ctx.pitch.scale_point(Vector3(team.formation.mean_depth(), 0.0, 0.0)).x
+	return mid + POSS_AHEAD + (home.x - mid) * POSS_DEPTH + POSS_PULL_X * ball_c.x
 
 
 ## How deep the ball has to be for the whole of it, as a fraction of the half

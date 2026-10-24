@@ -109,6 +109,29 @@ goal (real 60, as built 81). In `branch` (258 pairs), the side on the ball
 gained 2.5 m less in 6 s (t -2.1). Nothing else moved by two standard
 errors.
 
+### In possession (`SimShape.possession_depth`, off)
+
+The side on the ball, depth only (`SimShape.possession_x`): the formation's
+depth at 0.8 about its middle, the middle 13 m ahead of the formation's with
+the ball on halfway, sliding 0.58 m for a metre of ball. Width is the
+owner's and untouched. Four seeds of 10 minutes, the block on in both,
+positions, on the ball:
+
+| ball | real | without | with |
+|---|---|---|---|
+| own third, central | 38 / 47 / 19 / 57 | 39 / 45 / 16 / 55 | 34 / 42 / 14 / 48 |
+| middle, central | 33 / 47 / 37 / 70 | 31 / 40 / 32 / 64 | 28 / 39 / 36 / 64 |
+| middle, wide | 34 / 48 / 36 / 70 | 37 / 45 / 29 / 66 | 31 / 42 / 38 / 69 |
+| final third, central | 36 / 38 / 54 / 90 | 46 / 45 / 40 / 86 | 32 / 39 / 54 / 87 |
+| final third, wide | 36 / 43 / 53 / 88 | 40 / 42 / 40 / 80 | 30 / 37 / 59 / 89 |
+
+Where the shape sends them is closer than where they are: with the ball in
+the middle third the stations' last line and highest man are 40 and 74,
+targets 39 and 77, positions 36 and 64. The forwards trail their stations.
+In `branch` (292 pairs) the side on the ball made 0.2 fewer passes in 6 s
+(t -2.5) and conceded more in them (+0.027 goals, t 2.6); its own chances
+and goals rose without reaching two standard errors.
+
 ## Running it again
 
     # Engine side (seconds each)
