@@ -571,12 +571,24 @@ makes the football worse to the eye is reverted, whatever its numbers.
    and 1.0, 600 trials a setting on the same seeds) do not decide our
    goals: 11.7-13.3% a trial at every setting, inside the noise (about 1.3
    points). `tackling` takes the ball -- lost 36.9% -> 45.8%, passes cut
-   out 118 -> 142, balls taken off the man 78 -> 89 -- and fouls less
-   (free kicks to us 53 -> 28); what it takes comes out of shots (232 ->
-   214), and the shots left score as priced. `aggression` (his challenge
-   rate 0.5x -> 1.6x) wins nothing by it: lost 39.7% and 39.5%, taken off
-   the man 84 and 86, free kicks to us 29 -> 80, penalties 2 -> 6.
-   `work_rate` moves nothing. `positioning`, in a defender's acts, scales
+   out 118 -> 142, balls lost off a carry or a touch of ours 78 -> 89 --
+   and fouls less (free kicks to us 53 -> 28); what it takes comes out of
+   shots (232 -> 214), and the shots left score as priced. `aggression`
+   (his challenge rate 0.5x -> 1.6x) wins a few balls and gives away many
+   fouls. Lost 39.7% and 39.5%. His challenges on a man of ours before a
+   shot (the drill's challenge tally): 115 -> 198, won 12% -> 16% of them,
+   most from behind or the side where a challenge wins 0.32-0.6 of its
+   weight; a challenge won on the man leaves the ball loose, and it went
+   to them 4 -> 13 times, back to us 10 -> 18. Every challenge lost rolls
+   for a foul, and fouls went 23 -> 73 (penalties 2 -> 6); 44 of the 73
+   are the professional foul in `1v1-chased` (`SimDuel._cynical`, which
+   aggression scales), the rest 8 -> 29. So at 1.0 about one challenge in
+   fifteen gives them the ball and one in three gives us a free kick (at
+   0.3 one in thirty and one in five). The
+   drill stops at the free kick, so what the free kick and a card are
+   worth is not read here. Most balls lost off a carry are not challenges
+   at all (84 lost, 4-13 by a challenge): a contest at a loose ball, which
+   tackling decides. `work_rate` moves nothing. `positioning`, in a defender's acts, scales
    his shot block alone, and blocks end 2% of trials; in the pass price it
    is a head start of up to 0.08 s on every lane (`LANE_POSITION`, step 4)
    that no act of his gives him. At 1.0 passes near him are priced riskier,
@@ -598,7 +610,9 @@ makes the football worse to the eye is reverted, whatever its numbers.
 1. Step 6: which knobs may carry the format. The match length is fixed.
    `docs/THE_FORMAT.md` argues for knobs on how many chances a match holds,
    not on how a chance behaves (the strike, the keeper), where skill shows.
-2. Defenders' attributes decide no goals (step 5). Whether a defender's
+2. Defenders' attributes decide no goals (step 5). A defender's
    positioning becomes an act -- a read of the pass he really gets a head
-   start from -- or leaves the pass price; and whether aggression should
-   win balls rather than only give away fouls.
+   start from -- and the price reads that (agreed, not built). Aggression
+   doubles his challenges, which at 1.0 win a ball for them one time in
+   fifteen and give us a free kick one time in three: whether that is the
+   trade it should be.

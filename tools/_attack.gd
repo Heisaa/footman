@@ -52,6 +52,11 @@ var _lc := []
 ## Carries priced on their shot: [the shot priced, the best shot once it lands, the carry's success].
 var _cs := []
 var _list := false
+## Over a row: challenges of theirs on a man of ours before any shot, by where
+## they came from (`front`, `side`, `behind` of his heading): won and the next
+## touch theirs, won and the next touch ours, won and nobody touched it again,
+## lost, lost with a foul.
+var _duels := {}
 ## `--balls`: the band of through-ball prices to print one by one; empty, none.
 var _balls := PackedFloat32Array()
 ## `--balls`: each opponent's priced race for the through ball being wound up,
@@ -276,6 +281,7 @@ func _row(name: String, trials: int) -> Dictionary:
 	_run_ticks = 0
 	_ticks = 0
 	var lost_by := {}
+	_duels.clear()
 	for t in trials:
 		var r := _trial(name, t)
 		ends[r["end"]] += 1
@@ -332,6 +338,13 @@ func _row(name: String, trials: int) -> Dictionary:
 		var keys := lost_by.keys()
 		keys.sort_custom(func(x, y): return lost_by[x] > lost_by[y])
 		print("  %-14s   no shot: %s" % ["", ", ".join(keys.map(func(k): return "%s %d" % [k, lost_by[k]]))])
+	for at in ["front", "side", "behind"]:
+		if _duels.has(at):
+			var d: Dictionary = _duels[at]
+			print("  %-14s   their challenges from %s: won %d (ball to them %d, back to us %d, nobody %d), lost %d, fouls %d" % ["",
+				at, d["them"] + d["us"] + d["loose"], d["them"], d["us"], d["loose"], d["lost"], d["foul"]])
+	if _duels.has("other fouls"):
+		print("  %-14s   their fouls outside a challenge: %d" % ["", _duels["other fouls"]])
 	if not _cs.is_empty():
 		var a := 0.0
 		var b := 0.0
@@ -416,6 +429,9 @@ func _trial(name: String, t: int) -> Dictionary:
 	var said_pass := {}
 	var flying: Array = []
 	var ours_kind := -1
+	var duel_at := ""
+	var duel_tick := -1
+	var duel_open := false
 	var limit := int(maxf(sc.seconds, 8.0) / SimConsts.DT)
 	var frames := []
 	while ctx.tick_index - start < limit:
@@ -506,6 +522,32 @@ func _trial(name: String, t: int) -> Dictionary:
 			if t == _trace and kind == SimTelemetry.Ev.TOUCH:
 				print("    t%.2f #%d %s %s" % [(ctx.tick_index - start) * SimConsts.DT, int(e["p"]),
 					"ours" if ctx.players[int(e["p"])].team == team else "THEIRS", SimTelemetry.touch_name(int(e.get("kind", -1)))])
+			if kind == SimTelemetry.Ev.DUEL and bool(e["challenge"]) and shot_tick < 0 and done == "":
+				var won := bool(e["challenger_won"])
+				var chal: int = int(e["winner"]) if won else int(e["loser"])
+				var him: int = int(e["loser"]) if won else int(e["winner"])
+				if chal >= 0 and him >= 0 and ctx.players[chal].team != team:
+					var to := SimConsts.horizontal(ctx.players[chal].pos - ctx.players[him].pos).normalized()
+					var front := 0.5 * (to.dot(ctx.players[him].heading_dir()) + 1.0)
+					duel_tick = ctx.tick_index
+					duel_at = "front" if front > 0.67 else ("behind" if front < 0.33 else "side")
+					var acc: Dictionary = _duels.get(duel_at, {"them": 0, "us": 0, "loose": 0, "lost": 0, "foul": 0})
+					if won:
+						duel_open = true
+					else:
+						acc["lost"] += 1
+					_duels[duel_at] = acc
+			elif kind == SimTelemetry.Ev.FOUL and int(e["team"]) != team and shot_tick < 0:
+				# The foul roll of the contest just resolved, or one of
+				# another act (a take-on's).
+				if duel_tick == ctx.tick_index and not duel_open:
+					_duels[duel_at]["foul"] += 1
+					_duels[duel_at]["lost"] -= 1
+				else:
+					_duels["other fouls"] = int(_duels.get("other fouls", 0)) + 1
+			elif kind == SimTelemetry.Ev.TOUCH and duel_open:
+				_duels[duel_at]["them" if ctx.players[int(e["p"])].team != team else "us"] += 1
+				duel_open = false
 			match kind:
 				SimTelemetry.Ev.WINDUP:
 					var wp := ctx.players[int(e["p"])]
@@ -623,6 +665,8 @@ func _trial(name: String, t: int) -> Dictionary:
 			res["end"] = done
 			break
 	SimDebug.enabled = false
+	if duel_open:
+		_duels[duel_at]["loose"] += 1
 	for i in _why.size():
 		_why[i] += int(ctx.tallies.off_ball.behind_why[i])
 	for i in _gates.size():
