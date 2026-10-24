@@ -164,8 +164,9 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 ## Fitted on those matches, each role out of possession slides 0.52-0.64 m
 ## for a metre of ball, the striker stands about 25 m ahead of the centre-halves,
 ## and a full-back or winger stands half his formation width off the middle,
-## pulled to the ball by about 0.4. Off, the engine before it.
-static var block := false
+## pulled to the ball by about 0.4. On since 2026-10-24; false is the engine
+## before it.
+static var block := true
 ## The formation's depth about its own middle, and its width, as the block
 ## stands them.
 const BLOCK_DEPTH := 0.5

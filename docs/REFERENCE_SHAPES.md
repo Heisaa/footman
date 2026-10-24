@@ -68,7 +68,7 @@ the ball) and whether it is wide (over 14 m from the middle). Length is
 deepest to highest outfield man, width the widest pair, last line the deepest
 outfield man and high the most advanced, both from the side's own goal line.
 Real is DFL; sim is `tools/_shape_sheet.gd`, four seeds of 10 minutes,
-pooled.
+pooled, before the block below (which changes the out-of-possession side).
 
 | ball | on the ball: len / wid / last / high | | out of it: len / wid / last / high | |
 |---|---|---|---|---|
@@ -81,14 +81,14 @@ pooled.
 | final third, wide | 36 / 43 / 53 / 88 | 54 / 50 / 33 / 87 | 31 / 34 / 15 / 46 | 46 / 47 / 16 / 62 |
 
 Read across: real sides stay 30-38 m long whichever side has the ball, and
-defend 29-39 m wide. In the engine both sides are 8-18 m longer and defend
-8-15 m wider. The side on the ball leaves its back line behind (last line 33-36
+defend 29-39 m wide. Before the block, in the engine both sides were 8-18 m
+longer and defended 8-15 m wider. The side on the ball leaves its back line behind (last line 33-36
 against 53-54 when the ball is in the final third). The side out of it keeps
 its forwards up (high 61-62 against 45-46) and does not narrow. Against a
 build-up in its own third, the pressing side's back line sits 10-18 m deeper
 than a real one.
 
-### The block (`SimShape.block`, off)
+### The block (`SimShape.block`, on)
 
 Out of possession, the station is fitted on the DFL matches
 (`SimShape.block_station`): the formation's depth halved about its middle,
