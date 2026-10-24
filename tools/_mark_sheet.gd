@@ -62,6 +62,7 @@ func _initialize() -> void:
 	var station := [0, 0.0]
 	# Markers whose man another of theirs marks too, of all markers read.
 	var shared := 0
+	var far_marks := 0
 	# Near the ball: [readings, his speed cap, his speed, his man's speed].
 	var pace := [0, 0.0, 0.0, 0.0]
 	# Near the ball, the gap to his target by how long he has marked this man
@@ -119,6 +120,7 @@ func _initialize() -> void:
 				var man := ctx.players[p.marking_target]
 				var up := SimConsts.horizontal(goal - man.pos).normalized()
 				var side := SimConsts.horizontal(p.pos - man.pos).dot(up)
+				far_marks += 1 if p.dist_to(man.pos) > 25.0 else 0
 				var row := [1, gap, side, SimConsts.horizontal(p.move_target - man.pos).dot(up),
 					1 if side < 0.0 else 0, p.dist_to(man.pos)]
 				var tight := man.dist_to(ctx.ball.ground_pos()) < NEAR_BALL
@@ -203,6 +205,7 @@ func _initialize() -> void:
 			print("  near the ball, on this man %.1f-%s s: %d readings, %.1f m from his target, %.1f m from him" % [
 				lo, "%.1f" % hi if hi < INF else "", b[0], b[1] / b[0], b[2] / b[0]])
 		lo = hi
+	print("  marking a man over 25 m away: %.0f%% of readings" % [100.0 * far_marks / maxi(mark[0], 1)])
 	print("  marking a man another of theirs marks too: %.0f%% of readings" % [100.0 * shared / maxi(mark[0], 1)])
 	gaps.sort()
 	if gaps.size() > 0:

@@ -659,6 +659,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    instead of drawing it afresh each scan: the point moves at 4.1 m/s, a
    marker three seconds on his man stands 5.3 m from him, wrong side 35%
    -> 29%; scenario checks, `branch` and the attack drill within noise.
+   A marker held to a man far off (a forward 56 m from his, seed 3) is 2%
+   of readings; finding his zone's men from his station rather than his
+   last target (tried) left that at 1-2% and put markers near the ball on
+   the wrong side 39% against 29%, the men handed on as they left it.
    Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
