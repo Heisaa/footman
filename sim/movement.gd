@@ -425,7 +425,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		# from 5.4 to 3.6 m/s in the quarter-second before he reacted, and lost
 		# every race in `race` -- eight of eight, faster or not.
 		if ctx.ball.last_touch_team != p.team \
-				and SimDuel.ball_news_age(ctx, p) < p.reaction:
+				and SimDuel.ball_news_age(ctx, p) < SimDuel.reaction_now(ctx, p):
 			var going := SimConsts.horizontal_length(p.vel)
 			p.move_speed_cap = minf(p.move_speed_cap, maxf(p.max_speed() * UNSEEN_PACE, going))
 		# A shield is a body between the man and the ball. `SimExecution.play_hold` chose

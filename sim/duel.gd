@@ -166,6 +166,38 @@ static func sees_ball(p: SimPlayer, ball_pos: Vector3) -> bool:
 ## them is not, until he has reacted and reached for it.
 const AT_FEET := 0.35
 
+## Experiment switch: a defender's positioning is how soon he reads the other
+## side's pass -- up to `READ_POSITION` seconds inside his reaction at 1.0, as
+## much past it at 0.0 -- in the act (`_ready_for`, the unseen pace in
+## `SimMovement`, the chase's forecast of him) and in the lane that prices it
+## (`SimPassModel.cut_chance`, as reaction already spent). It replaces the
+## lane's own head start (`SimPassModel.LANE_POSITION`), which no act read.
+## False is the engine before it.
+static var position_read := false
+const READ_POSITION := 0.08
+
+
+## Seconds of his reaction a man saves reading the other side's ball, by his
+## positioning (`position_read`): negative for a poor reader, 0 for a keeper
+## and with the switch off.
+static func read_head(p: SimPlayer) -> float:
+	if not position_read or p.is_keeper:
+		return 0.0
+	return lerpf(-READ_POSITION, READ_POSITION, p.attrs.positioning)
+
+
+## His reaction to the ball as it is now: `read_head` inside it when the ball
+## is the other side's pass or knock -- what the lane prices -- and his own
+## reaction to anything else (a shot's block reads positioning its own way).
+static func reaction_now(ctx: SimContext, p: SimPlayer) -> float:
+	var ball := ctx.ball
+	if not position_read or ball.last_touch_team == p.team:
+		return p.reaction
+	var kind := ball.last_touch_kind
+	if not SimTelemetry.is_pass_kind(kind) and kind != SimTelemetry.Touch.DRIBBLE:
+		return p.reaction
+	return p.reaction - read_head(p)
+
 
 ## Whether he has had time to get a leg to a ball that is not at his feet.
 ##
@@ -189,7 +221,7 @@ static func _ready_for(ctx: SimContext, p: SimPlayer) -> bool:
 	var striker := ctx.players[ball.last_touch_player]
 	if striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
 		return true
-	return ball_news_age(ctx, p) >= p.reaction
+	return ball_news_age(ctx, p) >= reaction_now(ctx, p)
 
 
 ## Seconds since the ball became news to this player: the strike, if he had the

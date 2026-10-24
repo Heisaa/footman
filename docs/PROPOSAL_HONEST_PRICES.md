@@ -601,7 +601,19 @@ makes the football worse to the eye is reverted, whatever its numbers.
    his shot block alone, and blocks end 2% of trials; in the pass price it
    is a head start of up to 0.08 s on every lane (`LANE_POSITION`, step 4)
    that no act of his gives him. At 1.0 passes near him are priced riskier,
-   ours play others, and fewer are cut out (133 -> 105, one sweep). Until
+   ours play others, and fewer are cut out (133 -> 105, one sweep).
+   `SimDuel.position_read` (off) makes it an act: a defender reads the
+   other side's pass or knock up to `READ_POSITION` 0.08 s inside his
+   reaction at 1.0 and as much past it at 0.0 -- in the contact rule, his
+   unseen pace and the chase's forecast of him -- and the lane prices the
+   same seconds as reaction already spent, in place of `LANE_POSITION`.
+   Off it is bit-identical. On, it does not yet decide anything: passes
+   cut out 130 -> 115 from 0.3 to 1.0 (attack drill, 600 trials), goals
+   12.5% and 12.2%; through balls arriving 0.755 and 0.783, other balls
+   0.922 and 0.898; keep-ball (`--def-set`, 80 trials a drill) kept within
+   noise. A twelfth of a second on a reaction of 0.16-0.36 s moves few
+   balls, and most balls lost in both drills are lost on the ball, not
+   read in a lane. Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and

@@ -297,10 +297,10 @@ static func _add_lane_legs_by_reach(ctx: SimContext, team: int, rec: SimPlayer) 
 		if ctx.chase_role[pid] == SimMovement.CHASE_PRIMARY:
 			continue
 		var o := ctx.players[pid]
-		var reaction := o.reaction
+		var reaction := SimDuel.reaction_now(ctx, o)
 		var news := SimDuel.ball_news_age(ctx, o)
 		if news >= 0.0 and not is_inf(news):
-			reaction = maxf(o.reaction - news, 0.0)
+			reaction = maxf(reaction - news, 0.0)
 		var drift := reaction if SimPassModel.lane_drift else 0.0
 		var at := o.pos + SimConsts.horizontal(o.vel) * drift
 		var read := SimTrajectory.bend_read(o)
@@ -483,10 +483,10 @@ static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 	var traj := ctx.trajectory_now()
 	var read := SimTrajectory.bend_read(p)
 	var passing := a_pass_in_flight(ctx)
-	var reaction := p.reaction
+	var reaction := SimDuel.reaction_now(ctx, p)
 	var news := SimDuel.ball_news_age(ctx, p)
 	if news >= 0.0 and not is_inf(news):
-		reaction = maxf(p.reaction - news, 0.0)
+		reaction = maxf(reaction - news, 0.0)
 	for i in INTERCEPT_SAMPLES:
 		if i >= traj.count:
 			break
