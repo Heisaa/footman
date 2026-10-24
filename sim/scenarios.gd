@@ -84,6 +84,7 @@ static func all() -> Array[SimScenario]:
 		corner_left(),
 		free_kick_shot(),
 		free_kick_wide(),
+		free_kick_deep(),
 		penalty(),
 		throw_final_third(),
 		goal_kick(),
@@ -1307,6 +1308,18 @@ static func free_kick_wide() -> SimScenario:
 		func(ctx: SimContext, team: int) -> void:
 			SimSetPiece.free_kick(ctx, team,
 				Vector3((ctx.pitch.half_length - 30.0) * ctx.pitch.attack_dir(team), 0.0, 24.0), false))
+
+
+## In their own half, twenty-five metres out from their own goal and off the
+## middle: nothing to shoot at or put in the box, a pass to keep the ball.
+static func free_kick_deep() -> SimScenario:
+	return _restart("fk-deep", "free kick in their own half, played on",
+		"A pass to a man who came for it, and kept.",
+		func(ctx: SimContext, team: int) -> Vector3:
+			return Vector3((-ctx.pitch.half_length + 25.0) * ctx.pitch.attack_dir(team), 0.0, 12.0),
+		func(ctx: SimContext, team: int) -> void:
+			SimSetPiece.free_kick(ctx, team,
+				Vector3((-ctx.pitch.half_length + 25.0) * ctx.pitch.attack_dir(team), 0.0, 12.0), false))
 
 
 static func penalty() -> SimScenario:

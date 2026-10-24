@@ -184,6 +184,8 @@ static func goal_kick(ctx: SimContext, team: int) -> void:
 	# outfielder onto the ball — two players standing over a goal kick reads as
 	# a bug to anyone watching.
 	_default_spots(ctx, spot, team, 12.0, keeper == null, true, true)
+	if goal_kick_shape:
+		_goal_kick_shape(ctx, team)
 	# And the law: the defending side waits outside the area. The radial clearance
 	# above cannot say that -- twelve metres from a spot on the six-yard line is
 	# still inside the box anywhere off the middle of it, which is where a striker
@@ -210,6 +212,71 @@ static func goal_kick(ctx: SimContext, team: int) -> void:
 			if d < KEEPER_CLEARANCE:
 				var dir := away / d if d > 0.1 else Vector3(ctx.pitch.attack_dir(team), 0.0, 0.0)
 				ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(spot + dir * KEEPER_CLEARANCE, 0.5)
+
+
+## Experiment switch: how both sides stand for a goal kick. Both shapes were
+## built as if the ball were at halfway, so nobody of the kicking side stood
+## near the keeper for a short one (0.3 men in the area, `tools/_restart_sheet.gd`)
+## and the other side stood in its own half whatever its plan. With it the
+## kicking side's centre-backs split to the edges of the area, its holding
+## man drops just outside it, its full-backs go high and wide and the rest
+## stand `GK_REST` of the way up; the other side's shape is built as high as
+## its press line takes it, from halfway for a deep block to the edge of the
+## area for a press. False is the engine before it.
+static var goal_kick_shape := false
+const GK_CB := Vector2(10.0, 19.0)  # metres out from the goal line, metres across
+const GK_CB_MIDDLE := Vector2(17.0, 0.0)
+const GK_PIVOT := Vector2(22.0, 0.0)
+const GK_FB := Vector2(26.0, 29.0)
+const GK_REST := 0.3  # of the half length out of their own half's goal end
+const GK_PRESS_DEEPEST := 0.6  # of the half length into the kicking side's half
+
+
+static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
+	var hl := ctx.pitch.half_length
+	var dir := ctx.pitch.attack_dir(team)
+	var at := func(v: Vector2) -> Vector3:
+		return ctx.pitch.clamp_to_pitch(Vector3((-hl + v.x) * dir, 0.0, v.y * dir), 0.5)
+	var cbs: Array[SimPlayer] = []
+	var pivot: SimPlayer = null
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if not p.on_pitch or p.is_keeper:
+			continue
+		match p.role:
+			SimRole.CB:
+				cbs.append(p)
+			SimRole.FB:
+				var home := SimShape.shape_position(ctx, p)
+				var across: float = signf(ctx.pitch.orient(team, home).z)
+				ctx.restart_spots[p.id] = at.call(Vector2(GK_FB.x, GK_FB.y * across))
+			SimRole.DM:
+				if pivot == null:
+					pivot = p
+			_:
+				# Built a third of the way up rather than at halfway.
+				var build := ctx.pitch.orient(team, Vector3(-hl + GK_REST * hl * 2.0, 0.0, 0.0))
+				ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(SimShape.shape_position(ctx, p, build), 0.5)
+	cbs.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+		return ctx.pitch.orient(team, SimShape.shape_position(ctx, a)).z < ctx.pitch.orient(team, SimShape.shape_position(ctx, b)).z)
+	for i in cbs.size():
+		var v := GK_CB_MIDDLE
+		if i == 0:
+			v = Vector2(GK_CB.x, -GK_CB.y)
+		elif i == cbs.size() - 1:
+			v = GK_CB
+		ctx.restart_spots[cbs[i].id] = at.call(v)
+	if pivot != null:
+		ctx.restart_spots[pivot.id] = at.call(GK_PIVOT)
+	# The other side, as high as its press goes.
+	var them := SimConsts.other_team(team)
+	var press: float = clampf((ctx.tactics(them).press_line - 0.3) / 0.5, 0.0, 1.0)
+	var build_them := ctx.pitch.orient(team, Vector3(-press * GK_PRESS_DEEPEST * hl, 0.0, 0.0))
+	for pid in ctx.team_players[them]:
+		var p := ctx.players[pid]
+		if not p.on_pitch or p.is_keeper:
+			continue
+		ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(SimShape.shape_position(ctx, p, build_them), 0.5)
 
 
 ## The nearest point outside the penalty area `team` defends, with `margin`
@@ -267,8 +334,71 @@ static func free_kick(ctx: SimContext, team: int, at: Vector3, indirect: bool) -
 	_default_spots(ctx, spot, team, WALL_DISTANCE, true, true)
 	if SimConsts.horizontal_length(ctx.pitch.target_goal(team) - spot) < FK_DELIVERY_RANGE:
 		_load_box(ctx, team, spot)
+	elif fk_offers:
+		_offer_for_free_kick(ctx, team, spot)
 	if not indirect:
 		_wall_spots(ctx, team, spot)
+
+
+## Experiment switch: for a free kick out of delivering range the nearest
+## `FK_OFFERS` teammates come for it, each to the most open point
+## `FK_OFFER_NEAR`-`FK_OFFER_FAR` from the ball. Both sides stood on their
+## shape and the shapes put men of the two sides on the same spot, so the
+## taker had one man free (`tools/_restart_sheet.gd`, `fk-deep`). False is the
+## engine before it.
+static var fk_offers := false
+const FK_OFFERS := 3
+const FK_OFFER_NEAR := 10.0
+const FK_OFFER_FAR := 24.0
+const FK_OFFER_APART := 8.0
+
+
+static func _offer_for_free_kick(ctx: SimContext, team: int, spot: Vector3) -> void:
+	var them := SimConsts.other_team(team)
+	var dir := ctx.pitch.attack_dir(team)
+	var near: Array[SimPlayer] = []
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if p.on_pitch and not p.is_keeper and p.id != ctx.restart_taker and ctx.restart_spots.has(p.id):
+			near.append(p)
+	near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+		return a.dist_to(spot) < b.dist_to(spot))
+	var taken: Array[Vector3] = []
+	for i in mini(FK_OFFERS, near.size()):
+		var best := Vector3.INF
+		var best_score := -INF
+		for r in [FK_OFFER_NEAR, (FK_OFFER_NEAR + FK_OFFER_FAR) * 0.5, FK_OFFER_FAR]:
+			for k in 16:
+				var a := TAU * float(k) / 16.0
+				var point := ctx.pitch.clamp_to_pitch(spot + Vector3(cos(a) * r, 0.0, sin(a) * r), 2.0)
+				point.y = 0.0
+				var apart := true
+				for q in taken:
+					if SimConsts.horizontal_length(point - q) < FK_OFFER_APART:
+						apart = false
+						break
+				if not apart:
+					continue
+				# Grass of his own, a clear lane, and a little further forward.
+				var room := 12.0
+				var lane := 6.0
+				var road := SimConsts.horizontal(point - spot)
+				var length := road.length()
+				for oid in ctx.team_players[them]:
+					var o := ctx.players[oid]
+					if not o.on_pitch or o.is_keeper or not ctx.restart_spots.has(o.id):
+						continue
+					var at: Vector3 = ctx.restart_spots[o.id]
+					room = minf(room, SimConsts.horizontal_length(at - point))
+					var u: float = clampf(SimConsts.horizontal(at - spot).dot(road) / maxf(length * length, 1e-4), 0.0, 1.0)
+					lane = minf(lane, SimConsts.horizontal_length(at - (spot + road * u)))
+				var score := room + lane * 1.5 + (point.x - spot.x) * dir * 0.1
+				if score > best_score:
+					best_score = score
+					best = point
+		if not is_inf(best.x):
+			taken.append(best)
+			ctx.restart_spots[near[i].id] = best
 
 
 ## The wall. A direct free kick inside `WALL_RANGE` and in front of the goal
@@ -514,6 +644,9 @@ static func _default_spots(ctx: SimContext, spot: Vector3, team: int, clearance_
 ## outfielders onto seven offsets by their id meant three spots held two men
 ## each, standing on the same square metre, while other spots stood empty.
 static func _corner_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
+	if corner_roles:
+		_corner_role_spots(ctx, team, spot)
+		return
 	var goal := ctx.pitch.target_goal(team)
 	var dir := ctx.pitch.attack_dir(team)
 	# Positive on the flag the corner is being taken from, so the first offset of
@@ -545,6 +678,118 @@ static func _corner_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
 		ctx.restart_taker = taker.id
 		ctx.restart_spots[taker.id] = _taker_stance(ctx, spot, team)
 	# The keeper of the defending side stands on the line.
+	_snap_nobody(ctx)
+
+
+## Experiment switch: a corner is stood for by role, not by dealing every
+## outfielder of both sides onto six or seven spots in the box, which put the
+## whole of both teams in the area with two men to some spots and nobody back
+## (`tools/_restart_sheet.gd`: nine of theirs and ten of ours in the box). With
+## it the attacking side sends its `CORNER_BOX` best in the air into the box,
+## puts one on the D for the second ball and one short, and keeps the rest
+## back at halfway; the defending side keeps its keeper on the line, leaves a
+## forward up, puts a man on the edge of the box, marks each man in the box
+## goal-side with its best in the air and covers the near post and the six-yard
+## area with the rest. False is the engine before it.
+static var corner_roles := false
+const CORNER_BOX := 5
+## The attackers' places in the box, near post first (goal-relative, x out of
+## the goal, z toward the flag the corner comes from), and where the two at the
+## edge stand. The routine sends the two the spots put deepest to the posts.
+const CORNER_BOX_SPOTS := [Vector3(-5.5, 0.0, 3.5), Vector3(-6.5, 0.0, -4.0), Vector3(-3.0, 0.0, 0.5),
+	Vector3(-11.0, 0.0, 0.0), Vector3(-9.5, 0.0, -7.0)]
+const CORNER_EDGE := Vector3(-20.0, 0.0, -2.0)
+const CORNER_SHORT := Vector3(-10.0, 0.0, 25.0)
+## How far goal-side of his man a marker stands, and the zones.
+const CORNER_MARK_GAP := 1.2
+const CORNER_ZONES := [Vector3(-1.0, 0.0, 3.0), Vector3(-4.5, 0.0, 1.8), Vector3(-4.5, 0.0, -2.2)]
+const CORNER_CLEAR := Vector3(-19.0, 0.0, 0.0)
+
+
+## A man's worth in the air, for who goes into the box and who marks there.
+static func _aerial_rank(p: SimPlayer) -> float:
+	return p.attrs.heading + (SimAerial.leap_reach(p) - SimAerial.LEAP_REF)
+
+
+static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
+	var goal := ctx.pitch.target_goal(team)
+	var dir := ctx.pitch.attack_dir(team)
+	var side: float = signf(spot.z) if absf(spot.z) > 1e-3 else 1.0
+	var at := func(o: Vector3) -> Vector3:
+		return ctx.pitch.clamp_to_pitch(goal + Vector3(o.x * dir, 0.0, o.z * side), 0.5)
+	var taker := _nearest_of(ctx, team, spot, true)
+	if taker != null:
+		ctx.restart_taker = taker.id
+		ctx.restart_spots[taker.id] = _taker_stance(ctx, spot, team)
+	# The attacking side.
+	var ours: Array[SimPlayer] = []
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if not p.on_pitch:
+			continue
+		if p.is_keeper:
+			ctx.restart_spots[p.id] = ctx.pitch.own_goal(team) + Vector3(dir * 14.0, 0.0, 0.0)
+		elif taker == null or p.id != taker.id:
+			ours.append(p)
+	ours.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool: return _aerial_rank(a) > _aerial_rank(b))
+	var box: Array[SimPlayer] = ours.slice(0, mini(CORNER_BOX, ours.size()))
+	var rest: Array[SimPlayer] = ours.slice(box.size())
+	# The most defensive of the rest stay back, the others go to the edge.
+	rest.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+		var da := SimRole.is_defensive(a.role)
+		var db := SimRole.is_defensive(b.role)
+		if da != db:
+			return da
+		return a.attrs.passing < b.attrs.passing)
+	var back := mini(2, rest.size())
+	for i in rest.size():
+		var p := rest[i]
+		if i < back:
+			# At halfway, either side of the middle, where their forward is left.
+			var z := (6.0 + 8.0 * float(i)) * (1.0 if i % 2 == 0 else -1.0)
+			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(Vector3(dir * 2.0, 0.0, z), 0.5)
+		elif i == back:
+			ctx.restart_spots[p.id] = at.call(CORNER_EDGE)
+		else:
+			ctx.restart_spots[p.id] = at.call(CORNER_SHORT)
+	for i in box.size():
+		ctx.restart_spots[box[i].id] = at.call(CORNER_BOX_SPOTS[i % CORNER_BOX_SPOTS.size()])
+	# The defending side.
+	var them: Array[SimPlayer] = []
+	for pid in ctx.team_players[SimConsts.other_team(team)]:
+		var p := ctx.players[pid]
+		if not p.on_pitch:
+			continue
+		if p.is_keeper:
+			ctx.restart_spots[p.id] = ctx.pitch.own_goal(p.team) + Vector3(-dir * 1.0, 0.0, 0.0)
+		else:
+			them.append(p)
+	# The forward left up and the man on the edge: the most attacking, the
+	# quickest first.
+	them.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+		var aa := SimRole.is_attacking(a.role)
+		var ab := SimRole.is_attacking(b.role)
+		if aa != ab:
+			return aa
+		return a.attrs.pace > b.attrs.pace)
+	if them.size() > 0:
+		ctx.restart_spots[them[0].id] = ctx.pitch.clamp_to_pitch(Vector3(dir * 1.0, 0.0, 0.0), 0.5)
+	if them.size() > 1:
+		ctx.restart_spots[them[1].id] = at.call(CORNER_CLEAR)
+	var markers: Array[SimPlayer] = them.slice(mini(2, them.size()))
+	markers.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool: return _aerial_rank(a) > _aerial_rank(b))
+	for i in markers.size():
+		var p := markers[i]
+		if i < box.size():
+			# Goal-side of the man at that spot.
+			var man: Vector3 = ctx.restart_spots[box[i].id]
+			var to_goal := SimConsts.horizontal(goal - man)
+			var d := to_goal.length()
+			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(
+				man + (to_goal / d * minf(CORNER_MARK_GAP, d - 0.5) if d > 1.0 else Vector3.ZERO), 0.5)
+		else:
+			var zones := CORNER_ZONES + [CORNER_CLEAR + Vector3(4.0, 0.0, 8.0)]
+			ctx.restart_spots[p.id] = at.call(zones[(i - box.size()) % zones.size()])
 	_snap_nobody(ctx)
 
 
@@ -807,7 +1052,13 @@ static func _take(ctx: SimContext, taker: SimPlayer) -> void:
 		seconds = SimExecution.windup_of(ctx, taker, act)
 	if seconds > 0.0:
 		SimExecution.wind_up(ctx, taker, act, seconds, true)
+		# A priced pass is the open-play act, and its man is told as in open
+		# play (`SimExecution.execute`).
+		if act.get("priced", false):
+			SimReceiving.announce(ctx, taker, act, seconds)
 		return
+	if act.get("priced", false):
+		SimReceiving.announce(ctx, taker, act, 0.0)
 	release(ctx, taker, act)
 
 
@@ -916,6 +1167,10 @@ static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
 
 
 static func _plan_goal_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
+	if priced_restarts and not SimPatterns.keeper_plays_short(ctx, taker.team):
+		var priced := _priced_kick(ctx, taker, GOAL_KICK_ACTS)
+		if not priced.is_empty():
+			return priced
 	var tactics := ctx.tactics(taker.team)
 	var go_long := ctx.rng.unit_float() < clampf(0.25 + tactics.directness * 0.7, 0.0, 0.95)
 	# A named routine overrides the default: "keeper plays short" is a thing the
@@ -932,6 +1187,37 @@ static func _plan_goal_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 	if mate == null:
 		return {"action": SimDecision.Action.CLEAR}
 	return {"action": SimDecision.Action.GROUND_PASS, "point": mate.pos, "pace": 4.0, "target": mate.id}
+
+
+## Experiment switch: a goal kick and a free kick out of shooting and
+## delivering range (`FK_DELIVERY_RANGE`; inside it the box is loaded and the
+## ball goes in) are chosen from the open-play list, priced as any pass is
+## (the lane, the man it is for, the plan's directness), instead of scripted:
+## a goal kick went long to the furthest man up 60% of the time whatever was
+## around him, and a free kick to the teammate with the most grass round him
+## whatever stood in the lane. False is the engine before it.
+static var priced_restarts := false
+const GOAL_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
+	SimDecision.Action.THROUGH_BALL]
+const FREE_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
+	SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]
+
+
+## The taker's pick among `acts` from the list open play would offer him, or
+## empty when it offers none.
+static func _priced_kick(ctx: SimContext, taker: SimPlayer, acts: Array) -> Dictionary:
+	SimDecision._generate(ctx, taker)
+	var kept: Array[Dictionary] = []
+	for c in SimDecision.candidates:
+		if acts.has(int(c["action"])):
+			kept.append(c)
+	if kept.is_empty():
+		return {}
+	SimDecision.candidates.clear()
+	SimDecision.candidates.append_array(kept)
+	var chosen := SimDecision._softmax_pick(ctx, taker)
+	chosen["priced"] = true
+	return chosen
 
 
 ## The referee's signal. A corner or a free kick is not taken until everyone
@@ -1089,6 +1375,11 @@ static func _plan_free_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 		var mate := ctx.nearest_to(Vector3(aim.x, 0.0, aim.z), taker.team, taker.id)
 		return {"action": SimDecision.Action.CROSS, "point": aim, "flight": 1.5,
 			"target": mate.id if mate != null else -1}
+	# Out of delivering range: no box was loaded, and the kick is a pass.
+	if priced_restarts:
+		var priced := _priced_kick(ctx, taker, FREE_KICK_ACTS)
+		if not priced.is_empty():
+			return priced
 	var option := _pass_option(ctx, taker, 30.0, 0.1)
 	if option == null:
 		return {"action": SimDecision.Action.CLEAR}

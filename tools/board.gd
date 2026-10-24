@@ -106,7 +106,7 @@ static func _draw_frame(ctx: SimContext, img: Image, frames: Array, fi: int, ox:
 			x0 += g
 	var pos: PackedVector3Array = f["pos"]
 	# Trails over the last second, unless the frames are not consecutive.
-	for back in range(1, 1 if f.has("station") else 3):
+	for back in range(1, 1 if f.has("station") or f.has("no_trail") else 3):
 		if fi - back < 0:
 			break
 		var prev: PackedVector3Array = frames[fi - back]["pos"]

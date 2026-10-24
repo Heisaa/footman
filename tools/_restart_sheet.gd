@@ -1,0 +1,165 @@
+extends SceneTree
+## How both sides stand at a restart and what the kick does. Plays one match
+## and, for every corner, free kick and goal kick, takes the moment the ball
+## is struck: how many of each side are in the penalty area the kick is aimed
+## at and how many stayed in their own half, then what the kick was and whose
+## the ball is at the next touch and `LATER` seconds on. Draws the first
+## `--frames` of the asked kind as a top-down sheet turned so the kicking
+## side attacks to the right (`ToolBoard`).
+##
+##   godot --headless --script res://tools/_restart_sheet.gd -- [--seed 1]
+##       [--minutes 30] [--kind corner|free|goal] [--frames 8]
+##       [--exp Class.var=v,...] [--out PATH]
+##       [--scenario NAME --trials N]: that restart scenario N times instead of
+##       a match (`corner-left`, `fk-deep`, `goal-kick`, ...), each for
+##       `SCENARIO_SECONDS`
+
+const LATER := 5.0
+const SCENARIO_SECONDS := 22.0
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var seed_value := 1
+	var minutes := 30.0
+	var kind_name := "corner"
+	var frames_wanted := 8
+	var out := ""
+	var scenario := ""
+	var trials := 1
+	for i in args.size():
+		var v := args[i + 1] if i + 1 < args.size() else ""
+		match args[i]:
+			"--seed": seed_value = int(v)
+			"--minutes": minutes = float(v)
+			"--kind": kind_name = v
+			"--frames": frames_wanted = int(v)
+			"--out": out = v
+			"--exp": ToolExperiments.apply(v)
+			"--scenario": scenario = v
+			"--trials": trials = int(v)
+	if scenario != "":
+		kind_name = scenario
+	if out == "":
+		out = "runs/sheets/restart_%s_seed%d.png" % [kind_name, seed_value]
+	var drawn_kind: int = {"corner": SimSetPiece.Kind.CORNER, "goal": SimSetPiece.Kind.GOAL_KICK}.get(kind_name, -1)
+	if scenario != "":
+		drawn_kind = -2  # every one
+	var rows: Array[Dictionary] = []
+	var frames := []
+	var ctx: SimContext = null
+	for t in trials:
+		var opts := SimRunner.Options.new()
+		opts.seed_value = seed_value + t
+		opts.minutes = minutes
+		opts.trace = false
+		if scenario != "":
+			opts.scenario = SimScenarios.by_name(scenario)
+		var m := SimRunner.build(opts)
+		ctx = m.ctx
+		var limit := ctx.tick_index + int(SCENARIO_SECONDS / SimConsts.DT) if scenario != "" else 1 << 30
+		_play(m, limit, drawn_kind, frames_wanted, rows, frames)
+	_report(rows)
+	ToolBoard.view_center = Vector2.ZERO
+	ToolBoard.view_half = Vector2(52.5, 34.0)
+	ToolBoard.px = 8.0
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + out.get_base_dir()))
+	ToolBoard.sheet(ctx, frames, ProjectSettings.globalize_path("res://" + out))
+	print("drew %d frames: %s" % [frames.size(), ProjectSettings.globalize_path("res://" + out)])
+	quit()
+
+
+func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: Array[Dictionary], frames: Array) -> void:
+	var ctx := m.ctx
+	var ev: Array[Dictionary] = ctx.telemetry.events
+	var seen := 0
+	# The restart waiting to be struck, and the struck ones waiting on their
+	# next touch and on `LATER`.
+	var pending := {}
+	var open: Array[Dictionary] = []
+	var struck := 0
+	while not m.finished and ctx.tick_index < limit:
+		m.tick()
+		while seen < ev.size():
+			var e: Dictionary = ev[seen]
+			seen += 1
+			var k := int(e["ev"])
+			if k == SimTelemetry.Ev.SET_PIECE:
+				var sk := int(e["kind"])
+				if sk == SimSetPiece.Kind.CORNER or sk == SimSetPiece.Kind.GOAL_KICK \
+						or sk == SimSetPiece.Kind.FREE_KICK or sk == SimSetPiece.Kind.INDIRECT_FREE_KICK:
+					pending = {"kind": sk, "team": int(e["team"]), "spot": e["pos"]}
+				else:
+					pending = {}
+			elif k == SimTelemetry.Ev.TOUCH:
+				var by := ctx.players[int(e["p"])]
+				if not pending.is_empty() and by.team == int(pending["team"]):
+					var row := _struck(ctx, pending, by, int(e.get("kind", -1)))
+					rows.append(row)
+					open.append(row)
+					var draw: bool = drawn_kind == -2 or int(pending["kind"]) == drawn_kind or (drawn_kind == -1
+						and int(pending["kind"]) != SimSetPiece.Kind.CORNER and int(pending["kind"]) != SimSetPiece.Kind.GOAL_KICK)
+					# In a scenario only its own restart, not what follows it.
+					if drawn_kind == -2 and struck > 0:
+						draw = false
+					struck += 1
+					if draw and frames.size() < frames_wanted:
+						var f := ToolBoard.snapshot(ctx, ctx.ball.intended_target)
+						f["dir"] = ctx.pitch.attack_dir(by.team)
+						f["no_trail"] = true
+						frames.append(f)
+					pending = {}
+				else:
+					for r in open:
+						if not r.has("next") and int(e["p"]) != int(r["taker"]):
+							r["next"] = by.team == int(r["team"])
+		for r in open:
+			if not r.has("later") and ctx.tick_index - int(r["tick"]) >= int(LATER / SimConsts.DT):
+				r["later"] = ctx.possession_team == int(r["team"])
+		open = open.filter(func(r: Dictionary) -> bool: return not r.has("later"))
+
+
+## The moment a restart is struck: who stands where, and the kick.
+func _struck(ctx: SimContext, pending: Dictionary, taker: SimPlayer, touch: int) -> Dictionary:
+	var team := int(pending["team"])
+	var them := SimConsts.other_team(team)
+	var row := {"kind": int(pending["kind"]), "team": team, "taker": taker.id, "tick": ctx.tick_index,
+		"touch": touch, "target": ctx.ball.intended_target}
+	# The box the kick attacks (a goal kick's is their own), and each side's
+	# men in it and back in their own half.
+	var box_team := team if int(pending["kind"]) == SimSetPiece.Kind.GOAL_KICK else them
+	var counts := [0, 0, 0, 0]  # ours in the box, theirs in the box, ours back, theirs back
+	for p in ctx.players:
+		if not p.on_pitch or p.is_keeper:
+			continue
+		var mine := p.team == team
+		if ctx.pitch.in_own_penalty_area(box_team, p.pos):
+			counts[0 if mine else 1] += 1
+		if ctx.pitch.orient(p.team, p.pos).x < 0.0:
+			counts[2 if mine else 3] += 1
+	row["counts"] = counts
+	return row
+
+
+func _report(rows: Array[Dictionary]) -> void:
+	for kind in [SimSetPiece.Kind.CORNER, SimSetPiece.Kind.FREE_KICK, SimSetPiece.Kind.GOAL_KICK]:
+		var of_kind := rows.filter(func(r: Dictionary) -> bool:
+			return int(r["kind"]) == kind or (kind == SimSetPiece.Kind.FREE_KICK
+				and int(r["kind"]) == SimSetPiece.Kind.INDIRECT_FREE_KICK))
+		if of_kind.is_empty():
+			continue
+		var n := float(of_kind.size())
+		var c := [0.0, 0.0, 0.0, 0.0]
+		var next := 0
+		var later := 0
+		var touches := {}
+		for r in of_kind:
+			for i in 4:
+				c[i] += float(r["counts"][i])
+			next += 1 if bool(r.get("next", false)) else 0
+			later += 1 if bool(r.get("later", false)) else 0
+			var tn := SimTelemetry.touch_name(int(r["touch"]))
+			touches[tn] = int(touches.get(tn, 0)) + 1
+		print("%s, %d: in the box ours %.1f theirs %.1f, back in their own half ours %.1f theirs %.1f; next touch ours %.0f%%, ours %.0f s on %.0f%%; struck as %s" % [
+			SimSetPiece.kind_name(kind), of_kind.size(), c[0] / n, c[1] / n, c[2] / n, c[3] / n,
+			100.0 * next / n, LATER, 100.0 * later / n, touches])
