@@ -38,8 +38,10 @@ matters.
 - **Set pieces**, from 2026-10-24: corners stood for by role, the goal kick's
   shape and a priced kick, free kicks out of delivering range priced with
   men coming for them (`SimSetPiece`'s switches). `tools/_restart_sheet.gd`
-  reads and draws each restart at the strike. Free kicks within 42 m and
-  throw-ins are as before.
+  reads and draws each restart at the strike. Every restart but a kick-off
+  or a penalty waits a beat, puts everyone on his spot at once (a cut) and
+  is taken from there (`SimSetPiece.cut`). Free kicks within 42 m and
+  throw-ins are otherwise as before.
 - **Reference shapes**: how real sides stand at restarts and in open play,
   from open tracking data, beside the engine's numbers
   (`docs/REFERENCE_SHAPES.md`; `tools/_shape_sheet.gd` measures the engine).

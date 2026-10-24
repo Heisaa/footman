@@ -559,6 +559,7 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 	ctx.corner_planted = false
 	ctx.restart_set_since = -1
 	ctx.restart_run_up = false
+	ctx.restart_cut = false
 	ctx.ball.reset(spot)
 	ctx.ball.last_touch_team = team
 	ctx.ball.last_touch_player = -1
@@ -793,15 +794,17 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 	_snap_nobody(ctx)
 
 
-## Teleports everyone to their restart spot. Used only for kickoffs and
-## penalties, where play has genuinely stopped and walking there would waste
-## simulated minutes.
-static func _snap_everyone(ctx: SimContext) -> void:
+## Teleports everyone to their restart spot: at the whistle for kickoffs and
+## penalties, where play has genuinely stopped, and at the cut for the rest
+## (`cut`), facing the ball rather than the goal they attack.
+static func _snap_everyone(ctx: SimContext, face_ball := false) -> void:
 	for p in ctx.players:
 		if ctx.restart_spots.has(p.id):
 			p.pos = ctx.restart_spots[p.id]
 			p.vel = Vector3.ZERO
-			var goal := ctx.pitch.target_goal(p.team)
+			var goal := ctx.restart_pos if face_ball else ctx.pitch.target_goal(p.team)
+			if face_ball and p.dist_to(goal) < 0.5:
+				goal = ctx.pitch.target_goal(p.team)
 			p.facing = atan2(goal.z - p.pos.z, goal.x - p.pos.x)
 			p.look_target = Vector3.INF
 			p.body_slaved = true
@@ -910,8 +913,30 @@ static func _min_delay(ctx: SimContext) -> int:
 			return _compress(ctx, MIN_DELAY, MIN_DELAY_FLOOR)
 
 
+## The cut. A restart was taken off how far men had walked: a goal kick after
+## 1.2 s at the default clock, with the shape still on its way out (owner,
+## 2026-10-24). Instead the ball lies dead for `CUT_AFTER`, everyone is put on
+## his spot at once (the picture cuts, as a broadcast does), and the kick waits
+## from there: a corner or a free kick for the signal, anything else for
+## `CUT_SET`. Both are the deliberate part of a restart and compress with the
+## clock, to their floors. Kick-offs and penalties snap at the whistle already.
+## On since 2026-10-24; false is the engine before it.
+static var cut := true
+const CUT_AFTER := SimConsts.TICK_HZ * 2
+const CUT_AFTER_FLOOR := 45
+const CUT_SET := SimConsts.TICK_HZ * 2
+const CUT_SET_FLOOR := 45
+
+
+static func _cuts(ctx: SimContext) -> bool:
+	return cut and ctx.restart_kind != Kind.KICKOFF and ctx.restart_kind != Kind.PENALTY
+
+
 static func update(ctx: SimContext) -> void:
 	ctx.restart_ticks += 1
+	if _cuts(ctx) and not ctx.restart_cut and ctx.restart_ticks >= _compress(ctx, CUT_AFTER, CUT_AFTER_FLOOR):
+		_snap_everyone(ctx, true)
+		ctx.restart_cut = true
 	for p in ctx.players:
 		if not p.on_pitch:
 			continue
@@ -959,6 +984,8 @@ static func update(ctx: SimContext) -> void:
 	# timeout used to take every corner before a man had crossed the box
 	# (owner, 2026-09-02); the cap is `SET_PIECE_WAIT` now.
 	var waited: bool
+	if _cuts(ctx) and not ctx.restart_cut:
+		return
 	if _waits_for_the_signal(ctx.restart_kind):
 		if ctx.restart_set_since < 0 and _everyone_set(ctx):
 			ctx.restart_set_since = ctx.restart_ticks
@@ -983,9 +1010,12 @@ static func update(ctx: SimContext) -> void:
 		ready = taker.dist_to(ctx.restart_pos) <= SimConsts.CONTROL_RANGE
 		waited = ctx.restart_ticks >= cap
 	else:
-		if ctx.restart_ticks < _min_delay(ctx):
+		var due := _min_delay(ctx)
+		if _cuts(ctx):
+			due = _compress(ctx, CUT_AFTER, CUT_AFTER_FLOOR) + _compress(ctx, CUT_SET, CUT_SET_FLOOR)
+		if ctx.restart_ticks < due:
 			return
-		waited = ctx.restart_ticks >= _compress(ctx, MAX_WAIT, MAX_WAIT_FLOOR)
+		waited = ctx.restart_ticks >= maxi(due, _compress(ctx, MAX_WAIT, MAX_WAIT_FLOOR))
 	if not ready and not waited:
 		return
 	# A goal kick is not taken while an opponent is still in the area. He is
@@ -1234,11 +1264,19 @@ const SET_PIECE_WAIT := SimConsts.TICK_HZ * 10
 ## line from where he is going to send it: a run-up, facing the ball, rather
 ## than a man standing over it with his back to the goal.
 const RUN_UP := 3.5
+## How far inside the touchline a thrower stands.
+const THROW_INSIDE := 0.3
 
 
 ## Where the taker stands over a dead ball: at his run-up for a corner or a
 ## free kick, a stride behind it otherwise.
 static func _taker_stance(ctx: SimContext, spot: Vector3, team: int) -> Vector3:
+	# A thrower stands at the line. Behind it, the ball leaves his hands out of
+	# play (`SimBall.over_touch_line`) and the throw goes to the other side;
+	# walking there he stopped a stride short and never showed it, but the cut
+	# (`cut`) puts him on his spot exactly.
+	if ctx.restart_kind == Kind.THROW_IN:
+		return spot - Vector3(0.0, 0.0, signf(spot.z) * THROW_INSIDE)
 	var back := SimConsts.horizontal(spot - _taker_target(ctx, spot, team))
 	if back.length() < 1e-3:
 		back = SimConsts.horizontal(spot - ctx.pitch.target_goal(team))

@@ -188,6 +188,8 @@ var restart_wall := PackedInt32Array()
 var restart_set_since := -1
 ## Whether the taker has been sent from his run-up to the ball.
 var restart_run_up := false
+## Whether everyone has been put on his restart spot (`SimSetPiece.cut`).
+var restart_cut := false
 ## The corner routine: the post the delivery is aimed at, the other one, the
 ## two men sent to them, and whether they have been sent yet.
 var corner_target := Vector3.INF
