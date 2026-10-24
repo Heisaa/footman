@@ -663,7 +663,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    of readings; finding his zone's men from his station rather than his
    last target (tried) left that at 1-2% and put markers near the ball on
    the wrong side 39% against 29%, the men handed on as they left it.
-   Until
+   With markers on their men, positioning still decides little (attack
+   drill, theirs 0.3 -> 1.0, 600 trials): off 9.6% -> 10.0% goals,
+   `position_station` 10.6% -> 10.8% with balls lost 40.3% -> 45.3% and
+   shots 225 -> 201, `position_read` 9.6% -> 9.0%. In matches both sides
+   marking zonal against both man-to-man (`branch`, 278 pairs,
+   `SimTactics.marking_override`) moves nothing by two standard errors
+   (lost 0.53 -> 0.58, t 1.6). Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and
