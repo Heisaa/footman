@@ -634,7 +634,14 @@ makes the football worse to the eye is reverted, whatever its numbers.
    m of his point, where shape-holding had him jogging at 2.8 m/s to his
    man's 3.8 and resting 3.9 m off it). Both on: wrong side 43% -> 27%,
    9.3 m from his man. The rest is the point he is sent to, a blend of
-   his man and his zone by press intensity (`pull`). Until
+   his man and his zone by press intensity (`pull`). `mark_full` takes
+   that point to his man as the ball nears him. All three on: the point
+   3.0 m goal-side of his man near the ball (4.6 as built), the marker
+   8.6 m from his man and on his wrong side 39%; the attack drill's goals
+   12.3% -> 8.6% a trial (cut-backs 23% -> 7%, 4v3 12% -> 5%), and in
+   matches (`branch`, 268 pairs) the side on the ball loses it in six
+   seconds 0.44 -> 0.55 (t 2.9), goals a moment 0.022 -> 0.011 (t -1.3).
+   Claims and pace without it move neither. Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and

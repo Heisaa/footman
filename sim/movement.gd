@@ -1085,6 +1085,8 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	# defender holds his zone and keeps half an eye on whoever is in it.
 	var pull: float = clampf(ctx.tactics(p.team).press_intensity * 0.5 + 0.35, 0.0, 0.9)
 	pull *= mark_tightness(SimConsts.horizontal_length(opp_pos - ctx.ball.ground_pos()))
+	if mark_full:
+		pull = lerpf(pull, 1.0, _mark_tight(ctx, p))
 	return shape.lerp(station, pull) + step
 
 
@@ -1141,6 +1143,13 @@ static func _mark_follow_pace(ctx: SimContext, p: SimPlayer, gap: float) -> floa
 	var man := ctx.players[p.marking_target]
 	var follow: float = minf(SimConsts.horizontal_length(man.vel) + MARK_CLOSE * gap, p.max_speed())
 	return lerpf(p.move_speed_cap, follow, _mark_tight(ctx, p))
+
+
+## Experiment switch: near the ball a marker's point is his man's, goal-side
+## of him, rather than the blend with his zone the press intensity sets
+## (`pull`, 0.6 at the default plan): by `_mark_tight`, so the zone still
+## rules where the ball cannot reach his man. False is the engine before it.
+static var mark_full := false
 
 
 ## Experiment switch: a man already marked by a teammate is claimed, and

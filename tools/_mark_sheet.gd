@@ -10,9 +10,15 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_mark_sheet.gd -- [--seed 1]
 ##       [--minutes 30] [--frames 12] [--exp Class.var=v,...] [--out PATH]
+##       [--bookmarks N]: the first N passes of theirs, the ball within
+##       `NEAR_GOAL` of the defended goal, to a man somebody marks, as
+##       `bookmarks/reel/seedS-tT.md` for `tools/reel.sh`, captioned with
+##       where his marker stood
 
 const EVERY := 30  # ticks between readings
 const FRAME_GAP := 900  # ticks between drawn frames
+const NEAR_GOAL := 35.0
+const MOMENT_GAP := 600  # ticks between bookmarked moments
 
 
 func _initialize() -> void:
@@ -20,6 +26,8 @@ func _initialize() -> void:
 	var seed_value := 1
 	var minutes := 30.0
 	var frames_wanted := 12
+	var bookmarks := 0
+	var moments := []
 	var out := "runs/sheets/marks.png"
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
@@ -29,6 +37,7 @@ func _initialize() -> void:
 			"--frames": frames_wanted = int(v)
 			"--out": out = v
 			"--exp": ToolExperiments.apply(v)
+			"--bookmarks": bookmarks = int(v)
 	var opts := SimRunner.Options.new()
 	opts.seed_value = seed_value
 	opts.minutes = minutes
@@ -48,8 +57,30 @@ func _initialize() -> void:
 	# Near the ball: [readings, his speed cap, his speed, his man's speed].
 	var pace := [0, 0.0, 0.0, 0.0]
 	var gaps := PackedFloat32Array()
+	var seen := 0
 	while not m.finished:
 		m.tick()
+		var ev: Array[Dictionary] = ctx.telemetry.events
+		while seen < ev.size():
+			var e: Dictionary = ev[seen]
+			seen += 1
+			if moments.size() >= bookmarks or int(e["ev"]) != SimTelemetry.Ev.PASS_ATTEMPT:
+				continue
+			if moments.size() > 0 and ctx.tick_index - int(moments[-1][0]) < MOMENT_GAP:
+				continue
+			var tid := int(e.get("target", -1))
+			var gl := ctx.pitch.own_goal(SimConsts.other_team(int(e["team"])))
+			if tid < 0 or SimConsts.horizontal_length(ctx.ball.pos - gl) > NEAR_GOAL:
+				continue
+			for q in ctx.players:
+				if q.on_pitch and q.team != int(e["team"]) and q.errand == SimMovement.Errand.MARK and q.marking_target == tid:
+					var man := ctx.players[tid]
+					var up := SimConsts.horizontal(gl - man.pos).normalized()
+					var side := SimConsts.horizontal(q.pos - man.pos).dot(up)
+					moments.append([ctx.tick_index, "%s pass to their %d, marked by %d %.0f m off him, %s" % [
+						"home" if int(e["team"]) == 0 else "away", man.shirt, q.shirt,
+						q.dist_to(man.pos), "goal-side" if side > 0.0 else "on the wrong side"]])
+					break
 		if not ctx.in_play or ctx.possession_team < 0 or ctx.tick_index % EVERY != 0:
 			continue
 		var dfn := SimConsts.other_team(ctx.possession_team)
@@ -114,6 +145,9 @@ func _initialize() -> void:
 	if gaps.size() > 0:
 		print("  gap to target: median %.1f m, 90th %.1f m" % [gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)]])
 	print("station, %d readings: %.1f m from it" % [station[0], station[1] / maxi(station[0], 1)])
+	for mo in moments:
+		_write_bookmark(opts, int(mo[0]), str(mo[1]))
+		print("bookmarked seed%d-t%d: %s" % [seed_value, int(mo[0]), mo[1]])
 	ToolBoard.view_center = Vector2(-24.0, 0.0)
 	ToolBoard.view_half = Vector2(29.0, 34.0)
 	ToolBoard.px = 12.0
@@ -121,3 +155,11 @@ func _initialize() -> void:
 	ToolBoard.sheet(ctx, frames, ProjectSettings.globalize_path("res://" + out))
 	print("drew %d frames: %s" % [frames.size(), ProjectSettings.globalize_path("res://" + out)])
 	quit()
+
+
+func _write_bookmark(opts: SimRunner.Options, tick: int, what: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://bookmarks/reel"))
+	var f := FileAccess.open("res://bookmarks/reel/seed%d-t%d.md" % [opts.seed_value, tick], FileAccess.WRITE)
+	f.store_string("# seed %d, tick %d: %s\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --home %s --away %s --minutes %s\n" % [
+		opts.seed_value, tick, what, opts.seed_value, tick, str(opts.clock_rate), str(opts.home_quality),
+		str(opts.away_quality), str(opts.minutes)])
