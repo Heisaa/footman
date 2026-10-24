@@ -300,6 +300,10 @@ var belief_ticks := PackedInt32Array()
 ## refresh above happens whichever way a man is facing; this is the narrower
 ## fact, and it is what `SimPerception.can_see` reads.
 var seen_ticks := PackedInt32Array()
+## Each observer's misreading of each target, in units of the noise his scan
+## has (`SimPerception.smooth_error`): it drifts from scan to scan rather than
+## being drawn afresh. y is unused.
+var belief_err := PackedVector3Array()
 
 ## Which team the sim currently considers to be in possession, derived from the
 ## last touch and contest range. There is no possession flag on the ball

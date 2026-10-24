@@ -654,7 +654,12 @@ makes the football worse to the eye is reverted, whatever its numbers.
    zone-to-man weight read off the live ball move his point at 5.5 m/s
    to his man's 4; read off his man's true position and the eased ball
    (tried) it moves at 3.2 m/s and a marker three seconds on his man
-   stands 4.7 m from him rather than 5.9. Until
+   stands 4.7 m from him rather than 5.9. `SimPerception.smooth_error`
+   (off) keeps each misreading and lets it drift, held about a second,
+   instead of drawing it afresh each scan: the point moves at 4.1 m/s, a
+   marker three seconds on his man stands 5.3 m from him, wrong side 35%
+   -> 29%; scenario checks, `branch` and the attack drill within noise.
+   Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and
