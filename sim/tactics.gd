@@ -21,6 +21,10 @@ var press_line := 0.5
 ## willingness to step up for an offside trap.
 var line_height := 0.5
 var offside_trap := 0.35
+## Marking, from zonal (0) to man-to-man (1): how far a defender's point goes
+## to the man in his zone, how tight, how far from the ball he goes with him,
+## and how long he keeps him (`mark_pull` and the rest below).
+var marking := 0.5
 
 ## Tempo: how quickly the ball is moved on. Raises the discount applied to
 ## future value, so a high-tempo side releases earlier.
@@ -58,6 +62,7 @@ func clone() -> SimTactics:
 	t.press_line = press_line
 	t.line_height = line_height
 	t.offside_trap = offside_trap
+	t.marking = marking
 	t.tempo = tempo
 	t.directness = directness
 	t.risk = risk
@@ -167,6 +172,48 @@ func engage_distance() -> float:
 	return lerpf(5.0, 14.0, press_intensity)
 
 
+## How far a marker's point goes from his zone to his man, goal-side of him,
+## with the ball near (`SimMovement._defensive_adjust`).
+func mark_pull() -> float:
+	return clampf(marking * 0.5 + 0.35, 0.0, 0.9)
+
+
+## How far goal-side of his man that point is, in metres.
+func mark_goal_side() -> float:
+	return lerpf(4.5, 2.4, marking)
+
+
+## Within this of the ball his man is a threat and he goes with him; beyond
+## `mark_loose_ball` he holds his zone and keeps `mark_zonal` of the pull. A
+## zonal side lets a man run on into the next zone, a man-marking side follows
+## him across the pitch. Neutral is 16 m and 40 m.
+func mark_tight_ball() -> float:
+	return lerpf(6.0, 26.0, marking)
+
+
+func mark_loose_ball() -> float:
+	return lerpf(26.0, 54.0, marking)
+
+
+## What is left of the pull out there: a zonal marker hardly leans toward the
+## man in his zone, a man-marker stays half with him.
+func mark_zonal() -> float:
+	return lerpf(0.0, 0.6, marking)
+
+
+## How much of the way to his man the point goes as the ball nears him
+## (`SimMovement.mark_full`): none for a zonal side, all of it from 0.5.
+func mark_full_weight() -> float:
+	return clampf(marking * 2.0, 0.0, 1.0)
+
+
+## How strongly he keeps the man he has rather than take the nearest, in
+## metres of the assignment's score: a zonal side hands men on, but not so
+## freely that he flicks between two of them every look.
+func mark_stick() -> float:
+	return lerpf(2.0, 6.0, marking)
+
+
 ## Number of players the shape is willing to send at the ball at once.
 func press_commitment() -> int:
 	return 1 + int(round(press_intensity * 2.0))
@@ -256,6 +303,9 @@ static func high_press_direct() -> SimTactics:
 	var t := SimTactics.new()
 	t.display_name = "High press, direct"
 	t.press_intensity = 0.9
+	# Goes with his man: the press's tight marking, and what its marking pull
+	# was while press intensity set it.
+	t.marking = 0.9
 	t.press_line = 0.82
 	t.line_height = 0.82
 	t.offside_trap = 0.7
@@ -291,6 +341,8 @@ static func deep_block_patient() -> SimTactics:
 	var t := SimTactics.new()
 	t.display_name = "Deep block, patient"
 	t.press_intensity = 0.15
+	# Holds its zones and hands men on.
+	t.marking = 0.15
 	t.press_line = 0.22
 	t.line_height = 0.2
 	t.offside_trap = 0.15

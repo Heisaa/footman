@@ -23,6 +23,7 @@ extends SceneTree
 ##       [--att 1.0] [--def 0.6] [--exp Class.var=v,...] [--trace N --row NAME]
 ##       [--set dribbling=0.3,...]: those attributes of ours, after `--att`;
 ##       [--def-set tackling=0.3,...]: theirs, after `--def`
+##       [--def-marking M]: their plan's marking (`SimTactics.marking`)
 ##       [--list]: each trial's end; [--draw N]: trial N of each row as a contact sheet (`tools/board.gd`)
 ##       With SQUARE=1 in the environment, one `SQ {json}` line a trial with a
 ##       square ball into the box: the shot it bought as priced (before
@@ -63,6 +64,7 @@ var _duels := {}
 ## "foul" lost and fouled, "kept" neither inside the time].
 var _takes := []
 var _takes_on := false
+var _def_marking := -1.0
 ## `--balls`: the band of through-ball prices to print one by one; empty, none.
 var _balls := PackedFloat32Array()
 ## `--balls`: each opponent's priced race for the through ball being wound up,
@@ -123,6 +125,7 @@ func _initialize() -> void:
 					var pair: PackedStringArray = kv.split("=")
 					_def_sets[pair[0]] = float(pair[1])
 			"--def": _def = float(v)
+			"--def-marking": _def_marking = float(v)
 			"--exp": ToolExperiments.apply(v)
 			"--trace": _trace = int(v)
 			"--draw": _draw = int(v)
@@ -451,6 +454,8 @@ func _trial(name: String, t: int) -> Dictionary:
 			p.attrs.set(a, mine[a])
 		if not mine.is_empty():
 			p.refresh_caps()
+	if _def_marking >= 0.0:
+		ctx.teams[SimConsts.other_team(team)].ensure_tactics().marking = _def_marking
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var start := ctx.tick_index
 	var best := 0.0

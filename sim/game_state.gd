@@ -57,6 +57,7 @@ static func apply(ctx: SimContext) -> void:
 		live.tempo = clampf(plan.tempo + TEMPO * c, 0.0, 1.0)
 		live.line_height = clampf(plan.line_height + LINE * c, 0.0, 1.0)
 		live.press_intensity = clampf(plan.press_intensity + PRESS * c, 0.0, 1.0)
+		live.marking = clampf(plan.marking + PRESS * c, 0.0, 1.0)
 		live.press_line = clampf(plan.press_line + LINE * c, 0.0, 1.0)
 		live.width = clampf(plan.width + WIDTH * c, 0.0, 1.0)
 

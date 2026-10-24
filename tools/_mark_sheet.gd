@@ -10,6 +10,7 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_mark_sheet.gd -- [--seed 1]
 ##       [--minutes 30] [--frames 12] [--exp Class.var=v,...] [--out PATH]
+##       [--marking M]: both sides' plan's marking (`SimTactics.marking`)
 ##       [--bookmarks N]: the first N passes of theirs, the ball within
 ##       `NEAR_GOAL` of the defended goal, to a man somebody marks, as
 ##       `bookmarks/reel/seedS-tT.md` for `tools/reel.sh`, captioned with
@@ -18,6 +19,8 @@ extends SceneTree
 const EVERY := 30  # ticks between readings
 const FRAME_GAP := 900  # ticks between drawn frames
 const NEAR_GOAL := 35.0
+const NEAR_BALL := 16.0
+const ON_MAN := [0.5, 1.5, 3.0]  # seconds
 const MOMENT_GAP := 600  # ticks between bookmarked moments
 
 
@@ -27,6 +30,7 @@ func _initialize() -> void:
 	var minutes := 30.0
 	var frames_wanted := 12
 	var bookmarks := 0
+	var marking := -1.0
 	var moments := []
 	var out := "runs/sheets/marks.png"
 	for i in args.size():
@@ -38,24 +42,39 @@ func _initialize() -> void:
 			"--out": out = v
 			"--exp": ToolExperiments.apply(v)
 			"--bookmarks": bookmarks = int(v)
+			"--marking": marking = float(v)
 	var opts := SimRunner.Options.new()
 	opts.seed_value = seed_value
 	opts.minutes = minutes
 	opts.trace = false
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
+	if marking >= 0.0:
+		for team in ctx.teams:
+			team.ensure_tactics().marking = marking
 	var frames := []
 	var last_frame := -FRAME_GAP
 	# [count, sum gap to target, sum goal-side of man, sum target goal-side, wrong side, dist to man]
 	var mark := [0, 0.0, 0.0, 0.0, 0, 0.0]
-	# The same for a man near the ball (`SimMovement.MARK_TIGHT_BALL`), whom
-	# marking is for.
+	# The same for a man near the ball (the neutral plan's
+	# `SimTactics.mark_tight_ball`), whom marking is for.
 	var near := [0, 0.0, 0.0, 0.0, 0, 0.0]
 	var station := [0, 0.0]
 	# Markers whose man another of theirs marks too, of all markers read.
 	var shared := 0
 	# Near the ball: [readings, his speed cap, his speed, his man's speed].
 	var pace := [0, 0.0, 0.0, 0.0]
+	# Near the ball, the gap to his target by how long he has marked this man
+	# without a break: [readings, gap, distance to the man] per band of `ON_MAN`.
+	var on_man := []
+	for _b in ON_MAN.size() + 1:
+		on_man.append([0, 0.0, 0.0])
+	var since := {}  # player id -> [man, tick he took him]
+	var last_errand := {}  # player id -> his errand at the last reading
+	# Take-ups near the ball: [count, metres to the man, switched from another
+	# man, back from another errand, a teammate of his nearer that man]
+	var takes := [0, 0.0, 0, 0, 0]
+	var came_from := {}
 	var gaps := PackedFloat32Array()
 	var seen := 0
 	while not m.finished:
@@ -102,18 +121,50 @@ func _initialize() -> void:
 				var side := SimConsts.horizontal(p.pos - man.pos).dot(up)
 				var row := [1, gap, side, SimConsts.horizontal(p.move_target - man.pos).dot(up),
 					1 if side < 0.0 else 0, p.dist_to(man.pos)]
-				var tight := man.dist_to(ctx.ball.ground_pos()) < SimMovement.MARK_TIGHT_BALL
+				var tight := man.dist_to(ctx.ball.ground_pos()) < NEAR_BALL
 				for k in row.size():
 					mark[k] += row[k]
 					if tight:
 						near[k] += row[k]
+				var held: Array = since.get(p.id, [-1, 0])
+				if int(held[0]) != man.id:
+					if tight:
+						takes[0] += 1
+						takes[1] += p.dist_to(man.pos)
+						if int(held[0]) >= 0:
+							takes[2] += 1
+						elif int(last_errand.get(p.id, -1)) != SimMovement.Errand.MARK:
+							takes[3] += 1
+							var was := int(last_errand.get(p.id, -1))
+							var nm: String = SimMovement.ERRAND_NAMES[was] if was >= 0 else "not defending"
+							came_from[nm] = int(came_from.get(nm, 0)) + 1
+						for q in ctx.players:
+							if q != p and q.on_pitch and not q.is_keeper and q.team == dfn \
+									and q.dist_to(man.pos) < p.dist_to(man.pos) - 2.0:
+								takes[4] += 1
+								break
+					held = [man.id, ctx.tick_index]
+					since[p.id] = held
+				if tight:
+					var secs := float(ctx.tick_index - int(held[1])) * SimConsts.DT
+					var band := ON_MAN.size()
+					for bi in ON_MAN.size():
+						if secs < ON_MAN[bi]:
+							band = bi
+							break
+					on_man[band][0] += 1
+					on_man[band][1] += gap
+					on_man[band][2] += p.dist_to(man.pos)
 				if tight:
 					pace[0] += 1
 					pace[1] += minf(p.move_speed_cap, p.max_speed())
 					pace[2] += SimConsts.horizontal_length(p.vel)
 					pace[3] += SimConsts.horizontal_length(man.vel)
 				gaps.append(gap)
-			elif p.errand == SimMovement.Errand.STATION:
+			else:
+				since.erase(p.id)
+			last_errand[p.id] = p.errand
+			if p.errand == SimMovement.Errand.STATION:
 				station[0] += 1
 				station[1] += gap
 		# A frame of defending in their own half, now and then.
@@ -140,6 +191,18 @@ func _initialize() -> void:
 			pair[0], a[0], a[1] / n, a[2] / n, a[3] / n, 100.0 * a[4] / n, a[5] / n])
 	var np := maxi(pace[0], 1)
 	print("  near the ball: his pace capped at %.1f m/s, going %.1f, his man going %.1f" % [pace[1] / np, pace[2] / np, pace[3] / np])
+	var nt := maxi(takes[0], 1)
+	print("  take-ups near the ball %d: %.1f m to the man, %.0f%% switched from another man, %.0f%% back from another errand, %.0f%% with a teammate 2 m nearer him" % [
+		takes[0], takes[1] / nt, 100.0 * takes[2] / nt, 100.0 * takes[3] / nt, 100.0 * takes[4] / nt])
+	print("    back from: %s" % [came_from])
+	var lo := 0.0
+	for bi in on_man.size():
+		var hi: float = ON_MAN[bi] if bi < ON_MAN.size() else INF
+		var b: Array = on_man[bi]
+		if b[0] > 0:
+			print("  near the ball, on this man %.1f-%s s: %d readings, %.1f m from his target, %.1f m from him" % [
+				lo, "%.1f" % hi if hi < INF else "", b[0], b[1] / b[0], b[2] / b[0]])
+		lo = hi
 	print("  marking a man another of theirs marks too: %.0f%% of readings" % [100.0 * shared / maxi(mark[0], 1)])
 	gaps.sort()
 	if gaps.size() > 0:

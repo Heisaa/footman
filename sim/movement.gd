@@ -1073,7 +1073,8 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	# Goal-side, but not on top of them. Marking this tight means the marker is
 	# inside contest range of every ball played to their man, and no pass in the
 	# match is ever completed cleanly.
-	var goal_side := opp_pos + to_goal / d * lerpf(4.5, 2.4, ctx.tactics(p.team).press_intensity)
+	var tactics := ctx.tactics(p.team)
+	var goal_side := opp_pos + to_goal / d * tactics.mark_goal_side()
 	# Bias toward the ball so a marker can still intercept the pass.
 	var to_ball := ctx.ball.ground_pos() - goal_side
 	to_ball.y = 0.0
@@ -1083,18 +1084,19 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	# Blend with the shape so marking never drags the block apart, and go with a
 	# man only as far as the ball makes him a threat. Away from the ball a
 	# defender holds his zone and keeps half an eye on whoever is in it.
-	var pull: float = clampf(ctx.tactics(p.team).press_intensity * 0.5 + 0.35, 0.0, 0.9)
-	pull *= mark_tightness(SimConsts.horizontal_length(opp_pos - ctx.ball.ground_pos()))
+	var pull: float = tactics.mark_pull()
+	pull *= mark_tightness(SimConsts.horizontal_length(opp_pos - ctx.ball.ground_pos()), tactics)
 	if mark_full:
-		pull = lerpf(pull, 1.0, _mark_tight(ctx, p))
+		pull = lerpf(pull, 1.0, _mark_tight(ctx, p) * tactics.mark_full_weight())
 	return shape.lerp(station, pull) + step
 
 
 ## How near the ball a man has to be before his marker goes with him.
 ##
-## Inside `MARK_TIGHT_BALL` the ball can reach him at once, and that is the
-## moment marking is for. Beyond `MARK_LOOSE_BALL` he is not receiving the next
-## pass and following him is how a block comes apart.
+## Inside `SimTactics.mark_tight_ball` the ball can reach him at once, and that
+## is the moment marking is for. Beyond `mark_loose_ball` he is not receiving
+## the next pass and following him is how a block comes apart. The plan's
+## `marking` sets both and what is left of the pull out there (`mark_zonal`).
 ##
 ## This was the largest single force taking the side out of its shape, and the
 ## instrument that found it is `diagnose`'s `Holding the shape`: marking was 40%
@@ -1104,16 +1106,10 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 ## there. Flat man-marking at any distance also has no answer to a side that
 ## simply moves: the block goes with it and the shape is whatever the opposition
 ## drew.
-const MARK_TIGHT_BALL := 16.0
-const MARK_LOOSE_BALL := 40.0
-## What is left of the pull out there. Not nothing -- a defender still leans
-## toward the man in his zone, he just does not travel with him.
-const MARK_ZONAL := 0.3
-
-
-static func mark_tightness(opponent_to_ball: float) -> float:
-	var t: float = clampf((opponent_to_ball - MARK_TIGHT_BALL) / (MARK_LOOSE_BALL - MARK_TIGHT_BALL), 0.0, 1.0)
-	return lerpf(1.0, MARK_ZONAL, t)
+static func mark_tightness(opponent_to_ball: float, tactics: SimTactics) -> float:
+	var near := tactics.mark_tight_ball()
+	var t: float = clampf((opponent_to_ball - near) / (tactics.mark_loose_ball() - near), 0.0, 1.0)
+	return lerpf(1.0, tactics.mark_zonal(), t)
 
 
 ## Experiment switch: a marker goes with his man. Holding shape is a jog
@@ -1135,8 +1131,10 @@ const MARK_DEADBAND_GOOD := 0.6
 ## How far the ball makes a marker's man a threat, 0 (zonal) to 1 (tight).
 static func _mark_tight(ctx: SimContext, p: SimPlayer) -> float:
 	var man := ctx.players[p.marking_target]
-	return clampf((mark_tightness(SimConsts.horizontal_length(man.pos - ctx.ball.ground_pos())) - MARK_ZONAL)
-		/ (1.0 - MARK_ZONAL), 0.0, 1.0)
+	var tactics := ctx.tactics(p.team)
+	var zonal := tactics.mark_zonal()
+	return clampf((mark_tightness(SimConsts.horizontal_length(man.pos - ctx.ball.ground_pos()), tactics) - zonal)
+		/ (1.0 - zonal), 0.0, 1.0)
 
 
 static func _mark_follow_pace(ctx: SimContext, p: SimPlayer, gap: float) -> float:
@@ -1187,7 +1185,7 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 		# defenders shuttle between two attackers and run twice as far as they
 		# should.
 		if oid == p.marking_target:
-			score -= 4.0
+			score -= ctx.tactics(p.team).mark_stick()
 		if score < best_score:
 			best_score = score
 			best = oid
