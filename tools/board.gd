@@ -105,8 +105,8 @@ static func _draw_frame(ctx: SimContext, img: Image, frames: Array, fi: int, ox:
 					img.set_pixel(a, y, Color(0.22, 0.5, 0.24))
 			x0 += g
 	var pos: PackedVector3Array = f["pos"]
-	# Trails over the last second.
-	for back in range(1, 3):
+	# Trails over the last second, unless the frames are not consecutive.
+	for back in range(1, 1 if f.has("station") else 3):
 		if fi - back < 0:
 			break
 		var prev: PackedVector3Array = frames[fi - back]["pos"]
@@ -116,6 +116,21 @@ static func _draw_frame(ctx: SimContext, img: Image, frames: Array, fi: int, ox:
 			var team := ctx.players[i].team
 			var tc := Color(0.45, 0.6, 1.0) if team == 0 else Color(1.0, 0.5, 0.45)
 			_line(img, _to_px(ctx, prev[i], dir, ox, oy), _to_px(ctx, pos[i], dir, ox, oy), tc.darkened(0.3))
+	# Where each man was sent (`station`): a grey line and cross; the man he
+	# marks (`mark`): an orange line.
+	if f.has("station"):
+		var st: PackedVector3Array = f["station"]
+		var mk: PackedInt32Array = f["mark"]
+		for i in st.size():
+			if is_inf(st[i].x) or is_inf(pos[i].x):
+				continue
+			var at := _to_px(ctx, pos[i], dir, ox, oy)
+			var to := _to_px(ctx, st[i], dir, ox, oy)
+			_line(img, at, to, Color(0.8, 0.8, 0.8))
+			_line(img, to + Vector2i(-3, -3), to + Vector2i(3, 3), Color(0.9, 0.9, 0.9))
+			_line(img, to + Vector2i(-3, 3), to + Vector2i(3, -3), Color(0.9, 0.9, 0.9))
+			if mk[i] >= 0 and not is_inf(pos[mk[i]].x):
+				_line(img, at, _to_px(ctx, pos[mk[i]], dir, ox, oy), Color(1.0, 0.6, 0.1))
 	var ball: Vector3 = f["ball"]
 	var tg := int(f["target"])
 	if tg >= 0 and not is_inf(pos[tg].x):

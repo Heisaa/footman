@@ -1,0 +1,114 @@
+extends SceneTree
+## Where defenders stand against where they are sent. Plays one match and,
+## while a side is out of possession, reads every outfielder of it on a
+## station or a mark: how far he is from his target, and for a marker how far
+## goal-side of his man he stands against how far goal-side the target is
+## (negative is the wrong side of him). Draws the first frames of defending in
+## their own half as a top-down sheet, turned so they defend the left goal:
+## each such man's target as a grey line and cross, his man as an orange line
+## (`ToolBoard`, `station`).
+##
+##   godot --headless --script res://tools/_mark_sheet.gd -- [--seed 1]
+##       [--minutes 30] [--frames 12] [--exp Class.var=v,...] [--out PATH]
+
+const EVERY := 30  # ticks between readings
+const FRAME_GAP := 900  # ticks between drawn frames
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var seed_value := 1
+	var minutes := 30.0
+	var frames_wanted := 12
+	var out := "runs/sheets/marks.png"
+	for i in args.size():
+		var v := args[i + 1] if i + 1 < args.size() else ""
+		match args[i]:
+			"--seed": seed_value = int(v)
+			"--minutes": minutes = float(v)
+			"--frames": frames_wanted = int(v)
+			"--out": out = v
+			"--exp": ToolExperiments.apply(v)
+	var opts := SimRunner.Options.new()
+	opts.seed_value = seed_value
+	opts.minutes = minutes
+	opts.trace = false
+	var m := SimRunner.build(opts)
+	var ctx := m.ctx
+	var frames := []
+	var last_frame := -FRAME_GAP
+	# [count, sum gap to target, sum goal-side of man, sum target goal-side, wrong side, dist to man]
+	var mark := [0, 0.0, 0.0, 0.0, 0, 0.0]
+	# The same for a man near the ball (`SimMovement.MARK_TIGHT_BALL`), whom
+	# marking is for.
+	var near := [0, 0.0, 0.0, 0.0, 0, 0.0]
+	var station := [0, 0.0]
+	# Markers whose man another of theirs marks too, of all markers read.
+	var shared := 0
+	var gaps := PackedFloat32Array()
+	while not m.finished:
+		m.tick()
+		if not ctx.in_play or ctx.possession_team < 0 or ctx.tick_index % EVERY != 0:
+			continue
+		var dfn := SimConsts.other_team(ctx.possession_team)
+		var goal := ctx.pitch.own_goal(dfn)
+		var marked := {}
+		for p in ctx.players:
+			if p.on_pitch and p.team == dfn and p.errand == SimMovement.Errand.MARK and p.marking_target >= 0:
+				marked[p.marking_target] = int(marked.get(p.marking_target, 0)) + 1
+		for k in marked:
+			if marked[k] > 1:
+				shared += marked[k]
+		for p in ctx.players:
+			if not p.on_pitch or p.is_keeper or p.team != dfn:
+				continue
+			var gap := SimConsts.horizontal_length(p.move_target - p.pos)
+			if p.errand == SimMovement.Errand.MARK and p.marking_target >= 0:
+				var man := ctx.players[p.marking_target]
+				var up := SimConsts.horizontal(goal - man.pos).normalized()
+				var side := SimConsts.horizontal(p.pos - man.pos).dot(up)
+				var row := [1, gap, side, SimConsts.horizontal(p.move_target - man.pos).dot(up),
+					1 if side < 0.0 else 0, p.dist_to(man.pos)]
+				var tight := man.dist_to(ctx.ball.ground_pos()) < SimMovement.MARK_TIGHT_BALL
+				for k in row.size():
+					mark[k] += row[k]
+					if tight:
+						near[k] += row[k]
+				gaps.append(gap)
+			elif p.errand == SimMovement.Errand.STATION:
+				station[0] += 1
+				station[1] += gap
+		# A frame of defending in their own half, now and then.
+		var in_own := SimConsts.horizontal(ctx.ball.pos - goal).length() < ctx.pitch.half_length - 8.0
+		if frames.size() < frames_wanted and in_own and ctx.tick_index - last_frame >= FRAME_GAP:
+			last_frame = ctx.tick_index
+			var f := ToolBoard.snapshot(ctx, ctx.ball.intended_target)
+			# Turned so the defending side defends the left goal.
+			f["dir"] = ctx.pitch.attack_dir(dfn)
+			var st := PackedVector3Array()
+			var mk := PackedInt32Array()
+			for p in ctx.players:
+				var shown := p.on_pitch and not p.is_keeper and p.team == dfn \
+					and (p.errand == SimMovement.Errand.MARK or p.errand == SimMovement.Errand.STATION)
+				st.append(p.move_target if shown else Vector3.INF)
+				mk.append(p.marking_target if shown and p.errand == SimMovement.Errand.MARK else -1)
+			f["station"] = st
+			f["mark"] = mk
+			frames.append(f)
+	for pair in [["marking", mark], ["  his man within 16 m of the ball", near]]:
+		var a: Array = pair[1]
+		var n := maxi(a[0], 1)
+		print("%s, %d readings: %.1f m from his target, %.1f m goal-side of his man (target %.1f m), %.0f%% on the wrong side, %.1f m from him" % [
+			pair[0], a[0], a[1] / n, a[2] / n, a[3] / n, 100.0 * a[4] / n, a[5] / n])
+	print("  marking a man another of theirs marks too: %.0f%% of readings" % [100.0 * shared / maxi(mark[0], 1)])
+	gaps.sort()
+	if gaps.size() > 0:
+		print("  gap to target: median %.1f m, 90th %.1f m" % [gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)]])
+	print("station, %d readings: %.1f m from it" % [station[0], station[1] / maxi(station[0], 1)])
+	ToolBoard.view_center = Vector2(-24.0, 0.0)
+	ToolBoard.view_half = Vector2(29.0, 34.0)
+	ToolBoard.px = 12.0
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + out.get_base_dir()))
+	ToolBoard.sheet(ctx, frames, ProjectSettings.globalize_path("res://" + out))
+	print("drew %d frames: %s" % [frames.size(), ProjectSettings.globalize_path("res://" + out)])
+	quit()
