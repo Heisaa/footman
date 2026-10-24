@@ -45,6 +45,8 @@ func _initialize() -> void:
 	var station := [0, 0.0]
 	# Markers whose man another of theirs marks too, of all markers read.
 	var shared := 0
+	# Near the ball: [readings, his speed cap, his speed, his man's speed].
+	var pace := [0, 0.0, 0.0, 0.0]
 	var gaps := PackedFloat32Array()
 	while not m.finished:
 		m.tick()
@@ -74,6 +76,11 @@ func _initialize() -> void:
 					mark[k] += row[k]
 					if tight:
 						near[k] += row[k]
+				if tight:
+					pace[0] += 1
+					pace[1] += minf(p.move_speed_cap, p.max_speed())
+					pace[2] += SimConsts.horizontal_length(p.vel)
+					pace[3] += SimConsts.horizontal_length(man.vel)
 				gaps.append(gap)
 			elif p.errand == SimMovement.Errand.STATION:
 				station[0] += 1
@@ -100,6 +107,8 @@ func _initialize() -> void:
 		var n := maxi(a[0], 1)
 		print("%s, %d readings: %.1f m from his target, %.1f m goal-side of his man (target %.1f m), %.0f%% on the wrong side, %.1f m from him" % [
 			pair[0], a[0], a[1] / n, a[2] / n, a[3] / n, 100.0 * a[4] / n, a[5] / n])
+	var np := maxi(pace[0], 1)
+	print("  near the ball: his pace capped at %.1f m/s, going %.1f, his man going %.1f" % [pace[1] / np, pace[2] / np, pace[3] / np])
 	print("  marking a man another of theirs marks too: %.0f%% of readings" % [100.0 * shared / maxi(mark[0], 1)])
 	gaps.sort()
 	if gaps.size() > 0:

@@ -493,6 +493,8 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# Holding shape is a jog; recovering a long way out of position is not.
 	var gap := p.dist_to(p.move_target)
 	p.move_speed_cap = p.max_speed() * (SHAPE_SPEED * lerpf(0.85, 1.2, p.attrs.work_rate) if gap < SHAPE_SPEED_GAP else RECOVER_SPEED)
+	if mark_pace and p.errand == Errand.MARK and p.marking_target >= 0:
+		p.move_speed_cap = maxf(p.move_speed_cap, _mark_follow_pace(ctx, p, gap))
 	# A line springing a trap steps up at a run, not at shape-holding pace.
 	if (p.role == SimRole.CB or p.role == SimRole.FB) and SimDefending.trap_lift(ctx, p.team) > 0.0:
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * SimDefending.TRAP_PACE)
@@ -1033,9 +1035,16 @@ static func _hold_the_line(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 
 ## How far off his station or his mark he lets himself be (`position_station`).
 static func station_deadband(ctx: SimContext, p: SimPlayer) -> float:
-	if not position_station:
+	var held := SHAPE_DEADBAND
+	if position_station:
+		held = lerpf(DEADBAND_POOR, DEADBAND_GOOD, p.attrs.positioning)
+	# A marker keeps to his point by how near the ball his man is (`mark_pace`).
+	if mark_pace and p.errand == Errand.MARK and p.marking_target >= 0:
+		var tight_band := lerpf(MARK_DEADBAND_POOR, MARK_DEADBAND_GOOD, p.attrs.positioning) \
+			if position_station else MARK_DEADBAND
+		held = lerpf(held, tight_band, _mark_tight(ctx, p))
+	if not position_station and not mark_pace:
 		return SHAPE_DEADBAND
-	var held: float = lerpf(DEADBAND_POOR, DEADBAND_GOOD, p.attrs.positioning)
 	return lerpf(held, SHAPE_DEADBAND, ctx.shape_phase_of(p.team))
 
 
@@ -1105,6 +1114,45 @@ static func mark_tightness(opponent_to_ball: float) -> float:
 	return lerpf(1.0, MARK_ZONAL, t)
 
 
+## Experiment switch: a marker goes with his man. Holding shape is a jog
+## (`SHAPE_SPEED`) until he is `SHAPE_SPEED_GAP` off, and near the ball his man
+## was going 3.8 m/s to his 2.8 (`tools/_mark_sheet.gd`): the point he is sent
+## to moves at his man's pace and he could not occupy it. With it he runs at
+## his man's pace plus `MARK_CLOSE` of the gap a second, and keeps to
+## `MARK_DEADBAND` of his point rather than a zone's `SHAPE_DEADBAND` -- by
+## positioning with `position_station`, `MARK_DEADBAND_POOR` to `_GOOD` -- each
+## as far as the ball makes his man a threat (`mark_tightness`). False is the
+## engine before it.
+static var mark_pace := false
+const MARK_CLOSE := 0.5
+const MARK_DEADBAND := 1.2
+const MARK_DEADBAND_POOR := 2.0
+const MARK_DEADBAND_GOOD := 0.6
+
+
+## How far the ball makes a marker's man a threat, 0 (zonal) to 1 (tight).
+static func _mark_tight(ctx: SimContext, p: SimPlayer) -> float:
+	var man := ctx.players[p.marking_target]
+	return clampf((mark_tightness(SimConsts.horizontal_length(man.pos - ctx.ball.ground_pos())) - MARK_ZONAL)
+		/ (1.0 - MARK_ZONAL), 0.0, 1.0)
+
+
+static func _mark_follow_pace(ctx: SimContext, p: SimPlayer, gap: float) -> float:
+	var man := ctx.players[p.marking_target]
+	var follow: float = minf(SimConsts.horizontal_length(man.vel) + MARK_CLOSE * gap, p.max_speed())
+	return lerpf(p.move_speed_cap, follow, _mark_tight(ctx, p))
+
+
+## Experiment switch: a man already marked by a teammate is claimed, and
+## skipped unless this player is `MARK_STEAL` metres nearer him than the man
+## who has him -- who then gives him up at his own next look. Without it the
+## assignment below never asked: in a match (`tools/_mark_sheet.gd`) nearly
+## half of all markers had a man somebody else was marking too. False is the
+## engine before it.
+static var mark_claims := false
+const MARK_STEAL := 3.0
+
+
 ## Nearest unclaimed opponent in this player's zone. Deliberately simple: a
 ## strict assignment problem would be both slower and less football-like.
 static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
@@ -1121,6 +1169,8 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 		var d2 := dx * dx + dz * dz
 		if d2 > 484.0:
 			continue
+		if mark_claims and _claimed_from(ctx, p, o):
+			continue
 		var score := sqrt(d2) - ctx.player_threat[oid] * 30.0
 		# Stick with whoever you were already marking unless someone else is
 		# clearly more dangerous. Reassigning every tenth of a second makes
@@ -1132,3 +1182,15 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 			best_score = score
 			best = oid
 	return best
+
+
+## Whether a teammate marks `o` and is not `MARK_STEAL` further from him than
+## `p` is (`mark_claims`).
+static func _claimed_from(ctx: SimContext, p: SimPlayer, o: SimPlayer) -> bool:
+	var mine := p.dist_to(o.pos)
+	for q in ctx.players:
+		if q == p or q.team != p.team or not q.on_pitch or q.errand != Errand.MARK or q.marking_target != o.id:
+			continue
+		if q.dist_to(o.pos) < mine + MARK_STEAL:
+			return true
+	return false

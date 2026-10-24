@@ -624,7 +624,17 @@ makes the football worse to the eye is reverted, whatever its numbers.
    -> 13.3%), the right way and about the size of the noise; keep-ball
    within noise. In matches at the drawn attributes (`branch`, 268
    pairs) nothing moves by two standard errors (shots -0.019 a moment,
-   t -1.5). Until
+   t -1.5). What it would sharpen is mostly not happening: in a match
+   (`tools/_mark_sheet.gd`, seed 1, 30 minutes) a marker whose man is
+   within 16 m of the ball stands 10.3 m from him and on his wrong side
+   43% of the time, and 48% of markers have a man another is marking too
+   (`_assign_mark` never asked who was claimed). Behind switches, off and
+   bit-identical: `SimMovement.mark_claims` (one marker a man, 48% -> 1%),
+   `mark_pace` (near the ball he goes at his man's pace and keeps to 1.2
+   m of his point, where shape-holding had him jogging at 2.8 m/s to his
+   man's 3.8 and resting 3.9 m off it). Both on: wrong side 43% -> 27%,
+   9.3 m from his man. The rest is the point he is sent to, a blend of
+   his man and his zone by press intensity (`pull`). Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and
