@@ -643,7 +643,18 @@ makes the football worse to the eye is reverted, whatever its numbers.
    seconds 0.44 -> 0.55 (t 2.9), goals a moment 0.022 -> 0.011 (t -1.3).
    Claims and pace without it move neither. The owner watched the two
    reels and turned all three on: the tight marking made both sides' play
-   look skilful. Until
+   look skilful. Marking is now the plan's (`SimTactics.marking`, zonal 0
+   to man 1, 0.5 the numbers above). Their marking in the attack drill:
+   0.0 concedes 13.3% a trial, 0.5 8.6%, 1.0 11.9% -- zonal lets in 4v3
+   (20%) and stops the through ball (7%), man-to-man the reverse plus
+   cut-backs and `block` (one sweep, 60 trials a row). Near the ball a
+   marker is still about 8 m from his man; 71% of take-ups there come
+   straight from a chase or a press, 9 m off. The belief he marks
+   (refreshed with fresh noise, `SimPerception.believed_pos`) and the
+   zone-to-man weight read off the live ball move his point at 5.5 m/s
+   to his man's 4; read off his man's true position and the eased ball
+   (tried) it moves at 3.2 m/s and a marker three seconds on his man
+   stands 4.7 m from him rather than 5.9. Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and
