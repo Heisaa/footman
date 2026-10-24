@@ -88,6 +88,27 @@ its forwards up (high 61-62 against 45-46) and does not narrow. Against a
 build-up in its own third, the pressing side's back line sits 10-18 m deeper
 than a real one.
 
+### The block (`SimShape.block`, off)
+
+Out of possession, the station is fitted on the DFL matches
+(`SimShape.block_station`): the formation's depth halved about its middle,
+its width at 0.6, sliding 0.55 m along and 0.38 m across for a metre of
+ball. The plan's line, the press and the score still move it. Four seeds of
+10 minutes, positions, out of possession:
+
+| ball | real | as built | block |
+|---|---|---|---|
+| own third, central | 36 / 38 / 46 / 82 | 46 / 45 / 30 / 77 | 43 / 38 / 39 / 83 |
+| middle, central | 30 / 36 / 33 / 63 | 38 / 46 / 25 / 63 | 29 / 36 / 32 / 61 |
+| middle, wide | 31 / 38 / 33 / 64 | 41 / 46 / 28 / 68 | 35 / 42 / 31 / 66 |
+| final third, central | 31 / 29 / 14 / 45 | 43 / 44 / 18 / 61 | 30 / 39 / 19 / 49 |
+| final third, wide | 31 / 34 / 15 / 46 | 46 / 47 / 16 / 62 | 32 / 41 / 22 / 54 |
+
+At a short goal kick the other side's back line stands 63 m from the kicking
+goal (real 60, as built 81). In `branch` (258 pairs), the side on the ball
+gained 2.5 m less in 6 s (t -2.1). Nothing else moved by two standard
+errors.
+
 ## Running it again
 
     # Engine side (seconds each)

@@ -11,9 +11,20 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_shape_sheet.gd -- [--seed 1]
 ##       [--minutes 10] [--exp Class.var=v,...]
+##       [--of pos|station|target]: measure where the men are (default), where
+##       the shape puts them (`SimShape.shape_position`), or where they are
+##       going (`move_target`, the station after every errand)
+##       [--roles]: each role's mean depth and side, by bin
+##       [--bookmarks N]: write N moments as `bookmarks/reel/seedN-tT.md`, each
+##       a side that has had the ball `SETTLED` seconds in the middle third,
+##       `SPACED` seconds apart, for `tools/reel.sh`; and draws each, top-down
+##       with the side on the ball attacking right, to
+##       `runs/sheets/shape_seedN.png` (`--out`)
 
 const WIDE_Z := 14.0
 const SAMPLE := 0.2
+const SETTLED := 4.0
+const SPACED := 25.0
 
 
 func _initialize() -> void:
@@ -22,9 +33,18 @@ func _initialize() -> void:
 	opts.seed_value = 1
 	opts.minutes = 10.0
 	opts.trace = false
+	var of := "pos"
+	var roles := false
+	var marks := 0
+	var out := ""
+	var frames := []
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
+			"--of": of = v
+			"--roles": roles = true
+			"--bookmarks": marks = int(v)
+			"--out": out = v
 			"--seed": opts.seed_value = int(v)
 			"--minutes": opts.minutes = float(v)
 			"--exp": ToolExperiments.apply(v)
@@ -33,8 +53,29 @@ func _initialize() -> void:
 	var every := maxi(1, int(round(SAMPLE / SimConsts.DT)))
 	# key -> [n, on-ball length, width, last, highest, off-ball length, width, last, highest]
 	var bins := {}
+	var held_by := -1
+	var held_since := 0
+	var last_mark := -(1 << 30)
+	var marked := 0
+	# key -> side -> role name -> [n, depth from own goal, |z|]
+	var role_bins := {}
 	while not m.finished:
 		m.tick()
+		# A ball between two men of the same side is still theirs.
+		if ctx.possession_team >= 0 and ctx.possession_team != held_by:
+			held_by = ctx.possession_team
+			held_since = ctx.tick_index
+		if marked < marks and held_by >= 0 and ctx.in_play \
+				and float(ctx.tick_index - held_since) * SimConsts.DT >= SETTLED \
+				and float(ctx.tick_index - last_mark) * SimConsts.DT >= SPACED \
+				and absf(ctx.ball.pos.x) < ctx.pitch.half_length / 3.0:
+			_write_bookmark(opts, ctx.tick_index)
+			var f := ToolBoard.snapshot(ctx, ctx.ball.intended_target)
+			f["dir"] = ctx.pitch.attack_dir(held_by)
+			f["no_trail"] = true
+			frames.append(f)
+			last_mark = ctx.tick_index
+			marked += 1
 		if ctx.tick_index % every != 0 or not ctx.in_play or ctx.possession_team < 0:
 			continue
 		var att := ctx.possession_team
@@ -46,6 +87,8 @@ func _initialize() -> void:
 			bins[key] = PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
 		var row: PackedFloat64Array = bins[key]
 		row[0] += 1.0
+		if not role_bins.has(key):
+			role_bins[key] = [{}, {}]
 		for side in 2:
 			var team := att if side == 0 else SimConsts.other_team(att)
 			var lo := INF
@@ -55,7 +98,21 @@ func _initialize() -> void:
 			for p in ctx.players:
 				if not p.on_pitch or p.is_keeper or p.team != team:
 					continue
-				var q := ctx.pitch.orient(team, p.pos)
+				var at := p.pos
+				if of == "station":
+					at = SimShape.shape_position(ctx, p)
+				elif of == "target":
+					at = p.move_target
+				var q := ctx.pitch.orient(team, at)
+				var rn := SimRole.name_of(p.role)
+				var rb: Dictionary = role_bins[key][side]
+				if not rb.has(rn):
+					rb[rn] = PackedFloat64Array([0, 0, 0])
+				var ra: PackedFloat64Array = rb[rn]
+				ra[0] += 1.0
+				ra[1] += q.x + ctx.pitch.half_length
+				ra[2] += absf(q.z)
+				rb[rn] = ra
 				lo = minf(lo, q.x)
 				hi = maxf(hi, q.x)
 				zl = minf(zl, q.z)
@@ -65,7 +122,13 @@ func _initialize() -> void:
 			row[3 + side * 4] += lo + hl
 			row[4 + side * 4] += hi + hl
 		bins[key] = row
-	print("open play, a sample every %.1f s (seed %d, %.0f minutes); metres, from each side's own goal line" % [SAMPLE, opts.seed_value, opts.minutes])
+	if not frames.is_empty():
+		if out == "":
+			out = "runs/sheets/shape_seed%d.png" % opts.seed_value
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + out.get_base_dir()))
+		ToolBoard.sheet(ctx, frames, ProjectSettings.globalize_path("res://" + out))
+		print("drew %d frames: %s" % [frames.size(), ProjectSettings.globalize_path("res://" + out)])
+	print("open play, a sample every %.1f s (seed %d, %.0f minutes, of %s); metres, from each side's own goal line" % [SAMPLE, opts.seed_value, opts.minutes, of])
 	print("%-32s %5s | %-27s | %-27s" % ["ball", "n", "on the ball: len wid last high", "out of it: len wid last high"])
 	for third in ["own third", "middle third", "final third"]:
 		for side in ["ball central", "ball wide"]:
@@ -76,4 +139,20 @@ func _initialize() -> void:
 			var n := r[0]
 			print("%-32s %5d |   %4.0f %4.0f %4.0f %4.0f        |   %4.0f %4.0f %4.0f %4.0f" % [key, int(n),
 				r[1] / n, r[2] / n, r[3] / n, r[4] / n, r[5] / n, r[6] / n, r[7] / n, r[8] / n])
+			if roles:
+				for sd in 2:
+					var line := "    %s:" % ("on the ball" if sd == 0 else "out of it  ")
+					for rn in SimRole.NAMES:
+						if role_bins[key][sd].has(rn):
+							var ra: PackedFloat64Array = role_bins[key][sd][rn]
+							line += "  %s %.0f/%.0f" % [rn, ra[1] / ra[0], ra[2] / ra[0]]
+					print(line)
 	quit()
+
+
+func _write_bookmark(opts: SimRunner.Options, tick: int) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://bookmarks/reel"))
+	var f := FileAccess.open("res://bookmarks/reel/seed%d-t%d.md" % [opts.seed_value, tick], FileAccess.WRITE)
+	f.store_string("# seed %d, tick %d: a side settled on the ball in the middle third\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --minutes %s\n" % [
+		opts.seed_value, tick, opts.seed_value, tick, str(opts.clock_rate), str(opts.minutes)])
+	print("bookmark seed%d-t%d" % [opts.seed_value, tick])

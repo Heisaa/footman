@@ -101,6 +101,10 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	var x := home.x + ball_pull_shift(p.role, ball_c.x, phase)
 	var z := home.z * tactics.width_scale() * _build_up_width(ctx, p, ball_c.x, phase) \
 		+ ball_c.z * lateral_pull(ctx, p, ball_c.x, phase)
+	if block and not p.is_keeper and phase < 1.0:
+		var b := block_station(ctx, team, home, ball_c, tactics)
+		x = lerpf(x, b.x, 1.0 - phase)
+		z = lerpf(z, b.z, 1.0 - phase)
 
 	# Defensive line height. Only the back line and the pivot are anchored to
 	# it; the front line hangs off the shape ahead of them.
@@ -150,6 +154,33 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	# A defender never positions behind their own goal line.
 	x = clampf(x, -pitch.half_length + 4.0, pitch.half_length - 1.0)
 	return pitch.orient(p.team, Vector3(x, 0.0, z))
+
+
+## Out of possession the side defends as a block (`docs/REFERENCE_SHAPES.md`).
+## The formation as it stands is 51 m from centre-half to striker and 50 m
+## wide, and the shape slid it with the ball at that size, so a side without
+## the ball was as long as one with it and wider than a real one: measured,
+## 38-46 m long and 46 m wide against 30-31 and 29-39 in the DFL tracking.
+## Fitted on those matches, each role out of possession slides 0.52-0.64 m
+## for a metre of ball, the striker stands about 25 m ahead of the centre-halves,
+## and a full-back or winger stands half his formation width off the middle,
+## pulled to the ball by about 0.4. Off, the engine before it.
+static var block := false
+## The formation's depth about its own middle, and its width, as the block
+## stands them.
+const BLOCK_DEPTH := 0.5
+const BLOCK_WIDTH := 0.6
+## How far the block slides for a metre of ball, along and across.
+const BLOCK_PULL_X := 0.55
+const BLOCK_PULL_Z := 0.38
+
+
+## Where a man stands in the block, canonical frame, before the plan's line,
+## the press and the score move it (`shape_position` adds those to both).
+static func block_station(ctx: SimContext, team: SimTeam, home: Vector3, ball_c: Vector3, tactics: SimTactics) -> Vector3:
+	var mid := ctx.pitch.scale_point(Vector3(team.formation.mean_depth(), 0.0, 0.0)).x
+	return Vector3(mid + (home.x - mid) * BLOCK_DEPTH + BLOCK_PULL_X * ball_c.x, 0.0,
+		home.z * tactics.width_scale() * BLOCK_WIDTH + ball_c.z * BLOCK_PULL_Z)
 
 
 ## How deep the ball has to be for the whole of it, as a fraction of the half
