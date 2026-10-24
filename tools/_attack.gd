@@ -57,6 +57,12 @@ var _list := false
 ## touch theirs, won and the next touch ours, won and nobody touched it again,
 ## lost, lost with a foul.
 var _duels := {}
+## `--takes`: carries of ours with a man of theirs near, over every row:
+## [the carry price's chance he takes it in the touch's time
+## (`SimDuel.take_chance`), how it went: "won" a challenge of his won,
+## "foul" lost and fouled, "kept" neither inside the time].
+var _takes := []
+var _takes_on := false
 ## `--balls`: the band of through-ball prices to print one by one; empty, none.
 var _balls := PackedFloat32Array()
 ## `--balls`: each opponent's priced race for the through ball being wound up,
@@ -121,6 +127,9 @@ func _initialize() -> void:
 			"--trace": _trace = int(v)
 			"--draw": _draw = int(v)
 			"--list": _list = true
+			"--takes":
+				_takes_on = true
+				SimCarryOptions.debug_parts = true
 			"--balls":
 				var lh := v.split("-")
 				_balls = PackedFloat32Array([float(lh[0]), float(lh[1])])
@@ -168,7 +177,31 @@ func _initialize() -> void:
 		print("    %5s m             %5d   %.2f    %.2f  |        %.2f  %.2f  %.2f |       %.2f  %.2f  %.2f" % [lo + hi, r[0], r[1] / r[0], r[2] / r[0],
 			r[5] / np, r[3] / np, r[4] / np,
 			float(r[6]) / r[0], float(r[7]) / maxf(r[6], 1), float(r[8]) / maxf(r[7], 1)])
+	if _takes_on:
+		_report_takes()
 	quit()
+
+
+## The carry price's man on the carrier against what he did inside the touch.
+func _report_takes() -> void:
+	const EDGES := [0.02, 0.05, 0.1, 0.2, 0.35, 1.01]
+	print("  carries with a man near, every row: priced take | n  priced  won  fouled")
+	var lo := 0.0
+	for hi in EDGES:
+		var n := 0
+		var said := 0.0
+		var won := 0
+		var foul := 0
+		for x in _takes:
+			if x[0] >= lo and x[0] < hi:
+				n += 1
+				said += x[0]
+				won += 1 if x[1] == "won" else 0
+				foul += 1 if x[1] == "foul" else 0
+		if n > 0:
+			print("    %.2f-%.2f                                 %5d  %.3f  %.3f  %.3f" % [lo, minf(hi, 1.0), n, said / n,
+				float(won) / n, float(foul) / n])
+		lo = hi
 
 
 static func make(name: String) -> SimScenario:
@@ -431,6 +464,7 @@ func _trial(name: String, t: int) -> Dictionary:
 	var ours_kind := -1
 	var duel_at := ""
 	var duel_tick := -1
+	var take_rec := {}
 	var duel_open := false
 	var limit := int(maxf(sc.seconds, 8.0) / SimConsts.DT)
 	var frames := []
@@ -482,6 +516,14 @@ func _trial(name: String, t: int) -> Dictionary:
 				_cs.append([res["cs"][0], bs, res["cs"][3], now, res["cs"][4], p_now])
 				res.erase("cs")
 			var cp := SimDecision._last_pick
+			if _takes_on and take_rec.is_empty() and cp >= 0 and cp < SimDecision.candidates.size():
+				var tc: Dictionary = SimDecision.candidates[cp]
+				# The ordinary carry's parts; the knock past him and the
+				# feint price their man otherwise.
+				if int(tc["action"]) == SimDecision.Action.DRIBBLE and tc.has("parts") \
+						and float(tc["parts"].get("take", 0.0)) > 0.0:
+					take_rec = {"take": float(tc["parts"]["take"]), "p": _pending.id,
+						"until": ctx.tick_index + int(ceil(float(tc["when"]) / SimConsts.DT))}
 			if not res.has("cs") and cp >= 0 and cp < SimDecision.candidates.size():
 				var cc: Dictionary = SimDecision.candidates[cp]
 				if int(cc["action"]) == SimDecision.Action.DRIBBLE and cc.has("point"):
@@ -516,12 +558,23 @@ func _trial(name: String, t: int) -> Dictionary:
 		if shot_tick >= 0 and not res.has("k_dive") and keeper.commit_ticks > 0 and keeper.commit_airborne:
 			res["k_dive"] = float(ctx.tick_index - shot_tick) * SimConsts.DT
 		var done := ""
+		if not take_rec.is_empty() and ctx.tick_index > int(take_rec["until"]):
+			_takes.append([take_rec["take"], "kept"])
+			take_rec = {}
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
 			var kind := int(e["ev"])
 			if t == _trace and kind == SimTelemetry.Ev.TOUCH:
 				print("    t%.2f #%d %s %s" % [(ctx.tick_index - start) * SimConsts.DT, int(e["p"]),
 					"ours" if ctx.players[int(e["p"])].team == team else "THEIRS", SimTelemetry.touch_name(int(e.get("kind", -1)))])
+			if not take_rec.is_empty() and kind == SimTelemetry.Ev.DUEL and bool(e["challenge"]):
+				var tw := bool(e["challenger_won"])
+				if int(e["loser"] if tw else e["winner"]) == int(take_rec["p"]) and tw:
+					_takes.append([take_rec["take"], "won"])
+					take_rec = {}
+			elif not take_rec.is_empty() and kind == SimTelemetry.Ev.FOUL and int(e["victim"]) == int(take_rec["p"]):
+				_takes.append([take_rec["take"], "foul"])
+				take_rec = {}
 			if kind == SimTelemetry.Ev.DUEL and bool(e["challenge"]) and shot_tick < 0 and done == "":
 				var won := bool(e["challenger_won"])
 				var chal: int = int(e["winner"]) if won else int(e["loser"])

@@ -588,7 +588,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    drill stops at the free kick, so what the free kick and a card are
    worth is not read here. Most balls lost off a carry are not challenges
    at all (84 lost, 4-13 by a challenge): a contest at a loose ball, which
-   tackling decides. `work_rate` moves nothing. `positioning`, in a defender's acts, scales
+   tackling decides. The carry's price of the man on him
+   (`SimDuel.take_chance`, `tools/_attack.gd --takes`: each carry of ours
+   with a man near, against what he did inside the touch's time) reads a
+   challenge won 0.039 a carry and he won 0.024; at aggression 0.3 0.029 v
+   0.010, at 1.0 0.057 v 0.040 (300-400 carries a setting, 4-12 won). It
+   moves with aggression as the act does and reads a little high; as a
+   ball lost it reads two or three times high, since a challenge won gives
+   them the ball four times in ten. At a few points a carry it moves few
+   choices. The foul he draws instead (0.03-0.08 a carry) is not priced.
+   `work_rate` moves nothing. `positioning`, in a defender's acts, scales
    his shot block alone, and blocks end 2% of trials; in the pass price it
    is a head start of up to 0.08 s on every lane (`LANE_POSITION`, step 4)
    that no act of his gives him. At 1.0 passes near him are priced riskier,
