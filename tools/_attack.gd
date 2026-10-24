@@ -3,7 +3,10 @@ extends SceneTree
 ## clock, many trials each. Scored on what a good attack is judged on --
 ## not whether a shot came, but whether it came at the moment:
 ##
-## - how it ended: goal, saved, missed, blocked, lost, nothing;
+## - how it ended: goal, saved, missed, blocked, lost, a restart to us
+##   (`ours`: a foul on us, a corner, a throw), nothing; and how a move with
+##   no shot ended (`no shot`): a pass cut out, the ball taken on the ball,
+##   the ball out to them, a restart to us;
 ## - the chance taken: the engine's own price of the shot struck (`success` on
 ##   the SHOOT candidate, a goal probability), against the best shot it had
 ##   been offered in the move -- `let go` is a move that ended without a shot
@@ -141,7 +144,7 @@ func _initialize() -> void:
 		_listed[role] = acc
 	SimDecision.probe = func(_ctx: SimContext, p: SimPlayer) -> void: _pending = p
 	print("attack, %d trials, ours %.2f v theirs %.2f" % [trials, _att, _def])
-	print("  row             goal saved missed block  lost  none | shots priced scored best  let-go late |  dist  far | keeper off-line  committed  dive-strike")
+	print("  row             goal saved missed block  lost  ours  none | shots priced scored best  let-go late |  dist  far | keeper off-line  committed  dive-strike")
 	var tot := {"goal": 0, "n": 0}
 	for r in rows:
 		var res := _row(String(r), trials)
@@ -250,7 +253,7 @@ static func _block() -> SimScenario:
 
 
 func _row(name: String, trials: int) -> Dictionary:
-	var ends := {"goal": 0, "saved": 0, "missed": 0, "blocked": 0, "lost": 0, "none": 0}
+	var ends := {"goal": 0, "saved": 0, "missed": 0, "blocked": 0, "lost": 0, "ours": 0, "none": 0}
 	var shots := 0
 	var taken_sum := 0.0
 	var best_sum := 0.0
@@ -272,9 +275,12 @@ func _row(name: String, trials: int) -> Dictionary:
 	_gates_run.fill(0)
 	_run_ticks = 0
 	_ticks = 0
+	var lost_by := {}
 	for t in trials:
 		var r := _trial(name, t)
 		ends[r["end"]] += 1
+		if r.has("lost_by"):
+			lost_by[r["lost_by"]] = int(lost_by.get(r["lost_by"], 0)) + 1
 		behind += 1 if r.has("behind") else 0
 		if _list:
 			print("    t%d %s%s%s" % [t, r["end"], " shot %.0f m" % r["dist"] if r["shot"] else "",
@@ -317,11 +323,15 @@ func _row(name: String, trials: int) -> Dictionary:
 		elif r["best"] >= LET_GO:
 			let_go += 1
 	var pct := func(k: String) -> String: return "%4.0f%%" % (100.0 * ends[k] / trials)
-	print("  %-14s %s %s %s %s %s %s | %4d   %.2f  %.2f  %.2f  %3d  %3d  | %4.1f m %3d |   %.1f m      %3d%%     %+.2f s" % [name,
-		pct.call("goal"), pct.call("saved"), pct.call("missed"), pct.call("blocked"), pct.call("lost"), pct.call("none"),
+	print("  %-14s %s %s %s %s %s %s %s | %4d   %.2f  %.2f  %.2f  %3d  %3d  | %4.1f m %3d |   %.1f m      %3d%%     %+.2f s" % [name,
+		pct.call("goal"), pct.call("saved"), pct.call("missed"), pct.call("blocked"), pct.call("lost"), pct.call("ours"), pct.call("none"),
 		shots, taken_sum / maxf(shots, 1), float(ends["goal"]) / maxf(shots, 1), best_sum / maxf(shots, 1), let_go, late,
 		dist_sum / maxf(shots, 1), far,
 		k_off / maxf(shots, 1), int(100.0 * k_committed / maxf(shots, 1)), k_dive_sum / maxf(k_dive_n, 1)])
+	if not lost_by.is_empty():
+		var keys := lost_by.keys()
+		keys.sort_custom(func(x, y): return lost_by[x] > lost_by[y])
+		print("  %-14s   no shot: %s" % ["", ", ".join(keys.map(func(k): return "%s %d" % [k, lost_by[k]]))])
 	if not _cs.is_empty():
 		var a := 0.0
 		var b := 0.0
@@ -405,6 +415,7 @@ func _trial(name: String, t: int) -> Dictionary:
 	var shot_rec := {}
 	var said_pass := {}
 	var flying: Array = []
+	var ours_kind := -1
 	var limit := int(maxf(sc.seconds, 8.0) / SimConsts.DT)
 	var frames := []
 	while ctx.tick_index - start < limit:
@@ -546,6 +557,8 @@ func _trial(name: String, t: int) -> Dictionary:
 							_theirs = [{}]
 				SimTelemetry.Ev.GOAL:
 					done = "goal" if int(e["team"]) == team else "lost"
+					if done == "lost":
+						res["lost_by"] = "a goal against"
 				SimTelemetry.Ev.SAVE:
 					if shot_tick >= 0 and done == "":
 						done = "saved"
@@ -554,7 +567,11 @@ func _trial(name: String, t: int) -> Dictionary:
 					# after a shot, the shot's own record says how.
 					if done == "":
 						if shot_tick < 0:
-							done = "lost"
+							# A restart to us (a foul on us, a corner, a throw)
+							# is not a ball lost: its own end.
+							var ours_sp: bool = int(e["team"]) == team
+							done = "ours" if ours_sp else "lost"
+							res["lost_by"] = ("%s to us" if ours_sp else "%s to them") % SimSetPiece.kind_name(int(e["kind"]))
 						elif bool(shot_rec.get("blocked", false)):
 							done = "blocked"
 						else:
@@ -594,6 +611,9 @@ func _trial(name: String, t: int) -> Dictionary:
 							done = "saved" if by.is_keeper else "blocked"
 						else:
 							done = "lost"
+							res["lost_by"] = "a pass cut out" if SimTelemetry.is_pass_kind(ours_kind) else "taken on the ball"
+					if by.team == team:
+						ours_kind = tk
 		if t == _trace:
 			for rec in SimDebug.between(ctx.tick_index - 1, ctx.tick_index):
 				print("    t%.2f decision" % ((ctx.tick_index - start) * SimConsts.DT))

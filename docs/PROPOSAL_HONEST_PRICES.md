@@ -514,7 +514,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    that a shot a touch from now may not be taken; on open carries the shot
    it multiplies reads 0.47-0.56 against 0.38-0.42 on offer when the carry
    lands (`tools/_attack.gd`'s carry tally), so it is on the generous side.
-   `CARRY_DELIVERY_CONVERT` 0.55: a delivery two acts away. `LOFTED_BIAS`:
+   `CARRY_DELIVERY_CONVERT` 0.55: a delivery two acts away.
+   `SimPassModel.LANE_POSITION` 0.08 s: a defender's positioning as a head
+   start on every pass lane; no act of his carries it (step 5), and it has
+   no owner. `LOFTED_BIAS`:
    applied to 1-2% of picks and flipping none. The plan's levers --
    `BREAK_BIAS` (1% of picks, no flips), `GIVE_AND_GO_BIAS` (2-3%, at most
    one pick in eight of those), the patterns' and calls' biases -- are the
@@ -564,6 +567,25 @@ makes the football worse to the eye is reverted, whatever its numbers.
    shots 40 -> 49 a row, each priced as it scores (0.32 v 0.34 and 0.31) --
    sharper choosing on honest prices plays better.
 
+   Their attributes (`--def-set`: theirs 0.6, one outfield attribute at 0.3
+   and 1.0, 600 trials a setting on the same seeds) do not decide our
+   goals: 11.7-13.3% a trial at every setting, inside the noise (about 1.3
+   points). `tackling` takes the ball -- lost 36.9% -> 45.8%, passes cut
+   out 118 -> 142, balls taken off the man 78 -> 89 -- and fouls less
+   (free kicks to us 53 -> 28); what it takes comes out of shots (232 ->
+   214), and the shots left score as priced. `aggression` (his challenge
+   rate 0.5x -> 1.6x) wins nothing by it: lost 39.7% and 39.5%, taken off
+   the man 84 and 86, free kicks to us 29 -> 80, penalties 2 -> 6.
+   `work_rate` moves nothing. `positioning`, in a defender's acts, scales
+   his shot block alone, and blocks end 2% of trials; in the pass price it
+   is a head start of up to 0.08 s on every lane (`LANE_POSITION`, step 4)
+   that no act of his gives him. At 1.0 passes near him are priced riskier,
+   ours play others, and fewer are cut out (133 -> 105, one sweep). Until
+   this sweep the drill counted any restart before a shot as a ball lost;
+   it is now its own end (`ours`). The balls lost quoted above from the
+   attack drill, here and in step 4, include fouls on us, corners and
+   throws to us: 7.8% of trials at the baseline.
+
 6. **Refit the format, once.** Goals a match back in the band with the fewest
    knobs, each on an act, none on a price. The owner's call on which.
    `docs/THE_FORMAT.md` is the reference: real football's chain to a goal,
@@ -576,3 +598,7 @@ makes the football worse to the eye is reverted, whatever its numbers.
 1. Step 6: which knobs may carry the format. The match length is fixed.
    `docs/THE_FORMAT.md` argues for knobs on how many chances a match holds,
    not on how a chance behaves (the strike, the keeper), where skill shows.
+2. Defenders' attributes decide no goals (step 5). Whether a defender's
+   positioning becomes an act -- a read of the pass he really gets a head
+   start from -- or leaves the pass price; and whether aggression should
+   win balls rather than only give away fouls.
