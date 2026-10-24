@@ -1123,9 +1123,9 @@ static func mark_tightness(opponent_to_ball: float) -> float:
 ## his man's pace plus `MARK_CLOSE` of the gap a second, and keeps to
 ## `MARK_DEADBAND` of his point rather than a zone's `SHAPE_DEADBAND` -- by
 ## positioning with `position_station`, `MARK_DEADBAND_POOR` to `_GOOD` -- each
-## as far as the ball makes his man a threat (`mark_tightness`). False is the
-## engine before it.
-static var mark_pace := false
+## as far as the ball makes his man a threat (`mark_tightness`). On since
+## 2026-10-24, the owner's eye; false is the engine before it.
+static var mark_pace := true
 const MARK_CLOSE := 0.5
 const MARK_DEADBAND := 1.2
 const MARK_DEADBAND_POOR := 2.0
@@ -1148,17 +1148,18 @@ static func _mark_follow_pace(ctx: SimContext, p: SimPlayer, gap: float) -> floa
 ## Experiment switch: near the ball a marker's point is his man's, goal-side
 ## of him, rather than the blend with his zone the press intensity sets
 ## (`pull`, 0.6 at the default plan): by `_mark_tight`, so the zone still
-## rules where the ball cannot reach his man. False is the engine before it.
-static var mark_full := false
+## rules where the ball cannot reach his man. On since 2026-10-24, the
+## owner's eye (both sides' play looked skilful); false is the engine before it.
+static var mark_full := true
 
 
 ## Experiment switch: a man already marked by a teammate is claimed, and
 ## skipped unless this player is `MARK_STEAL` metres nearer him than the man
 ## who has him -- who then gives him up at his own next look. Without it the
 ## assignment below never asked: in a match (`tools/_mark_sheet.gd`) nearly
-## half of all markers had a man somebody else was marking too. False is the
-## engine before it.
-static var mark_claims := false
+## half of all markers had a man somebody else was marking too. On since
+## 2026-10-24; false is the engine before it.
+static var mark_claims := true
 const MARK_STEAL := 3.0
 
 

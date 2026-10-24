@@ -628,8 +628,8 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (`tools/_mark_sheet.gd`, seed 1, 30 minutes) a marker whose man is
    within 16 m of the ball stands 10.3 m from him and on his wrong side
    43% of the time, and 48% of markers have a man another is marking too
-   (`_assign_mark` never asked who was claimed). Behind switches, off and
-   bit-identical: `SimMovement.mark_claims` (one marker a man, 48% -> 1%),
+   (`_assign_mark` never asked who was claimed). Three switches, on since
+   2026-10-24 on the owner's eye: `SimMovement.mark_claims` (one marker a man, 48% -> 1%),
    `mark_pace` (near the ball he goes at his man's pace and keeps to 1.2
    m of his point, where shape-holding had him jogging at 2.8 m/s to his
    man's 3.8 and resting 3.9 m off it). Both on: wrong side 43% -> 27%,
@@ -641,7 +641,9 @@ makes the football worse to the eye is reverted, whatever its numbers.
    12.3% -> 8.6% a trial (cut-backs 23% -> 7%, 4v3 12% -> 5%), and in
    matches (`branch`, 268 pairs) the side on the ball loses it in six
    seconds 0.44 -> 0.55 (t 2.9), goals a moment 0.022 -> 0.011 (t -1.3).
-   Claims and pace without it move neither. Until
+   Claims and pace without it move neither. The owner watched the two
+   reels and turned all three on: the tight marking made both sides' play
+   look skilful. Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and
