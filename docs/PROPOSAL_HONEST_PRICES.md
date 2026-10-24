@@ -613,7 +613,18 @@ makes the football worse to the eye is reverted, whatever its numbers.
    0.922 and 0.898; keep-ball (`--def-set`, 80 trials a drill) kept within
    noise. A twelfth of a second on a reaction of 0.16-0.36 s moves few
    balls, and most balls lost in both drills are lost on the ball, not
-   read in a lane. Until
+   read in a lane. `SimMovement.position_station` (off) makes it where he
+   stands: out of possession the tolerance off his station or his mark,
+   which `steer_to` brings him to rest at the edge of, is
+   `DEADBAND_POOR` 5.4 m at 0.0 to `DEADBAND_GOOD` 2.4 m at 1.0 (3.9 m,
+   as before, at 0.5), eased with his side's phase; the lane prices him
+   where he stands and drops `LANE_POSITION`. Off it is bit-identical.
+   On, from 0.3 to 1.0: passes cut out 128 -> 140, goals 12.7% -> 11.6%,
+   shots 242 -> 215 (attack drill, 600 trials; off, 133 -> 105 and 12.3%
+   -> 13.3%), the right way and about the size of the noise; keep-ball
+   within noise. In matches at the drawn attributes (`branch`, 268
+   pairs) nothing moves by two standard errors (shots -0.019 a moment,
+   t -1.5). Until
    this sweep the drill counted any restart before a shot as a ball lost;
    it is now its own end (`ours`). The balls lost quoted above from the
    attack drill, here and in step 4, include fouls on us, corners and

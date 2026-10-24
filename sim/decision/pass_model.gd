@@ -877,8 +877,15 @@ static var lane_late := LANE_LATE
 ## And what being well placed is worth, as time rather than as odds: the gap
 ## in effective arrival between a defender who reads it and one who does not.
 ## No act reads it; with `SimDuel.position_read` the lane reads the act's
-## instead (`SimDuel.read_head`) and this is not charged.
+## instead (`SimDuel.read_head`), and with `SimMovement.position_station` the
+## man where his positioning has him; either way this is not charged.
 const LANE_POSITION := 0.08
+
+
+static func _lane_position(o: SimPlayer) -> float:
+	if SimDuel.position_read or SimMovement.position_station:
+		return 0.0
+	return lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 ## A leg on the ball before it has left the striker's reach (`foot_cut`): the
 ## lane model's cap, since the contact rule gives it to him.
 const FOOT_CUT := 0.995
@@ -1443,8 +1450,7 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 	# the line came back at 0.17 survival while the engine took that ball
 	# 100 times out of 100. Read as time it says the same thing about the
 	# man without saying anything about a ball that has no chance.
-	var margin := ball_time - opp_time \
-		+ (0.0 if SimDuel.position_read else lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning))
+	var margin := ball_time - opp_time + _lane_position(o)
 	if margin <= -0.9:
 		return 0.0
 	return clampf(1.0 / (1.0 + exp(-(margin + lane_late) / lane_tau)), 0.0, 0.995)
@@ -1656,7 +1662,7 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		return 0.0
 	var reaction := maxf(SimValueField.reaction_of(o) - head, 0.0)
 	var best := -INF
-	var shift := 0.0 if SimDuel.position_read else lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
+	var shift := _lane_position(o)
 	var station_take := 0.0
 	var contest := _point_time >= 0.0 and _receiver != null
 	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed, travel if lane_travel else 1.0)

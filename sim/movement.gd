@@ -33,6 +33,16 @@ const RECOVER_SPEED := 0.72
 const SHAPE_SPEED_GAP := 12.0
 ## How far off their station a player is willing to be before bothering to move.
 const SHAPE_DEADBAND := 3.9
+## Experiment switch: out of possession that tolerance is his positioning --
+## `DEADBAND_GOOD` for a man who keeps to the right spot, `DEADBAND_POOR` for
+## one who lets it go, `SHAPE_DEADBAND` between them at 0.5 -- eased in and out
+## with his side's phase (`SimContext.shape_phase`). `steer_to` brings him to
+## rest at the deadband's edge, so it is how far short of his mark or his zone
+## he stands. The lane prices him where he stands and drops its own head start
+## (`SimPassModel.LANE_POSITION`). False is the engine before it.
+static var position_station := false
+const DEADBAND_GOOD := 2.4
+const DEADBAND_POOR := 5.4
 ## A probe has to be this much better than standing still before an attacker
 ## bothers to move. Without hysteresis they chase a flickering optimum and end
 ## the match having run twice as far as a footballer.
@@ -496,7 +506,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		p.move_speed_cap = p.max_speed() * SimOffBall.pace_for(ctx, p)
 		p.move_deadband = SimOffBall.deadband_for(ctx, p)
 	elif not p.making_run:
-		p.move_deadband = SHAPE_DEADBAND
+		p.move_deadband = station_deadband(ctx, p)
 	if p.making_run:
 		# Taking the shoulder of the last defender outranks whatever else he had
 		# decided to do with himself: it is the one position that has to be held
@@ -1019,6 +1029,14 @@ static func _hold_the_line(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 	var ball_far: float = clampf((SimConsts.horizontal_length(p.pos - ctx.shape_ball) - 18.0) / 22.0, 0.0, 1.0)
 	aligned += tactics.offside_trap * 5.0 * ball_far
 	return Vector3(aligned * dir, shape.y, shape.z)
+
+
+## How far off his station or his mark he lets himself be (`position_station`).
+static func station_deadband(ctx: SimContext, p: SimPlayer) -> float:
+	if not position_station:
+		return SHAPE_DEADBAND
+	var held: float = lerpf(DEADBAND_POOR, DEADBAND_GOOD, p.attrs.positioning)
+	return lerpf(held, SHAPE_DEADBAND, ctx.shape_phase_of(p.team))
 
 
 ## Out of possession: position between the assigned opponent and goal, biased
