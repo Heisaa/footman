@@ -641,6 +641,14 @@ case "$cmd" in
 		# The import pass reports such errors but exits 0 regardless, so the
 		# grep is what turns it into a gate.
 		out="$("$GODOT" --headless --import 2>&1)"
+		# A tool run with --script (`tools/_*.gd`) is loaded by nothing, so the
+		# import never parses it. Those changed or new in the working tree are
+		# parsed one by one: all of them would be a minute.
+		for tool in $(git status --porcelain -- 'tools/*.gd' | awk '{print $NF}'); do
+			[ -f "$tool" ] || continue
+			out="$out
+$("$GODOT" --headless --check-only --script "res://$tool" 2>&1 || true)"
+		done
 		if printf '%s\n' "$out" | grep -qE "Parse Error|Failed to load script"; then
 			printf '%s\n' "$out" | grep -E "Parse Error|Failed to load script|GDScript::reload"
 			echo "FAIL"

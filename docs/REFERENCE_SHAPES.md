@@ -132,6 +132,15 @@ In `branch` (292 pairs) the side on the ball made 0.2 fewer passes in 6 s
 (t -2.5) and conceded more in them (+0.027 goals, t 2.6); its own chances
 and goals rose without reaching two standard errors.
 
+### Transitions (`SimShape.man_transition`, on)
+
+The block and the possession shape are far apart -- 25 m for a striker --
+and a side's phase eases over 2.5 s, so at a turnover his station crossed
+the gap at 10 m/s. Each man now changes shape at 5 m/s over his own gap.
+`tools/shape_pool.sh` reads the shape pooled over four seeds beside the
+real numbers; `tools/_shape_sheet.gd --errands ST` splits one role's depth
+by what he was doing.
+
 ## Running it again
 
     # Engine side (seconds each)

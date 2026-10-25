@@ -50,6 +50,8 @@ var shape_ball := Vector3.ZERO
 ## a long ball -- past it the shape moves with the ball again, which is the one
 ## time a block really does have to sprint.
 const SHAPE_BALL_SPEED := 3.0
+## How fast the shape's ball moved over the last tick (`SimMovement.shape_pace`).
+var shape_ball_vel := Vector3.ZERO
 const SHAPE_BALL_LEASH := 22.0
 
 ## How much each side is playing as the side in possession: 0 defending, 1 with
@@ -83,11 +85,13 @@ func shape_phase_of(team: int) -> float:
 func advance_shape(dt: float) -> void:
 	var live := ball.ground_pos()
 	shape_ball.y = 0.0
+	var was := shape_ball
 	shape_ball = shape_ball.move_toward(live, SHAPE_BALL_SPEED * dt)
 	var behind := live - shape_ball
 	var d := behind.length()
 	if d > SHAPE_BALL_LEASH:
 		shape_ball = live - behind / d * SHAPE_BALL_LEASH
+	shape_ball_vel = (shape_ball - was) / dt if dt > 0.0 else Vector3.ZERO
 	# A loose ball reorganises nobody. Both sides hold the shape they had until
 	# somebody actually has it -- otherwise every fifty-fifty starts both teams
 	# easing toward their defensive form and the transition runs backwards.
@@ -96,6 +100,42 @@ func advance_shape(dt: float) -> void:
 	var step := dt / SHAPE_PHASE_SECONDS
 	for team in shape_phase.size():
 		shape_phase[team] = move_toward(shape_phase[team], 1.0 if possession_team == team else 0.0, step)
+	if SimShape.man_transition:
+		_advance_man_phase(dt)
+
+
+## Each man's own way between his side's two shapes (`SimShape.man_transition`),
+## and how far apart his two stations are, refreshed every `MAN_SPAN_TICKS`.
+var man_phase := PackedFloat32Array()
+var man_span := PackedFloat32Array()
+const MAN_SPAN_TICKS := 15
+
+
+func man_phase_of(p: SimPlayer) -> float:
+	return man_phase[p.id] if p.id < man_phase.size() else shape_phase_of(p.team)
+
+
+## Every man to his side's phase now, as at a kick-off or a restart.
+func sync_man_phase() -> void:
+	man_phase.resize(players.size())
+	man_span.resize(players.size())
+	for p in players:
+		man_phase[p.id] = shape_phase_of(p.team)
+		man_span[p.id] = 0.0
+
+
+func _advance_man_phase(dt: float) -> void:
+	if man_phase.size() != players.size():
+		sync_man_phase()
+	var refresh := tick_index % MAN_SPAN_TICKS == 0
+	for p in players:
+		if not p.on_pitch:
+			continue
+		if refresh or man_span[p.id] <= 0.0:
+			man_span[p.id] = SimShape.transition_span(self, p)
+		# At his pace over his span, and never quicker than half the side's own.
+		var rate: float = SimShape.TRANSITION_PACE / maxf(man_span[p.id], SimShape.TRANSITION_PACE * SHAPE_PHASE_SECONDS * 0.5)
+		man_phase[p.id] = move_toward(man_phase[p.id], 1.0 if possession_team == p.team else 0.0, rate * dt)
 
 ## Both sides, indexed by SimConsts.TEAM_HOME / TEAM_AWAY.
 var teams: Array[SimTeam] = []

@@ -15,6 +15,9 @@ extends SceneTree
 ##       the shape puts them (`SimShape.shape_position`), or where they are
 ##       going (`move_target`, the station after every errand)
 ##       [--roles]: each role's mean depth and side, by bin
+##       [--errands ROLE]: for that role (ST, W, ...) on the ball, by bin, the
+##       share of each errand and his mean depth, his target's and his
+##       station's, from his own goal line
 ##       [--bookmarks N]: write N moments as `bookmarks/reel/seedN-tT.md`, each
 ##       a side that has had the ball `SETTLED` seconds in the middle third,
 ##       `SPACED` seconds apart, for `tools/reel.sh`; and draws each, top-down
@@ -36,6 +39,9 @@ func _initialize() -> void:
 	var of := "pos"
 	var roles := false
 	var marks := 0
+	var errand_role := ""
+	# key -> errand -> [n, pos depth, target depth, station depth]
+	var errand_bins := {}
 	var out := ""
 	var frames := []
 	for i in args.size():
@@ -44,6 +50,7 @@ func _initialize() -> void:
 			"--of": of = v
 			"--roles": roles = true
 			"--bookmarks": marks = int(v)
+			"--errands": errand_role = v
 			"--out": out = v
 			"--seed": opts.seed_value = int(v)
 			"--minutes": opts.minutes = float(v)
@@ -105,6 +112,18 @@ func _initialize() -> void:
 					at = p.move_target
 				var q := ctx.pitch.orient(team, at)
 				var rn := SimRole.name_of(p.role)
+				if side == 0 and rn == errand_role:
+					if not errand_bins.has(key):
+						errand_bins[key] = {}
+					var en: String = SimMovement.ERRAND_NAMES[p.errand]
+					if not errand_bins[key].has(en):
+						errand_bins[key][en] = PackedFloat64Array([0, 0, 0, 0])
+					var ea: PackedFloat64Array = errand_bins[key][en]
+					ea[0] += 1.0
+					ea[1] += ctx.pitch.orient(team, p.pos).x + ctx.pitch.half_length
+					ea[2] += ctx.pitch.orient(team, p.move_target).x + ctx.pitch.half_length
+					ea[3] += ctx.pitch.orient(team, SimShape.shape_position(ctx, p)).x + ctx.pitch.half_length
+					errand_bins[key][en] = ea
 				var rb: Dictionary = role_bins[key][side]
 				if not rb.has(rn):
 					rb[rn] = PackedFloat64Array([0, 0, 0])
@@ -139,6 +158,14 @@ func _initialize() -> void:
 			var n := r[0]
 			print("%-32s %5d |   %4.0f %4.0f %4.0f %4.0f        |   %4.0f %4.0f %4.0f %4.0f" % [key, int(n),
 				r[1] / n, r[2] / n, r[3] / n, r[4] / n, r[5] / n, r[6] / n, r[7] / n, r[8] / n])
+			if errand_bins.has(key):
+				var tot := 0.0
+				for en in errand_bins[key]:
+					tot += errand_bins[key][en][0]
+				for en in errand_bins[key]:
+					var ea: PackedFloat64Array = errand_bins[key][en]
+					print("    %s %-9s %3.0f%%  him %4.0f  target %4.0f  station %4.0f" % [errand_role, en,
+						100.0 * ea[0] / tot, ea[1] / ea[0], ea[2] / ea[0], ea[3] / ea[0]])
 			if roles:
 				for sd in 2:
 					var line := "    %s:" % ("on the ball" if sd == 0 else "out of it  ")

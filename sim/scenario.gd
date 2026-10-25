@@ -303,6 +303,7 @@ func settle(ctx: SimContext, ball_at: Vector3, holder: SimPlayer) -> void:
 		1.0 if holder.team == SimConsts.TEAM_HOME else 0.0,
 		1.0 if holder.team == SimConsts.TEAM_AWAY else 0.0,
 	])
+	ctx.sync_man_phase()
 	ctx.update_possession()
 	# The possession's phase, set from the situation rather than inherited.
 	SimTempo.reset(ctx)

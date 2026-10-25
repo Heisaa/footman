@@ -581,6 +581,7 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 		ctx.shape_ball = Vector3(spot.x, 0.0, spot.z)
 		for t in ctx.shape_phase.size():
 			ctx.shape_phase[t] = 1.0 if t == team and kind != Kind.KICKOFF else 0.0
+		ctx.sync_man_phase()
 	ctx.offside_pending = -1
 	ctx.log_event(SimTelemetry.Ev.SET_PIECE, {
 		"kind": kind,

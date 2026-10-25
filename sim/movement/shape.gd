@@ -78,7 +78,7 @@ const SHAPE_BALL_LIVE := Vector3(0.0, -1.0, 0.0)
 ## `ball_at` overrides where the shape thinks the ball is. Only the restart code
 ## passes it, and only to say "build the shape around the ball we are about to
 ## play, not the dead one on the goal line" -- see `SimSetPiece._restart_shape`.
-static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHAPE_BALL_LIVE) -> Vector3:
+static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHAPE_BALL_LIVE, phase_at := -1.0) -> Vector3:
 	var team: SimTeam = ctx.teams[p.team]
 	var slot: int = clampi(p.slot, 0, team.formation.size() - 1)
 	var tactics := team.ensure_tactics()
@@ -95,6 +95,10 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	# rather than switched in a tick. Four things below read it and they are worth
 	# fifteen metres of station between them; see `SimContext.shape_phase`.
 	var phase := ctx.shape_phase_of(p.team)
+	if phase_at >= 0.0:
+		phase = phase_at
+	elif man_transition:
+		phase = ctx.man_phase_of(p)
 
 	# The shape slides with play rather than being pinned to the formation, and
 	# the front of it does not trail back with a ball played behind it.
@@ -196,6 +200,31 @@ static func block_station(ctx: SimContext, team: SimTeam, home: Vector3, ball_c:
 ## (`BUILD_UP_WIDTH`, `BALL_PULL_Z_BUILD`). On since 2026-10-24; false is the
 ## engine before it.
 static var possession_depth := true
+
+
+## Experiment switch: each man changes between his side's two shapes at a
+## running pace, `TRANSITION_PACE`, over however far apart his two stations
+## are. The side's phase eases over `SimContext.SHAPE_PHASE_SECONDS`, sized
+## when the largest swing between the shapes was fifteen metres; with the
+## block and the possession depth a striker's is twenty-five, and his station
+## crossed it at ten metres a second: 18.6% of samples had a station outrun a
+## sprinter (0.7% before the two) and the mean speed of a man went from 2.75
+## to 3.36 m/s (`diagnose`, seed 2). A centre-half whose two stations are
+## eight metres apart turns round in a second and a half; the striker jogs
+## his twenty-five back in five. Only a man's station reads it; the side's
+## own phase still eases as it did for everything else. Measured on: the
+## sprinter's share 18.6% -> 2.3%, mean speed 3.36 -> 3.18 m/s, and the own
+## third on the ball 40/43/19/59 against real 38/47/19/57 (46/48/17/63
+## without). On since 2026-10-25; false is the engine before it.
+static var man_transition := true
+const TRANSITION_PACE := 5.0
+
+
+## How far apart his two stations are, here and now.
+static func transition_span(ctx: SimContext, p: SimPlayer) -> float:
+	var ball := ctx.shape_ball
+	ball.y = 0.0
+	return SimConsts.horizontal_length(shape_position(ctx, p, ball, 1.0) - shape_position(ctx, p, ball, 0.0))
 ## The formation's depth about its own middle, the middle's place ahead of
 ## the formation's with the ball on halfway, and the slide for a metre of
 ## ball. The plan's tempo, the line and the score still move it after.

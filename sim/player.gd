@@ -172,6 +172,10 @@ var desired_vel := Vector3.ZERO
 ## they are willing to get there. Recomputed on the off-ball cadence and held
 ## between recomputes.
 var move_target := Vector3.ZERO
+## How fast that target travels with his side's shape, and the tick it was
+## set on (`SimMovement.shape_pace`): zero for every errand not held off it.
+var move_target_vel := Vector3.ZERO
+var move_target_tick := 0
 var move_speed_cap := INF
 ## How close counts as "there". Wider for shape-holding than for chasing.
 var move_deadband := 0.4
@@ -477,6 +481,17 @@ func speed() -> float:
 ## `deadband` is the radius inside which the player is close enough and simply
 ## stops. Without it, players chase a target that moves every time the ball does
 ## and never stop running.
+## `steer_to` toward a target that travels at `with`: he moves with it, and
+## closes the gap on top. Inside the deadband he keeps its pace rather than
+## stopping, which is a man moving with his shape and not after it.
+func steer_with(target: Vector3, with: Vector3, speed_cap: float = INF, deadband: float = 0.4) -> void:
+	steer_to(target, speed_cap, deadband)
+	desired_vel += Vector3(with.x, 0.0, with.z)
+	var top := max_speed()
+	if desired_vel.length() > top:
+		desired_vel = desired_vel.normalized() * top
+
+
 func steer_to(target: Vector3, speed_cap: float = INF, deadband: float = 0.4) -> void:
 	var dx := target.x - pos.x
 	var dz := target.z - pos.z

@@ -95,6 +95,43 @@ static func chase_time_of(ctx: SimContext, id: int) -> float:
 ## to be common. Everything else is a reason a man is somewhere his formation
 ## did not put him, and the diagnostics count them because "they all clump on
 ## the ball" is a claim about which of these arms is winning.
+## Experiment switch: a man holding his shape moves with it. His station was
+## recomputed every few ticks and held still between, while the shape slid
+## with its ball at up to 1.7 m/s in each direction (`SHAPE_BALL_SPEED` times
+## the block's and the possession shape's pull); he jogged after a point that
+## stepped away from him and stopped `SHAPE_DEADBAND` short of it, so the
+## front of a side on the ball stood ten metres behind where it was sent
+## (`tools/shape_pool.sh --of target`). With it his target carries the
+## shape's velocity, read off the shape itself with its ball moved on
+## `SHAPE_LOOKAHEAD`; it travels on between recomputes and he keeps its pace
+## inside his tolerance. Errands held off the station only. Off: with
+## `SimShape.man_transition` on it moved the shape by no more than the
+## seeds do (`tools/shape_pool.sh`) and took the mean speed from 3.18 to
+## 2.97 m/s; the gap it was for is mostly transitions, not steady drift.
+## False is the engine before it.
+static var shape_pace := false
+const SHAPE_LOOKAHEAD := 0.5
+
+
+## The errands whose target is the station or a few metres off it.
+static func _held_off_shape(p: SimPlayer) -> bool:
+	return p.errand == Errand.STATION or p.errand == Errand.SUPPORT or p.errand == Errand.DRIFT \
+		or p.errand == Errand.ASCENT
+
+
+## How fast his station is moving: the shape with its ball where the ball is
+## going, against the shape now.
+static func _shape_velocity(ctx: SimContext, p: SimPlayer) -> Vector3:
+	var v := ctx.shape_ball_vel
+	if v.length_squared() < 1e-4:
+		return Vector3.ZERO
+	var now := SimShape.shape_position(ctx, p, ctx.shape_ball)
+	var then := SimShape.shape_position(ctx, p, ctx.shape_ball + v * SHAPE_LOOKAHEAD)
+	var out := (then - now) / SHAPE_LOOKAHEAD
+	out.y = 0.0
+	return out
+
+
 enum Errand {
 	STATION,   ## the formation's own point, slid with play
 	CHASE,     ## designated to go to the ball
@@ -147,7 +184,13 @@ static func update(ctx: SimContext) -> void:
 		if first or ctx.tick_index >= p.next_decision_tick:
 			p.next_decision_tick = ctx.tick_index + SimConsts.OFF_BALL_DECISION_TICKS * stride
 			recompute_target(ctx, p)
-		p.steer_to(p.move_target, p.move_speed_cap, p.move_deadband)
+			p.move_target_vel = _shape_velocity(ctx, p) if shape_pace and _held_off_shape(p) else Vector3.ZERO
+			p.move_target_tick = ctx.tick_index
+		if p.move_target_vel == Vector3.ZERO:
+			p.steer_to(p.move_target, p.move_speed_cap, p.move_deadband)
+		else:
+			var ahead := p.move_target + p.move_target_vel * (float(ctx.tick_index - p.move_target_tick) * SimConsts.DT)
+			p.steer_with(ctx.pitch.clamp_to_pitch(ahead, 0.5), p.move_target_vel, p.move_speed_cap, p.move_deadband)
 		orient_receiver(ctx, p)
 		orient_under_ball(ctx, p)
 

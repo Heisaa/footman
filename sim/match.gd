@@ -133,6 +133,7 @@ func setup(config: SimMatchConfig) -> void:
 	# their defending shape, which is what a kickoff looks like.
 	ctx.shape_ball = ctx.ball.ground_pos()
 	ctx.shape_phase = PackedFloat32Array([0.0, 0.0])
+	ctx.sync_man_phase()
 	SimTempo.reset(ctx)
 
 
