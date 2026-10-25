@@ -19,7 +19,8 @@ extends SceneTree
 ##       attacking right, a wide bin's ball on its right only, one panel a bin
 ##       in the order own/middle/final third, central then wide: the engine's
 ##       side of `docs/reference/dfl_open_play_shapes.png`
-##       [--errands ROLE]: for that role (ST, W, ...) on the ball, by bin, the
+##       [--errands ROLE]: for that role (ST, W, ...; CB:off for the side out of
+##       possession) on the ball, by bin, the
 ##       share of each errand and his mean depth, his target's and his
 ##       station's, from his own goal line
 ##       [--bookmarks N]: write N moments as `bookmarks/reel/seedN-tT.md`, each
@@ -122,7 +123,7 @@ func _initialize() -> void:
 					at = p.move_target
 				var q := ctx.pitch.orient(team, at)
 				var rn := SimRole.name_of(p.role)
-				if side == 0 and rn == errand_role:
+				if rn + ("" if side == 0 else ":off") == errand_role:
 					if not errand_bins.has(key):
 						errand_bins[key] = {}
 					var en: String = SimMovement.ERRAND_NAMES[p.errand]

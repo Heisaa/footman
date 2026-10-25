@@ -1118,6 +1118,21 @@ static func station_deadband(ctx: SimContext, p: SimPlayer) -> float:
 	return lerpf(held, SHAPE_DEADBAND, ctx.shape_phase_of(p.team))
 
 
+## Experiment switch: with the ball in his own half a man of the back line
+## marks no further out of it than `LINE_STEP_OUT` past his station; a man
+## who drops further is handed on. Defending their own third with the ball
+## central, the centre-halves were marking 54-71% of the time at 28-31 m from
+## goal with their station at 18 -- following a striker who came short, or a
+## midfielder, out of the line, while the man in behind had the space
+## (`tools/_shape_sheet.gd --errands CB:off`). Marking only: the press and the
+## close are errands of their own. Measured on, defending the own third:
+## 30/35/13/44 central and 33/37/15/47 wide against real 31/29/14/45 and
+## 31/34/15/46 (the centre-halves 19-22 m from goal, were 25-31). On since
+## 2026-10-25; false is the engine before it.
+static var mark_holds_line := true
+const LINE_STEP_OUT := 5.0
+
+
 ## Out of possession: position between the assigned opponent and goal, biased
 ## toward the ball side.
 static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
@@ -1158,7 +1173,14 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	pull *= mark_tightness(SimConsts.horizontal_length(opp_pos - ctx.ball.ground_pos()), tactics)
 	if mark_full:
 		pull = lerpf(pull, 1.0, _mark_tight(ctx, p) * tactics.mark_full_weight())
-	return shape.lerp(station, pull) + step
+	var marked := shape.lerp(station, pull)
+	if mark_holds_line and (p.role == SimRole.CB or p.role == SimRole.FB):
+		var dir := ctx.pitch.attack_dir(p.team)
+		if ctx.ball.pos.x * dir < 0.0:
+			var cap := shape.x * dir + LINE_STEP_OUT
+			if marked.x * dir > cap:
+				marked.x = cap * dir
+	return marked + step
 
 
 ## How near the ball a man has to be before his marker goes with him.
