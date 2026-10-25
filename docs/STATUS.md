@@ -56,7 +56,10 @@ matters.
   (`SimShape.block`), and in possession its depth is fitted the same way
   (`SimShape.possession_depth`), both from 2026-10-24; each man changes
   between the two at a running pace (`man_transition`) and out of possession
-  the plan's line moves the whole block (`block_unit`). `tools/shape_pool.sh`
+  the plan's line moves the whole block (`block_unit`). A man the play has
+  passed runs back, the back line marks no further than a step out of it,
+  and a centre-half on the ball goes no further than ten metres into their
+  half (`SimMovement.recover_goal_side`, `mark_holds_line`, `rest_defence`). `tools/shape_pool.sh`
   reads the shape beside the real numbers. Left: the side on the ball is
   narrower through the middle than a real one (39 m against 47), and a side
   defending its own third holds its line a few metres higher.
