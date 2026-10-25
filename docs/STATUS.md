@@ -42,16 +42,24 @@ matters.
   or a penalty waits a beat, puts everyone on his spot at once (a cut) and
   is taken from there (`SimSetPiece.cut`); the side taking it stands in
   its possession shape around the ball and the other in its defending one,
-  both defending at a kick-off (`SimSetPiece.restart_phase`). Free kicks
-  within 42 m and throw-ins are otherwise as before.
+  both defending at a kick-off (`SimSetPiece.restart_phase`). A goal kick
+  is pressed from the other side's line of engagement (`gk_press_front`),
+  nobody is left on halfway at a corner (`corner_rest`), and a free kick
+  within delivering range is defended in the box (`fk_box_defence`).
+  Throw-ins are as before. The long ball is priced as the aimed man's
+  control alone, so a side never goes long: open for the owner
+  (`docs/PROPOSAL_HONEST_PRICES.md`).
 - **Reference shapes**: how real sides stand at restarts and in open play,
   from open tracking data, beside the engine's numbers
   (`docs/REFERENCE_SHAPES.md`; `tools/_shape_sheet.gd` measures the engine).
   Out of possession a side stands as a block fitted on that data
   (`SimShape.block`), and in possession its depth is fitted the same way
-  (`SimShape.possession_depth`), both from 2026-10-24. Its forwards trail
-  their stations, so with the ball in its own third the side is shorter
-  than a real one.
+  (`SimShape.possession_depth`), both from 2026-10-24; each man changes
+  between the two at a running pace (`man_transition`) and out of possession
+  the plan's line moves the whole block (`block_unit`). `tools/shape_pool.sh`
+  reads the shape beside the real numbers. Left: the side on the ball is
+  narrower through the middle than a real one (39 m against 47), and a side
+  defending its own third holds its line a few metres higher.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh
