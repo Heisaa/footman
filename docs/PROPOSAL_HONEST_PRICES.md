@@ -687,9 +687,29 @@ makes the football worse to the eye is reverted, whatever its numbers.
 1. Step 6: which knobs may carry the format. The match length is fixed.
    `docs/THE_FORMAT.md` argues for knobs on how many chances a match holds,
    not on how a chance behaves (the strike, the keeper), where skill shows.
-2. Defenders' attributes decide no goals (step 5). A defender's
-   positioning becomes an act -- a read of the pass he really gets a head
-   start from -- and the price reads that (agreed, not built). Aggression
+2. Defenders' attributes decide few goals (step 5). The attack drill
+   with theirs at 0.6 and one attribute at 0.3 and 1.0 (600 trials a
+   setting, about 1.9 points on a difference): awareness 12% -> 10% goals,
+   pace 13% -> 11% (`1v1-clear` 57% -> 42%), strength 10% -> 11%; tackling,
+   aggression, work rate and positioning as in step 5. Positioning as the
+   read of the pass he really gets a head start from is built,
+   `SimDuel.read_windup` (off): a man who has the passer in his eyes reads
+   the wind-up from the plant at 1.0, at the strike at 0.5 (the engine as
+   built), a wind-up late at 0.0, and the lane prices the same seconds. The
+   act moves (`tools/_lane_drill.gd --def-set positioning=`, 450 balls a
+   setting: arrived 0.69 at 0.0, 0.63 at 0.5, 0.62 at 1.0) and the price
+   moves four times as far (0.78, 0.68, 0.47). That is not the read's own
+   fault: awareness, which is the defender's reaction (0.36 -> 0.16 s),
+   shows the same with the switch off (priced 0.75 -> 0.60, arrived 0.66 ->
+   0.62). The lane prices a faster reaction as balls cut out 2-3 m off his
+   line that the act's defender never reaches, and most of the act's cuts
+   are balls run into a standing man's reach, which reaction hardly
+   changes. The chaser meeting their pass where the lane's own reach has
+   him (`station_reach`) and flat out from the strike (tried, together)
+   meet some of those balls -- at awareness 1.0 priced 0.60, arrived 0.59
+   -- but leave the act's slope where it was (0.64 -> 0.59). Until the
+   lane and the act agree on what a quicker reaction buys, the read stays
+   off. Aggression
    doubles his challenges, which at 1.0 win a ball for them one time in
    fifteen and give us a free kick one time in three: whether that is the
    trade it should be.

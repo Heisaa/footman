@@ -883,7 +883,7 @@ const LANE_POSITION := 0.08
 
 
 static func _lane_position(o: SimPlayer) -> float:
-	if SimDuel.position_read or SimMovement.position_station:
+	if SimDuel.position_read or SimDuel.read_windup or SimMovement.position_station:
 		return 0.0
 	return lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 ## A leg on the ball before it has left the striker's reach (`foot_cut`): the

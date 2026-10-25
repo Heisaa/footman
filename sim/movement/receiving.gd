@@ -132,6 +132,16 @@ static func announce(ctx: SimContext, passer: SimPlayer, c: Dictionary, seconds:
 	if warned_by(ctx, mate, passer, seconds) and not in_behind:
 		ctx.receive_news[tid] = ctx.tick_index
 		mate.next_decision_tick = ctx.tick_index
+	if SimDuel.read_windup and seconds > 0.0:
+		# Each reads it as his positioning has him: into the wind-up, at the
+		# strike, or after it.
+		for oid in ctx.opponent_ids(passer.team):
+			var o := ctx.players[oid]
+			if not o.on_pitch or o.is_keeper or not SimPerception.saw_recently(ctx, o, passer):
+				continue
+			ctx.receive_news[oid] = ctx.tick_index \
+				+ int(round((1.0 - SimDuel.windup_share(o)) * seconds / SimConsts.DT))
+		return
 	if DEFENCE_READ >= 1.0 or seconds <= 0.0:
 		return
 	var read_tick := ctx.tick_index + int(round(DEFENCE_READ * seconds / SimConsts.DT))
@@ -212,6 +222,10 @@ static func warned_by(ctx: SimContext, mate: SimPlayer, passer: SimPlayer, windu
 ## Seconds of the wind-up a defender reads before the strike, for the price
 ## (`SimPassModel.cut_chance`): what `announce` will give him.
 static func defence_head(ctx: SimContext, passer: SimPlayer, o: SimPlayer, windup: float) -> float:
+	if SimDuel.read_windup:
+		if windup <= 0.0 or o.is_keeper or not SimPerception.saw_recently(ctx, o, passer):
+			return 0.0
+		return windup * SimDuel.windup_share(o)
 	if DEFENCE_READ >= 1.0 or DEFENCE_MARKER_ONLY or windup <= 0.0:
 		return 0.0
 	if not SimPerception.saw_recently(ctx, o, passer):

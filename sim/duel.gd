@@ -175,6 +175,25 @@ const AT_FEET := 0.35
 ## False is the engine before it.
 static var position_read := false
 const READ_POSITION := 0.08
+## Experiment switch: a defender's positioning is how much of the passer's
+## wind-up he reads (`windup_share`): a man who has the passer in his eyes at
+## the plant starts his reaction clock into the wind-up at 0.5 to 1.0, from
+## the plant itself at 1.0, and at 0.0 a wind-up's length after the strike;
+## at 0.5 at the strike, as built (`SimReceiving.DEFENCE_READ`). The lane
+## prices the same seconds (`SimReceiving.defence_head`) in place of
+## `SimPassModel.LANE_POSITION`. A wind-up is 0.2-0.5 s, where
+## `position_read`'s head start is 0.08 s. Only the agreed ball, a pass to
+## feet or a through ball (`SimReceiving.announce`). Off: in
+## `tools/_lane_drill.gd` the act arrives 0.69 -> 0.62 from 0.0 to 1.0 and
+## the price 0.78 -> 0.47 (`docs/PROPOSAL_HONEST_PRICES.md`, open item 2).
+## False is the engine before it.
+static var read_windup := false
+
+
+## The share of a pass's wind-up he reads before its strike, -1 to 1: 1 the
+## whole of it, 0 none (the strike), -1 a wind-up late. `read_windup`.
+static func windup_share(p: SimPlayer) -> float:
+	return clampf((p.attrs.positioning - 0.5) * 2.0, -1.0, 1.0)
 
 
 ## Seconds of his reaction a man saves reading the other side's ball, by his
@@ -249,7 +268,10 @@ static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 	# A ground pass agreed at the plant is news from the plant to the man it is
 	# for, and to a defender reading the wind-up (`SimReceiving.announce`).
 	var told := SimReceiving.news_tick(ctx, p)
-	if told >= 0:
+	if told >= 0 and read_windup and ball.last_touch_team != p.team:
+		# His own read of it, early or late (`SimReceiving.announce`).
+		news = told
+	elif told >= 0:
 		news = mini(news, told)
 	elif ball.last_touch_team != p.team \
 			and not SimPerception.saw_recently(ctx, p, ctx.players[ball.last_touch_player]):

@@ -7,12 +7,14 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_lane_drill.gd -- [--trials 30] [--att 1.0] [--def 0.6]
 ##       [--lengths 10,15,20] [--along 0.3,0.5,0.7] [--off 0.5,1,2,3,4] [--facing passer|receiver|across]
-##       [--moving 0] [--exp Class.var=v,...] [--rows]
+##       [--moving 0] [--exp Class.var=v,...] [--rows] [--def-set positioning=0.3,...]
 ##
 ## `--moving S` starts the defender walking into the lane at S m/s.
 
 var _att := 1.0
 var _def := 0.6
+## `--def-set positioning=0.3,...`: the defender's attributes, after `--def`.
+var _def_sets := {}
 var _facing := "passer"
 var _moving := 0.0
 var _rows := false
@@ -39,6 +41,10 @@ func _initialize() -> void:
 			"--trials": trials = int(v)
 			"--att": _att = float(v)
 			"--def": _def = float(v)
+			"--def-set":
+				for kv in v.split(","):
+					var pair := kv.split("=")
+					_def_sets[pair[0]] = float(pair[1])
 			"--lengths": lengths = _floats(v)
 			"--along": alongs = _floats(v)
 			"--off": offs = _floats(v)
@@ -150,6 +156,11 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var passer := ctx.players[int(ids["p"])]
+	if not _def_sets.is_empty():
+		var d := ctx.players[int(ids["d"])]
+		for a in _def_sets:
+			d.attrs.set(a, _def_sets[a])
+		d.refresh_caps()
 	if _reseed >= 0:
 		ctx.rng.set_seed(_reseed)
 	if _settle > 0.0:
@@ -236,6 +247,9 @@ func _trial(length: float, along: float, off: float, seed_value: int) -> Diction
 				-signf(rel.x * -_why_dir.z + rel.z * _why_dir.x) * (dman.vel.x * -_why_dir.z + dman.vel.z * _why_dir.x),
 				SimMovement.ERRAND_NAMES[dman.errand], SimConsts.horizontal(ctx.ball.pos - _why_from).dot(_why_dir),
 				dman.dist_to(ctx.ball.pos)])
+			var tg := SimConsts.horizontal(dman.move_target - _why_from)
+			print("                 aiming %.2f along %.2f off, cap %.1f m/s" % [tg.dot(_why_dir),
+				tg.x * -_why_dir.z + tg.z * _why_dir.x, dman.move_speed_cap])
 		if struck:
 			var dd := SimConsts.horizontal_length(ctx.ball.pos - dman.pos)
 			if dd < near_d:
