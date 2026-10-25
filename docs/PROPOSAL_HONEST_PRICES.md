@@ -706,15 +706,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    The man it was aimed at won none of 58 (`_restart_sheet.gd` reads the
    aimed man's share by what the restart was struck as): the price is
    honest about what it prices, and everything the long ball got was a
-   second ball to somebody else. `SimPassOptions.second_ball` (off) prices
+   second ball to somebody else. `SimPassOptions.second_ball` (on) prices
    a ball of 30 m or more as his side's after the drop: what he does not
    win goes by the race to where it comes down. The ball from the back to
    the winger on halfway reads 0.44 (Bundesliga long goal kicks are won
    41%), and still loses to the short one: against a press 4 of 51 goal
    kicks go long (1 off), while the short one is still ours five seconds on
    36% of the time -- the press after the first pass is what the price does
-   not see. In matches lofted passes 6 -> 7 a half-hour, ground gained in six
-   seconds 2.0 -> -0.4 m (t -2.8), the rest within noise.
+   not see. In matches long lofted balls 2 -> 20 over five half-hours, about
+   half ours at the next touch, and ground gained in six seconds 1.9 -> -0.2 m
+   (`branch`, t -2.2): a long ball lost comes back. The rest within noise.
 4. A carry was priced at the threat of where it ends, a pass at that plus
    the run its receiver makes on (`SimPassModel.arrival_gain`): a striker
    clean through priced carrying on 15 m at 0.05 against a ball to a

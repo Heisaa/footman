@@ -39,8 +39,11 @@ const MAX_LOFTED_PASS := 55.0
 ## the next touch was ours 20-29% (`docs/PROPOSAL_HONEST_PRICES.md`, open
 ## item 3). With it, what he does not win is his side's by the race to the
 ## grass it comes down on, `SECOND_BALL_AFTER` after the drop, from
-## `SECOND_BALL_FROM` up. False is the engine before it.
-static var second_ball := false
+## `SECOND_BALL_FROM` up. In matches long lofted balls went 2 -> 20 over five
+## half-hours, about half of them ours at the next touch, and the ground the
+## side on the ball gained in six seconds fell 2 m (`branch`, t -2.2). On since
+## 2026-10-25; false is the engine before it.
+static var second_ball := true
 const SECOND_BALL_FROM := 30.0
 const SECOND_BALL_AFTER := 0.6
 

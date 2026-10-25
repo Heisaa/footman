@@ -1174,7 +1174,7 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 		var taken := maxf(body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx),
 			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
 		if press_windup and windup > 0.0:
-			taken = maxf(taken, press_cut(o, from, windup))
+			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o)))
 		survival *= 1.0 - taken
 	return survival
 
@@ -1306,7 +1306,7 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		if lane_body:
 			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
 		if press_windup and windup > 0.0:
-			taken = maxf(taken, press_cut(o, from, windup))
+			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o)))
 		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
 
@@ -1314,8 +1314,8 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 ## The presser's race to the ball while it is wound up: his chance of being
 ## within reach of it before the strike, from where he is and the pace he has.
 ## A man already closing on it pays no reaction -- he is pressing, not reading
-## the wind-up. `press_windup`.
-static func press_cut(o: SimPlayer, ball: Vector3, windup: float) -> float:
+## the wind-up, times `takes`, what reaching it is worth. `press_windup`.
+static func press_cut(o: SimPlayer, ball: Vector3, windup: float, takes := PRESS_TAKES) -> float:
 	if not o.on_pitch:
 		return 0.0
 	# Off his feet or getting up, he starts when he is up -- inside a wind-up
@@ -1326,7 +1326,7 @@ static func press_cut(o: SimPlayer, ball: Vector3, windup: float) -> float:
 	var closing := SimConsts.horizontal(o.vel).dot(to_ball / maxf(d, 1e-3))
 	var re := 0.0 if closing > PRESS_CLOSING else SimValueField.reaction_of(o)
 	var t := up + SimValueField.time_to_reach(o, Vector3(ball.x, 0.0, ball.z), re)
-	return PRESS_TAKES / (1.0 + exp(-(windup - t) / PRESS_WIDTH))
+	return takes / (1.0 + exp(-(windup - t) / PRESS_WIDTH))
 
 
 ## The ball's first stretch, still inside the striker's reach: a man with a
@@ -1487,6 +1487,21 @@ static var press_windup := true
 const PRESS_CLOSING := 1.0
 const PRESS_TAKES := 0.9
 const PRESS_WIDTH := 0.1
+## Experiment switch: a presser who reaches the ball in the wind-up takes it at
+## the share the act draws (`SimDuel.ball_share`): the contest is for the ball,
+## and a passer who holds him off strikes it rushed (`SimDuel._resolve_contest`).
+## Off, `PRESS_TAKES`. In twelve matches the passes this charge priced at 0.37
+## arrived 8 of 9 (`tools/_moments.gd --pressed`). With it, in keep-ball the
+## passes played under a press went 54 -> 95 a 300-trial run, said 0.65 and
+## arrived 0.77, possession unchanged. On since 2026-10-25.
+static var press_contest := true
+
+
+## What a presser reaching the ball in `passer`'s wind-up is worth (`press_cut`).
+static func press_takes(ctx: SimContext, passer: SimPlayer, o: SimPlayer) -> float:
+	return SimDuel.ball_share(ctx, passer, o) if press_contest else PRESS_TAKES
+
+
 ## See `_rising_survival`.
 ## How far off the ball's line a body still takes it: the body and the ball,
 ## and a falloff beyond for the man still moving.

@@ -158,8 +158,9 @@ static func _recovering(ctx: SimContext, p: SimPlayer) -> bool:
 ## `SimShape.man_transition` on it moved the shape by no more than the
 ## seeds do (`tools/shape_pool.sh`) and took the mean speed from 3.18 to
 ## 2.97 m/s; the gap it was for is mostly transitions, not steady drift.
-## False is the engine before it.
-static var shape_pace := false
+## On since 2026-10-25, for the man moving with his shape; false is the
+## engine before it.
+static var shape_pace := true
 const SHAPE_LOOKAHEAD := 0.5
 
 

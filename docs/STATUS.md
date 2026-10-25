@@ -46,8 +46,9 @@ matters.
   is pressed from the other side's line of engagement (`gk_press_front`),
   nobody is left on halfway at a corner (`corner_rest`), and a free kick
   within delivering range is defended in the box (`fk_box_defence`).
-  Throw-ins are as before. The long ball is priced as the aimed man's
-  control alone, so a side never goes long: open for the owner
+  Throw-ins are as before. A long lofted ball is priced as his side's after
+  the drop (`SimPassOptions.second_ball`): sides go long, about half of those
+  balls are ours at the next touch, and a lost one gives ground back
   (`docs/PROPOSAL_HONEST_PRICES.md`). The keeper with the ball at his feet
   or in his hands chooses from the priced list (`SimKeeper.priced_feet`,
   `priced_hands`), and a short goal kick's back four stands where a real
@@ -61,7 +62,8 @@ matters.
   Out of possession a side stands as a block fitted on that data
   (`SimShape.block`), and in possession its depth is fitted the same way
   (`SimShape.possession_depth`), both from 2026-10-24; each man changes
-  between the two at a running pace (`man_transition`) and out of possession
+  between the two at a running pace (`man_transition`), holding it moves with
+  it (`SimMovement.shape_pace`), and out of possession
   the plan's line moves the whole block (`block_unit`). A man the play has
   passed runs back, the back line marks no further than a step out of it,
   and a centre-half on the ball goes no further than ten metres into their

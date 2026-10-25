@@ -41,7 +41,9 @@ and goals are mostly scrambles.
      `early_to_feet`; `SimReceive.touch_with_run`).
    - The pass's price, part by part against what the act does: the lane's
      body, drift and intercept (`lane_body`, `lane_drift`,
-     `lane_intercept`), the presser in the wind-up (`press_windup`), the
+     `lane_intercept`), the presser in the wind-up (`press_windup`) and the
+     contest he wins there (`press_contest`), the long ball's second ball
+     (`SimPassOptions.second_ball`), the
      strike's reach and the race at the meeting (`struck_reach`,
      `feet_time_at_meet`, `feet_time_either`), the through ball to feet and
      its strike (`feet_priced`, `through_struck`), the lofted ball's lane
