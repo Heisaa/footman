@@ -49,12 +49,21 @@ func _initialize() -> void:
 		reached += 1
 		var dir := ctx.pitch.attack_dir(team)
 		var offered := {}
-		for c in SimDecision.options_for(ctx, receiver):
+		var parts := {}
+		var cands := SimDecision.options_for(ctx, receiver)
+		for ci in cands.size():
+			var c: Dictionary = cands[ci]
 			var a := int(c["action"])
 			if a == SimDecision.Action.GROUND_PASS or a == SimDecision.Action.THROUGH_BALL or a == SimDecision.Action.LOFTED_PASS:
 				var tid := int(c.get("target", -1))
-				if tid >= 0:
-					offered[tid] = maxf(float(offered.get(tid, 0.0)), float(c["success"]))
+				if tid >= 0 and float(c["success"]) >= float(offered.get(tid, -1.0)):
+					offered[tid] = float(c["success"])
+					var at := ci * SimDecision.PARTS
+					if SimDecision.cand_parts.size() >= at + SimDecision.PARTS:
+						parts[tid] = "space %.2f in time %.2f lane %.2f control %.2f struck %.2f (%s)" % [
+							SimDecision.cand_parts[at + SimDecision.PART_SPACE], SimDecision.cand_parts[at + SimDecision.PART_IN_TIME],
+							SimDecision.cand_parts[at + SimDecision.PART_LANE], SimDecision.cand_parts[at + SimDecision.PART_CONTROL],
+							SimDecision.cand_parts[at + SimDecision.PART_STRUCK], SimDecision.Action.keys()[a].to_lower()]
 		var best_here := 0.0
 		if listing:
 			print("trial %d: #%d %s receives at %.0f m from goal" % [t, receiver.shirt, SimRole.name_of(receiver.role),
@@ -81,7 +90,7 @@ func _initialize() -> void:
 			if listing:
 				print("    #%-2d %-3s %5.1f m away, %4.1f m free, %+5.1f m forward, %s" % [p.shirt, rn,
 					p.dist_to(receiver.pos), free, fwd,
-					"priced %.2f" % offered[p.id] if offered.has(p.id) else "not on the list"])
+					("priced %.2f: %s" % [offered[p.id], parts.get(p.id, "")]) if offered.has(p.id) else "not on the list"])
 		best_fwd += best_here
 	print("the short goal kick reached a man in %d of %d trials (their plan: %s)" % [reached, trials, away_plan])
 	print("best ball more than 5 m forward, as priced: %.2f on average" % (best_fwd / maxf(reached, 1)))
