@@ -4,6 +4,7 @@
 # highest man, metres, for the side on the ball and the side out of it.
 #
 #   tools/shape_pool.sh [--exp "Class.var=v,..."] [--of pos|station|target] [--roles]
+#       [--settled]: only a side settled on the ball (`_shape_sheet.gd --settled`)
 #       [--plan NAME] [--away-plan NAME]: both sides' plans (balanced if not
 #       given); the numbers pool both sides, so give both for one plan's shape
 #
@@ -19,6 +20,7 @@ while [ $# -gt 0 ]; do
 		--exp) exp="$2"; shift 2 ;;
 		--of) of="$2"; shift 2 ;;
 		--roles) roles="--roles"; shift ;;
+		--settled) plans+=("--settled"); shift ;;
 		--plan|--away-plan) plans+=("$1" "$2"); shift 2 ;;
 		*) echo "unknown: $1"; exit 1 ;;
 	esac

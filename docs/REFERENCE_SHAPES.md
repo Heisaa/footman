@@ -165,6 +165,15 @@ narrower than a real one, and a side out of possession in midfield stands
 fit already) closed the midfield gap and opened the same one, the other way,
 in the own third: the drop is not one number up the pitch. Tried and left.
 
+The narrowness on the ball is a transition, not the shape: a side settled
+in possession (`tools/shape_pool.sh --settled`) is 35 / 47 / 40 / 74 through
+the middle with the ball central, as wide as a real one. Over all its
+possession it is 40, because a side that has just won the ball is still
+partly in its block. Two tries left off: the widest man on each flank
+holding his station's width (no change: the stations are the narrow part
+while the side turns round), and a man's change of shape across the pitch on
+its own clock from his change along it (40 -> 42, the other bins mixed).
+
 ## Running it again
 
     # Engine side (seconds each)

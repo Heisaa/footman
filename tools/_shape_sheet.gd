@@ -15,6 +15,8 @@ extends SceneTree
 ##       the shape puts them (`SimShape.shape_position`), or where they are
 ##       going (`move_target`, the station after every errand)
 ##       [--roles]: each role's mean depth and side, by bin
+##       [--settled]: only samples where the side on the ball is fully in its
+##       possession shape and the other fully out (`SimContext.shape_phase`)
 ##       [--draw PATH]: each man's mean spot by bin, team 0 on the ball and
 ##       attacking right, a wide bin's ball on its right only, one panel a bin
 ##       in the order own/middle/final third, central then wide: the engine's
@@ -43,6 +45,7 @@ func _initialize() -> void:
 	opts.trace = false
 	var of := "pos"
 	var roles := false
+	var settled := false
 	var marks := 0
 	var errand_role := ""
 	var draw_path := ""
@@ -57,6 +60,7 @@ func _initialize() -> void:
 		match args[i]:
 			"--of": of = v
 			"--roles": roles = true
+			"--settled": settled = true
 			"--bookmarks": marks = int(v)
 			"--errands": errand_role = v
 			"--draw": draw_path = v
@@ -97,6 +101,8 @@ func _initialize() -> void:
 		if ctx.tick_index % every != 0 or not ctx.in_play or ctx.possession_team < 0:
 			continue
 		var att := ctx.possession_team
+		if settled and (ctx.shape_phase_of(att) < 0.99 or ctx.shape_phase_of(SimConsts.other_team(att)) > 0.01):
+			continue
 		var b := ctx.pitch.orient(att, ctx.ball.pos)
 		var hl := ctx.pitch.half_length
 		var third := "own third" if b.x < -hl / 3.0 else ("middle third" if b.x < hl / 3.0 else "final third")
