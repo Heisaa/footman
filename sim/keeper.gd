@@ -2157,6 +2157,15 @@ static func is_back_pass(ctx: SimContext, k: SimPlayer) -> bool:
 ## act with different animation and different physics, and used to share this
 ## function with it.
 static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
+	if priced_feet:
+		var act := SimSetPiece._priced_kick(ctx, k, SimSetPiece.GOAL_KICK_ACTS + [SimDecision.Action.CLEAR])
+		if not act.is_empty():
+			SimReceiving.announce(ctx, k, act, 0.0)
+			if int(act["action"]) == SimDecision.Action.CLEAR:
+				SimTouch.clearance(ctx, k)
+			else:
+				SimExecution.strike(ctx, k, act)
+			return
 	var tactics := ctx.tactics(k.team)
 	var short_option := _short_option(ctx, k)
 	# `distribution` is what the attribute is for, and until now nothing on the
@@ -2176,7 +2185,10 @@ static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
 		if SimDebug.enabled:
 			SimDebug.capture_choice(ctx, k, "throw short -> #%d" % short_option.shirt,
 				PackedStringArray(["kick long"]))
-		SimTouch.ground_pass(ctx, k, short_option.pos, 4.0, short_option.id, SimTelemetry.Touch.KEEPER_THROW)
+		# With his feet: this is the ball at them (a back-pass is not his to
+		# handle). Named a keeper's throw, it was animated as one -- a back-pass
+		# picked up, to the eye -- and struck with no charge for his body.
+		SimTouch.ground_pass(ctx, k, short_option.pos, 4.0, short_option.id)
 		return
 	var target := _long_option(ctx, k)
 	var mate := ctx.nearest_to(target, k.team, k.id)
@@ -2184,6 +2196,17 @@ static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
 		SimDebug.capture_choice(ctx, k, "kick long, %.0f m" % k.dist_to(target),
 			PackedStringArray(["throw short -> #%d" % short_option.shirt] if short_option != null else []))
 	SimTouch.lofted_pass(ctx, k, target, 2.2, mate.id if mate != null else -1, SimTelemetry.Touch.LOFTED_PASS)
+
+
+## Experiment switch: the keeper with the ball at his feet chooses from the
+## open-play list, priced as the goal kick is (`SimSetPiece._priced_kick`):
+## the passes and the clearance. It was a coin weighted by the plan's
+## directness and his distribution, short to the man with the most grass or
+## long to the furthest forward whatever was round him -- against a press a
+## balanced side's back-pass went long about half the time and was lost
+## (`./run.sh scenario --only goal-kick --away-plan press`: 15 of 26 balls
+## lost were lofted). False is the engine before it.
+static var priced_feet := false
 
 
 ## How open the line to a man has to be before the keeper throws to him

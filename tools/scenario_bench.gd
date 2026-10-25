@@ -68,7 +68,13 @@ const SEED_BASE := 4000
 
 ## Runs the selected rows and prints them. Returns how many held checks failed,
 ## so `./run.sh scenario --checks` can exit non-zero.
+## The plans the next `_results` builds its matches with, by name; empty is
+## the default plan. Set from `--plan` and `--away-plan`.
+static var plans := ["", ""]
+
+
 static func run(flags: Dictionary) -> int:
+	plans = [String(flags.get("plan", "")), String(flags.get("away-plan", ""))]
 	var only := String(flags.get("only", ""))
 	var checks_only := flags.has("checks")
 	var trials := int(flags.get("trials", CHECK_TRIALS if checks_only else TRIALS))
@@ -159,6 +165,12 @@ static func _results(s: SimScenario, trials: int, quality: float) -> Array:
 		# the scenario stops itself.
 		opts.minutes = 90.0
 		opts.scenario = s
+		# The plans, by name (`--plan`, `--away-plan`): a drill against a press
+		# is a different drill. Built fresh for each trial; a plan is mutable.
+		if plans[0] != "":
+			opts.home_tactics = SimTactics.by_name(plans[0])
+		if plans[1] != "":
+			opts.away_tactics = SimTactics.by_name(plans[1])
 		out.append(s.run(SimRunner.build(opts)))
 	return out
 
@@ -501,6 +513,12 @@ static func _trace(list: Array[SimScenario], index: int, quality: float) -> void
 		opts.away_quality = quality
 		opts.minutes = 90.0
 		opts.scenario = s
+		# The plans, by name (`--plan`, `--away-plan`): a drill against a press
+		# is a different drill. Built fresh for each trial; a plan is mutable.
+		if plans[0] != "":
+			opts.home_tactics = SimTactics.by_name(plans[0])
+		if plans[1] != "":
+			opts.away_tactics = SimTactics.by_name(plans[1])
 		var m := SimRunner.build(opts)
 		s.traced = true
 		var r := s.run(m)
