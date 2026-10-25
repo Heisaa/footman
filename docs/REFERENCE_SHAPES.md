@@ -109,7 +109,7 @@ goal (real 60, as built 81). In `branch` (258 pairs), the side on the ball
 gained 2.5 m less in 6 s (t -2.1). Nothing else moved by two standard
 errors.
 
-### In possession (`SimShape.possession_depth`, off)
+### In possession (`SimShape.possession_depth`, on)
 
 The side on the ball, depth only (`SimShape.possession_x`): the formation's
 depth at 0.8 about its middle, the middle 13 m ahead of the formation's with

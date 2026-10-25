@@ -40,14 +40,18 @@ matters.
   men coming for them (`SimSetPiece`'s switches). `tools/_restart_sheet.gd`
   reads and draws each restart at the strike. Every restart but a kick-off
   or a penalty waits a beat, puts everyone on his spot at once (a cut) and
-  is taken from there (`SimSetPiece.cut`). Free kicks within 42 m and
-  throw-ins are otherwise as before.
+  is taken from there (`SimSetPiece.cut`); the side taking it stands in
+  its possession shape around the ball and the other in its defending one,
+  both defending at a kick-off (`SimSetPiece.restart_phase`). Free kicks
+  within 42 m and throw-ins are otherwise as before.
 - **Reference shapes**: how real sides stand at restarts and in open play,
   from open tracking data, beside the engine's numbers
   (`docs/REFERENCE_SHAPES.md`; `tools/_shape_sheet.gd` measures the engine).
   Out of possession a side stands as a block fitted on that data
-  (`SimShape.block`, from 2026-10-24). In possession it is still 8-18 m
-  longer than a real side, its back line left behind.
+  (`SimShape.block`), and in possession its depth is fitted the same way
+  (`SimShape.possession_depth`), both from 2026-10-24. Its forwards trail
+  their stations, so with the ball in its own third the side is shorter
+  than a real one.
 - **Football: the defensive pass**, opened 2026-09-02 (`PLAN.md` §11.4). Most
   of it is built; what is left is `docs/BACKLOG.md`.
 - **Presentation: the animation pass**, from 2026-09-03. `./run.sh

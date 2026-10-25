@@ -543,6 +543,12 @@ static func dir_of(ctx: SimContext, team: int) -> float:
 # --- Shared machinery -------------------------------------------------------
 
 
+## Whether a restart sets the shape's ball on the spot and each side's phase
+## from who takes it (`_begin`). On since 2026-10-24; false is the engine
+## before it.
+static var restart_phase := true
+
+
 static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void:
 	ctx.in_play = false
 	ctx.phase = SimConsts.Phase.SET_PIECE
@@ -563,6 +569,18 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 	ctx.ball.reset(spot)
 	ctx.ball.last_touch_team = team
 	ctx.ball.last_touch_player = -1
+	if restart_phase:
+		# A restart is a fact: the side taking it has the ball and the other
+		# does not, and the ball is on the spot. The spots below are built off
+		# the shape, which read whatever the two sides were doing before the
+		# whistle -- a side fouled the moment it won the ball stood its free
+		# kick in its defending shape, behind the ball (owner, 2026-10-24), and
+		# the side that had just scored stood the kick-off in its attacking
+		# one, every man pushed onto halfway. At a kick-off neither side has it
+		# yet, so both stand in their defending shape.
+		ctx.shape_ball = Vector3(spot.x, 0.0, spot.z)
+		for t in ctx.shape_phase.size():
+			ctx.shape_phase[t] = 1.0 if t == team and kind != Kind.KICKOFF else 0.0
 	ctx.offside_pending = -1
 	ctx.log_event(SimTelemetry.Ev.SET_PIECE, {
 		"kind": kind,

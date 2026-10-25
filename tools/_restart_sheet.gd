@@ -8,7 +8,7 @@ extends SceneTree
 ## side attacks to the right (`ToolBoard`).
 ##
 ##   godot --headless --script res://tools/_restart_sheet.gd -- [--seed 1]
-##       [--minutes 30] [--kind corner|free|goal] [--frames 8]
+##       [--minutes 30] [--kind corner|free|goal|kickoff] [--frames 8]
 ##       [--exp Class.var=v,...] [--out PATH]
 ##       [--scenario NAME --trials N]: that restart scenario N times instead of
 ##       a match (`corner-left`, `fk-deep`, `goal-kick`, ...), each for
@@ -42,7 +42,8 @@ func _initialize() -> void:
 		kind_name = scenario
 	if out == "":
 		out = "runs/sheets/restart_%s_seed%d.png" % [kind_name, seed_value]
-	var drawn_kind: int = {"corner": SimSetPiece.Kind.CORNER, "goal": SimSetPiece.Kind.GOAL_KICK}.get(kind_name, -1)
+	var drawn_kind: int = {"corner": SimSetPiece.Kind.CORNER, "goal": SimSetPiece.Kind.GOAL_KICK,
+		"kickoff": SimSetPiece.Kind.KICKOFF}.get(kind_name, -1)
 	if scenario != "":
 		drawn_kind = -2  # every one
 	var rows: Array[Dictionary] = []
@@ -89,7 +90,7 @@ func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: A
 			var k := int(e["ev"])
 			if k == SimTelemetry.Ev.SET_PIECE:
 				var sk := int(e["kind"])
-				if sk == SimSetPiece.Kind.CORNER or sk == SimSetPiece.Kind.GOAL_KICK \
+				if sk == SimSetPiece.Kind.CORNER or sk == SimSetPiece.Kind.GOAL_KICK or sk == SimSetPiece.Kind.KICKOFF \
 						or sk == SimSetPiece.Kind.FREE_KICK or sk == SimSetPiece.Kind.INDIRECT_FREE_KICK:
 					pending = {"kind": sk, "team": int(e["team"]), "spot": e["pos"]}
 				else:
@@ -100,8 +101,9 @@ func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: A
 					var row := _struck(ctx, pending, by, int(e.get("kind", -1)))
 					rows.append(row)
 					open.append(row)
-					var draw: bool = drawn_kind == -2 or int(pending["kind"]) == drawn_kind or (drawn_kind == -1
-						and int(pending["kind"]) != SimSetPiece.Kind.CORNER and int(pending["kind"]) != SimSetPiece.Kind.GOAL_KICK)
+					var pk := int(pending["kind"])
+					var draw: bool = drawn_kind == -2 or pk == drawn_kind or (drawn_kind == -1
+						and (pk == SimSetPiece.Kind.FREE_KICK or pk == SimSetPiece.Kind.INDIRECT_FREE_KICK))
 					# In a scenario only its own restart, not what follows it.
 					if drawn_kind == -2 and struck > 0:
 						draw = false
@@ -173,7 +175,7 @@ func _struck(ctx: SimContext, pending: Dictionary, taker: SimPlayer, touch: int)
 
 
 func _report(rows: Array[Dictionary]) -> void:
-	for kind in [SimSetPiece.Kind.CORNER, SimSetPiece.Kind.FREE_KICK, SimSetPiece.Kind.GOAL_KICK]:
+	for kind in [SimSetPiece.Kind.CORNER, SimSetPiece.Kind.FREE_KICK, SimSetPiece.Kind.GOAL_KICK, SimSetPiece.Kind.KICKOFF]:
 		var of_kind := rows.filter(func(r: Dictionary) -> bool:
 			return int(r["kind"]) == kind or (kind == SimSetPiece.Kind.FREE_KICK
 				and int(r["kind"]) == SimSetPiece.Kind.INDIRECT_FREE_KICK))

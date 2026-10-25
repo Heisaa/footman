@@ -193,8 +193,9 @@ static func block_station(ctx: SimContext, team: SimTeam, home: Vector3, ball_c:
 ## against 53-54. Fitted on the DFL matches, each role in possession slides
 ## 0.5-0.6 m for a metre of ball and the striker stands about 27 m ahead of
 ## the centre-halves. Depth only: the width in possession is the owner's
-## (`BUILD_UP_WIDTH`, `BALL_PULL_Z_BUILD`). Off, the engine before it.
-static var possession_depth := false
+## (`BUILD_UP_WIDTH`, `BALL_PULL_Z_BUILD`). On since 2026-10-24; false is the
+## engine before it.
+static var possession_depth := true
 ## The formation's depth about its own middle, the middle's place ahead of
 ## the formation's with the ball on halfway, and the slide for a metre of
 ## ball. The plan's tempo, the line and the score still move it after.

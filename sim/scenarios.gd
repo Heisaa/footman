@@ -85,6 +85,7 @@ static func all() -> Array[SimScenario]:
 		free_kick_shot(),
 		free_kick_wide(),
 		free_kick_deep(),
+		free_kick_middle(),
 		penalty(),
 		throw_final_third(),
 		goal_kick(),
@@ -1320,6 +1321,16 @@ static func free_kick_deep() -> SimScenario:
 		func(ctx: SimContext, team: int) -> void:
 			SimSetPiece.free_kick(ctx, team,
 				Vector3((-ctx.pitch.half_length + 25.0) * ctx.pitch.attack_dir(team), 0.0, 12.0), false))
+
+
+## A free kick on halfway: the side comes up around it and offers.
+static func free_kick_middle() -> SimScenario:
+	return _restart("fk-middle", "free kick on halfway, played on",
+		"A pass forward or to a man who came for it, and kept.",
+		func(ctx: SimContext, team: int) -> Vector3:
+			return Vector3(0.0, 0.0, -10.0),
+		func(ctx: SimContext, team: int) -> void:
+			SimSetPiece.free_kick(ctx, team, Vector3(0.0, 0.0, -10.0), false))
 
 
 static func penalty() -> SimScenario:
