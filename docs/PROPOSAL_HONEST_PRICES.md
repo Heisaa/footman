@@ -693,29 +693,16 @@ makes the football worse to the eye is reverted, whatever its numbers.
    doubles his challenges, which at 1.0 win a ball for them one time in
    fifteen and give us a free kick one time in three: whether that is the
    trade it should be.
-3. The long ball is priced as the man it is aimed at controlling it, and
-   nothing else. A 40-51 m ball from the back to a forward on halfway reads
-   `succ` 0.00-0.01 (`./run.sh replay --scenario goal-kick --away-plan
-   press --exp SimSetPiece.gk_press_front=true`), so a side never goes
-   long. Played anyway (`SimSetPiece.priced_restarts=false`, 30-40 trials
-   of `goal-kick`), the next touch was ours 19-24% and the ball ours 5 s
-   later 14-31%; Bundesliga sides win 41% of their long goal kicks. The flick-on
-   and the second ball are most of what a long ball is for, and the price
-   leaves them out. Two questions: whether the price should be who has the
-   ball after the drop, and whether the act itself (19-24%) is too weak.
-   The man it was aimed at won none of 58 (`_restart_sheet.gd` reads the
-   aimed man's share by what the restart was struck as): the price is
-   honest about what it prices, and everything the long ball got was a
-   second ball to somebody else. `SimPassOptions.second_ball` (on) prices
-   a ball of 30 m or more as his side's after the drop: what he does not
-   win goes by the race to where it comes down. The ball from the back to
-   the winger on halfway reads 0.44 (Bundesliga long goal kicks are won
-   41%), and still loses to the short one: against a press 4 of 51 goal
-   kicks go long (1 off), while the short one is still ours five seconds on
-   36% of the time -- the press after the first pass is what the price does
-   not see. In matches long lofted balls 2 -> 20 over five half-hours, about
-   half ours at the next touch, and ground gained in six seconds 1.9 -> -0.2 m
-   (`branch`, t -2.2): a long ball lost comes back. The rest within noise.
+3. The long ball, settled by eye: the man it is aimed at wins none of 58
+   (`_restart_sheet.gd`), so priced as his control it read 0.00-0.01 and a
+   side never went long. `SimPassOptions.second_ball` (on) prices a lofted
+   ball of 30 m or more as his side's after the drop, by the race to where it
+   comes down. In five matches 54 such balls, 41% ours at the next touch
+   (Bundesliga long goal kicks are won 41%); ground gained in six seconds
+   1.9 -> -0.2 m (`branch`, t -2.2), a long ball lost coming back. The owner
+   watched a reel of them (`_moments.gd --long --lofted`) and they look
+   right. Still not seen by the price: the press after a short goal kick's
+   first pass, so against a press the short one is still chosen.
 4. A carry was priced at the threat of where it ends, a pass at that plus
    the run its receiver makes on (`SimPassModel.arrival_gain`): a striker
    clean through priced carrying on 15 m at 0.05 against a ball to a
