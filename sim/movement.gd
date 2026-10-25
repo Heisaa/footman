@@ -95,6 +95,31 @@ static func chase_time_of(ctx: SimContext, id: int) -> float:
 ## to be common. Everything else is a reason a man is somewhere his formation
 ## did not put him, and the diagnostics count them because "they all clump on
 ## the ball" is a claim about which of these arms is winning.
+## Experiment switch: a man out of position on the wrong side of the ball
+## runs back. Holding shape is a jog up to `SHAPE_SPEED_GAP` from his point,
+## which is right for a side keeping its shape and wrong for a defender the
+## play has gone past: with the ball in their final third the side on it had
+## its striker 23 m from goal and the defence's centre-halves were 28 m out,
+## sent to 18 and jogging there (`tools/shape_pool.sh --of station --roles`).
+## Out of possession, with the ball in his own half and his point more than
+## `RECOVER_BEHIND` goal-side of him, he runs at recovery pace whatever the
+## gap, a little less for a man who will not work. Measured on: defending its
+## own third with the ball central, the centre-halves 28 -> 25 m from goal and
+## the last line 20 -> 18 (real 14). On since 2026-10-25; false is the engine
+## before it.
+static var recover_goal_side := true
+const RECOVER_BEHIND := 3.0
+
+
+static func _recovering(ctx: SimContext, p: SimPlayer) -> bool:
+	if ctx.possession_team == p.team or ctx.possession_team < 0:
+		return false
+	var dir := ctx.pitch.attack_dir(p.team)
+	if ctx.ball.pos.x * dir > 0.0:
+		return false
+	return (p.pos.x - p.move_target.x) * dir > RECOVER_BEHIND
+
+
 ## Experiment switch: a man holding his shape moves with it. His station was
 ## recomputed every few ticks and held still between, while the shape slid
 ## with its ball at up to 1.7 m/s in each direction (`SHAPE_BALL_SPEED` times
@@ -536,6 +561,8 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# Holding shape is a jog; recovering a long way out of position is not.
 	var gap := p.dist_to(p.move_target)
 	p.move_speed_cap = p.max_speed() * (SHAPE_SPEED * lerpf(0.85, 1.2, p.attrs.work_rate) if gap < SHAPE_SPEED_GAP else RECOVER_SPEED)
+	if recover_goal_side and _recovering(ctx, p):
+		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * lerpf(RECOVER_SPEED * 0.8, RECOVER_SPEED, p.attrs.work_rate))
 	if mark_pace and p.errand == Errand.MARK and p.marking_target >= 0:
 		p.move_speed_cap = maxf(p.move_speed_cap, _mark_follow_pace(ctx, p, gap))
 	# A line springing a trap steps up at a run, not at shape-holding pace.
