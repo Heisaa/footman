@@ -10,11 +10,15 @@ extends SceneTree
 ##   godot --headless --script res://tools/_restart_sheet.gd -- [--seed 1]
 ##       [--minutes 30] [--kind corner|free|goal|kickoff|throw] [--frames 8]
 ##       [--exp Class.var=v,...] [--out PATH] [--plan NAME] [--away-plan NAME]
+##       [--bookmarks]: each drawn restart also as `bookmarks/reel/seedN-tT.md`
+##       at its strike, for `tools/reel.sh` (a match, not a scenario)
 ##       [--scenario NAME --trials N]: that restart scenario N times instead of
 ##       a match (`corner-left`, `fk-deep`, `goal-kick`, ...), each for
 ##       `SCENARIO_SECONDS`
 
 const LATER := 5.0
+## The plans' names, for a bookmark's `.json`.
+var _plans := ["", ""]
 const SCENARIO_SECONDS := 22.0
 
 
@@ -29,6 +33,7 @@ func _initialize() -> void:
 	var trials := 1
 	var plan := ""
 	var away_plan := ""
+	var marks := false
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -42,6 +47,8 @@ func _initialize() -> void:
 			"--trials": trials = int(v)
 			"--plan": plan = v
 			"--away-plan": away_plan = v
+			"--bookmarks": marks = true
+	_plans = [plan, away_plan]
 	if scenario != "":
 		kind_name = scenario
 	if out == "":
@@ -67,7 +74,7 @@ func _initialize() -> void:
 		var m := SimRunner.build(opts)
 		ctx = m.ctx
 		var limit := ctx.tick_index + int(SCENARIO_SECONDS / SimConsts.DT) if scenario != "" else 1 << 30
-		_play(m, limit, drawn_kind, frames_wanted, rows, frames)
+		_play(m, limit, drawn_kind, frames_wanted, rows, frames, opts if marks and scenario == "" else null)
 	_report(rows)
 	if frames.is_empty():
 		quit()
@@ -81,7 +88,8 @@ func _initialize() -> void:
 	quit()
 
 
-func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: Array[Dictionary], frames: Array) -> void:
+func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: Array[Dictionary], frames: Array,
+		marks: SimRunner.Options = null) -> void:
 	var ctx := m.ctx
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var seen := 0
@@ -122,6 +130,8 @@ func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: A
 						f["dir"] = ctx.pitch.attack_dir(by.team)
 						f["no_trail"] = true
 						frames.append(f)
+						if marks != null:
+							_write_bookmark(marks, ctx.tick_index, SimSetPiece.kind_name(int(pending["kind"])))
 					pending = {}
 				else:
 					for r in open:
@@ -224,3 +234,17 @@ func _report(rows: Array[Dictionary]) -> void:
 					100.0 * b[1] / b[0], LATER, 100.0 * b[2] / b[0]])
 		print("    from the kicking side's goal line: its deepest outfield man %.1f m, the other side's highest %.1f m and deepest %.1f m; teammates 8-30 m from the ball %.1f, free %.1f" % [
 			ln[0] / n, ln[1] / n, ln[2] / n, ln[3] / n, ln[4] / n])
+
+
+func _write_bookmark(opts: SimRunner.Options, tick: int, what: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://bookmarks/reel"))
+	var f := FileAccess.open("res://bookmarks/reel/seed%d-t%d.md" % [opts.seed_value, tick], FileAccess.WRITE)
+	f.store_string("# seed %d, tick %d: %s struck\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --minutes %s\n" % [
+		opts.seed_value, tick, what, opts.seed_value, tick, str(opts.clock_rate), str(opts.minutes)])
+	# And the `.json` that carries the plans and the match's length, which the
+	# `.md`'s replay line does not (`ToolBookmark`).
+	var data := {"seed": opts.seed_value, "tick": tick, "exp": ToolExperiments.changed(),
+		"options": ToolBookmark.options_data(opts, _plans[0], _plans[1])}
+	var j := FileAccess.open("res://bookmarks/reel/seed%d-t%d.json" % [opts.seed_value, tick], FileAccess.WRITE)
+	j.store_string(JSON.stringify(data, "  "))
+	print("bookmark seed%d-t%d %s" % [opts.seed_value, tick, what])
