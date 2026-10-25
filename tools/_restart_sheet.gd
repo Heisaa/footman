@@ -137,6 +137,7 @@ func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: A
 					for r in open:
 						if not r.has("next") and int(e["p"]) != int(r["taker"]):
 							r["next"] = by.team == int(r["team"])
+							r["to_him"] = int(e["p"]) == int(r["target"])
 		for r in open:
 			if not r.has("later") and ctx.tick_index - int(r["tick"]) >= int(LATER / SimConsts.DT):
 				r["later"] = ctx.possession_team == int(r["team"])
@@ -223,15 +224,16 @@ func _report(rows: Array[Dictionary]) -> void:
 		for r in of_kind:
 			var tn := SimTelemetry.touch_name(int(r["touch"]))
 			if not by_touch.has(tn):
-				by_touch[tn] = [0, 0, 0]
+				by_touch[tn] = [0, 0, 0, 0]
 			by_touch[tn][0] += 1
+			by_touch[tn][3] += 1 if bool(r.get("to_him", false)) else 0
 			by_touch[tn][1] += 1 if bool(r.get("next", false)) else 0
 			by_touch[tn][2] += 1 if bool(r.get("later", false)) else 0
 		if by_touch.size() > 1:
 			for tn in by_touch:
 				var b: Array = by_touch[tn]
-				print("    %s %d: next touch ours %.0f%%, ours %.0f s on %.0f%%" % [tn, b[0],
-					100.0 * b[1] / b[0], LATER, 100.0 * b[2] / b[0]])
+				print("    %s %d: next touch ours %.0f%% (the man it was for %.0f%%), ours %.0f s on %.0f%%" % [tn, b[0],
+					100.0 * b[1] / b[0], 100.0 * b[3] / b[0], LATER, 100.0 * b[2] / b[0]])
 		print("    from the kicking side's goal line: its deepest outfield man %.1f m, the other side's highest %.1f m and deepest %.1f m; teammates 8-30 m from the ball %.1f, free %.1f" % [
 			ln[0] / n, ln[1] / n, ln[2] / n, ln[3] / n, ln[4] / n])
 

@@ -703,6 +703,10 @@ makes the football worse to the eye is reverted, whatever its numbers.
    and the second ball are most of what a long ball is for, and the price
    leaves them out. Two questions: whether the price should be who has the
    ball after the drop, and whether the act itself (19-24%) is too weak.
+   The man it was aimed at won none of 58 (`_restart_sheet.gd` reads the
+   aimed man's share by what the restart was struck as): the price is
+   honest about what it prices, and everything the long ball got was a
+   second ball to somebody else.
 4. A carry was priced at the threat of where it ends, a pass at that plus
    the run its receiver makes on (`SimPassModel.arrival_gain`): a striker
    clean through priced carrying on 15 m at 0.05 against a ball to a
