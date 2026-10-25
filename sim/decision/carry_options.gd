@@ -308,6 +308,20 @@ const BEAT_FOUL := 0.16
 ## `CARRY_SHOT_CONVERT` is under 1.0 because a shot now is certain to be taken
 ## and a shot a touch from now is not, and `score_of`'s own discount charges
 ## the wait on top.
+## Experiment switch: a carry is credited with the run he makes on from where
+## it ends, as a pass is credited with its receiver's (`SimPassModel.arrival_gain`,
+## the same function, the carrier as the man arriving). Without it a striker
+## clean through priced carrying on 15 m at 0.05 and a ball to a teammate
+## arriving beside him at 0.25 -- the pass counted the run the teammate would
+## make, the carry not the one he was making -- and passed: `1v1-chased`
+## got its shot away 7% of the time (28% before the possession shape put the
+## teammate there) and lost the ball 58%. On: the carry 0.33 against the
+## pass's 0.25 there, `1v1-clear` goals 23% -> 25% and lost 27% -> 22%; in
+## matches it parts 3% of moments and moves nothing (`branch`). On since
+## 2026-10-25; false is the engine before it.
+static var carry_runs_on := true
+
+
 const CARRY_SHOT_RANGE := 26.0
 ## Experiment switch: the shot a carry leads to priced as he will take it,
 ## over the aims he draws by lottery (`SimShotOptions.goals_by_lottery`), not
@@ -735,7 +749,8 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		var c_focus := tactics.focus_at(target.z, ctx.pitch)
 		# Near goal the carry is worth the shot it carries toward, not the
 		# grass. See `carry_shot_gain`.
-		var c_gain: float = maxf(c_xt * c_focus, carry_shot_gain(ctx, player, target))
+		var c_run := SimPassModel.arrival_gain(ctx, player.team, target, player.pos, player, when) if carry_runs_on else 0.0
+		var c_gain: float = maxf(c_xt * c_focus + c_run, carry_shot_gain(ctx, player, target))
 		# And the delivery the direction carries toward, which is the wide
 		# ground's version of the same idea.
 		c_gain = maxf(c_gain, _carry_delivery_gain(ctx, player, target))
@@ -978,7 +993,8 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	var b_focus := tactics.focus_at(arrival.z, ctx.pitch)
 	# The knock round the keeper arrives at an empty net, and only the shot
 	# value can say so. Same rule as the probes above.
-	var b_gain: float = maxf(b_xt * b_focus, carry_shot_gain(ctx, player, arrival))
+	var b_run := SimPassModel.arrival_gain(ctx, player.team, arrival, player.pos, player, burst_seconds) if carry_runs_on else 0.0
+	var b_gain: float = maxf(b_xt * b_focus + b_run, carry_shot_gain(ctx, player, arrival))
 	SimDecision.note_factor(SimAblation.F_FOCUS, b_xt * b_focus - b_xt)
 	SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
 	SimDecision.candidates.append({

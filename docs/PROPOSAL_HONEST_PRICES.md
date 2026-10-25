@@ -703,3 +703,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    and the second ball are most of what a long ball is for, and the price
    leaves them out. Two questions: whether the price should be who has the
    ball after the drop, and whether the act itself (19-24%) is too weak.
+4. A carry was priced at the threat of where it ends, a pass at that plus
+   the run its receiver makes on (`SimPassModel.arrival_gain`): a striker
+   clean through priced carrying on 15 m at 0.05 against a ball to a
+   teammate arriving beside him at 0.25. `SimCarryOptions.carry_runs_on`
+   (on since 2026-10-25) credits the carry with the same function, the
+   carrier as the man arriving. The 1v1 rows still shoot less than before
+   the possession shape (`1v1-chased` 8% against 28%): their trials are now
+   lost to defenders who run back (`SimMovement.recover_goal_side`), which
+   is the football; whether the rows' expectations should change is the
+   owner's.
