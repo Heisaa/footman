@@ -179,9 +179,17 @@ func _initialize() -> void:
 								var head := "%.0f m %s from %+.0f m, " % [length, "forward" if ahead >= 0.0 else "back",
 									ctx.ball.pos.x * dir] if long_only else "pressed "
 								if wanted:
-									press_pending = [ctx.tick_index, head + "%s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f" % [
+									# The presser's two charges on the ball, as the price
+									# read them: reaching it in the wind-up, and a leg at
+									# the boot.
+									var secs := float(wp.strike_act["seconds"])
+									var line := SimConsts.horizontal((wp.strike_act["c"].get("point", ctx.ball.pos) as Vector3) - ctx.ball.pos)
+									var line_dir := line.normalized() if line.length() > 0.1 else Vector3(dir, 0.0, 0.0)
+									var charges := " (press %.2f, foot %.2f)" % [SimPassModel.press_cut(o, ctx.ball.pos, secs, SimPassModel.press_takes(ctx, wp, o)),
+										SimPassModel.foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * secs, ctx.ball.pos, line_dir)]
+									press_pending = [ctx.tick_index, head + "%s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f%s" % [
 										SimDecision.Action.keys()[act].to_lower(), wp.team, wp.id, o.id, tb.length(), closing,
-										float(wp.strike_act["seconds"]), float(wp.strike_act["c"].get("success", -1.0))], wp.team, wp.id, false]
+										secs, float(wp.strike_act["c"].get("success", -1.0)), charges], wp.team, wp.id, false]
 						var stretched := float(wp.strike_act["seconds"]) - SimExecution._windup_for(ctx, wp.strike_act["c"])
 						if waits and stretched > 0.15:
 							rows.append([ctx.tick_index, "wait, team %d, #%d winds up %.2f s, %.2f s of it to come round the ball" % [

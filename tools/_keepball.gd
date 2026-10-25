@@ -255,7 +255,8 @@ func _drill(name: String, trials: int, att: float, def: float, seconds: float) -
 						if wp.team == team and wp.strike_act.has("c"):
 							said[wp.id] = float(wp.strike_act["c"].get("success", -1.0))
 							var ci := SimDecision.candidates.find(wp.strike_act["c"])
-							if ci >= 0:
+							# The keeper's priced list leaves no parts.
+							if ci >= 0 and SimDecision.cand_parts.size() >= (ci + 1) * SimDecision.PARTS:
 								var pp := SimDecision.cand_parts.slice(ci * SimDecision.PARTS, (ci + 1) * SimDecision.PARTS)
 								said_parts[wp.id] = [pp[0], pp[1], pp[2], pp[3], pp[4],
 									int(wp.strike_act["c"]["action"]), bool(wp.strike_act["c"].get("into_space", false)),
