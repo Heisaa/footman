@@ -130,8 +130,12 @@ func _the_ball_on_the_floor_carries_the_nudge() -> void:
 	check(not plain.is_empty(), "the ball into the wall is on the list")
 	if plain.is_empty():
 		return
-	check_near(float(plain["gain"]), SimExecution.one_two_gain(ctx, man, wall, ctx.tactics(man.team)), 1e-5,
-		"and is worth the return it buys")
+	# At least the return it buys: the ball is worth the better of the wall's
+	# own ground and the return (`SimPassOptions`, `maxf`), and which of the
+	# two is larger is the geometry's -- with the block (`SimShape.block`)
+	# the wall stands where his own ground is worth more.
+	check_greater(float(plain["gain"]) + 1e-5, SimExecution.one_two_gain(ctx, man, wall, ctx.tactics(man.team)),
+		"and is worth at least the return it buys")
 	var pattern := SimPattern.new(SimPattern.Kind.THIRD_MAN_RUN, 0.8)
 	ctx.pattern_runs.append({
 		"kind": pattern.kind, "team": man.team, "runner": wall.id, "with": man.id,
