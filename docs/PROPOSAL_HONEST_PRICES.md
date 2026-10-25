@@ -693,3 +693,13 @@ makes the football worse to the eye is reverted, whatever its numbers.
    doubles his challenges, which at 1.0 win a ball for them one time in
    fifteen and give us a free kick one time in three: whether that is the
    trade it should be.
+3. The long ball is priced as the man it is aimed at controlling it, and
+   nothing else. A 40-51 m ball from the back to a forward on halfway reads
+   `succ` 0.00-0.01 (`./run.sh replay --scenario goal-kick --away-plan
+   press --exp SimSetPiece.gk_press_front=true`), so a side never goes
+   long. Played anyway (`SimSetPiece.priced_restarts=false`, 30-40 trials
+   of `goal-kick`), the next touch was ours 19-24% and the ball ours 5 s
+   later 14-31%; Bundesliga sides win 41% of their long goal kicks. The flick-on
+   and the second ball are most of what a long ball is for, and the price
+   leaves them out. Two questions: whether the price should be who has the
+   ball after the drop, and whether the act itself (19-24%) is too weak.
