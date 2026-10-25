@@ -31,6 +31,27 @@ first panel of each `dfl_*_examples.png` is every role's mean spot, the rest
 single moments. Blue is the kicking side (or the side on the ball), red the
 other, keepers black, the ball yellow. The kicking side attacks right.
 
+## What the readings changed, and what they did not
+
+The rule for all of them: a reading says where the engine may not look like
+football; the change, if any, is a mechanism judged by eye, and no constant
+is set to bring a number to a real one.
+
+| Reading | Changed | Set from real numbers? |
+|---|---|---|
+| Real passes put in the engine | `SimPassOptions.short_loft`, off: it offers the clipped ball, which football has and the engine never generated. Off because the engine then chooses it and loses it | No. Where it starts (10 m) is where real clipped balls start; it decides only what is on the list |
+| Prices against real acts | Nothing. The shot's price matching football only with the format's fit, and the engine's taste for the first-time ball, are the owner's (the refit, the format's balance) | No |
+| The picture at a moment | Nothing kept. A running man bending round a teammate and two markers keeping apart, for the owner's "players would spread out not to collide", were tried and did not move it over eight seeds | No |
+| Restarts per kick | `SimSetPiece.priced_throws`, on: the throw went to the nearest man, forward, every time, which is not a throw-in. It now chooses the way any pass does. Found on the way: the lofted solver missed a bounce (`SimBallistics.bounce_lands`, on) | No. The throw's length (9 m, real 15) is reported, not chased; the solver fix is physics |
+| Styles and rhythm | Nothing. That the plans differ on where they win the ball and not on how they keep it is the owner's | No |
+| The world | `WorldGen.age_by_role`, `height_by_role`, `flanks_by_foot`, off | **Yes**: each role's height and career length were read off real means. Off for the owner's eye in the parade; on, they would better be stated as football's facts (keepers tallest, keepers last longest) than as fitted values |
+
+Two findings are left open on purpose: a pass along a clean lane is lost to a
+man the receive's own forecast saw coming, while priced at 0.83, which is the
+price not seeing the act (`docs/reference/real_moments.md`); and the engine
+plays the first-time ball half the time, against a fifth, with both prices
+honest, which is the format's balance.
+
 ## Restarts at the strike
 
 Metres from the kicking side's goal line. "Real" is DFL (all 22) unless
