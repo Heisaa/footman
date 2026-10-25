@@ -357,6 +357,26 @@ static var shot_restart := true
 ## keep-ball a carry under pressure was charged 1.4% for the next decision,
 ## which lost it 10.6%. False is the shared reading.
 static var carry_onward := false
+## Experiment switch: at a dead ball the way out is read with the press set
+## off. The other side stands where the law and its press front hold it and
+## goes at the kick, so a teammate free now is not free when the ball is
+## played on to him: his freedom is read when it would get there, after the
+## ball reaches the man it is for and the onward ball's own travel
+## (`outlet_quality`'s `ahead`), as `receiver_time` already reads the man it
+## is for. And the press that follows takes the man he plays it on to as
+## well: the side keeps it if both keep it, the second read the same way
+## when the ball gets to him. Only the men the restart holds in the kicking
+## side's half are the press (`_free_when_there`): a long ball's second ball
+## is won among their back line, defending where it stands. In open play
+## the press stands where it presses from, and the outlet is read as it
+## stands. Off, a short goal kick against a press priced the centre-half's
+## way out 1.00 (his full-back 12-16 m clear at the kick) and its onward
+## loss 0.00, and the first two men lost it 44% of the time
+## (`tools/_goal_kick_price_probe.gd`). On, 0.41; the long ball's 0.16, and
+## none of 14 won was lost after. Short 100% -> 65% against a press; the
+## balanced plan and `branch` unchanged. On since 2026-10-25; false is the
+## outlet as it stands.
+static var restart_press := true
 ## Experiment switch: a ball into the wall priced for its return
 ## (`SimExecution.one_two_gain`) leaves the wall that return as his way out --
 ## the passer where it is played to, past his marker -- not the passer where
@@ -401,11 +421,46 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 		_:
 			return 0.0
 	var t := SimPassModel.receiver_time(ctx, player, point, after)
-	var base := clampf(0.36 - 0.18 * t, 0.04, 0.42) * lerpf(1.25, 0.8, holder.attrs.first_touch)
-	var outlet := outlet_quality(ctx, holder, point)
+	var pressed := restart_press and not ctx.in_play
+	var outlet := outlet_quality(ctx, holder, point, after if pressed else -1.0)
 	if one_two_outlet and c.has("return_to"):
 		outlet = maxf(outlet, _return_quality(ctx, holder, point, c["return_to"]))
-	return clampf(base * (1.0 - outlet) * onward_scale, 0.0, 0.9)
+	var lost := _lost_before_on(t, holder, outlet)
+	if pressed and _outlet_mate >= 0:
+		# And the man he would play it on to, when it gets to him.
+		var next := ctx.players[_outlet_mate]
+		var t_next := _outlet_time
+		var next_out := outlet_quality(ctx, next, next.pos, _outlet_at)
+		lost = 1.0 - (1.0 - lost) * (1.0 - _lost_before_on(t_next, next, next_out))
+	return clampf(lost * onward_scale, 0.0, 0.9)
+
+
+## The soonest an opponent can be on `m` once the ball gets to him `at`
+## seconds from now, the press set off now: the men in his side's half, where
+## a restart holds the press (`SimSetPiece.gk_press_front`), run at him from
+## now, the men in their own half from where they stand. `restart_press`.
+static func _free_when_there(ctx: SimContext, m: SimPlayer, at: float) -> float:
+	var soonest := INF
+	var dir := ctx.pitch.attack_dir(m.team)
+	for oid in ctx.opponent_ids(m.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch:
+			continue
+		var seen := SimPerception.believed_pos(ctx, m, o)
+		if SimConsts.horizontal_length(seen - m.pos) > SimContext.TIME_FREE_RANGE:
+			continue
+		var t := SimValueField.time_to_arrive_from(o, seen, m.pos, o.reaction)
+		if seen.x * dir < 0.0:
+			t -= at
+		soonest = minf(soonest, t)
+	return soonest
+
+
+## The chance a man with `t` seconds before an opponent is on him, and the
+## way out `outlet`, loses it before he plays it on.
+static func _lost_before_on(t: float, holder: SimPlayer, outlet: float) -> float:
+	return clampf(0.36 - 0.18 * t, 0.04, 0.42) * lerpf(1.25, 0.8, holder.attrs.first_touch) \
+		* (1.0 - outlet)
 
 
 ## The one-two's return as the wall's way out: how clear the line from him to
@@ -450,8 +505,14 @@ static func _carry_onward(ctx: SimContext, player: SimPlayer, c: Dictionary) -> 
 ## The best way out a man at `point` would have: over his teammates, how clear
 ## the line to each is (the nearest opponent to it, past a leg's reach) and how
 ## free each is now (`SimContext.time_free`), long balls worth less. 0 to 1.
-static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3) -> float:
+## With `ahead` (the seconds before the holder has it), how free each is when
+## the ball would get to him: `restart_press`, which reads the best of them
+## after it (`_outlet_mate`, when the ball gets to him and the time he has
+## then).
+static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3,
+		ahead: float = -1.0) -> float:
 	var best := 0.0
+	_outlet_mate = -1
 	var opp := ctx.opponent_ids(holder.team)
 	for mid in ctx.teammate_ids(holder.team):
 		var m := ctx.players[mid]
@@ -472,10 +533,25 @@ static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3) -
 			near = minf(near, (rel - u * along).length())
 		var lane := clampf((near - 0.8) / 2.5, 0.0, 1.0)
 		var tf: float = ctx.time_free[mid] if mid < ctx.time_free.size() else INF
+		var at := 0.0
+		if ahead >= 0.0:
+			at = ahead + _pass_travel(ctx, d, holder.team)
+			tf = _free_when_there(ctx, m, at)
 		var free := lerpf(0.3, 1.0, clampf(tf / 1.5, 0.0, 1.0))
 		var reach := 1.0 if d < 25.0 else lerpf(1.0, 0.5, (d - 25.0) / 10.0)
-		best = maxf(best, lane * free * reach)
+		var q := lane * free * reach
+		if q > best:
+			best = q
+			_outlet_mate = mid
+			_outlet_at = at
+			_outlet_time = tf
 	return best
+
+
+## `outlet_quality`'s best way out, scratch for `onward_loss`.
+static var _outlet_mate := -1
+static var _outlet_at := 0.0
+static var _outlet_time := INF
 
 
 static var _scores := PackedFloat32Array()

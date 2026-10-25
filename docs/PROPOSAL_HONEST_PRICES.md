@@ -701,8 +701,15 @@ makes the football worse to the eye is reverted, whatever its numbers.
    (Bundesliga long goal kicks are won 41%); ground gained in six seconds
    1.9 -> -0.2 m (`branch`, t -2.2), a long ball lost coming back. The owner
    watched a reel of them (`_moments.gd --long --lofted`) and they look
-   right. Still not seen by the price: the press after a short goal kick's
-   first pass, so against a press the short one is still chosen.
+   right. The press after a short goal kick's first pass is seen by
+   `SimDecision.restart_press` (on): at a dead ball the way out is read
+   when the ball gets to it, the men the restart holds in the kicking
+   side's half set off at the kick, and the man it is played on to is
+   charged too. Against a press the short ball's onward loss 0.00 -> 0.41
+   (lost by the first two men 44%), the long ball's 0.16 (0 of 14 lost once
+   won); short 100% -> 65%, lost before the middle third 33% -> 30%
+   (`tools/_goal_kick_price_probe.gd`, `scenario --only goal-kick
+   --away-plan press`, 60 trials). Balanced plan and `branch` unchanged.
 4. A carry was priced at the threat of where it ends, a pass at that plus
    the run its receiver makes on (`SimPassModel.arrival_gain`): a striker
    clean through priced carrying on 15 m at 0.05 against a ball to a
