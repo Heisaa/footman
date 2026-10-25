@@ -277,6 +277,52 @@ static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
 		if not p.on_pitch or p.is_keeper:
 			continue
 		ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(SimShape.shape_position(ctx, p, build_them), 0.5)
+	if gk_press_front:
+		_press_front_at_engagement(ctx, team, them)
+
+
+## Experiment switch: the other side stands a goal kick with its front on its
+## line of engagement (`SimTactics.engagement`, where it starts to press),
+## the rest of its shape behind it as the shape put them, and its back line no
+## further up than its own half. Built off `GK_PRESS_DEEPEST` of a fraction
+## of the press line, a balanced side's front man stood 46 m from the kicking
+## goal and its back line 34 m from its own, against the Bundesliga's 22 and
+## 47 (DFL tracking, `docs/REFERENCE_SHAPES.md`); a pressing plan now stands
+## at the edge of the area and a balanced one some 37 m out; a deep block,
+## whose shape already stands higher than its line, stays as it was. On since
+## 2026-10-25; false is the engine before it.
+static var gk_press_front := true
+## How far inside its own half the back line holds at most.
+const GK_LINE_HOLD := 3.0
+
+
+static func _press_front_at_engagement(ctx: SimContext, team: int, them: int) -> void:
+	var hl := ctx.pitch.half_length
+	var tactics := ctx.tactics(them)
+	# In the kicking side's frame, metres from its goal line: the engagement
+	# line, but never inside the area the law keeps them out of.
+	var line: float = maxf((1.0 - tactics.press_line - SimTactics.ENGAGE_RAMP) * hl * 2.0,
+		ctx.pitch.penalty_depth + AREA_CLEARANCE)
+	var front := INF
+	var men: Array[SimPlayer] = []
+	for pid in ctx.team_players[them]:
+		var p := ctx.players[pid]
+		if not p.on_pitch or p.is_keeper or not ctx.restart_spots.has(p.id):
+			continue
+		men.append(p)
+		front = minf(front, ctx.pitch.orient(team, ctx.restart_spots[p.id]).x + hl)
+	if men.is_empty():
+		return
+	# Up to it, never back from it: a deep block's line of engagement is in
+	# its own half, and its shape already stands there or higher.
+	var shift := minf(line - front, 0.0)
+	for p in men:
+		var c := ctx.pitch.orient(team, ctx.restart_spots[p.id])
+		c.x += shift
+		# Their own half begins at the halfway line, which in this frame is 0.
+		if SimRole.is_defensive(p.role):
+			c.x = maxf(c.x, GK_LINE_HOLD)
+		ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(ctx.pitch.orient(team, c), 0.5)
 
 
 ## The nearest point outside the penalty area `team` defends, with `margin`
@@ -727,6 +773,21 @@ const CORNER_CLEAR := Vector3(-19.0, 0.0, 0.0)
 
 
 ## A man's worth in the air, for who goes into the box and who marks there.
+## Experiment switch: nobody is left on halfway at a corner. The defending
+## side left its forward there and the attacking side kept two men back for
+## him; in the DFL tracking the defending side kept every man within 30 m of
+## its goal at 49 corners of 51, and the attacking side's last man stood 33 m
+## from the goal it attacked, not on halfway (`docs/REFERENCE_SHAPES.md`).
+## The forward stands at `CORNER_OUTLET`, outside the box on the far side,
+## for the ball out; the two kept back stand `CORNER_REST` from goal,
+## `CORNER_REST_Z` either side of the middle. On since 2026-10-25; false is
+## the engine before it.
+static var corner_rest := true
+const CORNER_OUTLET := Vector3(-21.0, 0.0, -14.0)
+const CORNER_REST := 33.0
+const CORNER_REST_Z := 9.0
+
+
 static func _aerial_rank(p: SimPlayer) -> float:
 	return p.attrs.heading + (SimAerial.leap_reach(p) - SimAerial.LEAP_REF)
 
@@ -765,9 +826,14 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 	for i in rest.size():
 		var p := rest[i]
 		if i < back:
-			# At halfway, either side of the middle, where their forward is left.
+			# At halfway, either side of the middle, where their forward is left;
+			# with `corner_rest` nobody is, and they stand `CORNER_REST` out.
 			var z := (6.0 + 8.0 * float(i)) * (1.0 if i % 2 == 0 else -1.0)
-			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(Vector3(dir * 2.0, 0.0, z), 0.5)
+			var x := dir * 2.0
+			if corner_rest:
+				x = goal.x - dir * CORNER_REST
+				z = CORNER_REST_Z * (1.0 if i % 2 == 0 else -1.0)
+			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(Vector3(x, 0.0, z), 0.5)
 		elif i == back:
 			ctx.restart_spots[p.id] = at.call(CORNER_EDGE)
 		else:
@@ -793,7 +859,10 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 			return aa
 		return a.attrs.pace > b.attrs.pace)
 	if them.size() > 0:
-		ctx.restart_spots[them[0].id] = ctx.pitch.clamp_to_pitch(Vector3(dir * 1.0, 0.0, 0.0), 0.5)
+		var outlet := Vector3(dir * 1.0, 0.0, 0.0)
+		if corner_rest:
+			outlet = at.call(CORNER_OUTLET)
+		ctx.restart_spots[them[0].id] = ctx.pitch.clamp_to_pitch(outlet, 0.5)
 	if them.size() > 1:
 		ctx.restart_spots[them[1].id] = at.call(CORNER_CLEAR)
 	var markers: Array[SimPlayer] = them.slice(mini(2, them.size()))

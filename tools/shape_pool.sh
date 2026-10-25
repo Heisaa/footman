@@ -4,6 +4,8 @@
 # highest man, metres, for the side on the ball and the side out of it.
 #
 #   tools/shape_pool.sh [--exp "Class.var=v,..."] [--of pos|station|target] [--roles]
+#       [--plan NAME] [--away-plan NAME]: both sides' plans (balanced if not
+#       given); the numbers pool both sides, so give both for one plan's shape
 #
 # --roles adds each role's mean depth from its own goal line and distance
 # off the middle, by bin, the plain mean of the four seeds'. ~15 s.
@@ -11,12 +13,13 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.godot-data}"
 
-exp=""; of="pos"; roles=""
+exp=""; of="pos"; roles=""; plans=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--exp) exp="$2"; shift 2 ;;
 		--of) of="$2"; shift 2 ;;
 		--roles) roles="--roles"; shift ;;
+		--plan|--away-plan) plans+=("$1" "$2"); shift 2 ;;
 		*) echo "unknown: $1"; exit 1 ;;
 	esac
 done
@@ -25,11 +28,11 @@ work="runs/work/shape_pool"
 mkdir -p "$work"
 for seed in 1 2 3 4; do
 	godot --headless --script res://tools/_shape_sheet.gd -- --seed "$seed" --minutes 10 \
-		--of "$of" $roles ${exp:+--exp "$exp"} > "$work/seed$seed.txt" 2>&1 &
+		--of "$of" $roles ${exp:+--exp "$exp"} "${plans[@]}" > "$work/seed$seed.txt" 2>&1 &
 done
 wait
 
-echo "exp: ${exp:-none}, of $of   (len / wid / last / high)"
+echo "exp: ${exp:-none}, of $of, plans: ${plans[*]:-balanced}   (len / wid / last / high)"
 python3 -I - "$work" <<'EOF'
 import re, sys, collections
 work = sys.argv[1]

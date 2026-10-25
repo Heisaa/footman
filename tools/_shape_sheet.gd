@@ -10,11 +10,15 @@ extends SceneTree
 ## matches' numbers beside them.
 ##
 ##   godot --headless --script res://tools/_shape_sheet.gd -- [--seed 1]
-##       [--minutes 10] [--exp Class.var=v,...]
+##       [--minutes 10] [--exp Class.var=v,...] [--plan NAME] [--away-plan NAME]
 ##       [--of pos|station|target]: measure where the men are (default), where
 ##       the shape puts them (`SimShape.shape_position`), or where they are
 ##       going (`move_target`, the station after every errand)
 ##       [--roles]: each role's mean depth and side, by bin
+##       [--draw PATH]: each man's mean spot by bin, team 0 on the ball and
+##       attacking right, a wide bin's ball on its right only, one panel a bin
+##       in the order own/middle/final third, central then wide: the engine's
+##       side of `docs/reference/dfl_open_play_shapes.png`
 ##       [--errands ROLE]: for that role (ST, W, ...) on the ball, by bin, the
 ##       share of each errand and his mean depth, his target's and his
 ##       station's, from his own goal line
@@ -40,6 +44,9 @@ func _initialize() -> void:
 	var roles := false
 	var marks := 0
 	var errand_role := ""
+	var draw_path := ""
+	# key -> [n, PackedVector3Array of summed positions, summed ball]
+	var means := {}
 	# key -> errand -> [n, pos depth, target depth, station depth]
 	var errand_bins := {}
 	var out := ""
@@ -51,10 +58,13 @@ func _initialize() -> void:
 			"--roles": roles = true
 			"--bookmarks": marks = int(v)
 			"--errands": errand_role = v
+			"--draw": draw_path = v
 			"--out": out = v
 			"--seed": opts.seed_value = int(v)
 			"--minutes": opts.minutes = float(v)
 			"--exp": ToolExperiments.apply(v)
+			"--plan": opts.home_tactics = SimTactics.by_name(v)
+			"--away-plan": opts.away_tactics = SimTactics.by_name(v)
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
 	var every := maxi(1, int(round(SAMPLE / SimConsts.DT)))
@@ -141,6 +151,41 @@ func _initialize() -> void:
 			row[3 + side * 4] += lo + hl
 			row[4 + side * 4] += hi + hl
 		bins[key] = row
+		# Team 0's frame. A wide bin keeps only the ball on its right
+		# (negative z): mirrored, a man and the one opposite him would average
+		# into the middle.
+		if draw_path != "" and att == 0 and not (key.ends_with("wide") and b.z > 0.0):
+			var flip := 1.0
+			if not means.has(key):
+				var zero := PackedVector3Array()
+				zero.resize(ctx.players.size())
+				means[key] = [0, zero, Vector3.ZERO]
+			var mk: Array = means[key]
+			mk[0] += 1
+			var sums: PackedVector3Array = mk[1]
+			for p in ctx.players:
+				var q := ctx.pitch.orient(0, p.pos)
+				sums[p.id] += Vector3(q.x, 0.0, q.z * flip)
+			mk[1] = sums
+			mk[2] += Vector3(b.x, 0.0, b.z * flip)
+	if draw_path != "":
+		var panels := []
+		for third in ["own third", "middle third", "final third"]:
+			for side in ["ball central", "ball wide"]:
+				var key := "%s, %s" % [third, side]
+				if not means.has(key):
+					continue
+				var mk: Array = means[key]
+				var n := float(mk[0])
+				var pos := PackedVector3Array()
+				for v in mk[1]:
+					pos.append(v / n)
+				var ball: Vector3 = mk[2] / n
+				panels.append({"tick": 0, "pos": pos, "ball": ball + Vector3(0, 0.11, 0), "target": -1,
+					"holder": -1, "dir": 1.0, "no_trail": true})
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + draw_path.get_base_dir()))
+		ToolBoard.sheet(ctx, panels, ProjectSettings.globalize_path("res://" + draw_path))
+		print("drew %d mean shapes: %s" % [panels.size(), ProjectSettings.globalize_path("res://" + draw_path)])
 	if not frames.is_empty():
 		if out == "":
 			out = "runs/sheets/shape_seed%d.png" % opts.seed_value

@@ -9,7 +9,7 @@ extends SceneTree
 ##
 ##   godot --headless --script res://tools/_restart_sheet.gd -- [--seed 1]
 ##       [--minutes 30] [--kind corner|free|goal|kickoff] [--frames 8]
-##       [--exp Class.var=v,...] [--out PATH]
+##       [--exp Class.var=v,...] [--out PATH] [--plan NAME] [--away-plan NAME]
 ##       [--scenario NAME --trials N]: that restart scenario N times instead of
 ##       a match (`corner-left`, `fk-deep`, `goal-kick`, ...), each for
 ##       `SCENARIO_SECONDS`
@@ -27,6 +27,8 @@ func _initialize() -> void:
 	var out := ""
 	var scenario := ""
 	var trials := 1
+	var plan := ""
+	var away_plan := ""
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -38,6 +40,8 @@ func _initialize() -> void:
 			"--exp": ToolExperiments.apply(v)
 			"--scenario": scenario = v
 			"--trials": trials = int(v)
+			"--plan": plan = v
+			"--away-plan": away_plan = v
 	if scenario != "":
 		kind_name = scenario
 	if out == "":
@@ -54,6 +58,10 @@ func _initialize() -> void:
 		opts.seed_value = seed_value + t
 		opts.minutes = minutes
 		opts.trace = false
+		if plan != "":
+			opts.home_tactics = SimTactics.by_name(plan)
+		if away_plan != "":
+			opts.away_tactics = SimTactics.by_name(away_plan)
 		if scenario != "":
 			opts.scenario = SimScenarios.by_name(scenario)
 		var m := SimRunner.build(opts)
@@ -199,5 +207,19 @@ func _report(rows: Array[Dictionary]) -> void:
 		print("%s, %d: in the box ours %.1f theirs %.1f, back in their own half ours %.1f theirs %.1f; next touch ours %.0f%%, ours %.0f s on %.0f%%; struck as %s" % [
 			SimSetPiece.kind_name(kind), of_kind.size(), c[0] / n, c[1] / n, c[2] / n, c[3] / n,
 			100.0 * next / n, LATER, 100.0 * later / n, touches])
+		# By what it was struck as: whose the next touch and the ball later were.
+		var by_touch := {}
+		for r in of_kind:
+			var tn := SimTelemetry.touch_name(int(r["touch"]))
+			if not by_touch.has(tn):
+				by_touch[tn] = [0, 0, 0]
+			by_touch[tn][0] += 1
+			by_touch[tn][1] += 1 if bool(r.get("next", false)) else 0
+			by_touch[tn][2] += 1 if bool(r.get("later", false)) else 0
+		if by_touch.size() > 1:
+			for tn in by_touch:
+				var b: Array = by_touch[tn]
+				print("    %s %d: next touch ours %.0f%%, ours %.0f s on %.0f%%" % [tn, b[0],
+					100.0 * b[1] / b[0], LATER, 100.0 * b[2] / b[0]])
 		print("    from the kicking side's goal line: its deepest outfield man %.1f m, the other side's highest %.1f m and deepest %.1f m; teammates 8-30 m from the ball %.1f, free %.1f" % [
 			ln[0] / n, ln[1] / n, ln[2] / n, ln[3] / n, ln[4] / n])

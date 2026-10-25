@@ -116,6 +116,9 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	# it; the front line hangs off the shape ahead of them.
 	var line_shift := tactics.line_x(pitch) - default_line_x(ctx, team, pitch)
 	var anchor: float = 1.0 if SimRole.is_defensive(p.role) else lerpf(0.65, 0.2, float(SimRole.is_attacking(p.role)))
+	# A block moves as one: out of possession the whole side takes the line.
+	if block_unit and not p.is_keeper:
+		anchor = lerpf(1.0, anchor, phase)
 	x += line_shift * anchor
 
 	# The press steps up onto them: see `press_step_up`.
@@ -180,6 +183,16 @@ const BLOCK_WIDTH := 0.6
 ## How far the block slides for a metre of ball, along and across.
 const BLOCK_PULL_X := 0.55
 const BLOCK_PULL_Z := 0.38
+
+
+## Experiment switch: out of possession the plan's line height moves the whole
+## block, not its back line alone. The front line hung off the shape at a
+## fifth of the line's shift, which in possession keeps the side long; out of
+## it, a deep block dropped its back four and left its forwards up, 37-44 m
+## long against a real side's 30 (`tools/shape_pool.sh --plan block
+## --away-plan block`). Eased in by the side's phase. False is the engine
+## before it.
+static var block_unit := false
 
 
 ## Where a man stands in the block, canonical frame, before the plan's line,

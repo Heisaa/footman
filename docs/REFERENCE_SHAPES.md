@@ -27,20 +27,21 @@ other, keepers black, the ball yellow. The kicking side attacks right.
 
 Metres from the kicking side's goal line. "Real" is DFL (all 22) unless
 marked SB (StatsBomb). "Sim" is `tools/_restart_sheet.gd` on its scenarios
-(`corner-left`, `goal-kick`, `fk-deep`, 16 trials each), as built when this
-was written.
+(`corner-left`, `goal-kick`, `fk-deep`, 16 trials each; `--away-plan` for the
+press), as built when this was written. Real sides mostly press a goal kick,
+so the pressing plan is the one to set beside the real numbers.
 
 | | Real | Sim |
 |---|---|---|
 | **Corner**: in the box, kicking / other | 5.0 / 9.1 (SB 5.7 / 9.4) | 5.0 / 8.0 |
 | six-yard box | 1.2 / 3.2 (SB 1.8 / 4.4) | |
-| kicking side's deepest man | 72 (no one in own half in 51 of 51) | 54 (halfway) |
-| other side's highest man | 87, i.e. 18 m from its goal; nobody further than 30 m out in 49 of 51 | 53 (one left on halfway) |
+| kicking side's deepest man | 72 (no one in own half in 51 of 51) | 72 (`corner_rest`) |
+| other side's highest man | 87, i.e. 18 m from its goal; nobody further than 30 m out in 49 of 51 | 84, its forward at the outlet (`corner_rest`) |
 | the kick (SB) | 15% short, 77% end in the box, 46% completed | |
 | **Goal kick played short** (57% of them, SB) | | |
 | kicking side's deepest man | 11 | 10 |
-| other side's highest (the press) | 22 (5 m outside the box) | 29 |
-| other side's deepest (its back line) | 60 (7 m into its own half) | 81 (25 m from its goal) |
+| other side's highest (the press) | 22 (5 m outside the box) | 37 balanced, 19 pressing (`gk_press_front`: its line of engagement) |
+| other side's deepest (its back line) | 60 (7 m into its own half) | 62 balanced, 56 pressing |
 | teammates 8-30 m from ball, free | 2.6, 2.3 | 3.0, 2.9 |
 | **Goal kick played long** (43%, SB; median 59 m, 41% won) | | |
 | kicking side's deepest | 29 | |
