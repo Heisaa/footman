@@ -71,9 +71,10 @@ const BEATEN_PENALTY := 0.9
 const CHASE_TICKS := 3
 
 
-## Chase role per player id: 0 none, 1 primary, 2 support
+## Chase role per player id: 0 none, 1 primary, 2 support, 3 the second
+## ball under a dropping one (`SimChase.second_ball_off`)
 ## (`SimContext.chase_role`).
-enum { CHASE_NONE, CHASE_PRIMARY, CHASE_SUPPORT }
+enum { CHASE_NONE, CHASE_PRIMARY, CHASE_SUPPORT, CHASE_SECOND }
 
 
 ## Read-only views of the assignment, for the debug overlay. The anti-swarm guard
@@ -359,6 +360,18 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		var meet_kind := SimOffBall.intent_of(ctx, p)
 		if meet_kind == SimOffBall.SHOW or meet_kind == SimOffBall.SPACE:
 			ctx.tallies.off_ball.meet_ease[1] += 1
+		return
+
+	# The ball dropping in open play is his side's other man's to contest; he
+	# waits for what comes off it, goal-side of the drop.
+	if role == CHASE_SECOND:
+		p.errand = Errand.CHASE
+		var drop := _intercept_point(ctx, p)
+		var back := SimConsts.horizontal(ctx.pitch.own_goal(p.team) - drop)
+		p.move_target = drop + back.normalized() * SimChase.SECOND_BALL_OFF \
+			if back.length() > SimChase.SECOND_BALL_OFF else drop
+		var when := maxf(SimChase.intercept_time(ctx, p), 0.35)
+		p.move_speed_cap = clampf(p.dist_to(p.move_target) / when * 1.15, p.max_speed() * 0.35, p.max_speed())
 		return
 
 	if is_primary:

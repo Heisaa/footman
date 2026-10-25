@@ -138,7 +138,8 @@ static func assign_chasers(ctx: SimContext) -> void:
 			# third men go at the ball as well. This is what makes a near post, a
 			# far post and a second ball exist at all.
 			if aerial:
-				ctx.chase_role[_rank_ids[i]] = SimMovement.CHASE_PRIMARY
+				ctx.chase_role[_rank_ids[i]] = SimMovement.CHASE_SECOND \
+					if second_ball_off and _open_play_drop(ctx, _rank_ids[0]) else SimMovement.CHASE_PRIMARY
 				continue
 			var p := ctx.players[_rank_ids[i]]
 			if p.dist_to(ball_ground) <= tactics.engage_distance():
@@ -187,6 +188,29 @@ static func assign_chasers(ctx: SimContext) -> void:
 ## Two. Two men going up for a cross is a contest; four is the swarm the guard
 ## exists to prevent, and the box would empty out behind them.
 const AERIAL_CHASERS := 2
+
+
+## Experiment switch: outside both penalty areas a side's second man at a
+## ball in the air does not go up for it; he waits `SECOND_BALL_OFF` goal-side
+## of the drop for what comes off the header (`SimMovement.CHASE_SECOND`).
+## Inside them both go, as `AERIAL_CHASERS` says. Off, a ball skied in
+## midfield had two of each side under it and their markers with them: in
+## `view3d --world 4` at 6:36-7:30 ten men within 4 m of one man and up to 19
+## pairs within 1.5 m, for a minute of the clock (`tools/_clump_probe.gd`).
+## On, over 45 minutes the seconds with seven or more men within 4 m of one
+## went 78 -> 0 and 82 -> 10 (seeds 1, 2); `branch` parts 42% of moments,
+## shots for the side on the ball +0.014 (t 2.0), nothing else past noise.
+## On since 2026-10-25; false is two men up for every ball.
+static var second_ball_off := true
+const SECOND_BALL_OFF := 6.0
+
+
+## Whether the ball in the air comes down, where `first` meets it, outside
+## both penalty areas.
+static func _open_play_drop(ctx: SimContext, first: int) -> bool:
+	var at := SimMovement.intercept_at(ctx, ctx.players[first])
+	var drop := Vector3(at.x, 0.0, at.z)
+	return not ctx.pitch.in_own_penalty_area(0, drop) and not ctx.pitch.in_own_penalty_area(1, drop)
 
 ## A loose ball this close in time, and this close in metres, is a man's to go
 ## and get whatever the press cap says.

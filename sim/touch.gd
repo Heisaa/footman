@@ -779,23 +779,45 @@ const LOFT_WEIGHT_SCALE := 1.15
 ## would not. The flight itself is integrated, not the closed form: the ball is
 ## fastest off the boot, so the early swing -- the one that goes out -- is
 ## larger than the symmetric bow says. Once a strike, never in the decision loop.
-static func in_play_curl(ctx: SimContext, from: Vector3, aim: Vector3, flight_time: float, curl: float) -> float:
+## `miss`, radians: the flight has to stay in struck that far off either way
+## too (`curl_margin`).
+static func in_play_curl(ctx: SimContext, from: Vector3, aim: Vector3, flight_time: float, curl: float,
+		miss := 0.0) -> float:
 	if curl == 0.0 or flight_time <= 0.0:
 		return curl
-	var steps := int(ceil(flight_time / SimConsts.DT))
 	for share: float in [1.0, 0.5, 0.25]:
 		var spin := Vector3.UP * (curl * share)
-		_in_play_scratch.reset(from)
-		_in_play_scratch.launch(ctx.ballistics.solve_lofted(from, aim, flight_time, ctx.env, spin), spin)
-		var inside := true
-		for i in steps:
-			_in_play_scratch.integrate(SimConsts.DT, ctx.env)
-			if not ctx.pitch.in_bounds(_in_play_scratch.pos):
-				inside = false
-				break
-		if inside:
+		if _stays_in(ctx, from, aim, flight_time, spin, 0.0) and (miss <= 0.0
+				or (_stays_in(ctx, from, aim, flight_time, spin, miss)
+				and _stays_in(ctx, from, aim, flight_time, spin, -miss))):
 			return curl * share
 	return 0.0
+
+
+## Whether a lofted ball from `from` solved onto `aim` with `spin`, struck
+## `yaw` radians off, is still over the pitch all its flight.
+static func _stays_in(ctx: SimContext, from: Vector3, aim: Vector3, flight_time: float, spin: Vector3,
+		yaw: float) -> bool:
+	_in_play_scratch.reset(from)
+	var vel := ctx.ballistics.solve_lofted(from, aim, flight_time, ctx.env, spin)
+	_in_play_scratch.launch(vel if yaw == 0.0 else vel.rotated(Vector3.UP, yaw), spin)
+	for i in int(ceil(flight_time / SimConsts.DT)):
+		_in_play_scratch.integrate(SimConsts.DT, ctx.env)
+		if not ctx.pitch.in_bounds(_in_play_scratch.pos):
+			return false
+	return true
+
+
+## Experiment switch: the bend a taker puts on a lofted ball keeps it in on
+## his ordinary miss, one sigma of his aim either way (`in_play_curl`), not
+## only on the ball struck exactly. Off, the bend was cut only until the exact
+## flight stayed in, so a corner could leave the boot along the goal line and
+## half his misses went out: in `view3d --world 4` 3 of 7 corners went out
+## over the goal line within 0.2 s, untouched, from strikes that left -4 to
+## 26 degrees inside the line. On, a poor crosser's corner leaves about 9.5
+## degrees inside it, his bend given up (with `SimSetPiece.corner_taker_best`
+## the corner count above). On since 2026-10-25; false is the exact flight.
+static var curl_margin := true
 
 
 static var _in_play_scratch := SimBall.new()
@@ -818,7 +840,13 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		# Arrive on the head, not on the grass. See `CROSS_ARRIVE`.
 		aim.y = maxf(aim.y, SimStrikeModel.CROSS_ARRIVE)
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS else player.attrs.passing
-	curl = in_play_curl(ctx, ctx.ball.pos, aim, flight_time, curl)
+	var miss := 0.0
+	if curl_margin:
+		var to := SimConsts.horizontal(aim - ctx.ball.pos)
+		miss = SimStrikeModel.aim_sigma(ctx, player, skill, to.length(), SimStrikeModel.AIR_AIM_BASE, to)
+		if first_time:
+			miss *= first_time_aim(first_time_incoming(ctx, player), to)
+	curl = in_play_curl(ctx, ctx.ball.pos, aim, flight_time, curl, miss)
 	var spin := Vector3.UP * curl
 	var vel := ctx.ballistics.solve_lofted(ctx.ball.pos, aim, flight_time, ctx.env, spin)
 	var line := SimConsts.horizontal(aim - ctx.ball.pos)

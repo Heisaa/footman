@@ -393,6 +393,8 @@ static func free_kick(ctx: SimContext, team: int, at: Vector3, indirect: bool) -
 	# and the side takes it the same way: it pushes out. Past halfway the shape is
 	# already where the ball is and the rule does nothing.
 	_default_spots(ctx, spot, team, WALL_DISTANCE, true, true)
+	if fk_by_station:
+		_station_taker(ctx, team, spot)
 	if SimConsts.horizontal_length(ctx.pitch.target_goal(team) - spot) < FK_DELIVERY_RANGE:
 		_load_box(ctx, team, spot)
 	elif fk_offers:
@@ -410,6 +412,20 @@ static func free_kick(ctx: SimContext, team: int, at: Vector3, indirect: bool) -
 ## taker had one man free (`tools/_restart_sheet.gd`, `fk-deep`). On since
 ## 2026-10-24; false is the engine before it.
 static var fk_offers := true
+## Experiment switch: a free kick's taker and the men who come for it are
+## the side's nearest by where its shape stands them (`ctx.restart_spots`),
+## not by where they were when the whistle went, and an offer point costs the
+## ground a man gives up behind his own spot. Off, the first free kick of
+## `view3d --world 4` (halfway, 00:30) was taken by the striker and three of
+## the four forwards came back 7-9 m behind the ball to offer: everyone but a
+## winger stood behind the taker (owner). On, the central midfielder took
+## it and the forwards stayed up: ours in their own half 8 -> 4; `branch`
+## parts 6% of moments, nothing moves. On since 2026-10-25; false is where
+## they were.
+static var fk_by_station := true
+## With it, what a metre of ground a man gives up behind his own spot to come
+## for it costs an offer point, against a metre of room around it.
+const FK_OFFER_GIVE_UP := 0.5
 const FK_OFFERS := 3
 const FK_OFFER_NEAR := 10.0
 const FK_OFFER_FAR := 24.0
@@ -424,8 +440,13 @@ static func _offer_for_free_kick(ctx: SimContext, team: int, spot: Vector3) -> v
 		var p := ctx.players[pid]
 		if p.on_pitch and not p.is_keeper and p.id != ctx.restart_taker and ctx.restart_spots.has(p.id):
 			near.append(p)
-	near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
-		return a.dist_to(spot) < b.dist_to(spot))
+	if fk_by_station:
+		near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+			return SimConsts.horizontal_length(ctx.restart_spots[a.id] - spot) \
+				< SimConsts.horizontal_length(ctx.restart_spots[b.id] - spot))
+	else:
+		near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+			return a.dist_to(spot) < b.dist_to(spot))
 	var taken: Array[Vector3] = []
 	for i in mini(FK_OFFERS, near.size()):
 		var best := Vector3.INF
@@ -456,12 +477,41 @@ static func _offer_for_free_kick(ctx: SimContext, team: int, spot: Vector3) -> v
 					var u: float = clampf(SimConsts.horizontal(at - spot).dot(road) / maxf(length * length, 1e-4), 0.0, 1.0)
 					lane = minf(lane, SimConsts.horizontal_length(at - (spot + road * u)))
 				var score := room + lane * 1.5 + (point.x - spot.x) * dir * 0.1
+				if fk_by_station:
+					# Ground he gives up behind his own spot.
+					var own: Vector3 = ctx.restart_spots[near[i].id]
+					score -= maxf((own.x - point.x) * dir, 0.0) * FK_OFFER_GIVE_UP
 				if score > best_score:
 					best_score = score
 					best = point
 		if not is_inf(best.x):
 			taken.append(best)
 			ctx.restart_spots[near[i].id] = best
+
+
+## `fk_by_station`: the taker is the outfielder whose shape spot is nearest
+## the ball, and the man `_default_spots` picked goes back to his own.
+## Those who come for it pay for ground given up (`FK_OFFER_GIVE_UP`).
+static func _station_taker(ctx: SimContext, team: int, spot: Vector3) -> void:
+	var best: SimPlayer = null
+	var best_d := INF
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if not p.on_pitch or p.is_keeper:
+			continue
+		var at: Vector3 = ctx.restart_spots[p.id] if p.id != ctx.restart_taker \
+			else ctx.pitch.clamp_to_pitch(_restart_shape(ctx, p, spot, team, true), 0.5)
+		var d := SimConsts.horizontal_length(at - spot)
+		if d < best_d:
+			best_d = d
+			best = p
+	if best == null or best.id == ctx.restart_taker:
+		return
+	if ctx.restart_taker >= 0:
+		var was := ctx.players[ctx.restart_taker]
+		ctx.restart_spots[was.id] = ctx.pitch.clamp_to_pitch(_restart_shape(ctx, was, spot, team, true), 0.5)
+	ctx.restart_taker = best.id
+	ctx.restart_spots[best.id] = _taker_stance(ctx, spot, team)
 
 
 ## The wall. A direct free kick inside `WALL_RANGE` and in front of the goal
@@ -871,6 +921,26 @@ const CORNER_REST := 33.0
 const CORNER_REST_Z := 9.0
 
 
+## Experiment switch: a corner is taken by the side's best crosser on the
+## pitch, not by whoever stood nearest the flag. Off, in `view3d --world 4`
+## the corners went to wingers and strikers with crossing 0.16-0.28 while the
+## side had better on the pitch, and 3 of 7 went out untouched. With
+## `SimTouch.curl_margin`, three matches: out untouched 5 of 15 -> 1 of 11;
+## `corner-right` cleared 12% -> 88%, `corner-left` 62% -> 38% (8 trials).
+## On since 2026-10-25; false is the nearest man.
+static var corner_taker_best := true
+
+
+## The outfielder on the pitch with the best crossing.
+static func _best_crosser(ctx: SimContext, team: int) -> SimPlayer:
+	var best: SimPlayer = null
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if p.on_pitch and not p.is_keeper and (best == null or p.attrs.crossing > best.attrs.crossing):
+			best = p
+	return best
+
+
 static func _aerial_rank(p: SimPlayer) -> float:
 	return p.attrs.heading + (SimAerial.leap_reach(p) - SimAerial.LEAP_REF)
 
@@ -881,7 +951,7 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 	var side: float = signf(spot.z) if absf(spot.z) > 1e-3 else 1.0
 	var at := func(o: Vector3) -> Vector3:
 		return ctx.pitch.clamp_to_pitch(goal + Vector3(o.x * dir, 0.0, o.z * side), 0.5)
-	var taker := _nearest_of(ctx, team, spot, true)
+	var taker := _best_crosser(ctx, team) if corner_taker_best else _nearest_of(ctx, team, spot, true)
 	if taker != null:
 		ctx.restart_taker = taker.id
 		ctx.restart_spots[taker.id] = _taker_stance(ctx, spot, team)
@@ -1098,6 +1168,14 @@ const CUT_AFTER := SimConsts.TICK_HZ * 2
 const CUT_AFTER_FLOOR := 45
 const CUT_SET := SimConsts.TICK_HZ * 2
 const CUT_SET_FLOOR := 45
+## Experiment switch: at the cut everyone looks round (`SimPerception.look_round`).
+## Perception does not run over a dead ball, so a taker priced his kick off
+## where his teammates stood before the cut put them on their spots: at a
+## free kick on halfway every man he believed in was behind him, and he
+## lofted it back to where the full-back had been. Paired over 138 moments
+## it parted 5% and moved nothing. On since 2026-10-25; false is the engine
+## before it.
+static var cut_looks := true
 
 
 static func _cuts(ctx: SimContext) -> bool:
@@ -1108,6 +1186,8 @@ static func update(ctx: SimContext) -> void:
 	ctx.restart_ticks += 1
 	if _cuts(ctx) and not ctx.restart_cut and ctx.restart_ticks >= _compress(ctx, CUT_AFTER, CUT_AFTER_FLOOR):
 		_snap_everyone(ctx, true)
+		if cut_looks:
+			SimPerception.look_round(ctx)
 		ctx.restart_cut = true
 	for p in ctx.players:
 		if not p.on_pitch:
@@ -1356,6 +1436,14 @@ static func _throw_target(ctx: SimContext, taker: SimPlayer) -> SimPlayer:
 
 
 static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
+	if priced_throws:
+		var priced := _priced_kick(ctx, taker, THROW_ACTS, throw_range(taker))
+		if not priced.is_empty() and int(priced.get("target", -1)) >= 0:
+			var to: Vector3 = priced["point"]
+			var span := SimConsts.horizontal_length(to - ctx.ball.pos)
+			SimTouch.lofted_pass(ctx, taker, to, clampf(0.45 + span * 0.035, 0.45, 1.25), int(priced["target"]),
+				SimTelemetry.Touch.THROW_IN)
+			return
 	var mate := _throw_target(ctx, taker)
 	if mate == null:
 		SimTouch.clearance(ctx, taker, Vector3.INF, true)
@@ -1404,15 +1492,28 @@ const GOAL_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFT
 	SimDecision.Action.THROUGH_BALL]
 const FREE_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
 	SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]
+## Experiment switch: a throw-in goes where the open-play list prices best,
+## to a man within `throw_range`, and is thrown there. It went to whoever
+## scored best on control and the grass's worth, with length charged a
+## quarter at the most and a ball back never weighed against what it keeps,
+## so the throw went 6 m and forward 97% of the time against real football's
+## 15 m and forward 45%, back 44% (`tools/_restart_acts.gd`,
+## `docs/reference/set_piece_acts.md`). With it 9 m, forward 52%, back 48%
+## over eight matches. On since 2026-10-25; false is the engine before it.
+static var priced_throws := true
+const THROW_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.THROUGH_BALL,
+	SimDecision.Action.LOFTED_PASS]
 
 
 ## The taker's pick among `acts` from the list open play would offer him, or
-## empty when it offers none.
-static func _priced_kick(ctx: SimContext, taker: SimPlayer, acts: Array) -> Dictionary:
+## empty when it offers none; with `reach`, only balls to a man that ends
+## within it.
+static func _priced_kick(ctx: SimContext, taker: SimPlayer, acts: Array, reach := INF) -> Dictionary:
 	SimDecision._generate(ctx, taker)
 	var kept: Array[Dictionary] = []
 	for c in SimDecision.candidates:
-		if acts.has(int(c["action"])):
+		if acts.has(int(c["action"])) and (is_inf(reach) or (int(c.get("target", -1)) >= 0
+				and SimConsts.horizontal_length(c.get("point", Vector3.INF) - ctx.ball.pos) <= reach)):
 			kept.append(c)
 	if kept.is_empty():
 		return {}

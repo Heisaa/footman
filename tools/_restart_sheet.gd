@@ -10,6 +10,8 @@ extends SceneTree
 ##   godot --headless --script res://tools/_restart_sheet.gd -- [--seed 1]
 ##       [--minutes 30] [--kind corner|free|goal|kickoff|throw] [--frames 8]
 ##       [--exp Class.var=v,...] [--out PATH] [--plan NAME] [--away-plan NAME]
+##       [--world N]: the first two clubs of the league at world seed N, as
+##       `view3d --world N` plays them
 ##       [--bookmarks]: each drawn restart also as `bookmarks/reel/seedN-tT.md`
 ##       at its strike, for `tools/reel.sh` (a match, not a scenario)
 ##       [--scenario NAME --trials N]: that restart scenario N times instead of
@@ -34,6 +36,7 @@ func _initialize() -> void:
 	var plan := ""
 	var away_plan := ""
 	var marks := false
+	var world := -1
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -48,6 +51,7 @@ func _initialize() -> void:
 			"--plan": plan = v
 			"--away-plan": away_plan = v
 			"--bookmarks": marks = true
+			"--world": world = int(v)
 	_plans = [plan, away_plan]
 	if scenario != "":
 		kind_name = scenario
@@ -65,6 +69,7 @@ func _initialize() -> void:
 		opts.seed_value = seed_value + t
 		opts.minutes = minutes
 		opts.trace = false
+		opts.world_seed = world
 		if plan != "":
 			opts.home_tactics = SimTactics.by_name(plan)
 		if away_plan != "":

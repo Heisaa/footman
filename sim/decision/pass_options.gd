@@ -35,6 +35,18 @@ const MAX_LOFTED_PASS := 55.0
 ## side on the ball gained in six seconds fell 2 m (`branch`, t -2.2). On since
 ## 2026-10-25; false is the engine before it.
 static var second_ball := true
+## Experiment switch: the clipped ball over a man is offered from
+## `SHORT_LOFT_FROM`, not only past `SimDecision.LOFTED_FROM` (or into the
+## box). Real moments put in the engine (`tools/_real_moments.gd`,
+## `docs/reference/real_moments.md`): half of the professionals' completed
+## balls in the air were under 19 m and a quarter under 10, and the engine
+## had none of them on its list -- every ball under 24 m went along the
+## grass. Off: the engine's ball in the air is lost about twice as often as a
+## real one (`tools/_real_moments.gd --play`), and offered, the clipped ball
+## was chosen and lost -- `switch` lost 42% -> 62% of 40, lofted passes lost
+## 4 -> 11. The act first; true is the change.
+static var short_loft := false
+const SHORT_LOFT_FROM := 10.0
 const SECOND_BALL_FROM := 30.0
 const SECOND_BALL_AFTER := 0.6
 
@@ -681,7 +693,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# A ball in the air is a choice, not a default: only over a distance
 		# that a ground pass cannot cover, or into the box.
 		var box_target := ctx.pitch.in_opponent_penalty_area(player.team, believed)
-		if raw_distance <= air_reach and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)):
+		if raw_distance <= air_reach and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)
+				or (short_loft and raw_distance > SHORT_LOFT_FROM)):
 			# Flight time, which is the whole character of a ball in the air: ask
 			# for a long one and the solver lobs it, ask for a short one and it
 			# drives it. `SimStrikeModel.lofted_flight` owns the rule and its own note

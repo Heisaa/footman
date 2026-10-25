@@ -618,6 +618,17 @@ func speed_for_arrival(distance: float, time: float) -> float:
 ## just the distance. Held here rather than returned because every other caller
 ## wants the two numbers.
 var _land_pos := Vector3.ZERO
+## Experiment switch: a bounce is a landing. The flight above stopped where
+## the ball came back to the grass by comparing its height with the grass's,
+## and the bounce puts it exactly there -- in single precision, so on a rise
+## in the pitch it rounded a hair above as often as not, the first bounce was
+## missed, and the second was taken for the landing: the solver then
+## returned the launch that reaches the aim on its second hop. A lofted ball
+## asked for 20 m in 1.75 s from 19.6 m out came down at 14.1 m after 1.13 s
+## (`tools/_loft_bench.gd`). With it a fall turned into a rise is the
+## landing. Paired over 135 moments it parted 9% and moved nothing. On since
+## 2026-10-25; false is the engine before it.
+static var bounce_lands := true
 
 
 func _simulate_to_ground(from: Vector3, vel: Vector3, spin: Vector3, env: SimEnv, target_height: float, max_time: float) -> Vector2:
@@ -629,13 +640,15 @@ func _simulate_to_ground(from: Vector3, vel: Vector3, spin: Vector3, env: SimEnv
 	var rising := vel.y > 0.0
 	while t < max_time:
 		var prev := _scratch.pos
+		var falling := _scratch.vel.y < 0.0
 		_scratch.integrate(SimConsts.FORECAST_DT, env)
 		t += SimConsts.FORECAST_DT
 		if _scratch.vel.y <= 0.0:
 			rising = false
 		var land_height: float = maxf(target_height,
 				SimConsts.BALL_RADIUS + env.surface_height(_scratch.pos.x, _scratch.pos.z))
-		if not rising and _scratch.pos.y <= land_height:
+		var bounced := bounce_lands and falling and _scratch.vel.y > 0.0
+		if not rising and (_scratch.pos.y <= land_height or bounced):
 			var travelled := SimConsts.horizontal_length(_scratch.pos - from)
 			_land_pos = _scratch.pos
 			return Vector2(travelled, t)

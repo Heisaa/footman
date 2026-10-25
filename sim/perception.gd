@@ -113,6 +113,23 @@ static func update(ctx: SimContext) -> void:
 				ctx.seen_ticks[i * n + j] = ctx.tick_index
 
 
+## Everyone has had a look round: every belief is where its man stands now,
+## with no error, and every man has been seen. For the cut at a restart
+## (`SimSetPiece.cut_looks`), where `update` does not run over the dead ball
+## and everyone has just been put on his spot. Draws nothing.
+static func look_round(ctx: SimContext) -> void:
+	if not ENABLED:
+		return
+	ensure_storage(ctx)
+	var n := ctx.players.size()
+	for i in n:
+		for j in n:
+			ctx.beliefs[i * n + j] = ctx.players[j].pos
+			ctx.belief_err[i * n + j] = Vector3.ZERO
+			ctx.belief_ticks[i * n + j] = ctx.tick_index
+			ctx.seen_ticks[i * n + j] = ctx.tick_index
+
+
 ## Where `observer` believes `target` is. Between refreshes the belief is
 ## extrapolated along the target's last-known velocity, which is why a player
 ## can be beaten by a change of direction they did not see.
