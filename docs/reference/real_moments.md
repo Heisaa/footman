@@ -62,8 +62,10 @@ The lane reads like football. What does not is the clean one: with nobody
 within 4 m of the line the engine still loses one ball in seven. In those,
 a man from outside the lane, forecast at the strike to get a leg on the
 ball's road (`SimReceiving._threat`'s own question, right to within 0.07 s),
-runs across in front of the man it was for, who in most of them started
-nearer the ball's point and was moving across rather than at the ball.
+runs across in front of the man it was for. The price saw it: those balls
+were priced a median 0.83, and the engine's passes priced 0.8-0.9 are kept
+83% of the time. Professionals do not play that ball; the engine does,
+which is its appetite, not its price.
 
 **One touch.** Half the engine's ground passes are struck first time (592
 of 1,141), against about a fifth of real ones (StatsBomb: a pass within
@@ -90,7 +92,10 @@ it: `switch` lost 42% -> 62% of 40, lofted passes lost 4 -> 11.
 
 - **The clean lane lost** and **the first-time ball** above: both shorten a
   spell, and the short spell is what makes the ball change hands every four
-  seconds (`styles.md`) and the men run (`physical.md`).
+  seconds (`styles.md`) and the men run (`physical.md`). Both prices are
+  honest, so what is left is the format's appetite for the quick, risky
+  ball -- the owner's balance, and not to be closed by aiming at these
+  numbers.
 - **The long ball in the air**, past 35 m, kept 62% against 89%.
 - **The final third.** The professional's ball forward is on the list 61% of
   the time there, the lowest of the thirds, and the engine carries or sets

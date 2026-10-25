@@ -11,8 +11,7 @@ off these numbers, as long as nothing in it looks wrong.
   divisions it covers, 22,036 men. Age is on 1 September. Read with
   `python3 tools/reference/tm_world.py runs/realdata/tm/players.csv.gz`.
 - **World:** `tools/_world_reference_probe.gd`, 40 leagues of nine clubs from
-  `WorldGen.league`, 6,480 men. "Switches on" is
-  `--exp WorldGen.age_by_role=true,WorldGen.height_by_role=true,WorldGen.flanks_by_foot=true`.
+  `WorldGen.league`, 6,480 men.
 
 Transfermarkt only has first divisions. The big five and the rest differ
 little in any of this, so a lower division probably does too.
@@ -21,14 +20,14 @@ little in any of this, so a lower division probably does too.
 
 Share aged 35 and over, per thousand, then share 33 and over.
 
-| | Real | World | World, switches on |
-|---|---|---|---|
-| GK | 77, 14% | 21, 5% | 57, 11% |
-| CB | 34, 8% | 31, 9% | 38, 10% |
-| FB | 24, 6% | 18, 5% | 11, 3% |
-| CM | 23, 5% | 24, 7% | 22, 7% |
-| W | 17, 4% | 24, 6% | 16, 4% |
-| ST | 35, 7% | 31, 8% | 26, 8% |
+| | Real | World |
+|---|---|---|
+| GK | 77, 14% | 21, 5% |
+| CB | 34, 8% | 31, 9% |
+| FB | 24, 6% | 18, 5% |
+| CM | 23, 5% | 24, 7% |
+| W | 17, 4% | 24, 6% |
+| ST | 35, 7% | 31, 8% |
 
 Median age is 23-25 in real squads and 25-26 in the world. Real squads carry
 academy teenagers, which a world squad of eighteen does not.
@@ -37,24 +36,24 @@ academy teenagers, which a world squad of eighteen does not.
 
 Mean in cm, and the share 1.90 or taller / under 1.75.
 
-| | Real | World | World, switches on |
-|---|---|---|---|
-| GK | 189.7, 52% / 0% | 184.5, 21% / 9% | 189.4, 47% / 0% |
-| CB | 187.2, 33% / 1% | 184.0, 20% / 9% | 187.0, 34% / 5% |
-| FB | 178.5, 2% / 21% | 179.0, 6% / 26% | 178.8, 6% / 27% |
-| CM | 179.2, 4% / 20% | 178.8, 5% / 30% | 179.0, 5% / 28% |
-| W | 176.8, 1% / 33% | 178.8, 5% / 27% | 177.2, 3% / 38% |
-| ST | 183.9, 19% / 6% | 179.5, 7% / 25% | 183.5, 16% / 10% |
+| | Real | World |
+|---|---|---|
+| GK | 189.7, 52% / 0% | 184.5, 21% / 9% |
+| CB | 187.2, 33% / 1% | 184.0, 20% / 9% |
+| FB | 178.5, 2% / 21% | 179.0, 6% / 26% |
+| CM | 179.2, 4% / 20% | 178.8, 5% / 30% |
+| W | 176.8, 1% / 33% | 178.8, 5% / 27% |
+| ST | 183.9, 19% / 6% | 179.5, 7% / 25% |
 
 ## Foot
 
 About a quarter of men are left-footed, in both (real 25%, world 25%).
 Where they stand is the difference:
 
-| left-footed | Real | World | World, switches on |
+| left-footed | Real | World before `flanks_by_foot` | World |
 |---|---|---|---|
-| left-back | 92% | 34% | 52% |
-| right-back | 0% | 29% | 10% |
+| left-back | 92% | 34% | 49% |
+| right-back | 0% | 29% | 11% |
 | left winger | 16% | 31% | 31% |
 | right winger | 45% | 35% | 34% |
 | keeper | 12% | 20% | 21% |
@@ -80,13 +79,17 @@ at 17-19.
   `WorldGen.flanks_by_foot` pairs the full-backs left and right and puts the
   left-footer on the left.
 - **No old keepers, too many old wingers.** Every role draws its age off
-  one curve. `WorldGen.age_by_role` stretches a keeper's career and shortens
-  a wide man's.
+  one curve.
 - **Short keepers, no target men.** One keeper in eleven is under 1.75 and
   half the real share is 1.90 or over; strikers are no taller than wingers.
-  `WorldGen.height_by_role` gives each role its own mean and a keeper a
-  narrower spread. Height reaches the match (`SimPlayer.height`, the head's
-  reach), so this one changes aerial duels in `--world` matches.
+  Height reaches the match (`SimPlayer.height`, the head's reach).
+
+For these two, switches that drew each role's age and height from real
+squads' means were tried and taken out: that is setting the world to real
+numbers, not making it read right. What would read right is stated as
+football's facts -- a keeper is the tallest man and lasts longest, a
+centre-half is tall, a striker taller than a winger -- and is the owner's to
+set.
 - **Youth is as good as experience.** An 18-year-old is about as good for
   his role as a 28-year-old, apart from the physical age curve. Real
   footballers get better through their early twenties. Not changed: what a

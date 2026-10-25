@@ -84,9 +84,10 @@ matters.
   `tools/_real_moments.gd` and `_real_shots.gd`, restarts, the picture at a
   moment, styles and rhythm, the world). From it the lofted solver lands a
   ball where it was solved to (`SimBallistics.bounce_lands`) and a throw-in
-  is priced (`SimSetPiece.priced_throws`); the short clipped ball
-  (`SimPassOptions.short_loft`) and the world's age, height and full-backs
-  by role (`WorldGen`'s three switches) are off.
+  is priced (`SimSetPiece.priced_throws`), and a squad's left-footed
+  full-back plays on the left (`WorldGen.flanks_by_foot`); the short clipped
+  ball (`SimPassOptions.short_loft`) is off. What each reading changed, and
+  that none set a number to a real one, is in `docs/REFERENCE_SHAPES.md`.
   Out of possession a side stands as a block fitted on that data
   (`SimShape.block`), and in possession its depth is fitted the same way
   (`SimShape.possession_depth`), both from 2026-10-24; each man changes

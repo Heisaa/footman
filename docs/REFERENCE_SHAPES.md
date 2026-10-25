@@ -42,15 +42,17 @@ is set to bring a number to a real one.
 | Real passes put in the engine | `SimPassOptions.short_loft`, off: it offers the clipped ball, which football has and the engine never generated. Off because the engine then chooses it and loses it | No. Where it starts (10 m) is where real clipped balls start; it decides only what is on the list |
 | Prices against real acts | Nothing. The shot's price matching football only with the format's fit, and the engine's taste for the first-time ball, are the owner's (the refit, the format's balance) | No |
 | The picture at a moment | Nothing kept. A running man bending round a teammate and two markers keeping apart, for the owner's "players would spread out not to collide", were tried and did not move it over eight seeds | No |
-| Restarts per kick | `SimSetPiece.priced_throws`, on: the throw went to the nearest man, forward, every time, which is not a throw-in. It now chooses the way any pass does. Found on the way: the lofted solver missed a bounce (`SimBallistics.bounce_lands`, on) | No. The throw's length (9 m, real 15) is reported, not chased; the solver fix is physics |
+| Restarts per kick | `SimSetPiece.priced_throws`, on: the throw went to the nearest man, forward, every time, which is not a throw-in. It now chooses the way any pass does. By eye, eight throws of `throw-in` each way top-down (`tools/_restart_sheet.gd --scenario throw-in`): before, all eight to the same man a few metres down the line; after, five down the line and three back infield to the deeper man. Found on the way: the lofted solver missed a bounce (`SimBallistics.bounce_lands`, on) | No. The throw's length (9 m, real 15) is reported, not chased; the solver fix is physics |
 | Styles and rhythm | Nothing. That the plans differ on where they win the ball and not on how they keep it is the owner's | No |
-| The world | `WorldGen.age_by_role`, `height_by_role`, `flanks_by_foot`, off | **Yes**: each role's height and career length were read off real means. Off for the owner's eye in the parade; on, they would better be stated as football's facts (keepers tallest, keepers last longest) than as fitted values |
+| The world | `WorldGen.flanks_by_foot`, on: a squad's left-footed full-back plays on the left. Each role's age and height drawn from real squads' means was tried and taken out | No. The fitted two were what the rule forbids; the facts they stood for (keepers tallest and lasting longest) are the owner's to set |
 
-Two findings are left open on purpose: a pass along a clean lane is lost to a
-man the receive's own forecast saw coming, while priced at 0.83, which is the
-price not seeing the act (`docs/reference/real_moments.md`); and the engine
-plays the first-time ball half the time, against a fifth, with both prices
-honest, which is the format's balance.
+Two findings are left open on purpose, because closing them would be tuning
+to real football: the engine plays a pass along a clean lane priced about
+0.83 and loses it about that often (its passes priced 0.8-0.9 are kept 83%),
+where professionals do not play it; and it plays the first-time ball half the
+time against a fifth, with both prices honest. Both are the format's
+appetite for the risky, quick ball, which is the owner's balance
+(`docs/reference/real_moments.md`).
 
 ## Restarts at the strike
 
