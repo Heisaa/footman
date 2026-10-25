@@ -228,6 +228,19 @@ const GK_CB := Vector2(10.0, 19.0)  # metres out from the goal line, metres acro
 const GK_CB_MIDDLE := Vector2(17.0, 0.0)
 const GK_PIVOT := Vector2(22.0, 0.0)
 const GK_FB := Vector2(26.0, 29.0)
+## Experiment switch: the centre-halves and full-backs where the DFL tracking
+## has them at a short goal kick -- centre-halves 12-13 m out and 11-14 m off
+## the middle, full-backs 24-25 m out and 26-27 m off it
+## (`docs/REFERENCE_SHAPES.md`). `GK_CB` split the centre-halves 38 m apart,
+## so against a press the man the kick reached was 35 m from his partner
+## and 34 from the far full-back, and every ball out of it was long
+## (`tools/_buildout_probe.gd`). Measured on (60 trials of `goal-kick`):
+## against a press lost 45% -> 37%, out to the middle third 55% -> 63%, the
+## ball to his partner priced 0.07 -> 0.44; against the balanced plan lost 37%
+## -> 33%. On since 2026-10-25; false is the engine before it.
+static var gk_shape_fit := true
+const GK_CB_FIT := Vector2(12.5, 12.5)
+const GK_FB_FIT := Vector2(24.5, 26.5)
 const GK_REST := 0.3  # of the half length out of their own half's goal end
 const GK_PRESS_DEEPEST := 0.6  # of the half length into the kicking side's half
 
@@ -249,7 +262,8 @@ static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
 			SimRole.FB:
 				var home := SimShape.shape_position(ctx, p)
 				var across: float = signf(ctx.pitch.orient(team, home).z)
-				ctx.restart_spots[p.id] = at.call(Vector2(GK_FB.x, GK_FB.y * across))
+				var fb := GK_FB_FIT if gk_shape_fit else GK_FB
+				ctx.restart_spots[p.id] = at.call(Vector2(fb.x, fb.y * across))
 			SimRole.DM:
 				if pivot == null:
 					pivot = p
@@ -259,12 +273,13 @@ static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
 				ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(SimShape.shape_position(ctx, p, build), 0.5)
 	cbs.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
 		return ctx.pitch.orient(team, SimShape.shape_position(ctx, a)).z < ctx.pitch.orient(team, SimShape.shape_position(ctx, b)).z)
+	var cb := GK_CB_FIT if gk_shape_fit else GK_CB
 	for i in cbs.size():
 		var v := GK_CB_MIDDLE
 		if i == 0:
-			v = Vector2(GK_CB.x, -GK_CB.y)
+			v = Vector2(cb.x, -cb.y)
 		elif i == cbs.size() - 1:
-			v = GK_CB
+			v = cb
 		ctx.restart_spots[cbs[i].id] = at.call(v)
 	if pivot != null:
 		ctx.restart_spots[pivot.id] = at.call(GK_PIVOT)

@@ -43,6 +43,7 @@ so the pressing plan is the one to set beside the real numbers.
 | other side's highest (the press) | 22 (5 m outside the box) | 37 balanced, 19 pressing (`gk_press_front`: its line of engagement) |
 | other side's deepest (its back line) | 60 (7 m into its own half) | 62 balanced, 56 pressing |
 | teammates 8-30 m from ball, free | 2.6, 2.3 | 3.0, 2.9 |
+| centre-halves / full-backs out, off the middle | 12-13 / 11-14; 24-25 / 26-27 | the same (`gk_shape_fit`) |
 | **Goal kick played long** (43%, SB; median 59 m, 41% won) | | |
 | kicking side's deepest | 29 | |
 | other side's highest | 33 | |
