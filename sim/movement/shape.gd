@@ -190,9 +190,11 @@ const BLOCK_PULL_Z := 0.38
 ## fifth of the line's shift, which in possession keeps the side long; out of
 ## it, a deep block dropped its back four and left its forwards up, 37-44 m
 ## long against a real side's 30 (`tools/shape_pool.sh --plan block
-## --away-plan block`). Eased in by the side's phase. False is the engine
-## before it.
-static var block_unit := false
+## --away-plan block`). Eased in by the side's phase. Measured on, two deep
+## blocks defending their own third: 30-34 long and 32-35 wide against real
+## 31 and 29-34 (34-41 and 35-38 off). On since 2026-10-25; false is the
+## engine before it.
+static var block_unit := true
 
 
 ## Where a man stands in the block, canonical frame, before the plan's line,
