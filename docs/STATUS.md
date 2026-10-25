@@ -50,9 +50,11 @@ matters.
   control alone, so a side never goes long: open for the owner
   (`docs/PROPOSAL_HONEST_PRICES.md`). The keeper with the ball at his feet
   or in his hands chooses from the priced list (`SimKeeper.priced_feet`,
-  `priced_hands`); against a high press a goal kick played out is still
-  lost 45% of the time (`./run.sh scenario --only goal-kick --away-plan
-  press`), which is the next thing to work on.
+  `priced_hands`), and a short goal kick's back four stands where a real
+  one does (`gk_shape_fit`). Against a high press a goal kick played out is
+  lost 37% of the time, 62% before the two (`./run.sh scenario --only
+  goal-kick --away-plan press`; `tools/_buildout_probe.gd` reads the first
+  receiver's options).
 - **Reference shapes**: how real sides stand at restarts and in open play,
   from open tracking data, beside the engine's numbers
   (`docs/REFERENCE_SHAPES.md`; `tools/_shape_sheet.gd` measures the engine).
