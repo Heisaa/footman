@@ -291,39 +291,12 @@ const MAX_GROUND_PASS := 32.0
 ## How much grass a touch has to leave between the ball and the line. A ball
 ## that stops exactly on the paint is a ball nobody can do anything with.
 const LINE_MARGIN := 1.2
-## The switch of play. How far across the pitch a man has to be to count as one,
-## how much grass around him counts as free, and what the anti-hoof prior gives
-## back for it. `LOFTED_BIAS` exists to stop the engine
-## hoofing it, and a switch to a free man is not a hoof -- it is the one ball
-## that beats a collapse without going long to the front (the cross makes the
-## same argument about its own priors at `CROSS_BIAS`). The lift is folded
-## into the recorded `F_LOFTED` factor, so the chain still takes the whole
-## prior out exactly.
+## The switch of play: how far across the pitch a man has to be to count as
+## one, and how much grass around him counts as free (`SimPassOptions.shortlist`
+## keeps a slot for him).
 const SWITCH_ACROSS := 12.0
 const SWITCH_FREE_RADIUS := 8.0
-const SWITCH_LIFT := 2.0
 
-
-## The lofted prior's refund for a genuine switch: a ball across the pitch to a
-## man with grass around him. 1.0 otherwise.
-##
-## **It used to be gated to the team's own half and that was the wrong half.**
-## The gate read `from.x * attack_dir >= 0.0: return 1.0`, so the refund existed
-## only while the ball was behind the halfway line -- and this function's own
-## first line said the opposite of the constant above it, which is how it went
-## unnoticed. A side is most compact in front of its own box, so the final third
-## is where the ball across is worth most and where it was priced as a hoof:
-## measured on `switch`, the 42 m ball to a free winger 14 m into the attacking
-## half sat on the candidate list every tick at `bias 0.10` and never won one,
-## and the row it is named for lost the ball in 88% of trials.
-static func switch_lift(ctx: SimContext, player: SimPlayer, mate: SimPlayer,
-		believed: Vector3, from: Vector3) -> float:
-	if absf(believed.z - from.z) < SWITCH_ACROSS:
-		return 1.0
-	var near := ctx.nearest_to(mate.pos, SimConsts.other_team(player.team))
-	if near != null and near.dist_to(mate.pos) < SWITCH_FREE_RADIUS:
-		return 1.0
-	return SWITCH_LIFT
 
 ## Scratch candidate list, reused so the decision path allocates as little as
 ## possible. Candidates are dictionaries; there are rarely more than 30.

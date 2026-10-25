@@ -77,23 +77,22 @@ const T_BREAK := 13
 const T_SECURE := 14
 const T_GIVE_GO := 15
 const T_PATTERN := 16
-const T_LOFTED := 17
-const T_TOUCH := 18
-const T_STRETCH := 19
-const T_SCAN := 20
-const T_SET := 21
-const T_DEVELOP := 22
-const T_CURL := 23
-const T_TEMPO := 24
-const T_TERRITORY_WEIGHT := 25
-const TERMS := 26
+const T_TOUCH := 17
+const T_STRETCH := 18
+const T_SCAN := 19
+const T_SET := 20
+const T_DEVELOP := 21
+const T_CURL := 22
+const T_TEMPO := 23
+const T_TERRITORY_WEIGHT := 24
+const TERMS := 25
 
 const TERM_NAMES := [
 	"bias (every prior)", "possession_value", "territory", "turnover_exposure",
 	"risk_weight", "future_discount", "the whole risk half", "focus_at",
 	"arrival_gain", "retention_bias", "direct_bias",
 	"length bias", "call_bias", "break_bias", "secure (regain)",
-	"give_and_go", "pattern bias", "LOFTED_BIAS", "receiver_touch",
+	"give_and_go", "pattern bias", "receiver_touch",
 	"turnover_stretch", "scan_gain (the dwell)", "set_damp (the beat)",
 	"develop (the run worth waiting for)", "curl (the bent lane)",
 	"tempo phase (settle, probe, attack)",
@@ -103,7 +102,7 @@ const TERM_NAMES := [
 const TERM_COMPONENT := [
 	C_SELF, C_SELF, C_SELF, C_SELF, C_SELF, C_SELF, C_SELF,
 	C_GAIN_ADD, C_GAIN_ADD,
-	C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS,
+	C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS, C_BIAS,
 	C_BIAS,
 	C_SELF, C_SELF, C_SUCCESS,
 	C_SELF, C_SUCCESS,
@@ -123,18 +122,17 @@ const F_BREAK := 6
 const F_SECURE := 7
 const F_GIVE_GO := 8
 const F_PATTERN := 9
-const F_LOFTED := 10
-const F_TOUCH := 11
-const F_SET := 12
-const F_CURL := 13
-const FACTORS := 14
+const F_TOUCH := 10
+const F_SET := 11
+const F_CURL := 12
+const FACTORS := 13
 
 ## Recorded-factor slot per term, or -1 for the ones `score_of` applies itself.
 const TERM_SLOT := [
 	-1, -1, -1, -1, -1, -1, -1,
 	F_FOCUS, F_ARRIVAL,
 	F_RETENTION, F_DIRECT, F_LENGTH, F_CALL, F_BREAK, F_SECURE, F_GIVE_GO,
-	F_PATTERN, F_LOFTED, F_TOUCH,
+	F_PATTERN, F_TOUCH,
 	-1, -1, F_SET,
 	-1, F_CURL,
 	-1,

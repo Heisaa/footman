@@ -14,15 +14,6 @@ const FREE_SIDE_STEP := 1.1
 const FREE_SIDE_RANGE := 4.5
 
 
-## A standing penalty on a pass that flatters itself: it looks valuable
-## because it ends up further forward, and it is harder than the value
-## function alone admits. It scales only the positional gain, and with
-## `SimPossessionValue.one_currency` a ball is worth the better of that gain
-## and the ball's measured worth where it ends -- the worth nearly always --
-## so it is rarely read (`--ablate`: never in twenty minutes, press and block).
-const LOFTED_BIAS := 0.30
-
-
 ## **45 to 55, 2026-08-23** (owner). The old ceiling was shorter than football's
 ## own long ball: a switch from one touchline to the other on a 68 m pitch is
 ## fifty-odd metres and a goalkeeper's kick is more, and `switch` measured what
@@ -732,11 +723,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var l_pattern := SimPatterns.pass_bias(ctx, player, mate_id, lofted_target)
 			var l_call := SimPassModel.call_bias(ctx, mate)
 			var l_break: float = brk if (lofted_target - from).x * attack_dir > 4.0 else 1.0
-			var l_switch := SimDecision.switch_lift(ctx, player, mate, believed, from)
 			# The map value the focus actually added, not the multiplier.
 			SimDecision.note_factor(SimAblation.F_FOCUS, l_xt * l_focus - l_xt)
 			SimDecision.note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
-			SimDecision.note_factor(SimAblation.F_LOFTED, LOFTED_BIAS * l_switch)
 			SimDecision.note_factor(SimAblation.F_LENGTH, l_length)
 			SimDecision.note_factor(SimAblation.F_PATTERN, l_pattern)
 			SimDecision.note_factor(SimAblation.F_CALL, l_call)
@@ -758,7 +747,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				"flight": flight,
 				# `l_break` is only the ball that actually goes somewhere: a lofted
 				# ball played square or back is not a counter, it is a reset.
-				"bias": tactics.direct_bias() * LOFTED_BIAS * l_switch * l_length
+				"bias": tactics.direct_bias() * l_length
 					* l_pattern * l_call * l_break,
 			})
 			if uncontrolled:
@@ -847,14 +836,9 @@ const CROSS_FROM := 12.0
 const CROSS_LATE := 0.8
 ## The lift a ball into the area carries over the same ball anywhere else.
 ##
-## And it is the whole prior on the act, which is why `LOFTED_BIAS` and the
-## length penalty are not applied to it. Both of those exist to stop the engine
-## hoofing it: `LOFTED_BIAS` is 0.30 on any ball in the air and the length term
-## is another 0.31 over forty metres, so a cross generated through the lofted
-## branch had the largest gain in the game -- 0.16 against a winning option's
-## 0.017 -- multiplied by about a tenth, and lost every time. A cross is long and
-## in the air by definition; charging it for both is charging it for being
-## itself. Whether anybody wins the ball at the far end is a question `success`
+## And it is the whole prior on the act, which is why the plan's length lean
+## is not applied to it. A cross is long and in the air by definition; charging
+## it for that is charging it for being itself. Whether anybody wins the ball at the far end is a question `success`
 ## already answers, and answers honestly, because the target is a fixed point in
 ## the six-yard area rather than a man's feet.
 const CROSS_BIAS := 1.15
@@ -868,8 +852,8 @@ const CROSS_BIAS := 1.15
 ## was already standing in the penalty area -- and the chain measured what that
 ## costs: of 313 wide moments in the opponent's half across three seeds, **11%
 ## produced a cross candidate at all**, seven were played in thirty minutes of
-## football and none of them produced a goal. Raising `LOFTED_BIAS` cannot reach
-## that, because a value knob cannot pick an option that was never on the list.
+## football and none of them produced a goal. No value knob could reach that:
+## it cannot pick an option that was never on the list.
 ##
 ## Football does it the other way round. The near post, the penalty spot and the
 ## far post are the ball, and who attacks it is settled after it is in the air.
