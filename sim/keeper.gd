@@ -2205,8 +2205,11 @@ static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
 ## long to the furthest forward whatever was round him -- against a press a
 ## balanced side's back-pass went long about half the time and was lost
 ## (`./run.sh scenario --only goal-kick --away-plan press`: 15 of 26 balls
-## lost were lofted). False is the engine before it.
-static var priced_feet := false
+## lost were lofted). Measured on, the goal kick against a press (60 trials):
+## lost 62% -> 45%, out to the middle third 38% -> 55%, lofted balls lost 23
+## -> 5; against the balanced plan lost 42% -> 37%, a deep block unchanged.
+## On since 2026-10-25; false is the engine before it.
+static var priced_feet := true
 
 
 ## How open the line to a man has to be before the keeper throws to him
