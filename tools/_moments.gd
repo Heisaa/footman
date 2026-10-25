@@ -16,6 +16,8 @@ extends SceneTree
 ##       wind-up is a pass that did not arrive
 ##       [--long]: with `--pressed`'s fate, every ground pass of `LONG` metres
 ##       or more instead of the pressed ones, forward or back and from where
+##       [--lofted]: with `--long`, the lofted passes of `LONG_LOFTED` metres
+##       or more instead of the ground ones
 ##       [--carries]: the carries instead played with an opponent within
 ##       `PRESS_NEAR` of the ball closing at `PRESS_CLOSING` or more, their
 ##       price and who touched the ball next
@@ -33,6 +35,9 @@ const TURN_FROM := 4.5
 const TURN_WITHIN := 1.2
 const PRESS_NEAR := 2.0
 const LONG := 20.0
+## `--lofted`: a lofted ball this long or more, the second ball's own threshold
+## (`SimPassOptions.SECOND_BALL_FROM`).
+const LONG_LOFTED := 30.0
 const PRESS_CLOSING := 3.0
 const CUT_FROM := 3.0
 const CUT_OVER := 0.6
@@ -56,6 +61,7 @@ func _initialize() -> void:
 	var cuts := false
 	var pressed := false
 	var long_only := false
+	var lofted := false
 	var carries := false
 	# `--carries`: the carry being played, [tick, line, team, carrier].
 	var carry_pending: Array = []
@@ -82,6 +88,7 @@ func _initialize() -> void:
 			"--long":
 				pressed = true
 				long_only = true
+			"--lofted": lofted = true
 			"--carries": carries = true
 			"--carry-next": _carry_next = true
 			"--waits": waits = true
@@ -108,7 +115,8 @@ func _initialize() -> void:
 	while not m.finished:
 		var before := ev.size()
 		decider[0] = -1
-		m.tick()
+		# Saving as it goes, so a reel of these moments seeks from near each one.
+		ToolCheckpoints.step(m, opts)
 		if one_twos and not ot.is_empty() and not ot.has("chose") and decider[0] == int(ot["wall"]) \
 				and SimDecision._last_pick >= 0:
 			_one_two_choice(ctx, ot)
@@ -171,7 +179,8 @@ func _initialize() -> void:
 								var tb := SimConsts.horizontal(ctx.ball.pos - o.pos)
 								var closing := SimConsts.horizontal(o.vel).dot(tb.normalized())
 								var length := SimConsts.horizontal_length(wp.strike_act["c"].get("point", ctx.ball.pos) - ctx.ball.pos)
-								var wanted := length >= LONG and act == SimDecision.Action.GROUND_PASS if long_only \
+								var wanted := (length >= LONG_LOFTED and act == SimDecision.Action.LOFTED_PASS if lofted
+									else length >= LONG and act == SimDecision.Action.GROUND_PASS) if long_only \
 									else tb.length() <= PRESS_NEAR and closing >= PRESS_CLOSING
 								# Toward their goal, and from where: metres past halfway.
 								var dir := ctx.pitch.attack_dir(wp.team)
