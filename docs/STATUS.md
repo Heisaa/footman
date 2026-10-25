@@ -60,13 +60,33 @@ matters.
   one does (`gk_shape_fit`). At a dead ball the price sees the press that
   follows the first pass (`SimDecision.restart_press`): against a high
   press a goal kick goes short about two times in three, and is lost before
-  the middle third 30% of the time (`./run.sh scenario --only goal-kick
+  the middle third about 45% of the time (`./run.sh scenario --only goal-kick
   --away-plan press`; `tools/_buildout_probe.gd` reads the first receiver's
   options, `tools/_goal_kick_price_probe.gd` the keeper's price against
-  what became of it).
+  what became of it). A free kick's taker and the men who come short are
+  the nearest by where the shape stands them (`fk_by_station`); a corner is
+  taken by the side's best crosser (`corner_taker_best`) and bent only as
+  much as keeps it in on his ordinary miss (`SimTouch.curl_margin`;
+  `tools/_corner_out_probe.gd`). Outside the boxes one man a side goes up
+  for a dropping ball and the second waits goal-side for the knockdown
+  (`SimChase.second_ball_off`; `tools/_clump_probe.gd` counts the piles),
+  and a ball a teammate has just sent up is left to go over
+  (`SimAerial.mates_ball_goes_over`; `tools/_touch_trace.gd` lists the
+  touches). Perception does not run over a dead ball, so at the cut everyone
+  looks round and the taker prices his kick off where men now stand
+  (`SimSetPiece.cut_looks`; `tools/_fk_price_probe.gd` prints a free kick's
+  priced list).
 - **Reference shapes**: how real sides stand at restarts and in open play,
   from open tracking data, beside the engine's numbers
   (`docs/REFERENCE_SHAPES.md`; `tools/_shape_sheet.gd` measures the engine).
+  The same data read per act and per moment, from 2026-10-25, is in
+  `docs/reference/` (real passes and shots put in the engine with
+  `tools/_real_moments.gd` and `_real_shots.gd`, restarts, the picture at a
+  moment, styles and rhythm, the world). From it the lofted solver lands a
+  ball where it was solved to (`SimBallistics.bounce_lands`) and a throw-in
+  is priced (`SimSetPiece.priced_throws`); the short clipped ball
+  (`SimPassOptions.short_loft`) and the world's age, height and full-backs
+  by role (`WorldGen`'s three switches) are off.
   Out of possession a side stands as a block fitted on that data
   (`SimShape.block`), and in possession its depth is fitted the same way
   (`SimShape.possession_depth`), both from 2026-10-24; each man changes
@@ -101,6 +121,14 @@ Direction, not measurements to quote; re-measure if a quantity matters.
 - **Passes are few** against the owner's 132-154 a team a match (98 a team
   over four matches, 2026-09-26).
 - **Corners** about 1.0-1.6 a team a match.
+- **Against real football, per act** (`docs/reference/`): a ball in the air
+  is lost about twice as often as a real one, and the short clipped ball is
+  not on the list; a spell holds one or two passes against five; the plans
+  differ on where they win the ball and hardly on how they keep it; men walk
+  a quarter of the time against half, and teammates stand within 1.5 m of
+  each other five times as often; a free kick away from goal is never played
+  back. The ground pass, corners, the man on the ball's nearest opponent and
+  the shot's price (with the format's fit) read like football.
 - **The goals ceiling is suspended** at 16 until the defensive pass closes
   (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`).
 - **The side stands about 9 m off its own shape** and spreads over 7 of 15 grid
@@ -140,6 +168,8 @@ three, most of them the strike solver taking the boot to the ball.
   opponents x 3 struck lines per pass priced), spread thin over the work done
   per opponent; `_best_lead` already prices only the stations that can
   matter.
+  The 3D view replays each goal from behind it at half speed, any key back
+  to live (`MatchGoalReplay`, `--no-replays`).
   Watching in the 3D view, the debug overlay, scenarios and the study
   included, runs the sim on its own thread ahead of the picture (`MatchFeed`:
   half a second of the picture, never less than a second of football); what

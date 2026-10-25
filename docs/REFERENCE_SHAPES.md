@@ -18,7 +18,15 @@ the sides are eleven, so where men stand carries over.
   [github](https://github.com/statsbomb/open-data).
 
 Full numbers: `docs/reference/dfl_summary.txt` and
-`docs/reference/statsbomb_summary.txt`. Pictures: `docs/reference/`. The
+`docs/reference/statsbomb_summary.txt`. The same data, and Transfermarkt's
+squads, read per act and per moment beside the engine: `docs/reference/
+real_moments.md` (real passes and shots put in the engine, and how a ball in
+the air flies), `set_piece_acts.md` (each restart's kick and what follows),
+`physical.md` (bunching, running, the man on the ball), `styles.md` (how far
+apart real styles and the plans sit, and the rhythm of a spell) and
+`world_reference.md` (the generated world's age, height and foot). The data
+lives under `runs/realdata/` (git-ignored); each page names the script that
+fetches or reads it. Pictures: `docs/reference/`. The
 first panel of each `dfl_*_examples.png` is every role's mean spot, the rest
 single moments. Blue is the kicking side (or the side on the ball), red the
 other, keepers black, the ball yellow. The kicking side attacks right.

@@ -34,6 +34,40 @@ const AGE_SPREAD := 4.6
 const AGE_MIN := 17
 const AGE_MAX := 38
 
+## Experiment switch: how long a career runs depends on where he plays. Every
+## role drew its age off one curve, so a squad had as many thirty-five-year-old
+## wingers as keepers and hardly any of either: real first divisions hold about
+## eight keepers in a hundred at 35 or over, against two wingers
+## (`docs/reference/world_reference.md`). With it the part of the draw past the
+## mean is stretched or squeezed by `CAREER_LENGTH`. Off; true is the change.
+static var age_by_role := false
+## How far past the mean a man of each role's career reaches, against the
+## common curve. Keepers last longest, then centre-halves; wide men go first.
+const CAREER_LENGTH := {SimRole.GK: 1.4, SimRole.CB: 1.1, SimRole.FB: 0.9, SimRole.AM: 0.9,
+	SimRole.WIDE: 0.85}
+
+## Experiment switch: each role is picked for its own height. Only keepers and
+## centre-halves stood taller, by five centimetres, so a keeper was 1.84 on
+## average and one in eleven was under 1.75, a striker was no taller than a
+## winger, and nobody was a target man by trade. Real first divisions: keepers
+## 1.90, centre-halves 1.87, strikers 1.84, wingers 1.77
+## (`docs/reference/world_reference.md`). With it each role's mean is
+## `ROLE_HEIGHT` off the common one, and a keeper's spread is narrower, since
+## a short man is not picked in goal at all. Off; true is the change.
+static var height_by_role := false
+const ROLE_HEIGHT := {SimRole.GK: 0.10, SimRole.CB: 0.08, SimRole.ST: 0.045, SimRole.DM: 0.015,
+	SimRole.AM: -0.02, SimRole.WIDE: -0.02}
+const KEEPER_HEIGHT_SPREAD := 0.75
+
+## Experiment switch: a squad's full-backs are a left one and a right one, and
+## the eleven puts the left-footer on the left (`WorldClub.best_eleven`). Each
+## full-back's flank was a coin toss and the eleven never looked at his foot,
+## so the left-back slot held a left-footer about one time in three and the
+## right-back slot nearly as often: real left-backs are left-footed nine times
+## in ten and right-backs almost never (`docs/reference/world_reference.md`).
+## Wingers are left as they are drawn. Off; true is the change.
+static var flanks_by_foot := false
+
 const HEIGHT_MEAN := SimPlayer.HEIGHT_MEAN
 const HEIGHT_SPREAD := SimPlayer.HEIGHT_SPREAD
 const GIANT_HEIGHT := 1.95
@@ -94,7 +128,7 @@ static func player(
 	p.country = name_parts["country"]
 	p.familiar = WorldNames.familiar(rng, p.first_name, p.surname, nation)
 
-	p.age = _draw_age(rng, tail_kind)
+	p.age = _draw_age(rng, tail_kind, role)
 	# A lumpier draw for a tail: he is not merely better, he is uneven, which is
 	# what makes him describable.
 	var spread := 0.20 if tail_kind != WorldNickname.NONE else 0.12
@@ -177,6 +211,8 @@ static func squad(
 		tail_at[slot] = kind
 
 	var players: Array[WorldPlayer] = []
+	# Full-backs so far, for `flanks_by_foot`: the first is the left one.
+	var full_backs := 0
 	var surnames := {}
 	var familiars := {}
 	# What the squad already is, so the eleventh man is not the third captain.
@@ -188,7 +224,11 @@ static func squad(
 		# substitution a decision.
 		var drop := 0.0 if i < 11 else 0.05
 		var individual := clampf(rng.gauss_clamped(level - drop, QUALITY_SPREAD, 2.0), 0.05, 0.98)
-		var p := player(rng, first_id + i, role, individual, weights, kind, _side_for(role, rng), trait_tally)
+		var side := _side_for(role, rng)
+		if flanks_by_foot and role == SimRole.FB:
+			side = -1.0 if full_backs % 2 == 0 else 1.0
+			full_backs += 1
+		var p := player(rng, first_id + i, role, individual, weights, kind, side, trait_tally)
 		for trait_id in p.traits:
 			trait_tally[trait_id] = int(trait_tally.get(trait_id, 0)) + 1
 		# Two Bloomfields in one squad reads as a bug rather than as brothers.
@@ -382,10 +422,13 @@ static func wage_for(quality: float, age: int) -> int:
 	return int(round(base * age_factor / 10.0)) * 10
 
 
-static func _draw_age(rng: SimRng, tail_kind: String) -> int:
+static func _draw_age(rng: SimRng, tail_kind: String, role: int = -1) -> int:
 	if tail_kind == WorldNickname.VETERAN:
 		return rng.range_int(35, AGE_MAX)
-	return clampi(int(round(rng.gauss_clamped(AGE_MEAN, AGE_SPREAD, 2.4))), AGE_MIN, AGE_MAX)
+	var age := rng.gauss_clamped(AGE_MEAN, AGE_SPREAD, 2.4)
+	if age_by_role and age > AGE_MEAN:
+		age = AGE_MEAN + (age - AGE_MEAN) * float(CAREER_LENGTH.get(role, 1.0))
+	return clampi(int(round(age)), AGE_MIN, AGE_MAX)
 
 
 static func _draw_height(rng: SimRng, role: int, tail_kind: String) -> float:
@@ -395,9 +438,14 @@ static func _draw_height(rng: SimRng, role: int, tail_kind: String) -> float:
 		return rng.range_float(1.56, SPRITE_HEIGHT)
 	# Keepers and centre-halves are picked for height in the first place.
 	var mean := HEIGHT_MEAN
-	if role == SimRole.GK or role == SimRole.CB:
+	var spread := HEIGHT_SPREAD
+	if height_by_role:
+		mean += float(ROLE_HEIGHT.get(role, 0.0))
+		if role == SimRole.GK:
+			spread *= KEEPER_HEIGHT_SPREAD
+	elif role == SimRole.GK or role == SimRole.CB:
 		mean += 0.05
-	return clampf(rng.gauss_clamped(mean, HEIGHT_SPREAD, 2.2), 1.56, 2.04)
+	return clampf(rng.gauss_clamped(mean, spread, 2.2), 1.56, 2.04)
 
 
 ## Pushes the attributes a tail is named for into the tail, and takes something

@@ -36,6 +36,10 @@ var away_kit := PackedColorArray([SimPalette.CHALK, SimPalette.NAVY])
 ## still gets in ahead of a poor specialist, low enough that a settled side
 ## picks itself.
 const OUT_OF_POSITION := 0.82
+## What a full-back is worth on the flank his foot is not for, with
+## `WorldGen.flanks_by_foot`: a left-footer goes to left-back unless the
+## right-footer is clearly better there.
+const WRONG_FLANK := 0.93
 
 const PLACE_HEAD := [
 	"Ash", "Brack", "Cad", "Dun", "Elms", "Fen", "Grim", "Hollow", "Ick", "Kirk",
@@ -137,6 +141,9 @@ func best_eleven(for_formation: SimFormation = null) -> Array[WorldPlayer]:
 			# a slot's weights -- a striker at right-back, which is not a
 			# selection anybody would make.
 			var out_of_position := 1.0 if p.role == role else OUT_OF_POSITION
+			if WorldGen.flanks_by_foot and role == SimRole.FB \
+					and (p.attrs.foot == SimAttributes.FOOT_LEFT) != (shape.homes[slot].z < 0.0):
+				out_of_position *= WRONG_FLANK
 			var score := p.believed_rating(role) * out_of_position * lerpf(0.85, 1.0, p.condition)
 			if score > best_score:
 				best_score = score
