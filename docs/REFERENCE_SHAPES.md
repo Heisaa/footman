@@ -53,7 +53,7 @@ so the pressing plan is the one to set beside the real numbers.
 | the kick (SB) | 31% short; 41% end in own third, 41% middle | |
 | **Free kick 40-60 m from goal** (SB) | 44% short, 75% along the ground, 84% completed, 16% into the box | |
 | **Free kick 25-40 m** (SB) | 80% into the box, 13% shot direct | |
-| in the box, kicking / other (DFL) | 5.1 / 7.8 | 3.3 / 6.5 wide (`fk-wide`), 3.7 / 8.1 central (`fk-shot`; `fk_box_defence`) |
+| in the box, kicking / other (DFL) | 5.1 / 7.8 | 3.3 / 6.5 wide (`fk-wide`), 3.7 / 8.1 central (`fk-shot`; `fk_box_defence`). A fifth attacker for a ball that will be crossed was tried: 4.4 in the box, but crosses cut out 13 -> 22 of 40 and the header check fell to 0%; left at four |
 | **Throw-in** | median 14-16 m (SB), 83-91% completed; 5-6 teammates 8-30 m away, 2-3 free | |
 
 Where the men stand at a short goal kick (DFL means, metres from the goal line
@@ -142,6 +142,28 @@ the gap at 10 m/s. Each man now changes shape at 5 m/s over his own gap.
 `tools/shape_pool.sh` reads the shape pooled over four seeds beside the
 real numbers; `tools/_shape_sheet.gd --errands ST` splits one role's depth
 by what he was doing.
+
+### As it stands
+
+Every switch above on, with `SimShape.block_unit`, `SimMovement.recover_goal_side`
+and `SimMovement.mark_holds_line` (a block moves as one, a man the play has
+passed runs back, the back line marks no further than a step out of it).
+`tools/shape_pool.sh`, four seeds of 10 minutes:
+
+| ball | on the ball: real | engine | out of it: real | engine |
+|---|---|---|---|---|
+| own third, central | 38 / 47 / 19 / 57 | 37 / 43 / 22 / 60 | 36 / 38 / 46 / 82 | 35 / 34 / 45 / 80 |
+| own third, wide | 38 / 46 / 17 / 55 | 44 / 45 / 19 / 63 | 37 / 39 / 48 / 84 | 41 / 37 / 45 / 86 |
+| middle, central | 33 / 47 / 37 / 70 | 30 / 40 / 36 / 67 | 30 / 36 / 33 / 63 | 28 / 32 / 30 / 58 |
+| middle, wide | 34 / 48 / 36 / 70 | 33 / 47 / 41 / 74 | 31 / 38 / 33 / 64 | 29 / 37 / 30 / 59 |
+| final third, central | 36 / 38 / 54 / 90 | 35 / 43 / 59 / 93 | 31 / 29 / 14 / 45 | 30 / 35 / 13 / 44 |
+| final third, wide | 36 / 43 / 53 / 88 | 38 / 47 / 54 / 92 | 31 / 34 / 15 / 46 | 33 / 37 / 15 / 47 |
+
+Left: through the middle with the ball central the side on it is 7 m
+narrower than a real one, and a side out of possession in midfield stands
+3-5 m deeper. Taking the phase shift's drop out of the block (it is in the
+fit already) closed the midfield gap and opened the same one, the other way,
+in the own third: the drop is not one number up the pitch. Tried and left.
 
 ## Running it again
 
