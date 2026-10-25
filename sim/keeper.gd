@@ -1027,6 +1027,9 @@ static var priced_by_forecast := true
 static var _fc_ball := SimBall.new()
 static var _fc_cache := {}
 static var _fc_tick := -1
+## And the match it was kept for: two matches at the same tick (a match and
+## its clone, `tests/test_clone.gd`) must not answer from each other's.
+static var _fc_owner := 0
 ## How many of the shared forecast's horizons the price's runs to the line,
 ## and the pace below which a ball on the grass has died short of it.
 const FORECAST_LONG := 4
@@ -1038,9 +1041,10 @@ const SHORT_PACE := 0.5
 ## strike at several aims and from several men.
 static func _forecast(ctx: SimContext, from: Vector3, aim: Vector3, speed: float,
 		curl: float) -> Array:
-	if _fc_tick != ctx.tick_index:
+	if _fc_tick != ctx.tick_index or _fc_owner != ctx.get_instance_id():
 		_fc_cache.clear()
 		_fc_tick = ctx.tick_index
+		_fc_owner = ctx.get_instance_id()
 	var key := [from.snappedf(0.05), aim.snappedf(0.05), roundi(speed * 4.0), roundi(curl * 10.0)]
 	if _fc_cache.has(key):
 		return _fc_cache[key]

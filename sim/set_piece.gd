@@ -955,7 +955,8 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 ## (`cut`), facing the ball rather than the goal they attack.
 static func _snap_everyone(ctx: SimContext, face_ball := false) -> void:
 	for p in ctx.players:
-		if ctx.restart_spots.has(p.id):
+		# A man sent off has a spot from the shape like anyone, and is not on it.
+		if p.on_pitch and ctx.restart_spots.has(p.id):
 			p.pos = ctx.restart_spots[p.id]
 			p.vel = Vector3.ZERO
 			var goal := ctx.restart_pos if face_ball else ctx.pitch.target_goal(p.team)

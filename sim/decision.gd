@@ -536,6 +536,12 @@ static var _uncontrolled := false
 ## caller, and nothing in `sim/` uses it.
 static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	candidates.clear()
+	# And the parts read off them. A candidate that keeps none read whatever
+	# the last decision left at its index -- another match's, when two run at
+	# the same tick (`tests/test_clone.gd`): only the tallies read them, and the
+	# tallies are match state.
+	cand_parts.clear()
+	_parts.clear()
 	var incoming := ctx.ball.vel.length()
 	_uncontrolled = incoming > 5.0 and ctx.ball.last_touch_player != player.id
 	# Both are situational facts about this moment rather than about any one

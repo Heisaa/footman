@@ -174,6 +174,15 @@ holding his station's width (no change: the stations are the narrow part
 while the side turns round), and a man's change of shape across the pitch on
 its own clock from his change along it (40 -> 42, the other bins mixed).
 
+The block slides with the ball to the goal line, so a ball five metres out
+has the back line on it and the midfield in the six-yard box: 15-18
+outfielders within ten metres of the ball on five seeds of six, where
+`tests/test_match.gd` wants fewer than 15. A floor on the slide (the block
+standing as if the ball were 12 or 20 m out) took the crowds from 16
+samples to 5-7, and took the cut-back and the pull-back from 98% to 50% and
+35% (40 trials): the six-yard box is where a real defence stands with the
+ball on the byline. Tried and left; the crowd is the owner's to judge.
+
 ## Running it again
 
     # Engine side (seconds each)
