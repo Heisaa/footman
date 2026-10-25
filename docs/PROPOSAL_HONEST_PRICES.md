@@ -92,6 +92,19 @@ the step 0 commit.
   decide*). `tools/_plan_fingerprint_probe.gd`: the presets separate on more of
   its columns, pass length and passes a spell among them. `test_tactics`
   `_plans_change_the_ball_played` passes.
+
+  Where it stands (seed 1, twenty minutes, each plan against itself): the
+  plan's levers flip `retention_bias` 6.6% and 13.6% of picks (press,
+  block), `risk_weight` 8.2% and 6.1%, `territory_weight` 9.8% and 9.8%,
+  `future_discount` 11.5% and 3.0%, `direct_bias` 3.3% and 0%, against the
+  baseline's 0-12%, mostly under 3%. The ball's worth still flips 36-53%,
+  but it is the measured currency now, not a prior on it; beside it the
+  engine's other terms flip 5-39%. Press against block (eight matches of
+  thirty minutes, `_plan_fingerprint_probe.gd`) separates on the shape (back
+  line 50 against 25 m, t 8), where the ball is won (62 against 36 m),
+  forward per pass (5.0 against 1.8 m), the through ball (17% against 7%)
+  and shots (3.6 against 0.8); not on pass length (17.0 against 16.9 m) or
+  passes a spell (1.79 against 1.87).
 - **Skill.** For each attribute, a drill holding everything else fixed and
   changing it alone (finishing in `_long_shot_drill.gd` and the `_attack.gd`
   rows, passing and vision in `_lane_drill.gd`, first touch in `_keepball.gd`):
@@ -511,14 +524,23 @@ makes the football worse to the eye is reverted, whatever its numbers.
    The priors left, and who owns each (`diagnose --ablate`, seeds 3 and 4,
    on the engine above). `SQUARE_CONVERT` 0.6: the square ball's man's
    aim, arrival and choice, calibrated as above. `CARRY_SHOT_CONVERT` 0.9:
-   that a shot a touch from now may not be taken; on open carries the shot
-   it multiplies reads 0.47-0.56 against 0.38-0.42 on offer when the carry
-   lands (`tools/_attack.gd`'s carry tally), so it is on the generous side.
-   `CARRY_DELIVERY_CONVERT` 0.55: a delivery two acts away.
+   that a shot a touch from now may not be taken. Pooled over 95 carries
+   toward a shot in the attack drill (`tools/_attack.gd`'s carry tally, six
+   600-trial runs) the shot reads 0.56 at the decision, 0.50 with the
+   prior, and his best shot on landing 0.44: the prior points the right way
+   and is too small. At the middle aim the parts agree from decision to
+   landing (on target, beaten, blocked, the error), so what reads high is
+   the aims he draws once he lands -- likely his body after the carry, not
+   the defence -- and that is the part to price next. 
+   `CARRY_DELIVERY_CONVERT` 0.55: a delivery two acts away, not measured.
    `SimPassModel.LANE_POSITION` 0.08 s: a defender's positioning as a head
    start on every pass lane; no act of his carries it (step 5), and it has
-   no owner. `LOFTED_BIAS`:
-   applied to 1-2% of picks and flipping none. The plan's levers --
+   no owner until `SimDuel.read_windup` or `position_read` is on.
+   `LOFTED_BIAS` is deleted, with the switch's lift that softened it: it
+   never parted a pair in `branch` (268) and the golden replays did not
+   move. `SET_PASS_SUCCESS`, the flat 0.62 on the long ball a setting touch
+   buys, is replaced by that ball's price (`SimHoldOptions.set_priced`).
+   The plan's levers --
    `BREAK_BIAS` (1% of picks, no flips), `GIVE_AND_GO_BIAS` (2-3%, at most
    one pick in eight of those), the patterns' and calls' biases -- are the
    plan's, owned by its presets. `RECEIVE_FREE_BIAS` is the owner's

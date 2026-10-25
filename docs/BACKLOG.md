@@ -277,7 +277,6 @@ recompute interval, and a view of whether the deadband is the look wanted.
 
 ### Faults found and not fixed
 
-- `SET_PASS_SUCCESS` is a flat 0.62 estimate, not the scored pass.
 - `line_broken` corrects the through ball only; the lofted ball measured worse
   with it.
 

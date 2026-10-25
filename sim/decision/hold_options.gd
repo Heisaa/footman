@@ -205,6 +205,15 @@ const SET_AHEAD := 1.3
 const SET_FACING := 0.7
 const SET_SECONDS := 0.7
 const SET_PASS_SUCCESS := 0.62
+## Experiment switch: the long ball a setting touch buys is priced as that
+## ball, struck once he is set (`SimPassOptions.add_passes`: the pass model
+## over its lane and its man, `SET_SECONDS` on), not its map value times a
+## flat `SET_PASS_SUCCESS`. In matches (`branch`, 268 pairs) it parts 12%
+## of moments: the side on the ball gains 0.7 m less in six seconds (t
+## -2.4), fewer setting touches bought for a ball the model prices under
+## 0.62; nothing else moves, scenario checks nothing. On since 2026-10-25;
+## false is the flat estimate.
+static var set_priced := true
 
 ## The best long ball refused for facing this decision, filed by `SimPassOptions.add_passes`.
 static var set_worth := 0.0
@@ -232,7 +241,7 @@ static func add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 				best_dir = SimConsts.horizontal(goal - from).normalized()
 	# The long ball he cannot hit facing this way.
 	if set_worth > 0.0:
-		var pass_gain: float = set_worth * SET_PASS_SUCCESS
+		var pass_gain: float = set_worth * (1.0 if set_priced else SET_PASS_SUCCESS)
 		if pass_gain > best_gain:
 			best_gain = pass_gain
 			best_dir = SimConsts.horizontal(set_point - from).normalized()

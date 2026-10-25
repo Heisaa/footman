@@ -34,7 +34,12 @@ matters.
   outcomes come out right for every side alike (the flat possession value,
   priors standing in for a price; the shot appetite is gone) and build the prices they
   stood in for, so the plan and the squad decide more. Benchmarks may get
-  worse while it runs.
+  worse while it runs. Steps 1-4 are done to the point the format can be
+  refitted (step 6, the owner's): the plan's levers flip 3-14% of picks and
+  the presets separate on shape, depth won and forward play, not on pass
+  length or passes a spell. Open: the lane prices a quicker defender about
+  four times as steeply as the act, so his read stays off
+  (`SimDuel.read_windup`), and a carry's shot reads high on landing.
 - **Set pieces**, from 2026-10-24: corners stood for by role, the goal kick's
   shape and a priced kick, free kicks out of delivering range priced with
   men coming for them (`SimSetPiece`'s switches). `tools/_restart_sheet.gd`

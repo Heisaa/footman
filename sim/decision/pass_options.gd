@@ -181,6 +181,19 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		if (raw_distance > ground_reach and raw_distance <= SimDecision.MAX_GROUND_PASS) \
 				or (raw_distance > air_reach and raw_distance <= MAX_LOFTED_PASS):
 			var deferred := ctx.value.xt_at(player.team, believed, ctx.pitch)
+			if SimHoldOptions.set_priced:
+				# The ball itself, struck once he is set: on the grass to the
+				# ground pass's length, in the air past it.
+				var settled := SimHoldOptions.SET_SECONDS
+				if raw_distance <= SimDecision.MAX_GROUND_PASS:
+					var d_pace := SimPassModel.arrival_pace(ctx, raw_distance, player.team)
+					var d_travel := ctx.ballistics.ground_travel_time(raw_distance,
+						ctx.ballistics.ground_pass_speed(raw_distance, d_pace, ctx.env), ctx.env)
+					deferred *= SimPassModel.pass_success(ctx, player, from, believed, d_travel, mate,
+						false, false, 0.0, settled)
+				else:
+					deferred *= SimPassModel.lofted_success(ctx, player, believed,
+						SimStrikeModel.lofted_flight(raw_distance), mate, SimDecision.Action.LOFTED_PASS, settled)
 			if deferred > SimHoldOptions.set_worth:
 				SimHoldOptions.set_worth = deferred
 				SimHoldOptions.set_point = believed
