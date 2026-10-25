@@ -32,6 +32,17 @@ const LOFTED_BIAS := 0.30
 ## ball by the man striking it, so this is a ceiling on the act and not a promise
 ## about anybody's leg.
 const MAX_LOFTED_PASS := 55.0
+## Experiment switch: a long lofted ball's success is the side having it after
+## the drop, not the man it is aimed at controlling it. Priced as his control
+## alone, a ball from the back to a forward on halfway read 0.00-0.01 and a
+## side never went long; played anyway the man it was for won none of 58 and
+## the next touch was ours 20-29% (`docs/PROPOSAL_HONEST_PRICES.md`, open
+## item 3). With it, what he does not win is his side's by the race to the
+## grass it comes down on, `SECOND_BALL_AFTER` after the drop, from
+## `SECOND_BALL_FROM` up. False is the engine before it.
+static var second_ball := false
+const SECOND_BALL_FROM := 30.0
+const SECOND_BALL_AFTER := 0.6
 
 
 ## How much more of the lane the bent ball must survive before the driven
@@ -699,6 +710,13 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			if flagged:
 				lofted_success *= OFFSIDE_DISCOUNT
 				l_set *= OFFSIDE_DISCOUNT
+			if second_ball and raw_distance >= SECOND_BALL_FROM:
+				# Not his, the ball is still somebody's: the race to where it
+				# comes down, his side against theirs.
+				var after := ctx.value.control_at_time(ctx, lofted_target, player.team,
+					flight + l_windup + SECOND_BALL_AFTER, player.id)
+				lofted_success += (1.0 - lofted_success) * after
+				l_set += (1.0 - l_set) * after
 			# The lofted ball over the top is the other act whose value is the line
 			# it clears, so it gets the same correction as the through ball.
 			# `docs/THE_FOOTBALL.md` 8b.
