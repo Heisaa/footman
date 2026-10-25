@@ -154,6 +154,18 @@ three, most of them the strike solver taking the boot to the ball.
 ## Waiting on the owner's eye
 
 - Phase 6's exit.
+- The throw-in priced like any pass (`SimSetPiece.priced_throws`, on):
+  `runs/clips/throw-before-400N.mp4` against `throw-priced-400N.mp4`, or
+  `view3d --scenario throw-in`. Top-down it reads more like a throw-in (five
+  of eight down the line, three back infield, where all eight went to one
+  man); not yet watched.
+- A squad's left-footed full-back on the left (`WorldGen.flanks_by_foot`,
+  on): `./run.sh parade` and a `--world` match.
+- Two choices the real-data readings left for the format's balance, not to
+  be closed by aiming at real numbers (`docs/REFERENCE_SHAPES.md`): the
+  engine plays a pass along a clean lane priced about 0.83 that
+  professionals do not, and the first-time ball half the time against a
+  fifth, both prices honest.
 - Closing the defensive pass (`docs/BACKLOG.md`): nothing left on it but
   corners, which wait on the attack. `view3d --scenario volley --seed 4004`
   (the centre-back closing a dropping ball) and `--scenario corner-left
