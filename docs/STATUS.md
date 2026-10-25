@@ -121,14 +121,18 @@ Direction, not measurements to quote; re-measure if a quantity matters.
 - **Passes are few** against the owner's 132-154 a team a match (98 a team
   over four matches, 2026-09-26).
 - **Corners** about 1.0-1.6 a team a match.
-- **Against real football, per act** (`docs/reference/`): a ball in the air
-  is lost about twice as often as a real one, and the short clipped ball is
-  not on the list; a spell holds one or two passes against five; the plans
-  differ on where they win the ball and hardly on how they keep it; men walk
-  a quarter of the time against half, and teammates stand within 1.5 m of
-  each other five times as often; a free kick away from goal is never played
-  back. The ground pass, corners, the man on the ball's nearest opponent and
-  the shot's price (with the format's fit) read like football.
+- **Against real football, per act** (`docs/reference/`): a spell holds one
+  or two passes against five, and the ball is lost where football keeps it --
+  a pass along a clean lane (one in seven against one in thirty) and the
+  first-time ball, which the engine plays half the time against a fifth; the
+  short clipped ball is not on the list and the long ball past 35 m is kept
+  62% against 89%; the plans differ on where they win the ball and hardly on
+  how they keep it; men walk a quarter of the time against half, and
+  teammates stand within 1.5 m of each other five times as often; a free
+  kick away from goal is never played back. The lane with a man near it, the
+  ground pass's pace, the mid-length ball in the air, corners, the man on
+  the ball's nearest opponent and the shot's price (with the format's fit)
+  read like football.
 - **The goals ceiling is suspended** at 16 until the defensive pass closes
   (`GOALS_CEILING_SETTLED`, 8, in `tools/validation.gd`).
 - **The side stands about 9 m off its own shape** and spreads over 7 of 15 grid

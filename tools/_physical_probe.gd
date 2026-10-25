@@ -9,6 +9,8 @@ extends SceneTree
 ##       [--world 4] [--minutes 90] [--exp Class.var=v,...]
 ##       [--pairs]: which errands the teammates within 1.5 m of each other
 ##       were on, and whether one of them had the ball
+##       [--fast]: what the outfielders over 5.5 m/s were doing, by errand,
+##       and how far off where they were going
 
 const BANDS := [["walk", 0.0, 2.0], ["jog", 2.0, 4.0], ["run", 4.0, 5.5], ["high", 5.5, 7.0], ["sprint", 7.0, 99.0]]
 
@@ -20,6 +22,10 @@ func _initialize() -> void:
 	var minutes := 90.0
 	var pairs := {}
 	var want_pairs := args.has("--pairs")
+	var want_fast := args.has("--fast")
+	var fast := {}
+	var fast_total := 0.0
+	var out_time := 0.0
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -59,6 +65,16 @@ func _initialize() -> void:
 					if v >= b[1] and v < b[2]:
 						speed_time[r][b[0]] = float(speed_time[r].get(b[0], 0.0)) + SimConsts.DT
 				peak[p.id] = maxf(float(peak.get(p.id, 0.0)), v)
+				if want_fast and not p.is_keeper:
+					out_time += SimConsts.DT
+					if v >= 5.5:
+						var e := _errand(ctx, p)
+						var key := "%s, %s" % [e, "ours" if ctx.possession_team == p.team else "theirs"]
+						if not fast.has(key):
+							fast[key] = [0.0, 0.0]
+						fast[key][0] += SimConsts.DT
+						fast[key][1] += p.dist_to(p.move_target) * SimConsts.DT
+						fast_total += SimConsts.DT
 			if ctx.tick_index % SimConsts.TICK_HZ != 0:
 				continue
 			secs += 1
@@ -135,6 +151,12 @@ func _initialize() -> void:
 			100.0 * gaps.filter(func(x): return x >= 2.0 and x < 5.0).size() / g,
 			100.0 * gaps.filter(func(x): return x >= 5.0 and x < 10.0).size() / g,
 			100.0 * gaps.filter(func(x): return x >= 10.0).size() / g])
+	if want_fast:
+		print("\n== Outfielders over 5.5 m/s: %.1f%% of their time; by what they were doing, whose ball, and how far off their point" % (100.0 * fast_total / out_time))
+		var fk := fast.keys()
+		fk.sort_custom(func(a, b): return fast[a][0] > fast[b][0])
+		for k in fk.slice(0, 18):
+			print("  %5.1f%%  %-28s %4.1f m off" % [100.0 * fast[k][0] / fast_total, k, fast[k][1] / fast[k][0]])
 	if want_pairs:
 		print("\n== Teammates within 1.5 m, by what each was doing")
 		var ks := pairs.keys()

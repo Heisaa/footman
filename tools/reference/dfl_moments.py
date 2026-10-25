@@ -12,7 +12,8 @@ metres from the centre spot, the passer's side attacking +x, z across.
 
 `--lead` takes the men that many frames (of 5 a second) before the strike,
 where the passer decides: the engine winds the strike up from there, as he
-did. The ball is at his feet as it was at the strike.
+did. The ball is at his feet as it was at the strike, and each man's place
+at the strike is kept beside (`sx`, `sz`).
 """
 import glob, json, math, os, pickle, sys
 
@@ -86,8 +87,11 @@ def main(src, out, every):
                 x0, y0 = at(xs, i - 1), at(ys, i - 1)
                 vx = (x - x0) * HZ if not math.isnan(x0) else 0.0
                 vy = (y - y0) * HZ if not math.isnan(y0) else 0.0
+                sx, sz = at(xs, strike), at(ys, strike)
                 men.append({"id": pid, "ours": tm == team, "role": role_of.get(pid, ""),
-                            "x": x * flip, "z": y * flip, "vx": vx * flip, "vz": vy * flip})
+                            "x": x * flip, "z": y * flip, "vx": vx * flip, "vz": vy * flip,
+                            "sx": (sx if not math.isnan(sx) else x) * flip,
+                            "sz": (sz if not math.isnan(sz) else y) * flip})
             if len(men) != 22:
                 continue
             # Where the ball went: to the man it was for, the frame it reaches
@@ -124,7 +128,26 @@ def main(src, out, every):
                     break
             if end is None:
                 continue
+            # The nearest of theirs to the ball's line at the strike, in the
+            # stretch a man can cut it out (a tenth to nine tenths of the way).
+            bx0, bz0 = ball[1][strike], ball[2][strike]
+            lx, lz = end[0] - bx0, end[1] - bz0
+            ll = math.hypot(lx, lz)
+            lane_gap = 99.0
+            lane_along = -1.0
+            if ll > 1.0:
+                for pid, (tm, xs, ys, _) in objs.items():
+                    if tm == "BALL" or tm == team:
+                        continue
+                    px, pz = at(xs, strike) - bx0, at(ys, strike) - bz0
+                    if math.isnan(px):
+                        continue
+                    along = (px * lx + pz * lz) / ll
+                    if 0.1 * ll < along < 0.95 * ll and abs(px * lz - pz * lx) / ll < lane_gap:
+                        lane_gap = abs(px * lz - pz * lx) / ll
+                        lane_along = along
             moments.append({
+                "lane_gap": lane_gap, "lane_along": lane_along,
                 "match": mid, "t": round(e["t"] - half["t0"], 2),
                 "passer": passer, "men": men,
                 "ball": {"x": ball[1][strike] * flip, "z": ball[2][strike] * flip},

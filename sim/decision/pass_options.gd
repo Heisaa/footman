@@ -41,10 +41,8 @@ static var second_ball := true
 ## `docs/reference/real_moments.md`): half of the professionals' completed
 ## balls in the air were under 19 m and a quarter under 10, and the engine
 ## had none of them on its list -- every ball under 24 m went along the
-## grass. Off: the engine's ball in the air is lost about twice as often as a
-## real one (`tools/_real_moments.gd --play`), and offered, the clipped ball
-## was chosen and lost -- `switch` lost 42% -> 62% of 40, lofted passes lost
-## 4 -> 11. The act first; true is the change.
+## grass. Off: offered, the clipped ball was chosen and lost -- `switch` lost
+## 42% -> 62% of 40, lofted passes lost 4 -> 11. True is the change.
 static var short_loft := false
 const SHORT_LOFT_FROM := 10.0
 const SECOND_BALL_FROM := 30.0

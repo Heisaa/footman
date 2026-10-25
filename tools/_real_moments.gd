@@ -40,6 +40,10 @@ var _quality := 0.8
 var _play := false
 ## How each played ball was first touched, by whose it was then.
 var _how := {"ours": [], "theirs": []}
+## The nearest of theirs to the played ball's line at the strike, in the
+## stretch a man can cut it out.
+var _lane_gap := 99.0
+var _lane_along := -1.0
 
 
 func _initialize() -> void:
@@ -119,7 +123,8 @@ func _initialize() -> void:
 				"height": mo["height"], "offered": r["offered"], "to_man": r["to_man"], "success": r["success"],
 				"share": r["share"], "arrived": mo["first_ours"], "pick_act": r["pick_act"], "pick_dir": r["pick_dir"],
 				"pro_dir": r["pro_dir"], "parts": r["parts"], "dist": snappedf(r["dist"], 0.1),
-				"played": r["played"]}))
+				"played": r["played"], "lane_gap": r.get("lane_gap", 99.0), "lane_along": r.get("lane_along", -1.0),
+				"real_lane_gap": mo.get("lane_gap", 99.0)}))
 		if listing:
 			print("%s t %7.1f  %-6s %-5s %s -> pick %s %s  (his offered %s, success %.2f, share %.2f)" % [
 				mo["match"], mo["t"], mo["kind"], mo["height"], r["pro_dir"], r["pick_act"], r["pick_dir"],
@@ -227,14 +232,21 @@ func _ask(mo: Dictionary) -> Dictionary:
 	}
 	# Played last: the match ticking on overwrites the lists read above.
 	if _play and best_i >= 0:
-		out["played"] = _play_it(m, passer, SimDecision.candidates[best_i].duplicate())
+		var real_at := {}
+		for man in mo["men"]:
+			if ids.has(man["id"]) and man.has("sx"):
+				real_at[int(ids[man["id"]])] = Vector3(float(man["sx"]) * dir, 0.0, float(man["sz"]) * dir)
+		_lane_gap = 99.0
+		out["played"] = _play_it(m, passer, SimDecision.candidates[best_i].duplicate(), real_at)
+		out["lane_gap"] = _lane_gap
+		out["lane_along"] = _lane_along
 	return out
 
 
 ## The candidate struck from the moment as it stands, and the match played on
 ## until somebody other than the passer touches the ball: "ours", "theirs",
 ## or "out" (or "none" after five seconds).
-func _play_it(m: SimMatch, passer: SimPlayer, c: Dictionary) -> String:
+func _play_it(m: SimMatch, passer: SimPlayer, c: Dictionary, real_at := {}) -> String:
 	var ctx := m.ctx
 	SimExecution.execute(ctx, passer, c, SimDecision._uncontrolled)
 	var limit := ctx.tick_index + int(5.0 / SimConsts.DT)
@@ -242,10 +254,26 @@ func _play_it(m: SimMatch, passer: SimPlayer, c: Dictionary) -> String:
 	var aim: Vector3 = c.get("point", Vector3.INF)
 	var target := int(c.get("target", -1))
 	var passer_at := ctx.ball.pos
+	var at_strike := {}
+	var strike_from := Vector3.ZERO
 	while not m.finished and ctx.tick_index < limit:
 		m.tick()
 		if struck < 0 and ctx.ball.last_touch_player == passer.id and ctx.ball.vel.length() > 3.0:
 			struck = ctx.tick_index
+			at_strike.clear()
+			for q in ctx.players:
+				at_strike[q.id] = [q.pos, q.vel]
+			strike_from = ctx.ball.pos
+			_lane_gap = 99.0
+			var line := SimConsts.horizontal(aim - strike_from)
+			for q in ctx.players:
+				if q.team == passer.team or not q.on_pitch or line.length() < 1.0:
+					continue
+				var along := SimConsts.horizontal(q.pos - strike_from).dot(line.normalized())
+				if along > 0.1 * line.length() and along < 0.95 * line.length() \
+						and _off_line(q.pos, strike_from, aim) < _lane_gap:
+					_lane_gap = _off_line(q.pos, strike_from, aim)
+					_lane_along = along
 		if not ctx.in_play:
 			return "out"
 		var t := ctx.ball.last_touch_player
@@ -259,10 +287,37 @@ func _play_it(m: SimMatch, passer: SimPlayer, c: Dictionary) -> String:
 				"h": ctx.ball.pos.y, "from_aim": SimConsts.horizontal_length(ctx.ball.pos - aim),
 				"from_passer": SimConsts.horizontal_length(ctx.ball.pos - passer_at),
 				"aim_dist": SimConsts.horizontal_length(aim - passer_at), "role": SimRole.name_of(who.role),
+				"off_line": _off_line(at_strike.get(t, [who.pos])[0], strike_from, aim),
+				"real_off_line": _off_line(real_at[t], strike_from, aim) if real_at.has(t) else -1.0,
+				"closing": _closing(at_strike.get(t, [who.pos, Vector3.ZERO]), strike_from, aim),
+				"reaction": who.reaction,
 				"target_off": ctx.players[target].dist_to(ctx.ball.pos) if target >= 0 else -1.0,
 				"air": int(c["action"]) == SimDecision.Action.LOFTED_PASS})
 			return tag
 	return "none"
+
+
+## How far a man stood off the line from `a` to `b`, and how fast he was
+## moving toward it.
+static func _off_line(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := SimConsts.horizontal(b - a)
+	if ab.length() < 1e-3:
+		return SimConsts.horizontal_length(p - a)
+	var u := ab.normalized()
+	var r := SimConsts.horizontal(p - a)
+	return (r - u * r.dot(u)).length()
+
+
+static func _closing(pv: Array, a: Vector3, b: Vector3) -> float:
+	var ab := SimConsts.horizontal(b - a)
+	if ab.length() < 1e-3 or pv.size() < 2:
+		return 0.0
+	var u := ab.normalized()
+	var r := SimConsts.horizontal(pv[0] - a)
+	var lat := r - u * r.dot(u)
+	if lat.length() < 1e-3:
+		return 0.0
+	return -SimConsts.horizontal(pv[1]).dot(lat.normalized())
 
 
 static func _dir_of(dx: float) -> String:
