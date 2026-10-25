@@ -181,7 +181,11 @@ outfielders within ten metres of the ball on five seeds of six, where
 standing as if the ball were 12 or 20 m out) took the crowds from 16
 samples to 5-7, and took the cut-back and the pull-back from 98% to 50% and
 35% (40 trials): the six-yard box is where a real defence stands with the
-ball on the byline. Tried and left; the crowd is the owner's to judge.
+ball on the byline. Tried and left. The crowds were mostly the other side:
+a side chasing a game had its centre-halves in the box it attacked, the
+score's push on top of the possession shape (`tools/_crowd_probe.gd`). Rest
+defence (`SimMovement.rest_defence`, on) holds a centre-half on the ball to
+ten metres into their half; no crowd of 15 on four seeds.
 
 ## Running it again
 

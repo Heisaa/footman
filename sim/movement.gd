@@ -95,6 +95,31 @@ static func chase_time_of(ctx: SimContext, id: int) -> float:
 ## to be common. Everything else is a reason a man is somewhere his formation
 ## did not put him, and the diagnostics count them because "they all clump on
 ## the ball" is a claim about which of these arms is winning.
+## Experiment switch: rest defence. With the ball, a centre-half goes no
+## further than `REST_LINE` into their half. Nothing held him: the possession
+## shape (`SimShape`), the score's push for a side behind (`SimGameState.push`,
+## ten metres late on) and a drift into a pocket stacked up, and a side
+## chasing a game had its centre-halves 85-90 m from their own goal and
+## drifting into the other box (`tools/_crowd_probe.gd`, seed 8: 15-18 men
+## within ten metres of the ball). The real side on the ball in the final
+## third holds its last man 53-54 m out (`docs/REFERENCE_SHAPES.md`); the
+## line is a little past that, so it holds only what the push and the drift
+## add. Held off their highest man instead it fed back -- their forwards mark
+## the centre-halves and came down with them -- and the line fell to 44-47.
+## Measured on: no in-play sample with 15 within ten metres of the ball on
+## four seeds (2-11 off), the final third's last line 54-57 (real 53-54). On
+## since 2026-10-25; false is the engine before it.
+static var rest_defence := true
+const REST_LINE := 10.0
+
+
+static func _rest_defence(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
+	var dir := ctx.pitch.attack_dir(p.team)
+	if shape.x * dir > REST_LINE:
+		shape.x = REST_LINE * dir
+	return shape
+
+
 ## Experiment switch: a man out of position on the wrong side of the ball
 ## runs back. Holding shape is a jog up to `SHAPE_SPEED_GAP` from his point,
 ## which is right for a side keeping its shape and wrong for a defender the
@@ -555,6 +580,8 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	p.errand = Errand.STATION
 	if ctx.possession_team == p.team:
 		shape = _attacking_adjust(ctx, p, shape)
+		if rest_defence and p.role == SimRole.CB:
+			shape = _rest_defence(ctx, p, shape)
 	else:
 		shape = _defensive_adjust(ctx, p, shape)
 	p.move_target = ctx.pitch.clamp_to_pitch(shape, 0.5)
