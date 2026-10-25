@@ -8,7 +8,7 @@ extends SceneTree
 ## side attacks to the right (`ToolBoard`).
 ##
 ##   godot --headless --script res://tools/_restart_sheet.gd -- [--seed 1]
-##       [--minutes 30] [--kind corner|free|goal|kickoff] [--frames 8]
+##       [--minutes 30] [--kind corner|free|goal|kickoff|throw] [--frames 8]
 ##       [--exp Class.var=v,...] [--out PATH] [--plan NAME] [--away-plan NAME]
 ##       [--scenario NAME --trials N]: that restart scenario N times instead of
 ##       a match (`corner-left`, `fk-deep`, `goal-kick`, ...), each for
@@ -47,7 +47,7 @@ func _initialize() -> void:
 	if out == "":
 		out = "runs/sheets/restart_%s_seed%d.png" % [kind_name, seed_value]
 	var drawn_kind: int = {"corner": SimSetPiece.Kind.CORNER, "goal": SimSetPiece.Kind.GOAL_KICK,
-		"kickoff": SimSetPiece.Kind.KICKOFF}.get(kind_name, -1)
+		"kickoff": SimSetPiece.Kind.KICKOFF, "throw": SimSetPiece.Kind.THROW_IN}.get(kind_name, -1)
 	if scenario != "":
 		drawn_kind = -2  # every one
 	var rows: Array[Dictionary] = []
@@ -99,6 +99,7 @@ func _play(m: SimMatch, limit: int, drawn_kind: int, frames_wanted: int, rows: A
 			if k == SimTelemetry.Ev.SET_PIECE:
 				var sk := int(e["kind"])
 				if sk == SimSetPiece.Kind.CORNER or sk == SimSetPiece.Kind.GOAL_KICK or sk == SimSetPiece.Kind.KICKOFF \
+						or sk == SimSetPiece.Kind.THROW_IN \
 						or sk == SimSetPiece.Kind.FREE_KICK or sk == SimSetPiece.Kind.INDIRECT_FREE_KICK:
 					pending = {"kind": sk, "team": int(e["team"]), "spot": e["pos"]}
 				else:
@@ -183,7 +184,7 @@ func _struck(ctx: SimContext, pending: Dictionary, taker: SimPlayer, touch: int)
 
 
 func _report(rows: Array[Dictionary]) -> void:
-	for kind in [SimSetPiece.Kind.CORNER, SimSetPiece.Kind.FREE_KICK, SimSetPiece.Kind.GOAL_KICK, SimSetPiece.Kind.KICKOFF]:
+	for kind in [SimSetPiece.Kind.CORNER, SimSetPiece.Kind.FREE_KICK, SimSetPiece.Kind.GOAL_KICK, SimSetPiece.Kind.KICKOFF, SimSetPiece.Kind.THROW_IN]:
 		var of_kind := rows.filter(func(r: Dictionary) -> bool:
 			return int(r["kind"]) == kind or (kind == SimSetPiece.Kind.FREE_KICK
 				and int(r["kind"]) == SimSetPiece.Kind.INDIRECT_FREE_KICK))

@@ -384,6 +384,8 @@ static func free_kick(ctx: SimContext, team: int, at: Vector3, indirect: bool) -
 		_offer_for_free_kick(ctx, team, spot)
 	if not indirect:
 		_wall_spots(ctx, team, spot)
+	if fk_box_defence and SimConsts.horizontal_length(ctx.pitch.target_goal(team) - spot) < FK_DELIVERY_RANGE:
+		_defend_box(ctx, team, spot)
 
 
 ## Experiment switch: for a free kick out of delivering range the nearest
@@ -560,6 +562,72 @@ static func _load_box(ctx: SimContext, team: int, spot: Vector3) -> void:
 		var o: Vector3 = offsets[i]
 		ctx.restart_spots[order[i].id] = ctx.pitch.clamp_to_pitch(
 			goal + Vector3(o.x * dir, 0.0, o.z * side), 0.5)
+
+
+## Experiment switch: the side defending a free kick within delivering range
+## defends its box. It stood on its ordinary shape round the ball, so a wide
+## free kick put 3.4 of theirs in the box against 2.6 defenders
+## (`tools/_restart_sheet.gd --scenario fk-wide`), where the DFL tracking has
+## 5.1 against 7.8. Out of the wall: a man on each attacker in the box,
+## goal-side of him as at a corner (`CORNER_MARK_GAP`), the spare men across
+## the box `FK_LINE` from goal, one at the edge for the second ball and the
+## most attacking at the outlet. Nobody inside `WALL_DISTANCE` of the ball.
+## Measured on: `fk-wide` 6.5 in the box, `fk-shot` 8.1 (5.7 off). On since
+## 2026-10-25; false is the engine before it.
+static var fk_box_defence := true
+const FK_LINE := 12.0
+const FK_LINE_Z := [0.0, -7.0, 7.0, -13.0, 13.0]
+
+
+static func _defend_box(ctx: SimContext, team: int, spot: Vector3) -> void:
+	var goal := ctx.pitch.target_goal(team)
+	var dir := ctx.pitch.attack_dir(team)
+	var side: float = signf(spot.z) if absf(spot.z) > 1e-3 else 1.0
+	var at := func(o: Vector3) -> Vector3:
+		return goal + Vector3(o.x * dir, 0.0, o.z * side)
+	# Theirs in the box, the best in the air first.
+	var men: Array[SimPlayer] = []
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if p.on_pitch and not p.is_keeper and ctx.restart_spots.has(p.id) \
+				and ctx.pitch.in_own_penalty_area(SimConsts.other_team(team), ctx.restart_spots[p.id]):
+			men.append(p)
+	men.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool: return _aerial_rank(a) > _aerial_rank(b))
+	var free: Array[SimPlayer] = []
+	for pid in ctx.team_players[SimConsts.other_team(team)]:
+		var p := ctx.players[pid]
+		if p.on_pitch and not p.is_keeper and not p.in_wall:
+			free.append(p)
+	# The outlet and the edge: the most attacking, the quickest first.
+	free.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+		var aa := SimRole.is_attacking(a.role)
+		var ab := SimRole.is_attacking(b.role)
+		if aa != ab:
+			return aa
+		return a.attrs.pace > b.attrs.pace)
+	var spots := {}
+	if free.size() > men.size() + 1:
+		spots[free.pop_front().id] = at.call(CORNER_OUTLET)
+	if free.size() > men.size():
+		spots[free.pop_front().id] = at.call(CORNER_CLEAR)
+	free.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool: return _aerial_rank(a) > _aerial_rank(b))
+	for i in free.size():
+		var p := free[i]
+		if i < men.size():
+			var man: Vector3 = ctx.restart_spots[men[i].id]
+			var to_goal := SimConsts.horizontal(goal - man)
+			var d := to_goal.length()
+			spots[p.id] = man + (to_goal / d * minf(CORNER_MARK_GAP, d - 0.5) if d > 1.0 else Vector3.ZERO)
+		else:
+			var k := (i - men.size()) % FK_LINE_Z.size()
+			spots[p.id] = at.call(Vector3(-FK_LINE, 0.0, FK_LINE_Z[k]))
+	for id in spots:
+		var where: Vector3 = spots[id]
+		# The law: ten yards from the ball.
+		var away := SimConsts.horizontal(where - spot)
+		if away.length() < WALL_DISTANCE:
+			where = spot + (away.normalized() if away.length() > 0.1 else SimConsts.horizontal(goal - spot).normalized()) * WALL_DISTANCE
+		ctx.restart_spots[id] = ctx.pitch.clamp_to_pitch(where, 0.5)
 
 
 static func penalty(ctx: SimContext, team: int) -> void:

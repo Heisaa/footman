@@ -53,6 +53,7 @@ so the pressing plan is the one to set beside the real numbers.
 | the kick (SB) | 31% short; 41% end in own third, 41% middle | |
 | **Free kick 40-60 m from goal** (SB) | 44% short, 75% along the ground, 84% completed, 16% into the box | |
 | **Free kick 25-40 m** (SB) | 80% into the box, 13% shot direct | |
+| in the box, kicking / other (DFL) | 5.1 / 7.8 | 3.3 / 6.5 wide (`fk-wide`), 3.7 / 8.1 central (`fk-shot`; `fk_box_defence`) |
 | **Throw-in** | median 14-16 m (SB), 83-91% completed; 5-6 teammates 8-30 m away, 2-3 free | |
 
 Where the men stand at a short goal kick (DFL means, metres from the goal line
