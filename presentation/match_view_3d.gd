@@ -387,6 +387,21 @@ var _mark_speed_step := 1
 ## `--play-through`: the mark is not a pause; play carries on past it.
 var _play_through := false
 
+## The goal again, from behind the goal it went in (`MatchGoalReplay`). Only in
+## a match watched from kick-off: off in a scenario, the studies, the audit, a
+## sheet, a marked moment and with `--no-replays`. Any key or click while it
+## plays goes back to the live match.
+var _replay := MatchGoalReplay.new()
+var _replays := true
+## The live pair the replay put aside, and the board's prompt it covered.
+var _replay_prev := SimSnapshot.new()
+var _replay_curr := SimSnapshot.new()
+var _replay_prompt := ""
+## The replay camera: metres behind the goal line and up, and its lens.
+const REPLAY_BEHIND := 14.0
+const REPLAY_HEIGHT := 15.0
+const REPLAY_FOV := 34.0
+
 ## Slow motion is worth more than any panel here: most of what looks wrong is two
 ## seconds long at 1x. Stepped through with `[` and `]`.
 const SPEED_LADDER := [0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
@@ -571,6 +586,8 @@ func _ready() -> void:
 			_frame_width = 34.0
 	if _debug:
 		_build_debug()
+	_replays = not args.has("--no-replays") and _scenario == null and not _study \
+		and _audit == null and _sheet_frames <= 0 and _mark_tick < 0
 	if _mark_tick >= 0:
 		_seek_target = maxi(_mark_tick - MARK_PRELUDE, 0)
 	# A sheet starts its first frame where it says, with no run-up to pause at.
@@ -786,6 +803,7 @@ func _start_match(seed_value: int) -> void:
 	_frames.clear()
 	_scrubbing = false
 	_scrub = 0
+	_replay.reset()
 	_log.reset()
 	_curr_frame = null
 	_tap = null
@@ -1844,6 +1862,9 @@ func _process(delta: float) -> void:
 	if _sheet_frames > 0:
 		_run_sheet()
 		return
+	if _replay.playing:
+		_play_replay(delta)
+		return
 	_sync_feed()
 	_perf.frame(delta, _feed.buffered(), _feed.running())
 	var stepped := 0
@@ -1855,7 +1876,13 @@ func _process(delta: float) -> void:
 				break
 			_accumulator -= SimConsts.DT
 			budget += 1
+			# The replay cuts in on its tick, not a frame's worth of ticks on.
+			if _replays and _replay.due(_curr.tick):
+				break
 		stepped = budget
+	if _replays and not _paused and not _scrubbing and _replay.due(_curr.tick):
+		_start_replay()
+		return
 	# Stop on the marked tick rather than sail past it. The five seconds before it
 	# have just been played; from here it is `.` and `,`.
 	if _mark_tick >= 0 and _curr.tick >= _mark_tick:
@@ -1949,6 +1976,44 @@ func _landed(frame: MatchDebugFrame) -> void:
 		_curr_frame = frame
 		_log.add(frame)
 	_record_history()
+	# A seek runs through goals nobody watched; the recording starts after it.
+	if _replays and _seek_target < 0:
+		_replay.record(_curr)
+
+
+## The goal again. The live pair is put aside and the match takes no ticks
+## until the replay ends, so it carries on from the tick it stopped on.
+func _start_replay() -> void:
+	_replay_prev.copy_from(_prev)
+	_replay_curr.copy_from(_curr)
+	print("replay: the goal at t%d, live again at t%d" % [_replay.goal_tick, _curr.tick])
+	_replay.start()
+	_replay.show(_prev, _curr)
+	_camera.position = Vector3(_replay.goal_end * (_pitch.half_length + REPLAY_BEHIND), REPLAY_HEIGHT, 0.0)
+	_camera_aim = _aim_for(_curr.ball_pos)
+	if _scoreboard != null:
+		_replay_prompt = _scoreboard.prompt
+		_scoreboard.prompt = "REPLAY   ANY KEY  LIVE"
+
+
+func _play_replay(delta: float) -> void:
+	if not _replay.advance(delta):
+		_end_replay()
+		return
+	var alpha := _replay.show(_prev, _curr)
+	_draw_frame(alpha, delta * MatchGoalReplay.SPEED)
+	_maybe_shoot()
+
+
+## Back to the live match, from where it was held.
+func _end_replay() -> void:
+	_replay.stop()
+	_prev.copy_from(_replay_prev)
+	_curr.copy_from(_replay_curr)
+	_drawn_tick = _curr.tick
+	_place_camera()
+	if _scoreboard != null:
+		_scoreboard.prompt = _replay_prompt
 
 
 ## The situation ending is what ends a scenario's watch, and the clock is only
@@ -2681,7 +2746,8 @@ func _draw_frame(alpha: float, sim_dt: float) -> void:
 	_bob_crowd()
 	_work_camera(ball_pos, _camera_dt())
 	_drawn_tick = _curr.tick
-	if _scoreboard != null:
+	# The board stays on the live score through a replay.
+	if _scoreboard != null and not _replay.playing:
 		_scoreboard.show_snapshot(_curr)
 
 
@@ -6373,6 +6439,12 @@ func _bob_crowd() -> void:
 
 ## One frame of camerawork: pan toward the ball.
 func _work_camera(ball_pos: Vector3, sim_dt: float) -> void:
+	# The replay's camera stands behind the goal and follows the ball in.
+	if _replay.playing:
+		_pan_to(ball_pos, sim_dt)
+		_camera.look_at(_camera_aim, Vector3.UP)
+		_camera.fov = REPLAY_FOV
+		return
 	if not _study:
 		_pan_to(ball_pos, sim_dt)
 	_apply_camera()
@@ -6467,6 +6539,13 @@ func _apply_camera() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# The note being typed has the keys.
 	if _note_edit != null and _note_edit.visible:
+		return
+	# Any key or click during a replay is the way back to the live match, and
+	# does nothing else.
+	if _replay.playing and event.is_pressed() and not event.is_echo() \
+			and (event is InputEventKey or event is InputEventMouseButton):
+		_end_replay()
+		get_viewport().set_input_as_handled()
 		return
 	if _debug and event is InputEventMouseButton:
 		var click := event as InputEventMouseButton

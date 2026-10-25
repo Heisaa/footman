@@ -158,6 +158,10 @@ usage: ./run.sh <command> [args]
                             re-simulates to it and carries on from there.
                             At full time the board asks for N: the view keeps
                             running and the overlay carries over.
+                            A goal is replayed from behind the goal, at half
+                            speed, two seconds after it; any key or click goes
+                            back to live, and the match carries on from where
+                            it was held. --no-replays turns them off.
                             N also walks the squad quality: match one is 0.60 v
                             0.60, two is 1.00 v 1.00, three is 1.00 v 0.60, then
                             it wraps. R keeps this match's pair. --home Q /
