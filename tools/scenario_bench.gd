@@ -74,6 +74,15 @@ static func run(flags: Dictionary) -> int:
 	var trials := int(flags.get("trials", CHECK_TRIALS if checks_only else TRIALS))
 	var quality := float(flags.get("quality", 0.6))
 	var list: Array[SimScenario] = []
+	# Two saved runs set against each other, nothing run: `--now FILE
+	# --against FILE`, for runs made side by side (`tools/switch_checks.sh`).
+	if flags.has("now") and flags.has("against"):
+		var file := FileAccess.open(String(flags["now"]), FileAccess.READ)
+		var now: Variant = JSON.parse_string(file.get_as_text()) if file != null else null
+		if typeof(now) != TYPE_DICTIONARY:
+			printerr("%s is not a saved scenario run" % flags["now"])
+			return 1
+		return _against(now, String(flags["against"]))
 	if flags.has("harvest"):
 		return _harvested(Harvest.load_scenarios(String(flags["harvest"])),
 			int(flags.get("trials", CHECK_TRIALS)), quality)

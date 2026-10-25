@@ -60,11 +60,14 @@ usage: ./run.sh <command> [args]
       [--acts]              situations are watchable with `view3d --scenario
       [--trace N]           NAME`. ~7 s each at the default 40 trials.
       [--checks]            --checks prints only the mechanism checks, at 8
-                            trials (~50 s), and exits 1 if a held one failed.
+                            trials (~4 min: 45 rows, 57 simulated minutes), and
+                            exits 1 if a held one failed.
                             --save FILE writes every check's share and every
                             row's outcomes; --against FILE prints only what moved
                             by two standard errors or more, and exits 1 if a
-                            held check dropped that far.
+                            held check dropped that far. --now FILE --against
+                            FILE sets two saved runs against each other and
+                            runs nothing (tools/switch_checks.sh).
                             --acts adds what the attacking side actually played,
                             per trial, by touch kind: the only way to tell an act
                             that is never generated from one that is chosen and
