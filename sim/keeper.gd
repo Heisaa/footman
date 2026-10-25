@@ -177,6 +177,10 @@ static func _hold_and_distribute(ctx: SimContext, k: SimPlayer) -> void:
 			"throw": _short_option(ctx, k) != null \
 				and ctx.rng.unit_float() > clampf(0.2 + tactics.directness * 0.65, 0.0, 0.95),
 		}
+		if priced_hands and _short_option(ctx, k) != null:
+			var act := SimSetPiece._priced_kick(ctx, k, SimSetPiece.GOAL_KICK_ACTS)
+			if not act.is_empty():
+				state["throw"] = SimConsts.horizontal_length(Vector3(act["point"]) - k.pos) <= THROW_REACH
 		ctx.keeper_state[k.id] = state
 
 	var to_release: int = int(state["release"]) - ctx.tick_index
@@ -2196,6 +2200,18 @@ static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
 		SimDebug.capture_choice(ctx, k, "kick long, %.0f m" % k.dist_to(target),
 			PackedStringArray(["throw short -> #%d" % short_option.shirt] if short_option != null else []))
 	SimTouch.lofted_pass(ctx, k, target, 2.2, mate.id if mate != null else -1, SimTelemetry.Touch.LOFTED_PASS)
+
+
+## Experiment switch: the keeper with the ball in his hands throws or punts by
+## the priced open-play list (`SimSetPiece._priced_kick`): a throw where the
+## best ball is to a man inside `THROW_REACH`, a punt otherwise. It was the
+## same weighted coin as `priced_feet` replaced. The man thrown to is still
+## the most open short one at the release. Rare: over six seeds of 60
+## minutes, 6 releases off (6 punts, 17% ours five seconds on) and 5 on (2
+## throws, both reaching their man; 3 punts). Scenario checks: nothing moved.
+## On since 2026-10-25; false is the engine before it.
+static var priced_hands := true
+const THROW_REACH := 30.0
 
 
 ## Experiment switch: the keeper with the ball at his feet chooses from the
