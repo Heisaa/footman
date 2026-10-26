@@ -1075,10 +1075,24 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 		var whole := SimConsts.horizontal(to - ctx.ball.pos)
 		air_to = ctx.ball.pos + whole * (1.0 - SimTouch.LOFT_RUNON_SHARE)
 		air_flight = SimStrikeModel.lofted_flight(whole.length() * (1.0 - SimTouch.LOFT_RUNON_SHARE))
-	if lofted_body:
-		rising = _rising_survival(ctx, player, air_to, air_flight, windup)
-	if lofted_drop:
-		rising *= _drop_survival(ctx, player, air_to, air_flight, windup, receiver)
+	if rising_scatter and (lofted_body or lofted_drop):
+		# Over the strike's own scatter of the ball's climb, as `landed` is
+		# over where it comes down: the weight and the elevation error, as a
+		# share of the vertical speed the solved flight has.
+		var air_d := SimConsts.horizontal_length(air_to - ctx.ball.pos)
+		var pitch := SimStrikeModel.aim_sigma(ctx, player, skill, distance,
+			SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * SimStrikeModel.ELEVATION_SHARE
+		var spread := sqrt(pow(SimStrikeModel.weight_sigma(player, skill) * SimTouch.LOFT_WEIGHT_SCALE, 2.0)
+			+ pow(pitch * 2.0 * air_d / (9.81 * air_flight * air_flight), 2.0))
+		rising = 0.0
+		for node in SCATTER_NODES:
+			var f := air_flight * maxf(1.0 + node.x * spread, RISING_SCATTER_FLOOR)
+			rising += node.y * _flight_survival(ctx, player, air_to, f, windup, receiver)
+	else:
+		if lofted_body:
+			rising = _rising_survival(ctx, player, air_to, air_flight, windup)
+		if lofted_drop:
+			rising *= _drop_survival(ctx, player, air_to, air_flight, windup, receiver)
 	SimDecision.note_parts(arrival, 1.0, rising, contested, delivered)
 	return clampf(arrival * contested * delivered * rising, 0.0, 0.97)
 
@@ -1105,6 +1119,34 @@ static var lofted_drop := true
 const DROP_REACH := 2.6
 const DROP_TAU := 0.12
 const DROP_STATIONS := 8
+
+
+## Experiment switch: a lofted ball's flight past the bodies under it
+## (`lofted_body`, `lofted_drop`) is averaged over the strike's own scatter
+## of its climb -- `SimStrikeModel.perturb`'s weight and elevation error --
+## rather than asked of the solved flight alone. A thirty-metre ball touches
+## down at about twenty-two after 1.56 s, which peaks at about 3.0 m, so a
+## strike one sigma low never clears a jumping head. Off, the receive drill's
+## lofted balls from 30 m read 0.97-1.00 through their flight and were taken
+## in it 30% of the time, peaking 1.1-2.5 m where the ones kept peaked
+## 2.6-7 m. On since 2026-10-26; false is the engine before it.
+static var rising_scatter := true
+## Three-point Gauss-Hermite: (node in sigmas, weight).
+const SCATTER_NODES: Array[Vector2] = [Vector2(-SQRT3, 1.0 / 6.0), Vector2(0.0, 2.0 / 3.0), Vector2(SQRT3, 1.0 / 6.0)]
+## The shortest flight, as a share of the solved one, the scatter is asked at.
+const RISING_SCATTER_FLOOR := 0.4
+
+
+## The bodies under a lofted ball on its way up and down, as `lofted_body`
+## and `lofted_drop` ask them.
+static func _flight_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,
+		receiver: SimPlayer) -> float:
+	var out := 1.0
+	if lofted_body:
+		out = _rising_survival(ctx, player, to, flight, windup)
+	if lofted_drop:
+		out *= _drop_survival(ctx, player, to, flight, windup, receiver)
+	return out
 
 
 static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,
@@ -1172,7 +1214,7 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 		# And the man on the boot during the wind-up, as a ball on the floor
 		# is charged (`foot_cut`): a lofted ball's backlift is the longest.
 		var taken := maxf(body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx),
-			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
+			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir, foot_takes(ctx, player, o)))
 		if press_windup and windup > 0.0:
 			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o)))
 		survival *= 1.0 - taken
@@ -1302,7 +1344,8 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var at := o.pos if not lane_drift else o.pos + SimConsts.horizontal(o.vel) * windup
 		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed,
 			SimReceiving.defence_head(ctx, player, o, windup))
-		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir))
+		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
+			foot_takes(ctx, player, o)))
 		if lane_body:
 			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
 		if press_windup and windup > 0.0:
@@ -1341,7 +1384,7 @@ static func press_cut(o: SimPlayer, ball: Vector3, windup: float, takes := PRESS
 ## ground passes to a man, priced 0.66 (`tools/_chargedown_probe.gd`). He is
 ## read where the wind-up will have brought him, at the pace he is going --
 ## the pressers in those balls closed 0.5 to 1.7 m while it was swung.
-static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3) -> float:
+static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3, takes := FOOT_CUT) -> float:
 	if o.recovery_ticks > 0:
 		return 0.0
 	var rel := SimConsts.horizontal(at - from)
@@ -1352,7 +1395,7 @@ static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3) -> 
 	var face := SimConsts.horizontal(o.heading_dir())
 	if face.length_squared() > 1e-6 and not _bearing_in_arc(face, at, closest):
 		return 0.0
-	return FOOT_CUT
+	return takes
 
 
 ## One opponent's chance of cutting the ball out, standing at `at` -- which is
@@ -1495,6 +1538,23 @@ const PRESS_WIDTH := 0.1
 ## passes played under a press went 54 -> 95 a 300-trial run, said 0.65 and
 ## arrived 0.77, possession unchanged. On since 2026-10-25.
 static var press_contest := true
+
+
+## Experiment switch: a man with a leg on the ball as it leaves the boot
+## (`foot_cut`) takes it at the share the act draws (`SimDuel.ball_share`),
+## as `press_contest` has the presser in the wind-up: the contact rule gives
+## him a contest for the ball, not the ball. Off, `FOOT_CUT`. In the receive
+## drill (`tools/_receive_drill.gd`, passes played at random from the list of
+## a man pressed within 2.5 m) the balls it priced at 0.01 reached the man
+## they were for first 41% of the time; it charged one in five passes struck
+## straight away from the presser, and the carry, honest at 0.85 a touch, was
+## chosen over a pass priced a median 0.41. False is the engine before it.
+static var foot_contest := false
+
+
+## What a leg on the ball off the boot is worth (`foot_cut`). `foot_contest`.
+static func foot_takes(ctx: SimContext, passer: SimPlayer, o: SimPlayer) -> float:
+	return SimDuel.ball_share(ctx, passer, o) if foot_contest else FOOT_CUT
 
 
 ## What a presser reaching the ball in `passer`'s wind-up is worth (`press_cut`).

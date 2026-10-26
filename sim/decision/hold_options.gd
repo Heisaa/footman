@@ -74,6 +74,18 @@ const RECEIVE_FREE_BIAS := 2.2
 ## 20%, `cross-byline` 31% -> 39%, chances let go fewer; ten matches 1.80 ->
 ## 1.85 goals a side. On since 2026-10-23; false is everywhere.
 static var take_down_box := true
+## Experiment switch: the hold is priced as the touch it is -- his side's at
+## his next decision -- not as the ball still his side's three seconds on,
+## which holds the next act's risk that `SimDecision.hold_score` already
+## charges through the continuation, and the press after the touch that
+## `SimDecision.onward_loss` charges. Only a challenge arriving now is taken
+## off. Off, in the keep-ball and receive drills taking it down was priced
+## 0.80 with a man 2-4 m off and kept all 25 times, 0.62 with a poor first
+## touch and kept 0.92-1.00. On since 2026-10-26; false is the engine before
+## it.
+static var touch_only := true
+const TOUCH_KEPT_POOR := 0.95
+const TOUCH_KEPT_GOOD := 0.99
 
 
 static func _take_down_bias(ctx: SimContext, player: SimPlayer) -> float:
@@ -135,7 +147,11 @@ static func add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, reg
 	# option priced here and the contest that tests it agree.
 	var success: float = lerpf(0.72, 0.97, player.attrs.first_touch)
 	var shield_cost: float = lerpf(0.30, SimCarryModel.SHIELD_CHALLENGE_COST, SimCarryModel.shield_skill(player))
-	success -= ctx.pressure_on(player) * 0.16 + ctx.challenge_on(player) * shield_cost
+	if touch_only:
+		success = lerpf(TOUCH_KEPT_POOR, TOUCH_KEPT_GOOD, player.attrs.first_touch) \
+			- ctx.challenge_on(player) * shield_cost
+	else:
+		success -= ctx.pressure_on(player) * 0.16 + ctx.challenge_on(player) * shield_cost
 	# And a settling touch is a *check*, which a man at a sprint cannot make in
 	# one touch.
 	#

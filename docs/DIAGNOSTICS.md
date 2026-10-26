@@ -66,6 +66,17 @@ The method, in order:
      over drawn geometry; `--replays K` measures the noise no price can see
      (the floor to aim at); `--rows` dumps each ball with the situation as
      the passer chose it, for residuals by feature.
+   - `tools/_receive_drill.gd` -- both sides in shape, a ball into a
+     midfielder with the nearest of theirs `--press` metres off (`--closing`
+     m/s): what he does with a ball still arriving, by the press on him
+     (played first time, taken down, the softmax's share for taking it
+     down), seconds kept and passes a trial, every pass's price against
+     whose man next decides on the ball, and the take-down's, and every
+     act at his feet the same way with the best pass beside it. `--rows`
+     dumps each (`LIST` adds every pass on a pressed man's list with its
+     lane parts, `foot_cut` and `press_cut`), `--trace N` prints the scored
+     list at each decision. With `--exp SimDecision.debug_explore_pass=0.35`
+     it plays passes the side would not choose, for their price.
 3. **Read single trials before changing anything.** `--trace N` prints the
    touches, every decision with its candidates, and the receiver's gates;
    `--draw N` writes the trial as a contact sheet (`tools/board.gd`);

@@ -29,6 +29,26 @@ matters.
   the shot priced off this engine's strike and keeper, and the one-two are
   on, each a switch (`--exp Class.var=value` turns one back); Management 3
   lists them. Next is penetration, which became the honest-prices mission.
+- **The quick, risky ball** (from 2026-10-26, the receive drill
+  `tools/_receive_drill.gd`). Four price fixes are on, judged by eye: the
+  ball after taking one down priced as struck off a stopped ball
+  (`SimPassOptions.set_after_touch`), the take-down priced as the touch
+  (`SimHoldOptions.touch_only`), a lofted ball's flight over its strike's
+  scatter (`SimPassModel.rising_scatter`) and its second ball raced only
+  where it comes down (`SimPassOptions.second_ball_at_drop`). In six
+  matches: ground passes struck first time 52% -> 37%, lofted balls
+  204 -> 98, a spell 4.2 -> 4.65 s at the same 1.6 passes; `branch` lost in
+  6 s 0.69 -> 0.60, scenario checks unmoved. Open: more spells end in a
+  carry lost under pressure (pressed dribbles up about 60%, spells ended by
+  a lost duel 14% -> 18%), and a lofted ball past 30 m is still priced about
+  ten points over what it keeps. In the receive drill the carry under a man
+  within 2 m is honest (priced 0.83, kept 0.84 a touch; `carry_onward` moves
+  nothing), and so mostly are the passes beside it: played at random they
+  keep about 0.45, and the carry beats them. The pressed man's nearest
+  teammate is a median 5 m off but in the same crowd. The leg at the ball
+  off the boot priced as a contest (`SimPassModel.foot_contest`, off) fixes
+  the one wrong part (priced 0.01, the ball reached its man first 41%) and
+  changes no pick.
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the flat possession value,
@@ -154,18 +174,11 @@ three, most of them the strike solver taking the boot to the ball.
 ## Waiting on the owner's eye
 
 - Phase 6's exit.
-- The throw-in priced like any pass (`SimSetPiece.priced_throws`, on):
-  `runs/clips/throw-before-400N.mp4` against `throw-priced-400N.mp4`, or
-  `view3d --scenario throw-in`. Top-down it reads more like a throw-in (five
-  of eight down the line, three back infield, where all eight went to one
-  man); not yet watched.
-- A squad's left-footed full-back on the left (`WorldGen.flanks_by_foot`,
-  on): `./run.sh parade` and a `--world` match.
 - Two choices the real-data readings left for the format's balance, not to
   be closed by aiming at real numbers (`docs/REFERENCE_SHAPES.md`): the
   engine plays a pass along a clean lane priced about 0.83 that
-  professionals do not, and the first-time ball half the time against a
-  fifth, both prices honest.
+  professionals do not, and the first-time ball about a third of the time
+  against a fifth.
 - Closing the defensive pass (`docs/BACKLOG.md`): nothing left on it but
   corners, which wait on the attack. `view3d --scenario volley --seed 4004`
   (the centre-back closing a dropping ball) and `--scenario corner-left
