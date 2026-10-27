@@ -4,7 +4,10 @@
 #
 #   tools/reel.sh OUT.mp4 "EXP" "BOOKMARK|caption" ["BOOKMARK|caption" ...]
 #
-# EXP is the --exp switch list ("" for none). BOOKMARK is a seedN-tT name
+# EXP is the --exp switch list ("" for none); "BOOKMARK|caption|EXP2" plays
+# that section from the build's own match with EXP2 turned on a second
+# before the mark (the view's `--exp-late`), so a reel can set one moment
+# before and after a switch. BOOKMARK is a seedN-tT name
 # under bookmarks/reel/ (`tools/_moments.gd --bookmarks` writes them). Each
 # section is the five seconds before the tick and AFTER seconds past it, at
 # real speed, without the debug panels, at a quality that keeps a reel of ten
@@ -32,9 +35,15 @@ section() {
 	local n="$1" item="$2"
 	local mark="${item%%|*}"
 	local caption="${item#*|}"
+	local flag=(${exp:+--exp "$exp"})
+	if [[ "$caption" == *"|"* ]]; then
+		local late="${caption#*|}"
+		caption="${caption%%|*}"
+		flag=(${late:+--exp-late "$late"})
+	fi
 	local raw="$work/raw$n.mp4"
 	./run.sh clip --seconds "$record" --out "$raw" --from-bookmark "res://bookmarks/reel/$mark" \
-		--clean --play-through --mark-speed 1 --seek-ms 2000 ${exp:+--exp "$exp"} > "$work/log$n.txt" 2>&1 \
+		--clean --play-through --mark-speed 1 --seek-ms 2000 "${flag[@]}" > "$work/log$n.txt" 2>&1 \
 		|| { echo "clip $mark failed:"; tail -5 "$work/log$n.txt"; return; }
 	# From the frame the run-up starts on (the view prints it): the load and
 	# the seek are before it.

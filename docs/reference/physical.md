@@ -65,3 +65,26 @@ His nearest opponent, in metres.
 Close to football. The engine's man on the ball is seldom left alone (over
 10 m) and seldom tight (under 2 m): his nearest man is usually a few metres
 off.
+
+## The man receiving
+
+Opponents on a man as he receives, read from positions alone five times a
+second: a reception is the man nearest the ball (within 1.5 m) changing to
+a teammate of the last man on it. Real is `python3
+tools/reference/dfl_press_after.py runs/realdata/dflcache` (4,511
+receptions); engine is `tools/_press_after_receive.gd`, four matches of
+`--world 4` (630).
+
+| At the reception | Real | Engine |
+|---|---|---|
+| Opponents within 3 m | 0.27 | 0.45 |
+| Within 5 m | 0.60 | 0.97 |
+| Within 5 m: none / 1 / 2 / 3+ | 57% / 30% / 10% / 3% | 36% / 44% / 11% / 9% |
+| Within 10 m closing on him at 2 m/s or more | 0.79 | 1.45 |
+| Still the man on it a second later | 46% | 17% |
+
+**Reads wrong:** the receiver has half again as many men on him as he takes
+it, and nearly twice as many running at him. Of outfielders over 5.5 m/s
+(`_physical_probe.gd --fast`), the largest share are the defending side
+running to their marking points, about 11 m short of them.
+

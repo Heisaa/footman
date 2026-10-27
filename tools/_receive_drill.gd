@@ -246,7 +246,7 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 							SimPassModel.foot_takes(ctx, p, opp))
 						pc = SimPassModel.press_cut(opp, b.pos, wu, SimPassModel.press_takes(ctx, p, opp))
 					print("LIST " + JSON.stringify({"fc": snappedf(fc, 0.001), "pc": snappedf(pc, 0.001),
-						"wu": snappedf(wu, 0.01), "tick": ctx.tick_index, "x": int(SimDecision.debug_explored),"kind": SimDecision.Action.keys()[int(cc["action"])], "ang": snappedf(ang, 1.0),
+						"wu": snappedf(wu, 0.01), "tick": ctx.tick_index, "to": int(cc.get("target", -1)), "body": snappedf(rad_to_deg(SimConsts.horizontal(b.pos - p.pos).angle_to(line)), 1.0) if SimConsts.horizontal(b.pos - p.pos).length() > 0.05 else -1.0, "bdist": snappedf(SimConsts.horizontal_length(b.pos - p.pos), 0.01), "ft": int(bool(cc.get("first_time", false))), "x": int(SimDecision.debug_explored),"kind": SimDecision.Action.keys()[int(cc["action"])], "ang": snappedf(ang, 1.0),
 						"len": snappedf(line.length(), 0.1), "p": snappedf(float(cc["success"]), 0.001), "parts": pp,
 						"press": snappedf(press, 0.1), "trial": t, "chosen": int(ci == SimDecision._last_pick),
 						"opp_v": snappedf(SimConsts.horizontal(opp.vel).length(), 0.1)}))
@@ -261,6 +261,26 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 				mate = minf(mate, dq)
 				if dq < 10.0:
 					n10 += 1
+			# Each teammate within 25 m of a pressed man: his offer, how far,
+			# the lane to him, his marker, and the price of the best pass to him.
+			if _rows and press < 2.0:
+				for q in ctx.players:
+					if q.team != team or q == p or q.is_keeper or not q.on_pitch or q.dist_to(b.pos) > 25.0:
+						continue
+					var qbest := -1.0
+					for cc in SimDecision.candidates:
+						if SimDecision.is_pass(int(cc["action"])) and int(cc.get("target", -1)) == q.id:
+							qbest = maxf(qbest, float(cc["success"]))
+					var mk := ctx.nearest_to(q.pos, SimConsts.other_team(team))
+					var rel := SimConsts.horizontal(q.pos - b.pos)
+					var to_o := SimConsts.horizontal(opp.pos - b.pos) if opp != null else Vector3.ZERO
+					print("SUP " + JSON.stringify({"trial": t, "tick": ctx.tick_index, "id": q.id,
+						"role": SimRole.name_of(q.role), "kind": SimOffBall.KIND_NAMES[SimOffBall.intent_of(ctx, q)],
+						"d": snappedf(rel.length(), 0.1), "fwd": snappedf(rel.x * ctx.pitch.attack_dir(team), 0.1),
+						"ang": snappedf(rad_to_deg(rel.normalized().angle_to(to_o.normalized())), 1.0) if to_o.length() > 0.1 else -1.0,
+						"lane": snappedf(SimOffBall.lane_open(ctx, b.pos, q.pos, team), 0.01),
+						"mk": snappedf(mk.dist_to(q.pos), 0.1) if mk != null else 99.0,
+						"p": snappedf(qbest, 0.01), "press": snappedf(press, 0.1)}))
 			binfo["mate"] = snappedf(mate, 0.1)
 			binfo["n10"] = n10
 			act = [SimDecision.Action.keys()[a], float(c["success"]), -1.0, press, ctx.tick_index, bp, bp_share,

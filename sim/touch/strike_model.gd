@@ -386,6 +386,13 @@ const FOOT_STRIKE := 0.62
 ## backlift missing, and no backlift is `STRIKE_BEHIND`: the same number for
 ## the same fact.
 static func strike_scale(player: SimPlayer, dir: Vector3) -> float:
+	var scale := _body_scale(player, dir)
+	if swing_reach:
+		scale *= lerpf(PUSH_SHARE, 1.0, swing_share(player, dir))
+	return scale
+
+
+static func _body_scale(player: SimPlayer, dir: Vector3) -> float:
 	var off := off_axis(player, dir)
 	var momentum: float = lerpf(STRIKE_STATIC_SHARE, 1.0, drive_of(player))
 	var cost: float = clampf(off * off * lerpf(1.0, 0.75, deftness_of(player)) * momentum, 0.0, 1.0)
@@ -393,10 +400,46 @@ static func strike_scale(player: SimPlayer, dir: Vector3) -> float:
 		* lerpf(1.0, STRIKE_BEHIND, player.rushed)
 
 
+## Experiment switch: the leg swings along the hips, so a ball played across
+## them is pushed with the side of the foot, not struck. Within `SWING_ARC`
+## of the hips the swing goes through it; by `PUSH_ARC` only the push is
+## left -- `PUSH_REACH` metres on the grass or in the air, `PUSH_SHARE` of a
+## shot's pace -- and behind him the back-heel of the curve above is less
+## again. A wound-up strike has its hips turned onto the line first
+## (`windup_turn`), so this bites on the ball met first time and the strike a
+## challenge rushed. Off, a ball square across him kept about 85% of its
+## range: on seed 1, 26 of the 28 balls that left more than 70 degrees off
+## his hips were met first time, a 34 m lofted pass at 125 degrees and 24 m
+## ground passes at 99-123 among them. On an arriving ball, a long ball
+## past the first-time reach is credited to taking it down
+## (`SimPassOptions._after_touch_only`). On since 2026-10-27; false is the
+## curve alone.
+static var swing_reach := true
+const SWING_ARC := deg_to_rad(60.0)
+const PUSH_ARC := deg_to_rad(95.0)
+const PUSH_REACH := 14.0
+const PUSH_SHARE := 0.45
+
+
+## The share of the leg's swing a ball along `dir` gets: 1 within
+## `SWING_ARC` of the hips, 0 past `PUSH_ARC`. `swing_reach`.
+static func swing_share(player: SimPlayer, dir: Vector3) -> float:
+	var d := SimConsts.horizontal(dir)
+	if d.length_squared() < 1e-6:
+		return 1.0
+	return 1.0 - smoothstep(SWING_ARC, PUSH_ARC, player.heading_dir().angle_to(d))
+
+
 ## The longest ball this player can strike along `dir`, given that he could hit
-## it `full_range` metres out in front of himself.
-static func strike_range(player: SimPlayer, dir: Vector3, full_range: float) -> float:
-	return full_range * strike_scale(player, dir)
+## it `full_range` metres out in front of himself. With `swing_reach`, read on
+## the hips a wind-up of `seconds` turns him to (`faced_line`), and no further
+## across them than the push.
+static func strike_range(player: SimPlayer, dir: Vector3, full_range: float, seconds := 0.0) -> float:
+	if not swing_reach:
+		return full_range * strike_scale(player, dir)
+	var line := faced_line(player, dir, seconds)
+	return minf(full_range * _body_scale(player, line),
+		lerpf(minf(PUSH_REACH, full_range), full_range, swing_share(player, line)))
 
 
 ## Pulls an aim point back to a distance the striker can actually reach. What

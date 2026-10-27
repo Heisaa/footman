@@ -1548,8 +1548,9 @@ static var press_contest := true
 ## a man pressed within 2.5 m) the balls it priced at 0.01 reached the man
 ## they were for first 41% of the time; it charged one in five passes struck
 ## straight away from the presser, and the carry, honest at 0.85 a touch, was
-## chosen over a pass priced a median 0.41. False is the engine before it.
-static var foot_contest := false
+## chosen over a pass priced a median 0.41. On since 2026-10-27; false is
+## the engine before it.
+static var foot_contest := true
 
 
 ## What a leg on the ball off the boot is worth (`foot_cut`). `foot_contest`.

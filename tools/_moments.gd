@@ -25,6 +25,12 @@ extends SceneTree
 ##       wall gave it back to the runner and how, and who had it next
 ##       [--waits]: the strikes instead whose wind-up was stretched for him to
 ##       come round the ball (`SimExecution.plant_wait`), by how much
+##       [--lay-offs]: the short ground balls instead struck across the
+##       body (`SimExecution.lay_off_arc`), how far round, the nearest of
+##       theirs, and who touched the ball next
+##       [--across]: the footed balls instead sent more than `ACROSS_DEG`
+##       off his facing the tick before (`SimStrikeModel.swing_reach`): the
+##       kind, how far off, the pace, and whether met first time
 ##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
 ##       whose run, at `CUT_FROM` or faster, is 60-120 degrees off where it
 ##       was `CUT_OVER` before, the tick listed where the cut began
@@ -41,6 +47,11 @@ const LONG_LOFTED := 30.0
 const PRESS_CLOSING := 3.0
 const CUT_FROM := 3.0
 const CUT_OVER := 0.6
+const ACROSS_DEG := 70.0
+const ACROSS_KINDS := [
+	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS, SimTelemetry.Touch.THROUGH_BALL,
+	SimTelemetry.Touch.CROSS, SimTelemetry.Touch.SHOT,
+]
 
 
 ## `--carry-next` with `--carries`: the carry's fate at the next touch by
@@ -66,6 +77,10 @@ func _initialize() -> void:
 	# `--carries`: the carry being played, [tick, line, team, carrier].
 	var carry_pending: Array = []
 	var waits := false
+	var lay_offs := false
+	var across := false
+	# `--across`: each man's facing the tick before.
+	var faced := {}
 	var one_twos := false
 	# `--one-twos`: the one-two open since the pattern fired.
 	var ot := {}
@@ -92,6 +107,8 @@ func _initialize() -> void:
 			"--carries": carries = true
 			"--carry-next": _carry_next = true
 			"--waits": waits = true
+			"--lay-offs": lay_offs = true
+			"--across": across = true
 			"--one-twos": one_twos = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
@@ -115,6 +132,9 @@ func _initialize() -> void:
 	while not m.finished:
 		var before := ev.size()
 		decider[0] = -1
+		if across:
+			for p in ctx.players:
+				faced[p.id] = p.facing
 		# Saving as it goes, so a reel of these moments seeks from near each one.
 		ToolCheckpoints.step(m, opts)
 		if one_twos and not ot.is_empty() and not ot.has("chose") and decider[0] == int(ot["wall"]) \
@@ -199,6 +219,15 @@ func _initialize() -> void:
 									press_pending = [ctx.tick_index, head + "%s, team %d, #%d, #%d %.1f m off closing %.1f m/s, wind-up %.2f s, said %.2f%s" % [
 										SimDecision.Action.keys()[act].to_lower(), wp.team, wp.id, o.id, tb.length(), closing,
 										secs, float(wp.strike_act["c"].get("success", -1.0)), charges], wp.team, wp.id, false]
+						if lay_offs and press_pending.is_empty():
+							var lc: Dictionary = wp.strike_act["c"]
+							var lline := SimConsts.horizontal(SimExecution.strike_target(lc) - ctx.ball.pos)
+							if lline.length() > 0.1 and SimExecution._lays_off(ctx, wp, lc, ctx.ball.pos, lline.normalized()):
+								var lo := ctx.nearest_to(ctx.ball.pos, SimConsts.other_team(wp.team))
+								var round_deg := rad_to_deg(SimConsts.horizontal(ctx.ball.pos - wp.pos).angle_to(lline))
+								press_pending = [ctx.tick_index, "lay-off, team %d, #%d %.0f m, %.0f degrees round, wind-up %.2f s, nearest of theirs %.1f m, said %.2f" % [
+									wp.team, wp.id, lline.length(), round_deg, float(wp.strike_act["seconds"]),
+									lo.dist_to(ctx.ball.pos) if lo != null else 99.0, float(lc.get("success", -1.0))], wp.team, wp.id, false]
 						var stretched := float(wp.strike_act["seconds"]) - SimExecution._windup_for(ctx, wp.strike_act["c"])
 						if waits and stretched > 0.15:
 							rows.append([ctx.tick_index, "wait, team %d, #%d winds up %.2f s, %.2f s of it to come round the ball" % [
@@ -206,6 +235,18 @@ func _initialize() -> void:
 				SimTelemetry.Ev.TOUCH:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
+					if across:
+						var v := SimConsts.horizontal(e["vel"] as Vector3)
+						var face := Vector3(cos(float(faced.get(by.id, by.facing))), 0.0, sin(float(faced.get(by.id, by.facing))))
+						if ACROSS_KINDS.has(kind) and not by.is_keeper and v.length() > 1.0 \
+								and rad_to_deg(face.angle_to(v)) > ACROSS_DEG:
+							var c: Dictionary = wound.get(by.id, {})
+							rows.append([ctx.tick_index, "across, team %d, #%d %s %.0f degrees off his hips, %.1f m/s (%.1f up)%s" % [
+								by.team, by.id, SimTelemetry.touch_name(kind), rad_to_deg(face.angle_to(v)),
+								(e["vel"] as Vector3).length(), (e["vel"] as Vector3).y,
+								", first time" if c.is_empty() else ""]])
+						wound.erase(by.id)
+						continue
 					if carries:
 						if not carry_pending.is_empty() and (_carry_next or by.id != int(carry_pending[3])):
 							rows.append([carry_pending[0], "%s: %s" % [carry_pending[1],
@@ -222,7 +263,7 @@ func _initialize() -> void:
 									carry_pending = [ctx.tick_index, "pressed carry, team %d, #%d, #%d %.1f m off closing %.1f m/s, said %.2f" % [
 										by.team, by.id, o.id, tb.length(), closing, float(c.get("success", -1.0))], by.team, by.id]
 						continue
-					if pressed and not press_pending.is_empty():
+					if (pressed or lay_offs) and not press_pending.is_empty():
 						var mine := by.team == int(press_pending[2])
 						if not bool(press_pending[4]):
 							if by.id == int(press_pending[3]) and SimTelemetry.is_pass_kind(kind):
@@ -235,7 +276,7 @@ func _initialize() -> void:
 						else:
 							rows.append([press_pending[0], "%s: %s" % [press_pending[1], "ours" if mine else "theirs, " + SimTelemetry.touch_name(kind)]])
 							press_pending = []
-					if pressed or waits or carries:
+					if pressed or waits or carries or lay_offs:
 						continue
 					if pending >= 0 and kind != SimTelemetry.Touch.THROUGH_BALL:
 						var th: Array = through[pending]
@@ -259,12 +300,12 @@ func _initialize() -> void:
 						rows.append([carry_pending[0], "%s: %s" % [carry_pending[1],
 							"ours, free kick won" if fouled == int(carry_pending[2]) else "theirs, free kick given away"]])
 						carry_pending = []
-					if pressed and not press_pending.is_empty():
+					if (pressed or lay_offs) and not press_pending.is_empty():
 						rows.append([press_pending[0], "%s: %s" % [press_pending[1],
 							"ours, free kick won" if fouled == int(press_pending[2]) else "theirs, free kick given away"]])
 						press_pending = []
 				SimTelemetry.Ev.SHOT:
-					if pressed or waits or carries:
+					if pressed or waits or carries or lay_offs or across:
 						continue
 					rows.append([ctx.tick_index, "shot, team %d, #%d from %.0f m, their keeper %.0f m off his line" % [
 						int(e["team"]), int(e["p"]), float(e["dist"]), float(e.get("k_off", -1.0))]])

@@ -30,25 +30,33 @@ matters.
   on, each a switch (`--exp Class.var=value` turns one back); Management 3
   lists them. Next is penetration, which became the honest-prices mission.
 - **The quick, risky ball** (from 2026-10-26, the receive drill
-  `tools/_receive_drill.gd`). Four price fixes are on, judged by eye: the
-  ball after taking one down priced as struck off a stopped ball
-  (`SimPassOptions.set_after_touch`), the take-down priced as the touch
-  (`SimHoldOptions.touch_only`), a lofted ball's flight over its strike's
-  scatter (`SimPassModel.rising_scatter`) and its second ball raced only
-  where it comes down (`SimPassOptions.second_ball_at_drop`). In six
-  matches: ground passes struck first time 52% -> 37%, lofted balls
-  204 -> 98, a spell 4.2 -> 4.65 s at the same 1.6 passes; `branch` lost in
-  6 s 0.69 -> 0.60, scenario checks unmoved. Open: more spells end in a
-  carry lost under pressure (pressed dribbles up about 60%, spells ended by
-  a lost duel 14% -> 18%), and a lofted ball past 30 m is still priced about
-  ten points over what it keeps. In the receive drill the carry under a man
-  within 2 m is honest (priced 0.83, kept 0.84 a touch; `carry_onward` moves
-  nothing), and so mostly are the passes beside it: played at random they
-  keep about 0.45, and the carry beats them. The pressed man's nearest
-  teammate is a median 5 m off but in the same crowd. The leg at the ball
-  off the boot priced as a contest (`SimPassModel.foot_contest`, off) fixes
-  the one wrong part (priced 0.01, the ball reached its man first 41%) and
-  changes no pick.
+  `tools/_receive_drill.gd`). On, judged by eye: the ball after taking one
+  down priced as struck off a stopped ball (`SimPassOptions.set_after_touch`),
+  the take-down priced as the touch (`SimHoldOptions.touch_only`), a lofted
+  ball's flight over its strike's scatter (`SimPassModel.rising_scatter`),
+  its second ball raced only where it comes down
+  (`SimPassOptions.second_ball_at_drop`), the leg at the ball off the boot
+  priced as a contest, not the ball (`SimPassModel.foot_contest`), a short
+  ground ball laid off across the body out to 150 degrees, swivelling where
+  he stands rather than walking round it (`SimExecution.lay_off_arc`), and
+  a ball across the hips given only the push: full range within 60 degrees
+  of them, 14 m by 95, 0.45 of a shot's pace (`SimStrikeModel.swing_reach`).
+  With the last, a long ball past the first-time reach is credited to taking
+  the arriving ball down (`SimPassOptions._after_touch_only`), with the
+  wind-up's turn and none for the touch, which goes where the receive sends
+  him (`tools/_after_touch_probe.gd`). What they moved: with the first four,
+  in six matches ground passes struck first time 52% -> 37%, lofted balls
+  204 -> 98, a spell 4.2 -> 4.65 s; with the lay-off, a pressed man's short
+  pass back across his body waits 0.16 s, not 0.73, and pressed carries in
+  the drill fell 245 -> 212; with the push, balls sent more than 70 degrees
+  off the hips in seeds 1-2 include one lofted ball where there were five.
+  Open: more spells end in a carry lost under pressure (pressed dribbles up
+  about 60%, spells ended by a lost duel 14% -> 18%); a lofted ball past
+  30 m is priced about ten points over what it keeps; every taken-down
+  ball's price turns his hips over the touch, which the act does not
+  (`set_after_touch`; on the long balls above, priced 0.95 against 0.83 at
+  his next decision); and men converge on a receiver about twice as much as
+  in real football (`docs/reference/physical.md`, *The man receiving*).
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the flat possession value,

@@ -342,6 +342,9 @@ var _bookmark_after := -1.0
 ## Watching a marked moment again. The tick that was marked, the tick the seek is
 ## running to, and the tick it stopped at once it got there.
 var _mark_tick := -1
+## `--exp-late`: switches turned on `EXP_LATE` before the mark.
+var _exp_late := ""
+const EXP_LATE := SimConsts.TICK_HZ
 var _seek_target := -1
 var _marked_at := -1
 ## Whether the seek in progress is a rewind — the same match rebuilt to play on
@@ -415,6 +418,12 @@ func _ready() -> void:
 	var exp_at := args.find("--exp")
 	if exp_at >= 0 and exp_at + 1 < args.size():
 		ToolExperiments.apply(args[exp_at + 1])
+	# `--exp-late`: the switches go on only `EXP_LATE` before the mark, so the
+	# run-up is the build's own and only what follows is the switch's -- a
+	# before and after of one situation.
+	var late_at := args.find("--exp-late")
+	if late_at >= 0 and late_at + 1 < args.size():
+		_exp_late = args[late_at + 1]
 	_play_through = args.has("--play-through")
 	var seek_at := args.find("--seek-ms")
 	if seek_at >= 0 and seek_at + 1 < args.size():
@@ -1962,6 +1971,7 @@ func _advance() -> bool:
 
 ## One tick on the main thread, the thread stopped.
 func _tick_here() -> void:
+	_feed.apply_late()
 	var t := Time.get_ticks_usec()
 	_match.tick()
 	_perf.note_tick(Time.get_ticks_usec() - t)
@@ -2667,6 +2677,10 @@ func _run_seek() -> void:
 		if Time.get_ticks_msec() >= deadline:
 			return
 	_seek_target = -1
+	if _exp_late != "" and not _seek_is_rewind:
+		_feed.late_exp = _exp_late
+		_feed.late_tick = _match.ctx.tick_index + MARK_PRELUDE - EXP_LATE
+		_exp_late = ""
 	# For a recorded clip (`tools/reel.sh`): the frame the run-up starts on.
 	if not _seek_is_rewind:
 		print("run-up from frame %d" % Engine.get_frames_drawn())

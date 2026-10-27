@@ -367,7 +367,9 @@ static var one_two_outlet := true
 ## 2026-10-21; false is the list alone.
 static var touch_then_carry := true
 ## The carries a man taking a moving ball down will have, priced as if it were
-## at his feet; read only by the touch's continuation (`hold_score`).
+## at his feet, and the long balls only the touch turns him for
+## (`SimPassOptions._after_touch_only`); read only by the touch's
+## continuation (`hold_score`).
 static var _after_touch: Array[Dictionary] = []
 ## Set by `_score_all` when one of `_after_touch` is the touch's continuation.
 static var _continuation := {}
@@ -599,12 +601,12 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	var challenger := ctx.nearest_challenger(player)
 	var regain := SimPossessionValue.regain_urgency(ctx, player)
 
+	_after_touch.clear()
 	SimShotOptions.add_shot(ctx, player, _uncontrolled)
 	SimPassOptions.add_passes(ctx, player, _uncontrolled, regain)
 	SimPassOptions.add_crosses(ctx, player, _uncontrolled)
 	SimPassOptions.add_pullback(ctx, player, _uncontrolled)
 	SimCarryOptions.add_dribbles(ctx, player, _uncontrolled, challenger, regain)
-	_after_touch.clear()
 	if touch_then_carry and _uncontrolled:
 		var listed := candidates.size()
 		SimCarryOptions.add_dribbles(ctx, player, false, challenger, regain)
@@ -1158,7 +1160,8 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 	if ablate == SimAblation.T_SCAN:
 		scan = 0.0
 	if not _continuation.is_empty():
-		scan = 0.0
+		if not _reads_teammates(int(_continuation["action"])):
+			scan = 0.0
 	elif best_index >= 0 and not _reads_teammates(int(candidates[best_index]["action"])):
 		scan = 0.0
 	if scan > 0.0:

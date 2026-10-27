@@ -211,7 +211,9 @@ has so far unbalanced it against the others.
   a match): every act against the body that played it (`tools/act_audit.gd`).
   Reach from the ball at the touch, per kind, flagged past the kind's own
   reach; the angle between where the ball went and where he faced, per kind
-  and per header intent, flagged past 120 degrees; where the ball was
+  and per header intent, flagged past 120 degrees; the launch pace of a
+  footed ball sent more than 70 degrees off his facing, per kind (across the
+  hips only a push, `SimStrikeModel.swing_reach`); where the ball was
   against his facing at a footed touch, flagged outside the reach arc; the body turning faster
   than his turn rate, split by what caused it; and top speed. The worst case
   of each, bookmarked for `view3d`. The replay names men by shirt, and so

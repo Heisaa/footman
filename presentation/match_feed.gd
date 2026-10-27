@@ -30,6 +30,12 @@ var perf: MatchPerf = null
 ## `ToolCheckpoints.EVERY` ticks as it plays, or null. So a moment marked while
 ## watching has a saved state within half a minute before it.
 var opts: SimRunner.Options = null
+## Switches the thread turns on (`ToolExperiments`) when the match reaches
+## `late_tick`, for the view's `--exp-late`; from then on nothing is saved,
+## the history being the build's and the switches not. Set only while the
+## thread is stopped.
+var late_exp := ""
+var late_tick := -1
 var _ring: Array[SimSnapshot] = []
 ## The tap's frame for each slot, or null.
 var _frames: Array[MatchDebugFrame] = []
@@ -47,6 +53,15 @@ var _mutex := Mutex.new()
 ## One post for every free slot in the ring.
 var _space := Semaphore.new()
 var _thread: Thread = null
+
+
+## Turns `late_exp` on if the match has reached `late_tick`: before each
+## tick, on the thread or, stopped, by the view.
+func apply_late() -> void:
+	if late_tick >= 0 and _match.ctx.tick_index >= late_tick:
+		ToolExperiments.apply(late_exp)
+		late_tick = -1
+		opts = null
 
 
 func _init(match_: SimMatch) -> void:
@@ -154,6 +169,7 @@ func _run() -> void:
 			# post it woke the thread with: the count stays one per free slot.
 			_space.post()
 			break
+		apply_late()
 		var t := Time.get_ticks_usec()
 		_match.tick()
 		if perf != null:

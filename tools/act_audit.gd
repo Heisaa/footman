@@ -43,6 +43,9 @@ const AIMED_KINDS := [
 ]
 ## Behind the body: a ball sent this far off his facing is flagged.
 const BEHIND_DEG := 120.0
+## Across the hips: a footed ball sent this far off his facing is pushed, not
+## swung through (`SimStrikeModel.swing_reach`), and its pace is listed.
+const ACROSS_DEG := 70.0
 ## Turn and speed are flagged past their limit by this share, so the
 ## integration's rounding is not a finding.
 const LIMIT_SLACK := 1.05
@@ -58,6 +61,7 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 	var reach := {}       # kind -> Array of [metres, tick, player]
 	var aimed := {}       # kind -> Array of [degrees, tick, player]
 	var bearing := {}     # kind -> Array of [degrees, tick, player]
+	var across := {}      # kind -> Array of [m/s, tick, player]
 	var turns := {"ending a wind-up": [], "without": []}
 	var planted := PackedByteArray()
 	planted.resize(n)
@@ -98,6 +102,9 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 				elif kind == SimTelemetry.Touch.HEADER:
 					key = "header " + SimAerial.INTENT_NAMES[clampi(int(e.get("head", 0)), 0, SimAerial.INTENT_NAMES.size() - 1)]
 				_add(aimed, key, [rad_to_deg(face.angle_to(v)), tick, pid])
+				if FOOT_KINDS.has(kind) and not ctx.players[pid].is_keeper \
+						and rad_to_deg(face.angle_to(v)) > ACROSS_DEG:
+					_add(across, kind, [(e["vel"] as Vector3).length(), tick, pid, rad_to_deg(face.angle_to(v))])
 		if not ctx.in_play:
 			continue
 		for p in ctx.players:
@@ -141,6 +148,14 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 			_pct(rows, 0.5), _pct(rows, 0.95), _pct(rows, 1.0), flagged])
 		if flagged > 0:
 			marks.append(["%s sent %.0f degrees off his facing" % [name, _pct(rows, 1.0)], _worst(rows)])
+	print("\nAcross the hips: launch pace, m/s, of footed balls sent more than %.0f degrees off his facing" % ACROSS_DEG)
+	print("  %-17s %6s %6s %6s %6s" % ["", "n", "p50", "p95", "max"])
+	for kind in _sorted_keys(across):
+		var rows: Array = across[kind]
+		print("  %-17s %6d %6.1f %6.1f %6.1f" % [SimTelemetry.touch_name(kind), rows.size(),
+			_pct(rows, 0.5), _pct(rows, 0.95), _pct(rows, 1.0)])
+		var w: Array = _worst(rows)
+		marks.append(["%s sent %.0f degrees across the hips at %.1f m/s" % [SimTelemetry.touch_name(kind), float(w[3]), float(w[0])], w])
 	print("\nWhere the ball was: degrees between his facing the tick before and the ball, footed kinds  (flagged past the reach arc, %.0f)" % rad_to_deg(SimDuel.REACH_ARC))
 	print("  %-17s %6s %6s %6s %6s %8s" % ["", "n", "p50", "p95", "max", "flagged"])
 	for kind in _sorted_keys(bearing):

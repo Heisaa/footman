@@ -141,7 +141,12 @@ static func windup_of(ctx: SimContext, player: SimPlayer, c: Dictionary) -> floa
 	var seconds := _windup_for(ctx, c)
 	if seconds <= 0.0 or not c.has("aim") and not c.has("point"):
 		return seconds
-	return plant_wait(ctx, player, ctx.ball.pos, strike_target(c), seconds)
+	var target := strike_target(c)
+	var arc := PLANT_ARC
+	if int(c["action"]) == SimDecision.Action.GROUND_PASS and not bool(c.get("driven", false)) \
+			and not bool(c.get("pullback", false)):
+		arc = lay_off_arc_for(SimConsts.horizontal_length(target - ctx.ball.pos))
+	return plant_wait(ctx, player, ctx.ball.pos, target, seconds, arc)
 
 
 static func _windup_for(ctx: SimContext, c: Dictionary) -> float:
@@ -180,6 +185,37 @@ const PLANT_WAIT := 1.2
 ## Past this off the strike's line, from him, the ball is behind his hips once
 ## the run-up has turned them onto it, and he has to come round it.
 const PLANT_ARC := deg_to_rad(100.0)
+## Experiment switch: a short ground ball to feet is struck across the body
+## out to `LAY_OFF_ARC` -- the hips swivel and the inside of the foot plays
+## it back the way he came, as a man under pressure lays it off -- rather
+## than walked round past `PLANT_ARC` (`SimStrikeModel.facing_penalty`
+## charges the aim for the angle). Off, in the receive drill a man pressed
+## within 2 m had a third of his passes under 15 m going back across his
+## body, each waiting a median 0.7 s to come round the ball while the
+## presser reached it (priced about 0.2), and with a free man 6-15 m off in
+## an open lane at 169 of 302 such decisions he carried. On since
+## 2026-10-27; false is `PLANT_ARC` for every strike.
+static var lay_off_arc := true
+const LAY_OFF_ARC := deg_to_rad(150.0)
+const LAY_OFF_LENGTH := 12.0
+
+
+## Whether this strike is a ball laid off across the body: past `PLANT_ARC`
+## off his way to the ball and inside the lay-off's. `lay_off_arc`.
+static func _lays_off(ctx: SimContext, player: SimPlayer, c: Dictionary, at: Vector3, line_dir: Vector3) -> bool:
+	if not lay_off_arc or int(c["action"]) != SimDecision.Action.GROUND_PASS \
+			or bool(c.get("driven", false)) or bool(c.get("pullback", false)):
+		return false
+	if SimConsts.horizontal_length(strike_target(c) - at) > LAY_OFF_LENGTH:
+		return false
+	var to_ball := SimConsts.horizontal(at - player.pos)
+	var off := to_ball.dot(line_dir)
+	return off < cos(PLANT_ARC) * to_ball.length() and off >= cos(LAY_OFF_ARC) * to_ball.length()
+
+
+## The arc a ground ball to feet of `length` is struck across. `lay_off_arc`.
+static func lay_off_arc_for(length: float) -> float:
+	return LAY_OFF_ARC if lay_off_arc and length <= LAY_OFF_LENGTH else PLANT_ARC
 
 
 ## The wind-up a strike at `target` needs, with `plant_first`, for a man with
@@ -190,7 +226,7 @@ const PLANT_ARC := deg_to_rad(100.0)
 ## priced as late as it goes. A strike priced from anywhere but the ball
 ## (`from`) is a hypothetical one, and keeps `seconds`.
 static func plant_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target: Vector3,
-		seconds: float) -> float:
+		seconds: float, arc := PLANT_ARC) -> float:
 	if not plant_first or seconds <= 0.0 \
 			or SimConsts.horizontal_length(from - ctx.ball.pos) > 0.05:
 		return seconds
@@ -205,7 +241,7 @@ static func plant_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target
 		# Turned onto the line, the ball is in front of his hips or beside them:
 		# the run-up strikes it as it is, across the body if need be.
 		var to_ball := SimConsts.horizontal(at - player.pos)
-		if to_ball.dot(line.normalized()) >= cos(PLANT_ARC) * to_ball.length():
+		if to_ball.dot(line.normalized()) >= cos(arc) * to_ball.length():
 			return out
 		var stand := SimConsts.horizontal(at) - line.normalized() * PLANT_BEHIND
 		out = clampf(SimValueField.time_to_arrive(player, stand) + PLANT_HOLD, seconds, PLANT_WAIT)
@@ -266,6 +302,10 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	var right := line_dir.cross(Vector3.UP)
 	var beside := right * (-PLANT_BESIDE if foot == SimAttributes.FOOT_RIGHT else PLANT_BESIDE)
 	var stand := SimConsts.horizontal(at) - line_dir * PLANT_BEHIND + beside
+	# Laid off across the body (`lay_off_arc`): he swivels where he stands
+	# rather than coming round to the spot behind it.
+	if _lays_off(ctx, player, c, at, line_dir):
+		stand = SimConsts.horizontal(player.pos)
 	var disp := SimConsts.horizontal(stand - player.pos)
 	var dist := disp.length()
 	# Schedule the last step before contact. Locomotion approaches this spot

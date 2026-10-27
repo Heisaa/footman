@@ -228,8 +228,23 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# candidate on the same number is what stops the engine scoring a
 		# forty-metre diagonal off a man's back foot, choosing it, and then playing
 		# a fifteen-metre one. The way to the long ball is to turn and hit it.
-		var ground_reach := SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS)
-		var air_reach := SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS)
+		var ground_reach := SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS,
+			SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled))
+		var air_reach := SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS,
+			SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, uncontrolled))
+		# On a ball still arriving, the reach once he has taken it down and
+		# wound up (`SimStrikeModel.swing_reach`): a ball inside it and past the
+		# first-time reach is what taking it down buys, and only the take-down
+		# is worth it (`_after_touch_only`). The wind-up's turn only: the touch
+		# goes where the receive sends him, and in matches it left his hips
+		# 90-150 degrees off the long ball as often as it turned them to it.
+		var ground_after := ground_reach
+		var air_after := air_reach
+		if uncontrolled and SimStrikeModel.swing_reach:
+			ground_after = SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS,
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false))
+			air_after = SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS,
+				SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false))
 
 		# A ball he cannot hit only because of where his body points is not
 		# refused, it is deferred: the setting touch is the act that buys it.
@@ -255,14 +270,16 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				SimHoldOptions.set_point = believed
 
 		# --- Ground pass to feet -------------------------------------------
-		if raw_distance <= ground_reach:
+		var listed := SimDecision.candidates.size()
+		if raw_distance <= ground_after:
 			var pace := SimPassModel.arrival_pace(ctx, raw_distance, player.team)
 			var travel := ctx.ballistics.ground_travel_time(
 				raw_distance, ctx.ballistics.ground_pass_speed(raw_distance, pace, ctx.env), ctx.env)
 			# The wind-up before the strike: the ball is struck that much
 			# later, so the receiver is led by it and the lane charges it.
 			var windup := SimExecution.plant_wait(ctx, player, from, believed,
-				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled))
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled),
+				SimExecution.lay_off_arc_for(raw_distance))
 			var lead := SimPassModel.keep_in_play(ctx, SimPassModel.lead_point(ctx, mate, believed,
 				travel + windup, false, player, windup))
 			# A ground pass does not go in behind. `SimPassModel.lead_point` follows a
@@ -535,6 +552,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()
 
+		_after_touch_only(listed, raw_distance > ground_reach)
+
 		# --- Through ball in behind ----------------------------------------
 		# Only worth considering for someone actually running in behind. A
 		# through ball to a stationary midfielder is just a bad pass.
@@ -623,7 +642,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var t_distance := SimConsts.horizontal_length(target - from)
 			if target.x * attack_dir < line - BEHIND_BREAK:
 				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)
-			elif t_distance <= 4.0 or t_distance > SimStrikeModel.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0):
+			elif t_distance <= 4.0 or t_distance > SimStrikeModel.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0,
+					SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, uncontrolled)):
 				# Refused on range, and the distance is filed: the lofted ball
 				# over the top serves 24-55 m, so a refusal inside that band is
 				# a man another act can still reach.
@@ -737,7 +757,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# A ball in the air is a choice, not a default: only over a distance
 		# that a ground pass cannot cover, or into the box.
 		var box_target := ctx.pitch.in_opponent_penalty_area(player.team, believed)
-		if raw_distance <= air_reach and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)
+		listed = SimDecision.candidates.size()
+		if raw_distance <= air_after and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)
 				or (short_loft and raw_distance > SHORT_LOFT_FROM)):
 			# Flight time, which is the whole character of a ball in the air: ask
 			# for a long one and the solver lobs it, ask for a short one and it
@@ -839,7 +860,20 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				SimDecision.candidates[-1]["set_success"] = l_set
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
+		_after_touch_only(listed, raw_distance > air_reach)
 	ctx.tallies.decision.close_behind_gates()
+
+
+## When `moved`, takes the candidates listed since `listed` off the list and
+## into the take-down's continuation (`SimDecision._after_touch`), priced as
+## struck once he has the ball down: a ball he can hit only after the touch
+## has turned him (`SimStrikeModel.swing_reach`).
+static func _after_touch_only(listed: int, moved: bool) -> void:
+	if not moved:
+		return
+	for i in range(listed, SimDecision.candidates.size()):
+		SimDecision._after_touch.append(SimDecision.as_controlled(SimDecision.candidates[i]))
+	SimDecision.candidates.resize(listed)
 
 
 ## The bend on a ball along the grass, as `{curl, bow, trivela}`: what the
@@ -1016,7 +1050,8 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 	var offered := false
 	for point in targets:
 		var distance := SimConsts.horizontal_length(point - from)
-		if distance < 6.0 or distance > SimStrikeModel.strike_range(player, point - from, SimDecision.MAX_GROUND_PASS):
+		if distance < 6.0 or distance > SimStrikeModel.strike_range(player, point - from, SimDecision.MAX_GROUND_PASS,
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, 0.0, uncontrolled)):
 			continue
 		var pace := SimPassModel.arrival_pace(ctx, distance, player.team)
 		var travel := ctx.ballistics.ground_travel_time(
@@ -1158,7 +1193,8 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 	for i in targets.size():
 		var point: Vector3 = targets[i]
 		var distance := SimConsts.horizontal_length(point - from)
-		if distance < CROSS_FROM or distance > SimStrikeModel.strike_range(player, point - from, MAX_LOFTED_PASS):
+		if distance < CROSS_FROM or distance > SimStrikeModel.strike_range(player, point - from, MAX_LOFTED_PASS,
+				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled)):
 			continue
 		# The two flights this ball could have: whipped in, or hung up. Which one
 		# is struck is decided below by the man it is for.
