@@ -345,6 +345,7 @@ var _mark_tick := -1
 ## `--exp-late`: switches turned on `EXP_LATE` before the mark.
 var _exp_late := ""
 const EXP_LATE := SimConsts.TICK_HZ
+var _exp_lead := EXP_LATE
 var _seek_target := -1
 var _marked_at := -1
 ## Whether the seek in progress is a rewind — the same match rebuilt to play on
@@ -424,6 +425,11 @@ func _ready() -> void:
 	var late_at := args.find("--exp-late")
 	if late_at >= 0 and late_at + 1 < args.size():
 		_exp_late = args[late_at + 1]
+	# `--exp-lead S`: that long before the mark instead of `EXP_LATE`, for a
+	# switch whose effect builds over seconds.
+	var lead_at := args.find("--exp-lead")
+	if lead_at >= 0 and lead_at + 1 < args.size():
+		_exp_lead = int(round(float(args[lead_at + 1]) * SimConsts.TICK_HZ))
 	_play_through = args.has("--play-through")
 	var seek_at := args.find("--seek-ms")
 	if seek_at >= 0 and seek_at + 1 < args.size():
@@ -2679,7 +2685,7 @@ func _run_seek() -> void:
 	_seek_target = -1
 	if _exp_late != "" and not _seek_is_rewind:
 		_feed.late_exp = _exp_late
-		_feed.late_tick = _match.ctx.tick_index + MARK_PRELUDE - EXP_LATE
+		_feed.late_tick = _match.ctx.tick_index + MARK_PRELUDE - _exp_lead
 		_exp_late = ""
 	# For a recorded clip (`tools/reel.sh`): the frame the run-up starts on.
 	if not _seek_is_rewind:

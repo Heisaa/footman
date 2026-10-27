@@ -110,7 +110,12 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 		x = lerpf(x, b.x, 1.0 - phase)
 		z = lerpf(z, b.z, 1.0 - phase)
 	if possession_depth and not p.is_keeper and phase > 0.0:
-		x = lerpf(x, possession_x(ctx, team, home, ball_c), phase)
+		var poss_home := home
+		if fullback_push and team.formation.roles[slot] == SimRole.FB:
+			poss_home.x = minf(team.formation.midfield_depth(), home.x + FULLBACK_PUSH_MOST) - FULLBACK_BEHIND_MID
+			poss_home.x = pitch.scale_point(Vector3(poss_home.x, 0.0, 0.0)).x
+			poss_home.x = maxf(poss_home.x, home.x)
+		x = lerpf(x, possession_x(ctx, team, poss_home, ball_c), phase)
 
 	# Defensive line height. Only the back line and the pivot are anchored to
 	# it; the front line hangs off the shape ahead of them.
@@ -240,6 +245,22 @@ static func transition_span(ctx: SimContext, p: SimPlayer) -> float:
 	var ball := ctx.shape_ball
 	ball.y = 0.0
 	return SimConsts.horizontal_length(shape_position(ctx, p, ball, 1.0) - shape_position(ctx, p, ball, 0.0))
+## Experiment switch: in possession a full-back stands with his midfield,
+## `FULLBACK_BEHIND_MID` behind its line (`SimFormation.midfield_depth`),
+## rather than at the formation's own depth for him. The possession shape
+## scales each formation's depths alike, and a full-back's home is a centre-
+## half's: on the ball the engine's full-backs stood 1-3 m ahead of their
+## centre-halves and 23 / 44 / 64 m from their own goal by the ball's third,
+## against real football's 12 m ahead and 33 / 52 / 70, 2-4 m behind its
+## midfield (`tools/_role_depth.gd`, `tools/reference/dfl_role_depth.py`).
+## On: 26 / 47 / 71, the settled station further up and the man still
+## changing shape when it is measured; scenario checks and `branch` unmoved.
+## On since 2026-10-27; false is the engine before it.
+static var fullback_push := true
+const FULLBACK_BEHIND_MID := 3.0
+const FULLBACK_PUSH_MOST := 20.0
+
+
 ## The formation's depth about its own middle, the middle's place ahead of
 ## the formation's with the ball on halfway, and the slide for a metre of
 ## ball. The plan's tempo, the line and the score still move it after.

@@ -39,6 +39,18 @@ func mean_depth() -> float:
 	return total / maxf(float(n), 1.0)
 
 
+## The mean depth of its midfield proper -- the holding, central and attacking
+## midfielders -- canonical, or `mean_depth` if it has none.
+func midfield_depth() -> float:
+	var total := 0.0
+	var n := 0
+	for i in roles.size():
+		if roles[i] == SimRole.DM or roles[i] == SimRole.CM or roles[i] == SimRole.AM:
+			total += homes[i].x
+			n += 1
+	return total / float(n) if n > 0 else mean_depth()
+
+
 static func by_name(fname: String) -> SimFormation:
 	match fname:
 		"4-4-2":

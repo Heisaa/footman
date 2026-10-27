@@ -1279,9 +1279,16 @@ static func _mark_follow_pace(ctx: SimContext, p: SimPlayer, gap: float) -> floa
 ## Experiment switch: near the ball a marker's point is his man's, goal-side
 ## of him, rather than the blend with his zone the press intensity sets
 ## (`pull`, 0.6 at the default plan): by `_mark_tight`, so the zone still
-## rules where the ball cannot reach his man. On since 2026-10-24, the
-## owner's eye (both sides' play looked skilful); false is the engine before it.
-static var mark_full := true
+## rules where the ball cannot reach his man. On from 2026-10-24 (the
+## owner's eye); off since 2026-10-27, against real tracking: on, the nearest
+## of theirs to a man 10-20 m from the ball stood 5.1 m off him (real 5.9,
+## off 6.05) and within 3 m 38% of the time (real 24%, off 23.5%); the side
+## pressing up the pitch had 1.89 men within 10 m of the ball (real 1.09,
+## off 1.39); a pass taken had one of theirs within 5 m 58% of the time
+## (real 33%, off 48%) -- `tools/_marking_gap.gd`, `tools/_block_gap.gd`,
+## `tools/_press_after_receive.gd --passes`. Scenario checks and `branch`
+## unmoved. True is the tight marking.
+static var mark_full := false
 
 
 ## Experiment switch: a man already marked by a teammate is claimed, and

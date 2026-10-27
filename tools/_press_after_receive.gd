@@ -63,10 +63,14 @@ func _initialize() -> void:
 			if ctx.tick_index % step != 0:
 				continue
 			if not ctx.in_play:
+				for od in _open:
+					_dwell[bool(od[2])].append([float(ctx.tick_index - int(od[1])) * SimConsts.DT, "dead"])
+				_open.clear()
 				last = -1
 				live.clear()
 				continue
 			_remember(ctx)
+			_follow_own(ctx)
 			var holder := _holder(ctx)
 			if _why:
 				for q in ctx.players:
@@ -82,12 +86,29 @@ func _initialize() -> void:
 					continue
 				if k >= 0:
 					_count(ctx, holder, tally[k], k)
+				if int(r[1]) == HZ:
+					_kept[bool(r[2])][1] += 1
 				r[1] = int(r[1]) + 1
 				if int(r[1]) <= OFFSETS[-1]:
 					still.append(r)
 			live = still
 			if holder == null:
 				continue
+			var still_open: Array = []
+			for od in _open:
+				if holder.id == int(od[0]):
+					still_open.append(od)
+				else:
+					_dwell[bool(od[2])].append([float(ctx.tick_index - int(od[1])) * SimConsts.DT,
+						"ours" if holder.team == int(od[3]) else "theirs"])
+					if str(od[5]) != "":
+						_by_third[str(od[5])].append(float(ctx.tick_index - int(od[1])) * SimConsts.DT)
+					var hist: Array = _ring.get(int(od[0]), [])
+					if hist.size() >= 2:
+						var was: Vector3 = hist[-2]
+						var d := was - (od[4] as Vector3)
+						_carried[bool(od[2])].append([d.length(), d.x * ctx.pitch.attack_dir(int(od[3]))])
+			_open = still_open
 			var here := SimConsts.horizontal(holder.pos)
 			var travelled := not is_inf(last_at.x) and (here - last_at).length() >= PASS_FROM
 			if last >= 0 and holder.id != last and ctx.players[last].team == holder.team \
@@ -97,10 +118,53 @@ func _initialize() -> void:
 				_about_spot(ctx, holder)
 				if _why:
 					_split(ctx, holder)
-				live.append([holder.id, 1])
+				var free := true
+				for o in ctx.players:
+					if o.on_pitch and o.team != holder.team and SimConsts.horizontal_length(o.pos - holder.pos) < 5.0:
+						free = false
+				_kept[free][0] += 1
+				live.append([holder.id, 1, free])
+				_pending.append([holder.id, ctx.tick_index, free, ctx.telemetry.events.size()])
+				var hx: float = holder.pos.x * ctx.pitch.attack_dir(holder.team)
+				var third := "" if not free else "own" if hx < -17.5 else "middle" if hx < 17.5 else "final"
+				_open.append([holder.id, ctx.tick_index, free, holder.team, SimConsts.horizontal(holder.pos), third])
 			last = holder.id
 			last_at = here
 	print("engine, %d matches of world %d: %d receptions" % [seeds.size(), world, receptions])
+	for t in ["own", "middle", "final"]:
+		var v: Array = _by_third[t]
+		var mv := maxf(v.size(), 1)
+		print("  free, taken in the %s third: n %d, kept 2 s or more %.0f%%, 3 s or more %.0f%%" % [
+			t, v.size(), 100.0 * v.filter(func(x): return x >= 2.0).size() / mv, 100.0 * v.filter(func(x): return x >= 3.0).size() / mv])
+	for free in [true, false]:
+		var dd: Array = _dwell[free]
+		var md := maxf(dd.size(), 1)
+		var bands := [[0.0, 0.41], [0.41, 1.01], [1.01, 2.01], [2.01, 3.01], [3.01, 999.0]]
+		var shares := PackedStringArray()
+		for b in bands:
+			shares.append("%.0f%%" % (100.0 * dd.filter(func(v: Array) -> bool: return float(v[0]) + 1e-9 > b[0] and float(v[0]) + 1e-9 <= b[1]).size() / md))
+		print("  %s, how long he is on it: %s; then ours %.0f%%, theirs %.0f%%, dead %.0f%%" % [
+			"free" if free else "pressed", " / ".join(shares),
+			100.0 * dd.filter(func(v: Array) -> bool: return v[1] == "ours").size() / md,
+			100.0 * dd.filter(func(v: Array) -> bool: return v[1] == "theirs").size() / md,
+			100.0 * dd.filter(func(v: Array) -> bool: return v[1] == "dead").size() / md])
+		var c: Array = _carried[free]
+		var mc := maxf(c.size(), 1)
+		var moved := 0.0
+		var fwd := 0.0
+		var five := 0
+		for v in c:
+			moved += float(v[0])
+			fwd += float(v[1])
+			five += 1 if float(v[0]) >= 5.0 else 0
+		print("      moved with it %.1f m, %.1f m of it forward; 5 m or more %.0f%%" % [moved / mc, fwd / mc, 100.0 * five / mc])
+	for free in [true, false]:
+		var kk: Array = _kept[free]
+		print("  %s: %d receptions, still on it a second on %.0f%%" % [
+			"nobody of theirs within 5 m" if free else "one of theirs within 5 m", kk[0], 100.0 * kk[1] / maxf(kk[0], 1)])
+		var o: Array = _own[free]
+		print("      by the engine's touches a second on: his, not passed %.0f%% (last a dribble %d, a first touch %d; the ball %.1f m off him), passed on %.0f%%" % [
+			100.0 * o[0] / maxf(kk[0], 1), o[2], o[3], o[4] / maxf(o[0], 1), 100.0 * o[1] / maxf(kk[0], 1)])
 	for k in 2:
 		var acc: Array = _before if k == 0 else _at
 		var m := maxi(int(acc[0]), 1)
@@ -116,6 +180,25 @@ func _initialize() -> void:
 ## `_ring`, every man's last `HZ` + 1 samples) and at it: [n, nearest summed,
 ## within 5 m, within 10 m].
 static var _ring := {}
+## Still the man on it a second on, by whether one of theirs was within 5 m
+## at the reception: {free: [receptions, still on it]}
+static var _kept := {true: [0, 0], false: [0, 0]}
+## The same receptions a second on by the engine's own account: [still his
+## ball (nobody else has touched it), and of those his last touch was a
+## pass, a dribble, the first touch; the ball's distance from him summed]
+static var _own := {true: [0, 0, 0, 0, 0.0], false: [0, 0, 0, 0, 0.0]}
+static var _pending: Array = []
+## As `dfl_press_after.py` reads it: how long he is the man on it, to the
+## sample the nearest man within 1.5 m is somebody else or the ball is
+## dead. {free: [[seconds, "ours"/"theirs"/"dead"]...]}; open ones in
+## `_open`: [id, tick, free, team].
+static var _dwell := {true: [], false: []}
+static var _open: Array = []
+## Per free/pressed, each dwell ended by another man on it: [metres he
+## moved, metres of it toward their goal]
+static var _carried := {true: [], false: []}
+## Free receptions' dwell by the third the ball was taken in.
+static var _by_third := {"own": [], "middle": [], "final": []}
 static var _before := [0, 0.0, 0, 0]
 static var _at := [0, 0.0, 0, 0]
 
@@ -153,6 +236,35 @@ static func _about_spot(ctx: SimContext, h: SimPlayer) -> void:
 		acc[1] += nearest
 		acc[2] += in5
 		acc[3] += in10
+
+
+static func _follow_own(ctx: SimContext) -> void:
+	var still: Array = []
+	for pe in _pending:
+		if ctx.tick_index - int(pe[1]) < SimConsts.TICK_HZ:
+			still.append(pe)
+			continue
+		var ev := ctx.telemetry.events
+		var his := true
+		var last := -1
+		for i in range(int(pe[3]), ev.size()):
+			var e: Dictionary = ev[i]
+			if int(e["ev"]) != SimTelemetry.Ev.TOUCH:
+				continue
+			if int(e["p"]) != int(pe[0]):
+				his = false
+				break
+			last = int(e.get("kind", -1))
+		var o: Array = _own[bool(pe[2])]
+		if his:
+			if SimTelemetry.is_pass_kind(last):
+				o[1] += 1
+			else:
+				o[0] += 1
+				o[2] += 1 if last == SimTelemetry.Touch.DRIBBLE else 0
+				o[3] += 1 if last == SimTelemetry.Touch.FIRST_TOUCH else 0
+				o[4] += SimConsts.horizontal_length(ctx.players[int(pe[0])].pos - ctx.ball.pos)
+	_pending = still
 
 
 static func _holder(ctx: SimContext) -> SimPlayer:

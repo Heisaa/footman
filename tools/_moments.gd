@@ -33,6 +33,9 @@ extends SceneTree
 ##       kind, how far off, the pace, and whether met first time
 ##       [--take-downs]: the arriving balls instead a man took down with
 ##       nobody of theirs within `FREE_NEAR` of him (`SimDecision.hold_expected`)
+##       [--received]: the passes of `PASS_FROM` or more instead that their
+##       man took with one of theirs within `TIGHT` of him, and what that man
+##       was doing
 ##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
 ##       whose run, at `CUT_FROM` or faster, is 60-120 degrees off where it
 ##       was `CUT_OVER` before, the tick listed where the cut began
@@ -51,6 +54,8 @@ const CUT_FROM := 3.0
 const CUT_OVER := 0.6
 const ACROSS_DEG := 70.0
 const FREE_NEAR := 6.0
+const TIGHT := 3.0
+const PASS_FROM := 8.0
 const ACROSS_KINDS := [
 	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS, SimTelemetry.Touch.THROUGH_BALL,
 	SimTelemetry.Touch.CROSS, SimTelemetry.Touch.SHOT,
@@ -83,6 +88,9 @@ func _initialize() -> void:
 	var lay_offs := false
 	var across := false
 	var take_downs := false
+	var received := false
+	# `--received`: the pass in flight, [team, target, from].
+	var in_flight: Array = []
 	# `--across`: each man's facing the tick before.
 	var faced := {}
 	var one_twos := false
@@ -114,6 +122,7 @@ func _initialize() -> void:
 			"--lay-offs": lay_offs = true
 			"--across": across = true
 			"--take-downs": take_downs = true
+			"--received": received = true
 			"--one-twos": one_twos = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
@@ -240,6 +249,17 @@ func _initialize() -> void:
 				SimTelemetry.Ev.TOUCH:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
+					if received:
+						if not in_flight.is_empty() and by.id == int(in_flight[1]) \
+								and SimConsts.horizontal_length(by.pos - (in_flight[2] as Vector3)) >= PASS_FROM:
+							var o := ctx.nearest_to(by.pos, SimConsts.other_team(by.team))
+							if o != null and o.dist_to(by.pos) < TIGHT:
+								rows.append([ctx.tick_index, "received, team %d, #%d, #%d of theirs %.1f m off (%s)" % [
+									by.team, by.id, o.id, o.dist_to(by.pos), SimMovement.ERRAND_NAMES[o.errand]]])
+						in_flight = []
+						if SimTelemetry.is_pass_kind(kind) and ctx.ball.intended_target >= 0:
+							in_flight = [by.team, ctx.ball.intended_target, SimConsts.horizontal(by.pos)]
+						continue
 					if take_downs:
 						if kind == SimTelemetry.Touch.FIRST_TOUCH and not by.is_keeper:
 							var o := ctx.nearest_to(by.pos, SimConsts.other_team(by.team))
@@ -317,7 +337,7 @@ func _initialize() -> void:
 							"ours, free kick won" if fouled == int(press_pending[2]) else "theirs, free kick given away"]])
 						press_pending = []
 				SimTelemetry.Ev.SHOT:
-					if pressed or waits or carries or lay_offs or across or take_downs:
+					if pressed or waits or carries or lay_offs or across or take_downs or received:
 						continue
 					rows.append([ctx.tick_index, "shot, team %d, #%d from %.0f m, their keeper %.0f m off his line" % [
 						int(e["team"]), int(e["p"]), float(e["dist"]), float(e.get("k_off", -1.0))]])

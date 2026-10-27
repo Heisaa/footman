@@ -6,8 +6,8 @@
 #
 # EXP is the --exp switch list ("" for none); "BOOKMARK|caption|EXP2" plays
 # that section from the build's own match with EXP2 turned on a second
-# before the mark (the view's `--exp-late`), so a reel can set one moment
-# before and after a switch. BOOKMARK is a seedN-tT name
+# before the mark (the view's `--exp-late`; `EXP_LEAD=S` for S seconds
+# before it), so a reel can set one moment before and after a switch. BOOKMARK is a seedN-tT name
 # under bookmarks/reel/ (`tools/_moments.gd --bookmarks` writes them). Each
 # section is the five seconds before the tick and AFTER seconds past it, at
 # real speed, without the debug panels, at a quality that keeps a reel of ten
@@ -39,7 +39,7 @@ section() {
 	if [[ "$caption" == *"|"* ]]; then
 		local late="${caption#*|}"
 		caption="${caption%%|*}"
-		flag=(${late:+--exp-late "$late"})
+		flag=(${late:+--exp-late "$late"} ${late:+${EXP_LEAD:+--exp-lead "$EXP_LEAD"}})
 	fi
 	local raw="$work/raw$n.mp4"
 	./run.sh clip --seconds "$record" --out "$raw" --from-bookmark "res://bookmarks/reel/$mark" \

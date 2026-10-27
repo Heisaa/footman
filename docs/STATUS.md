@@ -74,6 +74,14 @@ matters.
   one errand. On passes alone (8 m or more), his own side is near real and
   theirs are already nearer the spot before the ball is played (nearest
   8.9 m against 10.7) and close about as real football does in the flight.
+  Near the ball the engine marked tighter than real football: `mark_full`
+  is off and inside 30 m it now reads as real. A man plays the role of the
+  slot he is picked for (`SimMatch.slot_roles`; a quarter were out of
+  position), and in possession full-backs stand with their midfield
+  (`SimShape.fullback_push`). Open: far from the ball forwards and wingers
+  are left looser than real; a free receiver lets the ball go in 1-2 s where
+  a real one keeps it 2-3 (*How long the receiver keeps it*), waiting priced
+  on the options as they stand.
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the flat possession value,

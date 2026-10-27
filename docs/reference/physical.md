@@ -110,20 +110,86 @@ changing in a scramble, where the engine's two teammates at the ball count
 again (*Bunching*). Read on the passes alone (`--passes` on both tools; the
 engine 378 receptions, four matches):
 
-| A pass of 8 m or more, taken | Real | Engine |
-|---|---|---|
-| Opponents within 3 m | 0.19 | 0.36 |
-| Within 5 m | 0.41 | 0.72 |
-| Within 5 m: none / 1 / 2 / 3+ | 67% / 27% / 6% / 1% | 42% / 48% / 9% / 2% |
-| Within 10 m closing on him | 0.75 | 1.30 |
-| His own side within 5 m | 0.07 | 0.21 |
-| Still the man on it a second later | 51% | 13% |
-| Nearest of theirs to the spot a second before / at it | 10.7 / 7.9 m | 8.9 / 5.5 m |
-| Theirs within 10 m of the spot a second before / at it | 0.94 / 1.39 | 1.37 / 1.97 |
+| A pass of 8 m or more, taken | Real | Engine before | Engine now |
+|---|---|---|---|
+| Opponents within 3 m | 0.19 | 0.36 | 0.28 |
+| Within 5 m | 0.41 | 0.72 | 0.56 |
+| Within 5 m: none / 1 / 2 / 3+ | 67% / 27% / 6% / 1% | 42% / 48% / 9% / 2% | 54% / 37% / 8% / 1% |
+| Within 10 m closing on him | 0.75 | 1.30 | 1.18 |
+| His own side within 5 m | 0.07 | 0.21 | 0.19 |
+| Still the man on it a second later | 51% | 13% | 14% |
+| Nearest of theirs to the spot a second before / at it | 10.7 / 7.9 m | 8.9 / 5.5 m | 8.7 / 5.9 m |
+| Theirs within 10 m of the spot a second before / at it | 0.94 / 1.39 | 1.37 / 1.97 | 1.25 / 1.79 |
 
-**Reads wrong:** the defence is already nearer the spot before the ball is
+"Before" is with `SimMovement.mark_full` on, "now" with it off and
+`SimMatch.slot_roles` and `SimShape.fullback_push` on (473 receptions).
+
+**Reads wrong:** the defence is still nearer the spot before the ball is
 played to it; in the flight both close about as much (the nearest 2.8 m
 real, 3.4 the engine's). Followed from the strike (`tools/_flight_probe.gd`),
 of theirs within 5 m of the spot as it is taken half are the chaser,
 running at a point 2 m off it, then markers and the support press.
+
+## Marking
+
+The nearest of theirs to each man of the side on the ball, once a second
+of play, by how far the man is from the ball. Real is `python3
+tools/reference/dfl_marking.py runs/realdata/dflcache` (18,239 seconds);
+engine is `tools/_marking_gap.gd`, four matches of `--world 4`.
+
+| His distance from the ball | Real: nearest, within 3 m | Engine, `mark_full` on | Engine now |
+|---|---|---|---|
+| 0-10 m | 4.9 m, 37% | 4.0 m, 50% | 4.6 m, 39% |
+| 10-20 m | 5.9 m, 24% | 5.1 m, 38% | 5.9 m, 25% |
+| 20-30 m | 6.6 m, 21% | 6.3 m, 28% | 7.0 m, 17% |
+| 30-45 m | 7.4 m, 19% | 8.3 m, 13% | 8.7 m, 10% |
+| 45 m and more | 9.4 m, 15% | 12.7 m, 3% | 13.0 m, 2% |
+
+**Reads wrong:** inside 30 m it now reads as real football; `mark_full`
+(a marker on his man's goal-side point near the ball) was what made it
+tight, and it is off. Far from the ball the engine leaves forwards and
+wingers looser (30 m or more, by the slot he plays: striker 6.4 m against
+4.0, winger 11 m against 6.8; `--far`). A marker's room growing with his
+man's distance from the ball was tried before it and taken out: it answered
+the marking blend's question (`mark_tightness`) a second time.
+
+## Depth by role in possession
+
+Metres from his own goal by the ball's third, by the slot he plays. Real is
+`tools/reference/dfl_role_depth.py`, engine `tools/_role_depth.gd` (four
+matches; it also gives each man's station, settled and as he changes shape).
+
+| Ball in | Real: CB / FB / M / W / ST | Engine |
+|---|---|---|
+| own third | 21 / 33 / 36 / 46 / 53 | 21 / 26 / 35 / 47 / 52 |
+| middle third | 40 / 52 / 54 / 62 / 67 | 40 / 47 / 53 / 63 / 68 |
+| final third | 59 / 70 / 74 / 81 / 85 | 60 / 71 / 77 / 84 / 90 |
+
+The full-backs stood with their centre-halves (23 / 44 / 64) until
+`SimShape.fullback_push`; read by the role a man was signed for rather than
+the slot he plays, a quarter of the men in world 4 were out of position and
+the tables misread (`SimMatch.slot_roles`).
+
+## How long the receiver keeps it
+
+Receptions of a pass (8 m or more), by whether one of theirs was within 5 m
+as he took it: how long he stays the man on the ball (the nearest within
+1.5 m), `--passes` on both readers.
+
+| | 0.4 s or less / to 1 / to 2 / to 3 / longer | Moved with it, forward |
+|---|---|---|
+| Free, real | 1% / 5% / 17% / 32% / 45% | 6.7 m, 1.7 m |
+| Free, engine | 4% / 20% / 42% / 18% / 16% | 4.5 m, 2.5 m |
+| Pressed, real | 23% / 22% / 28% / 14% / 13% | 4.4 m, 0.3 m |
+| Pressed, engine | 20% / 35% / 28% / 12% / 5% | 2.7 m, 1.7 m |
+
+**Reads wrong:** a free man in real football keeps the ball 2 s or more
+four times in five, in every third; the engine's lets it go in 1-2 s. His
+first decision with it at his feet passes 49% of the time, his options level
+(the best hold, pass and carry within 0.006; `tools/_free_pick_probe.gd`).
+Waiting is priced on the options as they stand, so it never buys the run
+that develops. Two changes to the pick were tried and taken out, each
+moving the share kept past 2 s only from 34% to 39-42%: kinds of act chosen
+before the option within them (a nested logit), and an option's random
+draw kept over a spell on the ball.
 

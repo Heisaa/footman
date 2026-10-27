@@ -85,6 +85,10 @@ func setup(config: SimMatchConfig) -> void:
 			p.id = next_id
 			p.team = team_index
 			p.slot = slot
+			# The position he plays, not the one he was signed for: a striker
+			# picked at centre-back stands, runs and defends as one (`slot_roles`).
+			if slot_roles and slot < team.formation.roles.size():
+				p.role = team.formation.roles[slot]
 			p.on_pitch = true
 			p.clock_rate = config.clock_rate
 			p.sent_off = false
@@ -345,6 +349,15 @@ func _separate_players() -> void:
 ## in `tools/_keeper_drill.gd`, 7 shots in 95 that beat the keeper. On since
 ## 2026-10-23; false is the step behind.
 static var goal_at_line := true
+
+## Experiment switch: a man plays the role of the slot he is picked for,
+## with his own attributes. Off, `SimPlayer.role` is the role he was signed
+## for wherever he plays, and everything that reads it -- whether he is an
+## attacker, the squeeze, the run in behind, the press, set pieces -- read a
+## striker picked at centre-back as a striker: in world 4 two or three men
+## a side were out of position (`world/club.gd`, `best_eleven`; 24 of 88 in
+## four matches). On since 2026-10-27; false is the engine before it.
+static var slot_roles := true
 
 
 ## Where the ball went wholly over the line it is now over: back along its last
