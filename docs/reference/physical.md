@@ -73,18 +73,34 @@ second: a reception is the man nearest the ball (within 1.5 m) changing to
 a teammate of the last man on it. Real is `python3
 tools/reference/dfl_press_after.py runs/realdata/dflcache` (4,511
 receptions); engine is `tools/_press_after_receive.gd`, four matches of
-`--world 4` (630).
+`--world 4` (671).
 
 | At the reception | Real | Engine |
 |---|---|---|
-| Opponents within 3 m | 0.27 | 0.45 |
-| Within 5 m | 0.60 | 0.97 |
-| Within 5 m: none / 1 / 2 / 3+ | 57% / 30% / 10% / 3% | 36% / 44% / 11% / 9% |
-| Within 10 m closing on him at 2 m/s or more | 0.79 | 1.45 |
-| Still the man on it a second later | 46% | 17% |
+| Opponents within 3 m | 0.27 | 0.47 |
+| Within 5 m | 0.60 | 1.06 |
+| Within 5 m: none / 1 / 2 / 3+ | 57% / 30% / 10% / 3% | 30% / 46% / 15% / 8% |
+| Within 10 m closing on him at 2 m/s or more | 0.79 | 1.52 |
+| Within 10 m at any pace | 1.78 | 2.65 |
+| His own side within 5 m | 0.27 | 0.67 |
+| His own side within 10 m closing on him | 0.23 | 0.61 |
+| Still the man on it a second later | 46% | 11% |
 
-**Reads wrong:** the receiver has half again as many men on him as he takes
-it, and nearly twice as many running at him. Of outfielders over 5.5 m/s
-(`_physical_probe.gd --fast`), the largest share are the defending side
-running to their marking points, about 11 m short of them.
+**Reads wrong:** the receiver has nearly twice as many of theirs on him as
+he takes it and running at him, and two and a half times as many of his
+own. By what sent them (`--why`): of theirs closing, the chaser 0.61 (about
+the whole of real football's 0.79), markers 0.57 -- two thirds of them
+marking another man, whose point is about 4 m from the receiver -- and the
+support press 0.21; a chaser and the receiver's own marker both closing at
+8-9% of receptions. Of his own within 5 m, no one errand: a drift into a
+pocket 0.12, the value field's ascent 0.10, a chaser still on it 0.10, the
+man a pass was for 0.07, his station 0.07, the offers 0.10 together. The
+markers come because the men they mark do. The crowd forms while the ball
+travels: as a pass is struck the man it is for has 0.21 of his own within
+5 m, fewer than the others on the list (0.25, `tools/_crowd_pick_probe.gd`);
+of those within 5 m at the reception, half were within 5 m of the spot a
+second before and the rest came 3.5 m, as did the receiver. Keeping every
+off-ball target 7 m from the man on the ball and the man a pass is for,
+and standing a second chaser down, moved his own side within 5 m 0.67 ->
+0.59 and theirs closing 1.52 -> 1.47; tried and taken out.
 

@@ -4,7 +4,9 @@ tracking (the cache `dfl_parse.py` writes, 5 Hz), read the way
 nearest the ball (within 1.5 m) changing to a teammate of the last man on
 it, and at the reception, one and two seconds on (while he is still the
 nearest to it) the opponents within 3 m and 5 m of him, and those within
-10 m closing on him at 2 m/s or more.
+10 m closing on him at 2 m/s or more; and beside them, how many of his own
+side are within 5 m and closing on him within 10 m, and of theirs within
+10 m at any pace.
 
   python3 dfl_press_after.py CACHE_DIR
 """
@@ -15,7 +17,7 @@ OFFSETS = [0, 5, 10]
 
 
 def main(src):
-    tally = [[0, 0, 0, 0, [0, 0, 0, 0]] for _ in OFFSETS]
+    tally = [[0, 0, 0, 0, [0, 0, 0, 0], 0, 0, 0] for _ in OFFSETS]
     receptions = 0
     files = sorted(glob.glob(os.path.join(src, "*.pkl")))
     for path in files:
@@ -37,13 +39,24 @@ def main(src):
                 row[0] += 1
                 in5 = 0
                 for pid, team, xs, ys in people:
-                    if team == h[1]:
+                    if pid == hid:
                         continue
                     op = pos(xs, ys, i)
                     if op is None:
                         continue
                     dx, dy = hp[0] - op[0], hp[1] - op[1]
                     dd = math.hypot(dx, dy)
+                    if team == h[1]:
+                        if dd < 5.0:
+                            row[5] += 1
+                        a, b = pos(xs, ys, i - 1), pos(xs, ys, i + 1)
+                        if dd < 10.0 and dd > 0.1 and a and b:
+                            vx, vy = (b[0] - a[0]) * HZ / 2.0, (b[1] - a[1]) * HZ / 2.0
+                            if (vx * dx + vy * dy) / dd >= 2.0:
+                                row[6] += 1
+                        continue
+                    if dd < 10.0:
+                        row[7] += 1
                     if dd < 3.0:
                         row[1] += 1
                     if dd < 5.0:
@@ -96,6 +109,8 @@ def main(src):
         print("  +%.1f s: still on it %3.0f%%  within 3 m %.2f  within 5 m %.2f  closing within 10 m %.2f  within 5 m 0/1/2/3+: %s" % (
             off / HZ, 100.0 * r[0] / max(receptions, 1), r[1] / m, r[2] / m, r[3] / m,
             " / ".join("%.0f%%" % (100.0 * x / m) for x in r[4])))
+        print("          ours within 5 m %.2f  ours closing within 10 m %.2f  theirs within 10 m %.2f" % (
+            r[5] / m, r[6] / m, r[7] / m))
 
 
 if __name__ == "__main__":

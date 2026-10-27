@@ -66,9 +66,13 @@ matters.
   (twelve matches), the best read 0.009-0.011 high and the expectation
   0.003-0.006 low. Take-downs deferring to a pass 511 -> 394; in the
   receive drill a free man (7 m+) plays it first time 7% -> 14-19%, carries
-  under a man within 2 m 9-14% fewer, seconds kept flat. Men
-  converge on a receiver about twice as much as in real football
-  (`docs/reference/physical.md`, *The man receiving*).
+  under a man within 2 m 9-14% fewer, seconds kept flat. A receiver
+  has nearly twice real football's opponents on him and two and a half
+  times its teammates within 5 m (`docs/reference/physical.md`, *The man
+  receiving*): the chaser alone is about real football's whole closing, and
+  the excess is markers following the men they mark, who crowd him by no
+  one errand, and the crowd forms while the pass travels, not where the
+  off-ball targets are.
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the flat possession value,

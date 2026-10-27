@@ -5,10 +5,17 @@ extends SceneTree
 ## ball (within 1.5 m) changing to a teammate of the last man on it, and at
 ## the reception, one and two seconds on (while he is still the nearest to
 ## it) the opponents within 3 m and 5 m of him, and those within 10 m
-## closing on him at 2 m/s or more.
+## closing on him at 2 m/s or more; and beside them, how many of his own
+## side are within 5 m and closing on him within 10 m, and of theirs within
+## 10 m at any pace.
 ##
 ##   godot --headless --script res://tools/_press_after_receive.gd -- [--seeds 1,2]
-##       [--world 4] [--minutes 90] [--exp Class.var=v,...]
+##       [--world 4] [--minutes 90] [--exp Class.var=v,...] [--why]
+##
+## `--why`: the engine's own reasons, which real tracking has not got: the
+## men within 5 m and those closing within 10 m, by what sent them
+## (`SimMovement.Errand`), and how far from the receiver the point they were
+## running to was.
 
 const HZ := 5
 const OFFSETS := [0, 5, 10]
@@ -19,6 +26,7 @@ func _initialize() -> void:
 	var seeds := [1]
 	var world := 4
 	var minutes := 90.0
+	_why = args.has("--why")
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -29,7 +37,7 @@ func _initialize() -> void:
 	# Per offset: [receptions still on it, within 3 m, within 5 m, closing, hist of within 5 m]
 	var tally := []
 	for _o in OFFSETS:
-		tally.append([0, 0, 0, 0, {}])
+		tally.append([0, 0, 0, 0, {}, 0, 0, 0])
 	var receptions := 0
 	var step := SimConsts.TICK_HZ / HZ
 	for sv in seeds:
@@ -52,13 +60,20 @@ func _initialize() -> void:
 				live.clear()
 				continue
 			var holder := _holder(ctx)
+			if _why:
+				for q in ctx.players:
+					var hist: Array = _back.get(q.id, [])
+					hist.append(SimConsts.horizontal(q.pos))
+					if hist.size() > HZ + 1:
+						hist.pop_front()
+					_back[q.id] = hist
 			var still: Array = []
 			for r in live:
 				var k := OFFSETS.find(int(r[1]))
 				if holder == null or holder.id != int(r[0]):
 					continue
 				if k >= 0:
-					_count(ctx, holder, tally[k])
+					_count(ctx, holder, tally[k], k)
 				r[1] = int(r[1]) + 1
 				if int(r[1]) <= OFFSETS[-1]:
 					still.append(r)
@@ -67,11 +82,13 @@ func _initialize() -> void:
 				continue
 			if last >= 0 and holder.id != last and ctx.players[last].team == holder.team:
 				receptions += 1
-				_count(ctx, holder, tally[0])
+				_count(ctx, holder, tally[0], 0)
 				live.append([holder.id, 1])
 			last = holder.id
 	print("engine, %d matches of world %d: %d receptions" % [seeds.size(), world, receptions])
 	_report(tally, receptions)
+	if _why:
+		_report_why(tally)
 	quit()
 
 
@@ -88,14 +105,92 @@ static func _holder(ctx: SimContext) -> SimPlayer:
 	return best
 
 
-static func _count(ctx: SimContext, h: SimPlayer, row: Array) -> void:
+## `--why`: per offset and errand, [within 5 m, closing within 10 m,
+## summed metres from the receiver to where the closing men were running].
+static var _why := false
+static var _whys := {}
+## `--why`, at the reception: [receptions, closing markers marking him,
+## closing markers marking another, receptions with a chaser closing and a
+## marker of his closing too, ... with only one of them]
+static var _dup := [0, 0, 0, 0, 0]
+## `--why`: each man's position a second ago (`HZ` samples back), and for
+## his own side within 5 m at a reception: [n, already within 5 m of the
+## spot a second before, metres he came, metres the receiver came].
+static var _back := {}
+static var _came := [0, 0, 0.0, 0.0]
+
+
+static func _count(ctx: SimContext, h: SimPlayer, row: Array, k: int) -> void:
 	row[0] += 1
+	if _why:
+		if not _whys.has(k):
+			_whys[k] = {}
+		var by: Dictionary = _whys[k]
+		var chasing := false
+		var his_marker := false
+		if k == 0:
+			_dup[0] += 1
+		for o in ctx.players:
+			if not o.on_pitch or o.team == h.team:
+				continue
+			var to_h := SimConsts.horizontal(h.pos - o.pos)
+			var d := to_h.length()
+			var key: String = "keeper" if o.is_keeper else SimMovement.ERRAND_NAMES[o.errand]
+			if not by.has(key):
+				by[key] = [0, 0, 0.0]
+			if d < 5.0:
+				by[key][0] += 1
+			if d < 10.0 and d > 0.1 and SimConsts.horizontal(o.vel).dot(to_h / d) >= 2.0:
+				by[key][1] += 1
+				by[key][2] += SimConsts.horizontal_length(o.move_target - h.pos)
+				if k == 0 and o.errand == SimMovement.Errand.MARK:
+					if o.marking_target == h.id:
+						_dup[1] += 1
+						his_marker = true
+					else:
+						_dup[2] += 1
+				if k == 0 and o.errand == SimMovement.Errand.CHASE:
+					chasing = true
+		if k == 0 and chasing and his_marker:
+			_dup[3] += 1
+		elif k == 0 and (chasing or his_marker):
+			_dup[4] += 1
 	var in5 := 0
 	for o in ctx.players:
-		if not o.on_pitch or o.team == h.team:
+		if not o.on_pitch or o == h:
 			continue
 		var to_h := SimConsts.horizontal(h.pos - o.pos)
 		var d := to_h.length()
+		if o.team == h.team:
+			var near := d < 5.0
+			var closing := d < 10.0 and d > 0.1 and SimConsts.horizontal(o.vel).dot(to_h / d) >= 2.0
+			if near:
+				row[5] += 1
+				if _why and k == 0 and (_back.get(o.id, []) as Array).size() > HZ \
+						and (_back.get(h.id, []) as Array).size() > HZ:
+					var was: Vector3 = _back[o.id][0]
+					var spot := SimConsts.horizontal(h.pos)
+					_came[0] += 1
+					_came[1] += 1 if (was - spot).length() < 5.0 else 0
+					_came[2] += (SimConsts.horizontal(o.pos) - was).length()
+					_came[3] += (spot - (_back[h.id][0] as Vector3)).length()
+			if closing:
+				row[6] += 1
+			if _why and (near or closing):
+				var ok: String = "ours: " + ("keeper" if o.is_keeper else SimMovement.ERRAND_NAMES[o.errand])
+				if o.errand == SimMovement.Errand.OFFER:
+					ok += " " + ["none", "show", "space", "behind", "box", "decoy", "second", "wide"][SimOffBall.intent_of(ctx, o)]
+				if not _whys.has(k):
+					_whys[k] = {}
+				if not _whys[k].has(ok):
+					_whys[k][ok] = [0, 0, 0.0]
+				_whys[k][ok][0] += 1 if near else 0
+				if closing:
+					_whys[k][ok][1] += 1
+					_whys[k][ok][2] += SimConsts.horizontal_length(o.move_target - h.pos)
+			continue
+		if d < 10.0:
+			row[7] += 1
 		if d < 3.0:
 			row[1] += 1
 		if d < 5.0:
@@ -106,6 +201,29 @@ static func _count(ctx: SimContext, h: SimPlayer, row: Array) -> void:
 	row[4][mini(in5, 3)] = int(row[4].get(mini(in5, 3), 0)) + 1
 
 
+static func _report_why(tally: Array) -> void:
+	var n0 := maxi(int(_dup[0]), 1)
+	var nc := maxi(int(_came[0]), 1)
+	print("  his own side within 5 m at the reception, n %d: already within 5 m of the spot a second before %.0f%%; came %.1f m, the receiver %.1f m" % [
+		_came[0], 100.0 * _came[1] / nc, _came[2] / nc, _came[3] / nc])
+	print("  at the reception: closing markers marking him %.2f, marking another %.2f; a chaser and his own marker both closing %.0f%%, one of them %.0f%%" % [
+		float(_dup[1]) / n0, float(_dup[2]) / n0, 100.0 * _dup[3] / n0, 100.0 * _dup[4] / n0])
+	for k in OFFSETS.size():
+		if not _whys.has(k):
+			continue
+		var n := maxi(int(tally[k][0]), 1)
+		print("  +%.1f s, by errand: within 5 m / closing within 10 m (closing men's target from him)" % (float(OFFSETS[k]) / HZ))
+		var by: Dictionary = _whys[k]
+		var keys := by.keys()
+		keys.sort_custom(func(a, b): return int(by[a][0]) + int(by[a][1]) > int(by[b][0]) + int(by[b][1]))
+		for key in keys:
+			var r: Array = by[key]
+			if int(r[0]) + int(r[1]) == 0:
+				continue
+			print("    %-10s %.2f / %.2f%s" % [key, float(r[0]) / n, float(r[1]) / n,
+				" (%.1f m)" % (float(r[2]) / int(r[1])) if int(r[1]) > 0 else ""])
+
+
 static func _report(tally: Array, receptions: int) -> void:
 	for k in OFFSETS.size():
 		var r: Array = tally[k]
@@ -114,3 +232,5 @@ static func _report(tally: Array, receptions: int) -> void:
 		print("  +%.1f s: still on it %3.0f%%  within 3 m %.2f  within 5 m %.2f  closing within 10 m %.2f  within 5 m 0/1/2/3+: %s" % [
 			float(OFFSETS[k]) / HZ, 100.0 * r[0] / maxf(receptions, 1), float(r[1]) / n, float(r[2]) / n, float(r[3]) / n,
 			" / ".join([0, 1, 2, 3].map(func(x): return "%.0f%%" % (100.0 * int(h.get(x, 0)) / n)))])
+		print("          ours within 5 m %.2f  ours closing within 10 m %.2f  theirs within 10 m %.2f" % [
+			float(r[5]) / n, float(r[6]) / n, float(r[7]) / n])
