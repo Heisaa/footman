@@ -10,7 +10,11 @@ extends SceneTree
 ## 10 m at any pace.
 ##
 ##   godot --headless --script res://tools/_press_after_receive.gd -- [--seeds 1,2]
-##       [--world 4] [--minutes 90] [--exp Class.var=v,...] [--why]
+##       [--world 4] [--minutes 90] [--exp Class.var=v,...] [--why] [--passes]
+##
+## `--passes`: only receptions from a man at least `PASS_FROM` off where the
+## receiver takes it (where the last man was when last on the ball), as
+## `dfl_press_after.py --passes` reads them.
 ##
 ## `--why`: the engine's own reasons, which real tracking has not got: the
 ## men within 5 m and those closing within 10 m, by what sent them
@@ -18,6 +22,7 @@ extends SceneTree
 ## running to was.
 
 const HZ := 5
+const PASS_FROM := 8.0
 const OFFSETS := [0, 5, 10]
 
 
@@ -27,6 +32,7 @@ func _initialize() -> void:
 	var world := 4
 	var minutes := 90.0
 	_why = args.has("--why")
+	var passes := args.has("--passes")
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -49,6 +55,7 @@ func _initialize() -> void:
 		var m := SimRunner.build(opts)
 		var ctx := m.ctx
 		var last := -1
+		var last_at := Vector3.INF
 		# Live receptions: [receiver id, samples since].
 		var live: Array = []
 		while not m.finished:
@@ -59,6 +66,7 @@ func _initialize() -> void:
 				last = -1
 				live.clear()
 				continue
+			_remember(ctx)
 			var holder := _holder(ctx)
 			if _why:
 				for q in ctx.players:
@@ -80,16 +88,71 @@ func _initialize() -> void:
 			live = still
 			if holder == null:
 				continue
-			if last >= 0 and holder.id != last and ctx.players[last].team == holder.team:
+			var here := SimConsts.horizontal(holder.pos)
+			var travelled := not is_inf(last_at.x) and (here - last_at).length() >= PASS_FROM
+			if last >= 0 and holder.id != last and ctx.players[last].team == holder.team \
+					and (travelled or not passes):
 				receptions += 1
 				_count(ctx, holder, tally[0], 0)
+				_about_spot(ctx, holder)
+				if _why:
+					_split(ctx, holder)
 				live.append([holder.id, 1])
 			last = holder.id
+			last_at = here
 	print("engine, %d matches of world %d: %d receptions" % [seeds.size(), world, receptions])
+	for k in 2:
+		var acc: Array = _before if k == 0 else _at
+		var m := maxi(int(acc[0]), 1)
+		print("  theirs about the spot %s: nearest %.1f m, within 5 m %.2f, within 10 m %.2f" % [
+			"a second before" if k == 0 else "at the reception", float(acc[1]) / m, float(acc[2]) / m, float(acc[3]) / m])
 	_report(tally, receptions)
 	if _why:
 		_report_why(tally)
 	quit()
+
+
+## Theirs about the spot a reception is taken on, a second before it (from
+## `_ring`, every man's last `HZ` + 1 samples) and at it: [n, nearest summed,
+## within 5 m, within 10 m].
+static var _ring := {}
+static var _before := [0, 0.0, 0, 0]
+static var _at := [0, 0.0, 0, 0]
+
+
+static func _remember(ctx: SimContext) -> void:
+	for q in ctx.players:
+		var hist: Array = _ring.get(q.id, [])
+		hist.append(SimConsts.horizontal(q.pos) if q.on_pitch else Vector3.INF)
+		if hist.size() > HZ + 1:
+			hist.pop_front()
+		_ring[q.id] = hist
+
+
+static func _about_spot(ctx: SimContext, h: SimPlayer) -> void:
+	var spot := SimConsts.horizontal(h.pos)
+	for k in 2:
+		var acc: Array = _before if k == 0 else _at
+		var nearest := INF
+		var in5 := 0
+		var in10 := 0
+		for o in ctx.players:
+			if o.team == h.team:
+				continue
+			var hist: Array = _ring.get(o.id, [])
+			if hist.size() <= HZ:
+				return
+			var at: Vector3 = hist[0] if k == 0 else hist[-1]
+			if is_inf(at.x):
+				continue
+			var d := (at - spot).length()
+			nearest = minf(nearest, d)
+			in5 += 1 if d < 5.0 else 0
+			in10 += 1 if d < 10.0 else 0
+		acc[0] += 1
+		acc[1] += nearest
+		acc[2] += in5
+		acc[3] += in10
 
 
 static func _holder(ctx: SimContext) -> SimPlayer:
@@ -117,6 +180,23 @@ static var _dup := [0, 0, 0, 0, 0]
 ## his own side within 5 m at a reception: [n, already within 5 m of the
 ## spot a second before, metres he came, metres the receiver came].
 static var _back := {}
+## `--why`, at the reception, split by whether the ball was a pass meant for
+## him: [n, his own within 5 m, theirs within 5 m, theirs closing within 10 m]
+static var _kinds := {"a pass meant for him": [0, 0, 0, 0], "anything else": [0, 0, 0, 0]}
+
+
+static func _split(ctx: SimContext, h: SimPlayer) -> void:
+	var r: Array = _kinds["a pass meant for him" if ctx.ball.intended_target == h.id else "anything else"]
+	r[0] += 1
+	for o in ctx.players:
+		if not o.on_pitch or o == h:
+			continue
+		var to_h := SimConsts.horizontal(h.pos - o.pos)
+		var d := to_h.length()
+		if d < 5.0:
+			r[1 if o.team == h.team else 2] += 1
+		if o.team != h.team and d < 10.0 and d > 0.1 and SimConsts.horizontal(o.vel).dot(to_h / d) >= 2.0:
+			r[3] += 1
 static var _came := [0, 0, 0.0, 0.0]
 
 
@@ -203,6 +283,11 @@ static func _count(ctx: SimContext, h: SimPlayer, row: Array, k: int) -> void:
 
 static func _report_why(tally: Array) -> void:
 	var n0 := maxi(int(_dup[0]), 1)
+	for key in _kinds:
+		var r: Array = _kinds[key]
+		var nk := maxi(int(r[0]), 1)
+		print("  at the reception, %s (%d): his own within 5 m %.2f, theirs within 5 m %.2f, theirs closing within 10 m %.2f" % [
+			key, r[0], float(r[1]) / nk, float(r[2]) / nk, float(r[3]) / nk])
 	var nc := maxi(int(_came[0]), 1)
 	print("  his own side within 5 m at the reception, n %d: already within 5 m of the spot a second before %.0f%%; came %.1f m, the receiver %.1f m" % [
 		_came[0], 100.0 * _came[1] / nc, _came[2] / nc, _came[3] / nc])

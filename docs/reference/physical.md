@@ -104,3 +104,26 @@ off-ball target 7 m from the man on the ball and the man a pass is for,
 and standing a second chaser down, moved his own side within 5 m 0.67 ->
 0.59 and theirs closing 1.52 -> 1.47; tried and taken out.
 
+Most of that is not a pass. 79% of real receptions come from a man at least
+8 m off the spot and 56% of the engine's; the rest are the nearest man
+changing in a scramble, where the engine's two teammates at the ball count
+again (*Bunching*). Read on the passes alone (`--passes` on both tools; the
+engine 378 receptions, four matches):
+
+| A pass of 8 m or more, taken | Real | Engine |
+|---|---|---|
+| Opponents within 3 m | 0.19 | 0.36 |
+| Within 5 m | 0.41 | 0.72 |
+| Within 5 m: none / 1 / 2 / 3+ | 67% / 27% / 6% / 1% | 42% / 48% / 9% / 2% |
+| Within 10 m closing on him | 0.75 | 1.30 |
+| His own side within 5 m | 0.07 | 0.21 |
+| Still the man on it a second later | 51% | 13% |
+| Nearest of theirs to the spot a second before / at it | 10.7 / 7.9 m | 8.9 / 5.5 m |
+| Theirs within 10 m of the spot a second before / at it | 0.94 / 1.39 | 1.37 / 1.97 |
+
+**Reads wrong:** the defence is already nearer the spot before the ball is
+played to it; in the flight both close about as much (the nearest 2.8 m
+real, 3.4 the engine's). Followed from the strike (`tools/_flight_probe.gd`),
+of theirs within 5 m of the spot as it is taken half are the chaser,
+running at a point 2 m off it, then markers and the support press.
+

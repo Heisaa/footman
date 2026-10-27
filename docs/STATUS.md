@@ -71,8 +71,9 @@ matters.
   times its teammates within 5 m (`docs/reference/physical.md`, *The man
   receiving*): the chaser alone is about real football's whole closing, and
   the excess is markers following the men they mark, who crowd him by no
-  one errand, and the crowd forms while the pass travels, not where the
-  off-ball targets are.
+  one errand. On passes alone (8 m or more), his own side is near real and
+  theirs are already nearer the spot before the ball is played (nearest
+  8.9 m against 10.7) and close about as real football does in the flight.
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the flat possession value,
