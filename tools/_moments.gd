@@ -31,6 +31,8 @@ extends SceneTree
 ##       [--across]: the footed balls instead sent more than `ACROSS_DEG`
 ##       off his facing the tick before (`SimStrikeModel.swing_reach`): the
 ##       kind, how far off, the pace, and whether met first time
+##       [--take-downs]: the arriving balls instead a man took down with
+##       nobody of theirs within `FREE_NEAR` of him (`SimDecision.hold_expected`)
 ##       [--cuts]: the cuts instead -- a man within `TURN_NEAR` of the ball
 ##       whose run, at `CUT_FROM` or faster, is 60-120 degrees off where it
 ##       was `CUT_OVER` before, the tick listed where the cut began
@@ -48,6 +50,7 @@ const PRESS_CLOSING := 3.0
 const CUT_FROM := 3.0
 const CUT_OVER := 0.6
 const ACROSS_DEG := 70.0
+const FREE_NEAR := 6.0
 const ACROSS_KINDS := [
 	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS, SimTelemetry.Touch.THROUGH_BALL,
 	SimTelemetry.Touch.CROSS, SimTelemetry.Touch.SHOT,
@@ -79,6 +82,7 @@ func _initialize() -> void:
 	var waits := false
 	var lay_offs := false
 	var across := false
+	var take_downs := false
 	# `--across`: each man's facing the tick before.
 	var faced := {}
 	var one_twos := false
@@ -109,6 +113,7 @@ func _initialize() -> void:
 			"--waits": waits = true
 			"--lay-offs": lay_offs = true
 			"--across": across = true
+			"--take-downs": take_downs = true
 			"--one-twos": one_twos = true
 	var m := SimRunner.build(opts)
 	var ctx := m.ctx
@@ -235,6 +240,13 @@ func _initialize() -> void:
 				SimTelemetry.Ev.TOUCH:
 					var kind := int(e.get("kind", -1))
 					var by := ctx.players[int(e["p"])]
+					if take_downs:
+						if kind == SimTelemetry.Touch.FIRST_TOUCH and not by.is_keeper:
+							var o := ctx.nearest_to(by.pos, SimConsts.other_team(by.team))
+							var near := o.dist_to(by.pos) if o != null else 99.0
+							if near >= FREE_NEAR:
+								rows.append([ctx.tick_index, "take-down, team %d, #%d, nearest of theirs %.1f m" % [by.team, by.id, near]])
+						continue
 					if across:
 						var v := SimConsts.horizontal(e["vel"] as Vector3)
 						var face := Vector3(cos(float(faced.get(by.id, by.facing))), 0.0, sin(float(faced.get(by.id, by.facing))))
@@ -305,7 +317,7 @@ func _initialize() -> void:
 							"ours, free kick won" if fouled == int(press_pending[2]) else "theirs, free kick given away"]])
 						press_pending = []
 				SimTelemetry.Ev.SHOT:
-					if pressed or waits or carries or lay_offs or across:
+					if pressed or waits or carries or lay_offs or across or take_downs:
 						continue
 					rows.append([ctx.tick_index, "shot, team %d, #%d from %.0f m, their keeper %.0f m off his line" % [
 						int(e["team"]), int(e["p"]), float(e["dist"]), float(e.get("k_off", -1.0))]])

@@ -1314,6 +1314,9 @@ const LANE_TAIL := 6.0
 ## (`tools/_pass_explore_probe.gd`, 24). Zero is the aimed line, for the carries,
 ## whose error is a touch's and not a strike's.
 static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector3, travel: float, tail: float = 0.0, ignore_id: int = -1, bow: float = 0.0, speed: float = 0.0, sigma: float = 0.0, windup: float = 0.0) -> float:
+	if debug_lane:
+		lane_kinds = PackedFloat32Array([1.0, 1.0, 1.0, 1.0])
+		_lane_first = true
 	var seg := SimConsts.horizontal(to - from)
 	var length: float = maxf(seg.length(), 0.1)
 	var dir := seg / length
@@ -1328,6 +1331,14 @@ static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 	return clampf(survival, 0.0, 1.0)
 
 
+## Instruments only: the last lane's survival of each kind of charge alone
+## on its central line -- the intercept, the leg at the boot, the body, the
+## presser in the wind-up -- in `lane_kinds` (`tools/_after_touch_probe.gd`).
+static var debug_lane := false
+static var lane_kinds := PackedFloat32Array()
+static var _lane_first := false
+
+
 ## Three-point Gauss-Hermite for a standard normal: nodes at 0 and plus or
 ## minus the square root of three, weights two-thirds and a sixth each.
 const STRUCK_NODES := [0.0, -1.7320508, 1.7320508]
@@ -1337,6 +1348,8 @@ const STRUCK_WEIGHTS := [0.6666667, 0.1666667, 0.1666667]
 static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: Vector3, length: float,
 		journey: float, travel: float, ignore_id: int, bow: float, speed: float, windup: float = 0.0) -> float:
 	var survival := 1.0
+	var keep := debug_lane and _lane_first
+	_lane_first = false
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
@@ -1344,12 +1357,22 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var at := o.pos if not lane_drift else o.pos + SimConsts.horizontal(o.vel) * windup
 		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed,
 			SimReceiving.defence_head(ctx, player, o, windup))
-		var taken := maxf(cut, foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
-			foot_takes(ctx, player, o)))
+		var foot := foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
+			foot_takes(ctx, player, o))
+		var taken := maxf(cut, foot)
+		var body := 0.0
 		if lane_body:
-			taken = maxf(taken, body_block(ctx, o, from, dir, journey, speed, windup))
+			body = body_block(ctx, o, from, dir, journey, speed, windup)
+			taken = maxf(taken, body)
+		var press := 0.0
 		if press_windup and windup > 0.0:
-			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o)))
+			press = press_cut(o, from, windup, press_takes(ctx, player, o))
+			taken = maxf(taken, press)
+		if keep:
+			lane_kinds[0] *= 1.0 - cut
+			lane_kinds[1] *= 1.0 - foot
+			lane_kinds[2] *= 1.0 - body
+			lane_kinds[3] *= 1.0 - press
 		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
 

@@ -52,11 +52,23 @@ matters.
   off the hips in seeds 1-2 include one lofted ball where there were five.
   Open: more spells end in a carry lost under pressure (pressed dribbles up
   about 60%, spells ended by a lost duel 14% -> 18%); a lofted ball past
-  30 m is priced about ten points over what it keeps; every taken-down
-  ball's price turns his hips over the touch, which the act does not
-  (`set_after_touch`; on the long balls above, priced 0.95 against 0.83 at
-  his next decision); and men converge on a receiver about twice as much as
-  in real football (`docs/reference/physical.md`, *The man receiving*).
+  30 m is priced about ten points over what it keeps; taking an arriving
+  ball down is priced on its best pass at about 0.93, which is 0.72 on his
+  list at his next decision, within 0.6 s, however far round his hips were
+  (`tools/_after_touch_probe.gd`, four matches, 95 take-downs; not the turn
+  the touch is credited with, which moves it 0.01). Mostly selection: the
+  take-down is worth the best of the list (`hold_score`) while he picks by
+  softmax, and the best is the lane that happens to look open (its
+  intercept 0.99 -> 0.86); over every ball on the list the drop is 0.08,
+  most of it the presser in the wind-up (0.99 -> 0.90), not yet placed.
+  `SimDecision.hold_expected` (on, judged by eye) values the take-down at
+  the softmax's expectation instead: against his next decision's worth as he picks
+  (twelve matches), the best read 0.009-0.011 high and the expectation
+  0.003-0.006 low. Take-downs deferring to a pass 511 -> 394; in the
+  receive drill a free man (7 m+) plays it first time 7% -> 14-19%, carries
+  under a man within 2 m 9-14% fewer, seconds kept flat. Men
+  converge on a receiver about twice as much as in real football
+  (`docs/reference/physical.md`, *The man receiving*).
 - **Honest prices**, a side mission from 2026-10-22
   (`docs/PROPOSAL_HONEST_PRICES.md`): take out the multipliers that make
   outcomes come out right for every side alike (the flat possession value,

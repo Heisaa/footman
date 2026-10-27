@@ -350,6 +350,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				set_success = SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
 					false, 0.0, _set_wait(ctx, player, from, lead,
 						SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false)))
+			var set_parts := _set_parts(uncontrolled)
 			var success := SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
 				false, 0.0, windup, true, aim)
 			var sp_dbg := SimPassModel.debug_space.duplicate() if SimDecisionTally.calib_logging else PackedFloat32Array()
@@ -445,6 +446,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			if uncontrolled:
 				# Controlled, it is no longer a layoff.
 				SimDecision.candidates[-1]["set_success"] = set_success
+				_keep_set_parts(SimDecision.candidates[-1], set_parts)
 				SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / layoff
 			if SimDecisionTally.calib_logging:
 				SimDecision.candidates[-1]["sp_dbg"] = sp_dbg
@@ -498,6 +500,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					d_set = SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
 						into_space, true, bow, _set_wait(ctx, player, from, lead,
 							SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, false)))
+				var d_parts := _set_parts(uncontrolled)
 				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
 					into_space, true, bow, d_windup, true, aim)
 				if trivela:
@@ -545,6 +548,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 						driven_ball["trivela"] = true
 				if uncontrolled:
 					driven_ball["set_success"] = d_set
+					_keep_set_parts(driven_ball, d_parts)
 					driven_ball["set_bias"] = float(driven_ball["bias"]) / layoff
 				if SimDecision.one_two_outlet and one_two > 0.0 and d_gain <= one_two:
 					driven_ball["return_to"] = SimExecution.one_two_to
@@ -690,6 +694,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
 						false, t_bow, _set_wait(ctx, player, from, target,
 							SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, false)), false)
+				var t_parts := _set_parts(uncontrolled)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
 					false, t_bow, t_windup, false,
 					SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), target - from) if uncontrolled else 1.0)
@@ -748,6 +753,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 						SimDecision.candidates[-1]["trivela"] = true
 				if uncontrolled:
 					SimDecision.candidates[-1]["set_success"] = t_set
+					_keep_set_parts(SimDecision.candidates[-1], t_parts)
 				if t_early and SimReceiving.early_to_feet:
 					SimDecision.candidates[-1]["to_feet"] = true
 				SimDecision.keep_parts()
@@ -790,6 +796,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				l_set = SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
 					SimDecision.Action.LOFTED_PASS, _set_wait(ctx, player, from, lofted_target,
 						SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false)))
+			var l_parts := _set_parts(uncontrolled)
 			if uncontrolled:
 				l_set_through = _through_flight()
 			var lofted_success := SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
@@ -858,10 +865,26 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			})
 			if uncontrolled:
 				SimDecision.candidates[-1]["set_success"] = l_set
+				_keep_set_parts(SimDecision.candidates[-1], l_parts)
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
 		_after_touch_only(listed, raw_distance > air_reach)
 	ctx.tallies.decision.close_behind_gates()
+
+
+## The parts of the price just made, when they are kept
+## (`SimDecision.debug_set_parts`).
+static func _set_parts(uncontrolled: bool) -> PackedFloat32Array:
+	if not uncontrolled or not SimDecision.debug_set_parts:
+		return PackedFloat32Array()
+	var out := SimDecision._parts.duplicate()
+	out.append_array(SimPassModel.lane_kinds)
+	return out
+
+
+static func _keep_set_parts(c: Dictionary, parts: PackedFloat32Array) -> void:
+	if not parts.is_empty():
+		c["set_parts"] = parts
 
 
 ## When `moved`, takes the candidates listed since `listed` off the list and

@@ -44,6 +44,10 @@ const PARTS := 5
 ## every decision.
 static var _parts := PackedFloat32Array()
 static var cand_parts := PackedFloat32Array()
+## Instruments only: a pass on a ball still arriving keeps the parts of its
+## price as struck after the touch, as `set_parts` beside `set_success`
+## (`tools/_after_touch_probe.gd`).
+static var debug_set_parts := false
 
 
 ## Files the factors of the success just computed. Called by the two success
@@ -66,6 +70,8 @@ static func keep_parts() -> void:
 		cand_parts.resize(at + PARTS)
 	for k in PARTS:
 		cand_parts[at + k] = _parts[k] if _parts.size() == PARTS else 1.0
+	if debug_set_parts and SimPassModel.lane_kinds.size() == 4:
+		candidates[-1]["lane_kinds"] = SimPassModel.lane_kinds.duplicate()
 
 ## The named factors that went into the candidate being built, and the same per
 ## candidate, on the pattern `_parts` and `cand_parts` set above.
@@ -373,6 +379,25 @@ static var touch_then_carry := true
 static var _after_touch: Array[Dictionary] = []
 ## Set by `_score_all` when one of `_after_touch` is the touch's continuation.
 static var _continuation := {}
+## The candidate the touch's continuation was read off at the last pick, or
+## -1; for instruments (`tools/_after_touch_probe.gd`).
+static var hold_best := -1
+## Experiment switch: the touch is worth what he will play once it is down
+## as he picks it -- every option after the touch, weighted by the softmax
+## the pick draws from -- not the best of them. Off, the best: the lane that
+## happens to look open at that instant, so in four matches a take-down was
+## priced on a pass at 0.94 that was 0.71 on his list at his next decision,
+## where over every ball on the list the same moments dropped 0.43 -> 0.35
+## (`tools/_after_touch_probe.gd`). On since 2026-10-27; false is the best
+## of the list.
+static var hold_expected := true
+## The options after the touch, their pick weights (summing to 1) and the
+## term each was undone by, filled by `_score_all` for `hold_score` when
+## `hold_expected`.
+static var _hold_list: Array[Dictionary] = []
+static var _hold_weights := PackedFloat32Array()
+static var _hold_undo := PackedFloat32Array()
+static var _hold_scores := PackedFloat32Array()
 
 
 static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
@@ -1111,7 +1136,12 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 		ctx, SimConsts.other_team(player.team), c["end"], ablate)) * exposure \
 		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
 	var continuation := 0.0
-	if not _continuation.is_empty():
+	if hold_expected and not _hold_list.is_empty():
+		var discount := _wait_discount(ctx, player, ablate)
+		for i in _hold_list.size():
+			continuation += _hold_weights[i] * score_of(ctx, player, _hold_list[i], discount, ablate,
+				_hold_undo[i])
+	elif not _continuation.is_empty():
 		continuation = score_of(ctx, player, _continuation, _wait_discount(ctx, player, ablate), ablate)
 	elif best_index >= 0:
 		continuation = score_of(ctx, player, as_controlled(candidates[best_index]),
@@ -1361,16 +1391,49 @@ static func _score_all(ctx: SimContext, player: SimPlayer, into: PackedFloat32Ar
 			best_other = s
 			best_index = i
 	var best_undo := _undo(best_index, ablate)
+	if ablate < 0:
+		hold_best = best_index
 	_continuation = {}
 	for d in _after_touch:
 		var s := score_of(ctx, player, d, 1.0, ablate)
 		if s > best_other:
 			best_other = s
 			_continuation = d
+	if hold_expected or debug_set_parts and ablate < 0:
+		_expect_hold(ctx, player, ablate)
 	for i in n:
 		if int(candidates[i]["action"]) == Action.HOLD:
 			into[i] = hold_score(ctx, player, candidates[i], best_index,
 				ablate, _undo(i, ablate), best_undo)
+
+
+## The options after the touch and how he would pick among them, for
+## `hold_score` (`hold_expected`): every candidate but the hold as played once
+## the ball is down (`as_controlled`), and `_after_touch`.
+static func _expect_hold(ctx: SimContext, player: SimPlayer, ablate: int) -> void:
+	_hold_list.clear()
+	_hold_undo.resize(0)
+	_hold_scores.resize(0)
+	for i in candidates.size():
+		if int(candidates[i]["action"]) == Action.HOLD:
+			continue
+		var c := as_controlled(candidates[i])
+		var undo := _undo(i, ablate)
+		_hold_list.append(c)
+		_hold_undo.append(undo)
+		_hold_scores.append(score_of(ctx, player, c, 1.0, ablate, undo))
+	for d in _after_touch:
+		_hold_list.append(d)
+		_hold_undo.append(1.0)
+		_hold_scores.append(score_of(ctx, player, d, 1.0, ablate))
+	if _hold_list.is_empty():
+		return
+	_softmax_weights(player, _hold_scores, _hold_weights)
+	var total := 0.0
+	for w in _hold_weights:
+		total += w
+	for i in _hold_weights.size():
+		_hold_weights[i] /= maxf(total, 1e-9)
 
 
 ## The softmax over a set of scores, into `weights`. Returns the temperature and
