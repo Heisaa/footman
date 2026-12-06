@@ -103,7 +103,8 @@ static func strike(ctx: SimContext, player: SimPlayer, c: Dictionary) -> void:
 			SimReceiving.struck(ctx, player, int(c["target"]))
 		SimDecision.Action.LOFTED_PASS:
 			SimTouch.lofted_pass(ctx, player, c["point"], c["flight"], c["target"], SimTelemetry.Touch.LOFTED_PASS,
-				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.LOFT_CURL, SimStrikeModel.LOFT_CURL_SIGMA), xv, ft)
+				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.LOFT_CURL, SimStrikeModel.LOFT_CURL_SIGMA), xv, ft,
+				bool(c.get("onto", false)))
 		SimDecision.Action.CROSS:
 			SimTouch.lofted_pass(ctx, player, c["point"], c["flight"], c["target"], SimTelemetry.Touch.CROSS,
 				SimStrikeModel.curl_for(ctx, player, c["point"] - ctx.ball.pos, SimStrikeModel.CROSS_CURL, SimStrikeModel.CROSS_CURL_SIGMA), xv, ft)

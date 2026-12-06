@@ -760,6 +760,40 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 ## `docs/THE_FOOTBALL.md` 23 asks of the ball over the top. A cross is exempt: it is
 ## attacked in the air at the point it drops, so it keeps landing on its aim.
 const LOFT_RUNON_SHARE := 0.28
+## Experiment switch: a long lofted pass to a man who can be set under it is
+## flighted onto him -- hung for its whole distance and brought down on its
+## aim, as a cross is -- when the decision asks for it (`onto`,
+## `SimPassOptions.add_passes`). The ball that touches down short and runs on
+## is a low one: asked for 40 m it peaks at 3.5 m and comes down at 23 m
+## (`tools/_loft_bench.gd`), under the head of any man of theirs between, so
+## a switch to a free man on the far side read 0.02 through its flight and
+## was never played (`tools/_flank_drill.gd`, `docs/PLAN_MATCH.md` gap 1).
+## False is the engine before it, bit for bit.
+static var loft_onto := false
+## The shortest ball flighted onto its man. Under it the run-on is a few
+## metres and the ball that sits down for him is the right one.
+const LOFT_ONTO_FROM := 30.0
+## Probe-only: the strike's miss on a ball flighted onto its man, as a share
+## of the lofted pass's own. 1.0 is the strike as it is.
+static var loft_onto_error := 1.0
+
+
+## Where a lofted pass aimed at `aim` first touches down: short of it by the
+## run-on, or on it when it is flighted onto its man. The strike and its
+## price read this and `loft_hang`, one geometry for both.
+static func loft_down(from: Vector3, aim: Vector3, onto: bool) -> Vector3:
+	if onto:
+		return aim
+	var whole := SimConsts.horizontal(aim - from)
+	return from + whole * (1.0 - LOFT_RUNON_SHARE)
+
+
+## The flight a lofted pass of `distance` to its aim is asked for, to where
+## it touches down.
+static func loft_hang(distance: float, onto: bool) -> float:
+	if onto:
+		return SimStrikeModel.onto_flight(distance)
+	return SimStrikeModel.lofted_flight(distance * (1.0 - LOFT_RUNON_SHARE))
 
 
 ## How much harder a ball in the air is to weight than one on the floor, and how
@@ -824,14 +858,18 @@ static var _in_play_scratch := SimBall.new()
 
 
 ## Lofted pass or cross. `curl` is sidespin in rad/s, signed.
-static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false) -> void:
+static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false, onto: bool = false) -> void:
 	var aim := target
 	if not is_thrown(kind):
 		aim = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, aim, AIR_RANGE)
 	aim.y = maxf(aim.y, SimConsts.BALL_RADIUS)
 	# The touchdown is short of the aim and the run-on covers the rest; see
 	# `LOFT_RUNON_SHARE`. The flight time shortens with the flight.
-	if kind == SimTelemetry.Touch.LOFTED_PASS:
+	var hung := kind == SimTelemetry.Touch.LOFTED_PASS and onto and loft_onto
+	if hung:
+		# Flighted onto its man: down on the aim, hung for the whole way.
+		flight_time = loft_hang(SimConsts.horizontal_length(aim - ctx.ball.pos), true)
+	elif kind == SimTelemetry.Touch.LOFTED_PASS:
 		var whole := SimConsts.horizontal(aim - ctx.ball.pos)
 		aim = ctx.ball.pos + whole * (1.0 - LOFT_RUNON_SHARE)
 		aim.y = maxf(target.y, SimConsts.BALL_RADIUS)
@@ -857,7 +895,11 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		sigma *= first_time_aim(first_time_incoming(ctx, player), line)
 		ctx.tallies.touch.ft_played += 1
 	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
-	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE, elevation)
+	var weight := SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE
+	if hung and loft_onto_error != 1.0:
+		sigma *= loft_onto_error
+		weight *= loft_onto_error
+	vel = SimStrikeModel.perturb(ctx, vel, sigma, weight, elevation)
 	vel.y = maxf(vel.y, 1.0)
 
 	apply(ctx, player, kind, vel, spin, target_id, {"dist": distance, "ft": first_time})

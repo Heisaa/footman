@@ -1,7 +1,8 @@
 # Proposal: honest prices
 
 **Status: planned, 2026-10-22. A side mission beside `docs/BACKLOG.md`,
-*Management*.** Tests and benchmarks may get worse while it runs; every step is
+*Management*. Paused with it since 2026-12-06: `docs/PLAN_MATCH.md` takes the
+blockers' price and step 6, the rest waits.** Tests and benchmarks may get worse while it runs; every step is
 a commit on its own branch, `honest-prices`. If the whole mission leads
 nowhere, the branch is dropped. When it is built, it moves to `PLAN.md` and
 this file goes.

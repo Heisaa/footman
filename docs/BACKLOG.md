@@ -1,5 +1,9 @@
 # Backlog
 
+**Paused since 2026-12-06 for `docs/PLAN_MATCH.md`, the owner's call.**
+Nothing here is next until that plan closes. Its last section lists the
+entries it takes; the rest wait as written.
+
 What is next for the football, in order. Numbers are stable and cited from code;
 `docs/THE_FOOTBALL.md` indexes every number, built or open. Entries keep what is
 open and what is on; the measurements they came from are in the commits, and the

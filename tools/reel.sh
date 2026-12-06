@@ -8,7 +8,11 @@
 # that section from the build's own match with EXP2 turned on a second
 # before the mark (the view's `--exp-late`; `EXP_LEAD=S` for S seconds
 # before it), so a reel can set one moment before and after a switch. BOOKMARK is a seedN-tT name
-# under bookmarks/reel/ (`tools/_moments.gd --bookmarks` writes them). Each
+# under bookmarks/reel/ (`tools/_moments.gd --bookmarks` writes them), or
+# scenario:NAME:SEED for one trial of a set situation (`./run.sh scenario
+# --only NAME --each` lists them with their seeds): that section is the trial
+# from its start to where the view ends it, at the bench's quality
+# (`QUALITY`, 0.6), and its EXP2 is on from the start. Each
 # section is the five seconds before the tick and AFTER seconds past it, at
 # real speed, without the debug panels, at a quality that keeps a reel of ten
 # under the 30 MB a phone is sent. `REEL_JOBS` sections are recorded at
@@ -26,7 +30,12 @@ keep=$(awk -v a="$AFTER" 'BEGIN { printf "%.1f", 5.0 + a }')
 # comes out short (it says so): run the moments' finder first.
 SLACK="${SLACK:-1}"
 record=$(awk -v k="$keep" -v s="$SLACK" 'BEGIN { printf "%.1f", k + s }')
+# A scenario section is recorded this long and cut where its trial ends: the
+# longest row and the view's hold after it.
+SCENARIO_SECONDS="${SCENARIO_SECONDS:-12}"
+QUALITY="${QUALITY:-0.6}"
 font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+[ -f "$font" ] || font=$(fc-match -f '%{file}' sans)
 work="$(mktemp -d)"
 parallel="${REEL_JOBS:-2}"
 list="$work/list.txt"
@@ -42,19 +51,33 @@ section() {
 		flag=(${late:+--exp-late "$late"} ${late:+${EXP_LEAD:+--exp-lead "$EXP_LEAD"}})
 	fi
 	local raw="$work/raw$n.mp4"
+	local frame start text length="$keep"
+	if [[ "$mark" == scenario:* ]]; then
+		# One trial of a set situation, whole: the view prints the frame it
+		# ends on, and the next seed's trial starts on the one after.
+		local rest="${mark#scenario:}"
+		local all="$exp"
+		[[ "$item" == *"|"*"|"* ]] && all="${all:+$all,}${item##*|}"
+		./run.sh clip --seconds "$SCENARIO_SECONDS" --out "$raw" --scenario "${rest%%:*}" --seed "${rest#*:}" \
+			--home "$QUALITY" --away "$QUALITY" --clean ${all:+--exp "$all"} > "$work/log$n.txt" 2>&1 \
+			|| { echo "clip $mark failed:"; tail -5 "$work/log$n.txt"; return; }
+		frame=$(grep -o 'scenario over at frame [0-9]*' "$work/log$n.txt" | grep -o '[0-9]*$' | head -1)
+		start=0
+		length=$(awk -v f="${frame:-0}" -v s="$SCENARIO_SECONDS" 'BEGIN { printf "%.2f", (f > 0 ? f / 30.0 : s) }')
+	else
 	./run.sh clip --seconds "$record" --out "$raw" --from-bookmark "res://bookmarks/reel/$mark" \
 		--clean --play-through --mark-speed 1 --seek-ms 2000 "${flag[@]}" > "$work/log$n.txt" 2>&1 \
 		|| { echo "clip $mark failed:"; tail -5 "$work/log$n.txt"; return; }
 	# From the frame the run-up starts on (the view prints it): the load and
 	# the seek are before it.
-	local frame start text
 	frame=$(grep -o 'run-up from frame [0-9]*' "$work/log$n.txt" | grep -o '[0-9]*$' | head -1)
 	start=$(awk -v f="${frame:-0}" 'BEGIN { printf "%.2f", f / 30.0 }')
 	if awk -v s="$start" -v l="$SLACK" 'BEGIN { exit !(s > l) }'; then
 		echo "  $n: the seek took $start s, past SLACK $SLACK s: the section is short"
 	fi
+	fi
 	text="${caption//:/\\:}"
-	ffmpeg -loglevel error -y -ss "$start" -t "$keep" -i "$raw" \
+	ffmpeg -loglevel error -y -ss "$start" -t "$length" -i "$raw" \
 		-vf "drawtext=fontfile=$font:text='$n. $text':x=16:y=h-44:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=8" \
 		-an -c:v libx264 -pix_fmt yuv420p -crf 28 "$work/sec$n.mp4"
 	echo "  $n/$total $mark: $caption"

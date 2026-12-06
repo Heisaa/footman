@@ -77,6 +77,29 @@ The method, in order:
      lane parts, `foot_cut` and `press_cut`), `--trace N` prints the scored
      list at each decision. With `--exp SimDecision.debug_explore_pass=0.35`
      it plays passes the side would not choose, for their price.
+   - `tools/_flank_drill.gd` -- both sides in shape, our full-back on the
+     touchline with the ball and the nearest of theirs `--press` metres off
+     him (`--closing` m/s): whether the side gets out of pressure and by
+     which way (out on the far side, forward, kept in there, lost, out of
+     play), the picture as it was set, and at every decision in there the
+     chain to each way out -- the ball to the far side and the ball back
+     on the list, priced, their share, played -- with what ours on the far
+     side were doing and every act's price against kept. `--trace N`
+     prints the list at each decision and, for a lofted ball to the far
+     side, its way up and way down with each of theirs counted under it;
+     `--draw N`; `--rows` dumps `PASS` and `DEC` lines; takes the same
+     `debug_explore_pass` (`docs/PLAN_MATCH.md`, gap 1). `--force far`
+     makes the first decision the longest lofted ball across
+     (`SimDecision.debug_force`; `--onto` hung onto its man, with
+     `--exp SimTouch.loft_onto=true`) and reads that ball alone: where it
+     lands untouched against the point asked, who was nearer, who touched
+     it first and how high, those cut out within a second of the strike,
+     and with `--trace N` its man and the nearest of theirs every half
+     second of the flight.
+   - `tools/_loft_bench.gd` -- one lofted pass at each length on an empty
+     pitch: launch, peak, where and how fast it lands. `--onto` for the
+     hung flight; `--strikes N --passing S` for the strike's scatter along
+     and across its line.
 3. **Read single trials before changing anything.** `--trace N` prints the
    touches, every decision with its candidates, and the receiver's gates;
    `--draw N` writes the trial as a contact sheet (`tools/board.gd`);
@@ -112,7 +135,11 @@ The method, in order:
    `bookmarks/reel/` (90 minutes, the view's length, or the ticks drift);
    `tools/reel.sh OUT.mp4 "EXP" "seedN-tT|caption" ...` records each from
    five seconds before its tick at real speed, without the debug panels,
-   captions it and joins them.
+   captions it and joins them. A section can also be one trial of a set
+   situation, `"scenario:NAME:SEED|caption|EXP2"`, whole and cut where the
+   trial ends; `./run.sh scenario --only NAME --each` lists the trials with
+   their seeds, how each ended and what the attacking side played, and
+   `--trace N` alone prints one trial's events without running the table.
 
 What made the engine hard to move is that its terms were each calibrated
 alone against match figures and disagree with each other: the hold, the pass

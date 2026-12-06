@@ -59,6 +59,10 @@ usage: ./run.sh <command> [args]
       [--quality Q]         how it ended. A table of shares, and the same
       [--acts]              situations are watchable with `view3d --scenario
       [--trace N]           NAME`. ~7 s each at the default 40 trials.
+      [--each]              --each lists every trial: its seed, how it ended and
+                            what the attacking side played; --trace N prints
+                            trial N's events. Asked for alone, either runs only
+                            its own trials and no table.
       [--checks]            --checks prints only the mechanism checks, at 8
                             trials (~4 min: 45 rows, 57 simulated minutes), and
                             exits 1 if a held one failed.

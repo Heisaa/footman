@@ -535,6 +535,15 @@ static func lofted_flight(distance: float) -> float:
 	return clampf(0.35 + distance * 0.055, 0.8, 2.4)
 
 
+## The flight a lofted ball flighted onto its man is asked for
+## (`SimTouch.loft_onto`): `lofted_flight`'s own line carried on past its
+## ceiling, which is the flight of a ball that touches down at 37 m and no
+## further. Held to 2.4 s a ball of 50 m is a drive; `solve_lofted` takes
+## three seconds and no more.
+static func onto_flight(distance: float) -> float:
+	return clampf(0.35 + distance * 0.055, 0.8, 3.0)
+
+
 ## And the flight a *cross* is asked for, which is a shorter one.
 ##
 ## A cross is whipped and a lofted pass is clipped: they are the same primitive
@@ -662,6 +671,8 @@ static func long_sigma(player: SimPlayer, skill: float, distance: float, axis: i
 			# lofted pass it flies like. Flat by default, so every caller that
 			# does not know the flight asks about the ball the bench rolls.
 			scale = lerpf(CROSS_HANG_SPREAD, CROSS_RANGE_SPREAD, clampf(whip, 0.0, 1.0))
+		LONG_AIR_ONTO:
+			scale = ONTO_RANGE_SPREAD
 	return scale * weight_sigma(player, skill) * reach
 
 
@@ -706,6 +717,10 @@ const CROSS_RANGE_SPREAD := 4.7
 ## And what the same ball hung up rather than whipped scatters by, which is what
 ## the cross measured before it was given a flight of its own.
 const CROSS_HANG_SPREAD := 3.4
+## And the ball flighted onto its man (`SimTouch.loft_onto`), read where it
+## lands: `tools/_loft_bench.gd --onto --strikes 400` rolls 6.7 m along its
+## line at 30 m and 8.0 m at 40.
+const ONTO_RANGE_SPREAD := 4.2
 
 
 ## Probability that a struck ball actually lands within `tolerance` of where it
@@ -744,6 +759,7 @@ const LONG_NONE := 0
 const LONG_GROUND := 1
 const LONG_AIR := 2
 const LONG_AIR_CROSS := 3
+const LONG_AIR_ONTO := 4
 
 
 ## Multiplier per unit of `challenge_on` (0 to 2) on every strike's aim error.

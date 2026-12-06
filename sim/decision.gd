@@ -1232,6 +1232,10 @@ static func _marker_gap(ctx: SimContext, mate: SimPlayer) -> float:
 
 ## Probe-only: the softmax plays the knock past a man whenever it is listed.
 static var debug_force_push := false
+## Probe-only: `func(ctx, player) -> int`, the candidate to play in place of
+## the softmax's pick, or -1 for the pick (`tools/_flank_drill.gd --force`).
+## Read after the pick is drawn, so the draws are the match's either way.
+static var debug_force := Callable()
 
 ## Probe-only: in this share of decisions with a pass on the list, play one of
 ## the passes at random instead of the softmax's pick, so the pass model can be
@@ -1308,6 +1312,10 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 				best_push = i
 		if best_push >= 0:
 			idx = best_push
+	if debug_force.is_valid():
+		var forced: int = debug_force.call(ctx, player)
+		if forced >= 0 and forced < n:
+			idx = forced
 	if debug_explore_pass > 0.0:
 		debug_explored = false
 		var passes: Array[int] = []

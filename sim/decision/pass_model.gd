@@ -1013,8 +1013,9 @@ const AERIAL_TOLERANCE := 1.8
 
 
 ## `windup` is the strike's wind-up: the ball comes down that much later.
-## `aim_scale` as `pass_success`'s.
-static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0, aim_scale: float = 1.0) -> float:
+## `aim_scale` as `pass_success`'s. `onto` is the ball flighted onto its man
+## (`SimTouch.loft_onto`): down at `to` after `flight`, not short of it.
+static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, receiver: SimPlayer, kind: int = SimDecision.Action.LOFTED_PASS, windup: float = 0.0, aim_scale: float = 1.0, onto: bool = false) -> float:
 	# A ball in the air cannot be cut out along the ground, but it is harder to
 	# control and easier to attack in the air.
 	# The ball is aimed at a man, so the contest at the drop is the one an aimed
@@ -1050,6 +1051,8 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	# meant to land, the neutral race where it does not.
 	var faced := SimStrikeModel.faced_line(player, to - ctx.ball.pos, windup)
 	var axis := SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR
+	if onto:
+		axis = SimStrikeModel.LONG_AIR_ONTO
 	var lands := landed(ctx, player, to, flight + windup, arrival,
 		SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * distance,
 		SimStrikeModel.long_sigma(player, skill, distance, axis, whip))
@@ -1071,7 +1074,7 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	# than a ball landed on it.
 	var air_to := to
 	var air_flight := flight
-	if kind == SimDecision.Action.LOFTED_PASS and (lofted_body or lofted_drop):
+	if kind == SimDecision.Action.LOFTED_PASS and not onto and (lofted_body or lofted_drop):
 		var whole := SimConsts.horizontal(to - ctx.ball.pos)
 		air_to = ctx.ball.pos + whole * (1.0 - SimTouch.LOFT_RUNON_SHARE)
 		air_flight = SimStrikeModel.lofted_flight(whole.length() * (1.0 - SimTouch.LOFT_RUNON_SHARE))

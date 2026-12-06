@@ -1,8 +1,9 @@
 # footman2
 
 Football management roguelike. Godot 4.7, GDScript, no engine physics.
-`PLAN.md` is the spec, `docs/STATUS.md` where the build is, `docs/BACKLOG.md`
-what is next. Read `docs/INVARIANTS.md` before changing `sim/`.
+`PLAN.md` is the spec, `docs/STATUS.md` where the build is,
+`docs/PLAN_MATCH.md` what is next (`docs/BACKLOG.md` is paused while it runs).
+Read `docs/INVARIANTS.md` before changing `sim/`.
 
 - `./run.sh` wraps every entry point (no argument lists them). `./run.sh check`
   compiles; most changes need nothing more.

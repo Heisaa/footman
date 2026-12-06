@@ -99,6 +99,16 @@ static func run(flags: Dictionary) -> int:
 		print("no scenario named '%s'. known: %s" % [only, ", ".join(SimScenarios.names())])
 		return 1
 
+	# Single trials asked for on their own are run on their own: the table is
+	# forty trials a row and a trace is one.
+	var single := flags.has("trace") or flags.has("each")
+	if single and not (checks_only or flags.has("save") or flags.has("against") or flags.has("acts")):
+		if flags.has("each"):
+			_each(list, trials, quality)
+		if flags.has("trace"):
+			_trace(list, int(flags.get("trace", 0)), quality)
+		return 0
+
 	# Every trial once; the table, the checks and the acts are all read off the
 	# same results.
 	var results := {}
@@ -149,9 +159,58 @@ static func run(flags: Dictionary) -> int:
 			print("  saved to %s" % flags["save"])
 	if flags.has("acts"):
 		_acts(list, results, trials)
+	if flags.has("each"):
+		_each(list, trials, quality)
 	if flags.has("trace"):
 		_trace(list, int(flags.get("trace", 0)), quality)
 	return failed
+
+
+## `--each`: a pass this long or more is listed with its length.
+const EACH_LONG := 25.0
+
+
+## `--each`: every trial on a line -- its seed (the one `--trace` and `view3d
+## --scenario NAME --seed N --home Q --away Q` play again), how it ended, and
+## what the attacking side played, in order. For picking the trials to trace
+## or to film.
+static func _each(list: Array[SimScenario], trials: int, quality: float) -> void:
+	for s in list:
+		print("%s, each of %d trials (quality %.2f):" % [s.name, trials, quality])
+		for i in trials:
+			var opts := SimRunner.Options.new()
+			opts.seed_value = SEED_BASE + i
+			opts.home_quality = quality
+			opts.away_quality = quality
+			opts.minutes = 90.0
+			opts.scenario = s
+			if plans[0] != "":
+				opts.home_tactics = SimTactics.by_name(plans[0])
+			if plans[1] != "":
+				opts.away_tactics = SimTactics.by_name(plans[1])
+			s.traced = true
+			var r: SimScenario.Result = s.run(SimRunner.build(opts))
+			s.traced = false
+			var played := PackedStringArray()
+			var last := ""
+			var run := 0
+			for entry in r.log:
+				var e: Dictionary = entry[1]
+				if int(e["ev"]) != SimTelemetry.Ev.TOUCH or int(e.get("team", -1)) != s.attacking_team:
+					continue
+				var act: String = SimTelemetry.TOUCH_NAMES[int(e.get("kind", 0))]
+				var d := float(e.get("dist", 0.0))
+				if d >= EACH_LONG:
+					act += " %.0f m" % d
+				if act == last:
+					run += 1
+					played[played.size() - 1] = "%s x%d" % [act, run]
+				else:
+					played.append(act)
+					last = act
+					run = 1
+			print("  %2d (seed %d)  %-7s %s%s" % [i, SEED_BASE + i, SimScenario.RESOLUTIONS[r.resolution],
+				(r.lost_how + ": ") if r.lost_how != "" else "", ", ".join(played)])
 
 
 static func _results(s: SimScenario, trials: int, quality: float) -> Array:

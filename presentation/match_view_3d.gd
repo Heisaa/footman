@@ -1911,6 +1911,8 @@ func _process(delta: float) -> void:
 	if _scenario_end_tick >= 0 and _curr.tick >= _scenario_end_tick and not _paused:
 		# On the tour the repeat stays on this scenario, a new seed each time,
 		# like the single-scenario watch; only N steps to the next one.
+		# For a recorded clip (`tools/reel.sh`): the frame this one ends on.
+		print("scenario over at frame %d" % Engine.get_frames_drawn())
 		_go_to_match(match_seed if _study else match_seed + 1)
 		return
 	_check_full_time()

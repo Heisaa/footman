@@ -18,6 +18,11 @@ matters.
 
 ## Current work
 
+- **The match plan** (`docs/PLAN_MATCH.md`, from 2026-12-06): a spell that
+  builds, more ways into the box, set pieces, the chance in doubt, sides
+  that differ. It is the one thing being worked. Everything below is paused
+  where it stands until the owner closes it.
+
 - **Does management matter?** From the critique of 2026-10-17: make the plan
   show on the pitch, give the man on the ball someone to pass to, and play the
   season to find out whether it is fun. Where it stands is `docs/BACKLOG.md`,
