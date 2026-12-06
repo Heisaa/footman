@@ -235,12 +235,26 @@ static func _ready_for(ctx: SimContext, p: SimPlayer) -> bool:
 	var ball := ctx.ball
 	if ball.last_touch_player == p.id or ball.last_touch_player < 0:
 		return true
-	if p.dist_to(ball.pos) <= AT_FEET:
+	# A ball over head height is at nobody's feet (`head_reacts`).
+	var high := head_reacts and ball.pos.y > SimAerial.HEADER_FROM
+	if not high and p.dist_to(ball.pos) <= AT_FEET:
 		return true
 	var striker := ctx.players[ball.last_touch_player]
-	if striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
+	if not high and striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
 		return true
 	return ball_news_age(ctx, p) >= reaction_now(ctx, p)
+
+
+## Experiment switch: a head is asked the reaction a leg is. A ball over head
+## height was any man's within a leap of it the tick it got there, seen or
+## not: the man closing a passer headed his long ball 1.85 m up a tenth of a
+## second after the strike, from a metre in front of the boot and 0.5-1.1 m
+## off the ball's line, a quarter of them from 4 m
+## (`tools/_flank_drill.gd --force far --rows`). A ball into his body still
+## comes off it (`SimTouch.body_contact`), and the price of the way up reads
+## the same two (`SimPassModel._rising_survival`). On since 2026-12-06; false
+## is the engine before it.
+static var head_reacts := true
 
 
 ## Seconds since the ball became news to this player: the strike, if he had the
@@ -262,7 +276,8 @@ static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 	# to 0.4 around the ball and a 32 m diagonal picked at 100%). The same
 	# exemption `_ready_for` applies before asking, made shared.
 	var striker := ctx.players[ball.last_touch_player]
-	if striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
+	if striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE \
+			and not (head_reacts and ball.pos.y > SimAerial.HEADER_FROM):
 		return INF
 	var news := ball.last_touch_tick
 	# A ground pass agreed at the plant is news from the plant to the man it is
@@ -641,9 +656,14 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		# and the touch model owns how he gets to it.
 		if not overhead and ball.last_touch_player != p.id and not in_reach_arc(p, ball.pos):
 			continue
-		if not overhead and not _ready_for(ctx, p):
+		if (not overhead or head_reacts) and not _ready_for(ctx, p):
 			continue
 		if overhead and SimAerial.lets_it_drop(ctx, p):
+			continue
+		# Clearly second under their ball as it comes down: he is closing the
+		# man, not going up.
+		if overhead and SimDefending.close_second and ball.vel.y <= 0.0 \
+				and SimDefending.second_under(ctx, p).w > 0.5:
 			continue
 		# And the same man a band lower, on his own ball, between the chest-down
 		# he has just played and the feet it is dropping to. See

@@ -277,7 +277,9 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
 
 - **The contact rule and the lane model read the same body.** `SimDuel.REACH_ARC`
   and `_ready_for` decide who can play an arriving ball; `SimPassModel.cut_chance`
-  and `SimPassModel.facing_cost` price the same arc and the same reaction. A charge added to
+  and `SimPassModel.facing_cost` price the same arc and the same reaction; a
+  ball over head height is asked the same reaction (`SimDuel.head_reacts`) and
+  `SimPassModel._rising_survival` prices it. A charge added to
   one without the other is the drift below, and it was measured the day the
   facing charge went in alone: 0.44 said against 82% cut out.
 

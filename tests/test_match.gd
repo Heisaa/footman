@@ -85,7 +85,10 @@ func _whole_match_invariants() -> void:
 				if not p.is_keeper and p.dist_to(ball) < 10.0:
 					near += 1
 			near_total += near
-			worst_near = maxi(worst_near, near)
+			# The worst is asked of open play: a penalty area at a cross or a
+			# corner holds most of both sides within ten metres by right.
+			if not ctx.pitch.in_opponent_penalty_area(0, ball) and not ctx.pitch.in_opponent_penalty_area(1, ball):
+				worst_near = maxi(worst_near, near)
 			near_samples += 1
 
 		# The shape of the side in possession, and whether its attacks go
@@ -155,7 +158,7 @@ func _whole_match_invariants() -> void:
 
 	var mean_near := float(near_total) / maxf(float(near_samples), 1.0)
 	check_less(mean_near, 6.5, "on average only a few players should be near the ball")
-	check_less(float(worst_near), 15.0, "and never anything like the whole pitch")
+	check_less(float(worst_near), 15.0, "and never anything like the whole pitch, outside a penalty area")
 
 	var mean_spread := spread_total / maxf(float(spread_samples), 1.0)
 	check_greater(mean_spread, 14.0, "a team must stay spread across the pitch")

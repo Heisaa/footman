@@ -90,12 +90,31 @@ The method, in order:
      `--draw N`; `--rows` dumps `PASS` and `DEC` lines; takes the same
      `debug_explore_pass` (`docs/PLAN_MATCH.md`, gap 1). `--force far`
      makes the first decision the longest lofted ball across
-     (`SimDecision.debug_force`; `--onto` hung onto its man, with
-     `--exp SimTouch.loft_onto=true`) and reads that ball alone: where it
+     (`SimDecision.debug_force`; `--onto` hung onto its man whatever its
+     price prefers, `--exp SimTouch.loft_onto=false` for the low flight)
+     and reads that ball alone: where it
      lands untouched against the point asked, who was nearer, who touched
-     it first and how high, those cut out within a second of the strike,
-     and with `--trace N` its man and the nearest of theirs every half
-     second of the flight.
+     it first and how high, how each kind of first touch ended, the
+     contests between the sides and their weights, how theirs came to be
+     first, how free the landing was, those cut out within a second of the
+     strike, and with `--trace N` its man and the nearest of theirs every
+     half second of the flight with the point each is running to. Without
+     `--force` the first long ball to the far side the side picks itself
+     is followed the same way, with its price and how many were struck
+     first time. `--trace N` or `--draw N` with no `--trials` plays that
+     trial alone (2 s) and prints every touch. With `--rows` each followed
+     ball is a `FAR` line: its price and parts, the way up by what takes it
+     and the way down as solved, who it was for and on what errand, where
+     it came down against its aim, its man and the nearest of theirs, who
+     touched it first and where he stood against its line, and how the
+     trial ended, and each trial a `TRIAL` line. `--first T` starts at
+     trial T, so batches run side by side (four of 300 in 3.5 min).
+     `tools/drill_pair.sh --a "Class.var=v" [--b ...] [drill arguments]`
+     plays the same trials under two settings and reads them as pairs: a
+     trial is its seed, so the two differ only where the switch bites, and
+     120 trials (45 s) say what 500-1500 read side by side do. It prints
+     what moved with its standard error, the long ball's price by part, and
+     the trials whose ending changed, to read alone with `--trace N`.
    - `tools/_loft_bench.gd` -- one lofted pass at each length on an empty
      pitch: launch, peak, where and how fast it lands. `--onto` for the
      hung flight; `--strikes N --passing S` for the strike's scatter along
@@ -111,9 +130,11 @@ The method, in order:
    "maybe" (`SimDecision.cand_parts`: space, in time, lane, control, struck)
    and why. A sure ball must read as sure before a good side can be made to
    trust it.
-5. **Change behind a switch.** A `static var` on the class, off by default and
-   bit-identical when off (compare `SimTelemetry.digest` on two seeds before
-   and after). A change that moves shared arithmetic -- a field's sum split
+5. **Change behind a switch.** A `static var` on the class, so the change is
+   read against the engine before it: bit-identical when off (compare
+   `SimTelemetry.digest` on two seeds before and after). A mechanic that
+   makes sense goes on in the same piece of work, with `record-golden`; it
+   does not wait off behind its switch. A change that moves shared arithmetic -- a field's sum split
    into a function, a `Vector3` difference where doubles were -- can differ
    in the last bit on a path the golden's three minutes never reach: compare
    whole matches as well (`tools/_goal_chain_probe.gd --seeds 1-10`, its

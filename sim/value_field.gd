@@ -548,10 +548,14 @@ func control_at_time(ctx: SimContext, point: Vector3, team: int, ball_time: floa
 ## constant.
 ## `into_space` says the man it is for is running onto it rather than standing on
 ## it, and it decides which clock the contest is settled on. See `AIMED_TAU`.
+## `hung` says the ball comes down on the point from over their heads: nobody
+## steps in front of that one, so an opponent there before it is no earlier
+## than the ball. What he does under it is the duel in the air, which the
+## flight's own price asks (`SimPassModel._drop_survival`).
 func control_at_pass(ctx: SimContext, point: Vector3, team: int, ball_time: float,
-		receiver_id: int, ignore_id: int = -1, into_space: bool = false) -> float:
+		receiver_id: int, ignore_id: int = -1, into_space: bool = false, hung: bool = false) -> float:
 	if into_space and space_race:
-		return _control(ctx, point, team, maxf(ball_time, 0.0), ignore_id, receiver_id, SimPassModel.lane_tau)
+		return _control(ctx, point, team, maxf(ball_time, 0.0), ignore_id, receiver_id, SimPassModel.lane_tau, hung)
 	return _control(ctx, point, team, maxf(ball_time, 0.0), ignore_id, receiver_id,
 		CONTROL_TAU if into_space else AIMED_TAU)
 
@@ -580,7 +584,8 @@ var _time := PackedFloat32Array()
 ## pays no reaction, and every opponent pays his own reaction again as he
 ## arrives late on the ball. Negative for the neutral race, which is every
 ## caller except the pass model.
-func _control(ctx: SimContext, point: Vector3, team: int, ball_time: float, ignore_id: int, aimed_id: int = -1, tau: float = CONTROL_TAU) -> float:
+func _control(ctx: SimContext, point: Vector3, team: int, ball_time: float, ignore_id: int, aimed_id: int = -1, tau: float = CONTROL_TAU,
+		hung: bool = false) -> float:
 	var n := ctx.players.size()
 	if _dist.size() != n:
 		_dist.resize(n)
@@ -634,6 +639,8 @@ func _control(ctx: SimContext, point: Vector3, team: int, ball_time: float, igno
 				# was played to, so he won the weighting outright at a distance
 				# where the engine has him taking the ball 0% of the time.
 				# Arriving with the ball is arriving second. See `AIMED_STEP_IN`.
+				if hung:
+					t = maxf(t, ball_time)
 				t += AIMED_STEP_IN
 			else:
 				t = maxf(t, ball_time)

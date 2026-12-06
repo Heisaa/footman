@@ -9,7 +9,7 @@ extends SceneTree
 ##   godot --headless --script res://tools/_flank_drill.gd -- [--trials 40] [--press 4]
 ##       [--closing 3] [--x 0] [--inset 4] [--att 0.6] [--def 0.6] [--seconds 10]
 ##       [--exp Class.var=v,...] [--trace N] [--draw N] [--rows]
-##       [--force far] [--onto]
+##       [--force far] [--onto] [--first T]
 ##
 ## Per run: the picture as it was set (so the drill does not measure its own
 ## placement unseen); how each trial ended; and, at every decision of ours
@@ -22,12 +22,19 @@ extends SceneTree
 ##
 ## With `--exp SimDecision.debug_explore_pass=0.35` it plays passes the side
 ## would not choose, for the price of the far ball against what the act does.
-## `--rows` prints `PASS` and `DEC` lines for pooling.
+## `--rows` prints `PASS` and `DEC` lines for pooling, a `FAR` line for each
+## long ball followed (its price and parts against what happened) and a
+## `TRIAL` line for how each trial ended. `--first T` starts at trial T, so
+## batches run side by side. A trial is its seed, so the same trials played
+## under two settings are read as pairs: `tools/drill_pair.sh`.
 ##
 ## `--force far` has the man on it strike the long ball to the far side at
 ## his first decision, whatever its price, and reads the act: where it came
 ## down, who touched it first and how. `--onto` marks that ball to be flighted
-## onto its man (`SimTouch.loft_onto`, which it needs on).
+## onto its man (`SimTouch.loft_onto`, which it needs on). Without `--force`
+## the first long ball to the far side the side picks itself is read the same
+## way. `--trace N` or `--draw N` with no `--trials` plays that trial alone
+## and prints every touch.
 
 ## Past the middle of the pitch's width by this much is the far side.
 const FAR := 4.0
@@ -57,6 +64,8 @@ var _far_sign := 1.0
 ## metres from it then, the nearest of theirs at our first touch, the ball's
 ## height at the first touch].
 var _forced: Array = []
+## Unforced, each followed long ball's [price, hung onto its man].
+var _picked_far: Array = []
 
 var _ends := {}
 var _lost_after := {}
@@ -89,10 +98,17 @@ func _initialize() -> void:
 	var att := 0.6
 	var def := 0.6
 	var seconds := 10.0
+	# `--first T` starts at trial T, so batches can run side by side.
+	var first := 0
+	# `--trace N` or `--draw N` with no `--trials` plays that trial alone.
+	var lone := true
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
-			"--trials": trials = int(v)
+			"--trials":
+				trials = int(v)
+				lone = false
+			"--first": first = int(v)
 			"--press": _press = float(v)
 			"--closing": _closing = float(v)
 			"--x": _x = float(v)
@@ -112,16 +128,33 @@ func _initialize() -> void:
 	SimDecision.probe = func(_ctx: SimContext, p: SimPlayer) -> void: deciding[0] = p
 	if _force == "far":
 		SimDecision.debug_force = _force_far
-	for t in trials:
-		_trial(t, att, def, seconds, deciding)
+	var only := maxi(_trace, _draw) if lone else -1
+	for t in range(first if only < 0 else 0, first + trials if only < 0 else only + 1):
+		if only < 0 or t == only:
+			_trial(t, att, def, seconds, deciding)
 	SimDecision.probe = Callable()
 	SimDecision.debug_force = Callable()
-	_report(trials)
+	if only < 0:
+		_report(trials)
 	quit()
 
 
 ## The long ball to the far side, played at the first decision at his feet:
 ## of the lofted balls there, the one furthest across.
+## Our side's share of the weight in the contest just resolved
+## (`SimDuel._contenders`): 1 or 0 when one side was in it alone, -1 with nobody.
+func _duel_share(team: int) -> float:
+	var ours := 0.0
+	var all := 0.0
+	for i in SimDuel._contenders.size():
+		if i >= SimDuel._weights.size():
+			break
+		all += SimDuel._weights[i]
+		if SimDuel._contenders[i].team == team:
+			ours += SimDuel._weights[i]
+	return ours / all if all > 0.0 else -1.0
+
+
 func _force_far(ctx: SimContext, player: SimPlayer) -> int:
 	if not _armed or player.team != _team or SimDecision._uncontrolled:
 		return -1
@@ -191,42 +224,25 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 			if not fb.is_empty() and int(e["ev"]) == SimTelemetry.Ev.TOUCH:
 				if not fb.has("struck"):
 					if int(e["p"]) == int(fb["passer"]) and int(e["kind"]) == SimTelemetry.Touch.LOFTED_PASS:
-						fb["struck"] = ctx.tick_index
-						fb["up"] = false
-						# Where the ball as struck comes down if nobody touches it.
-						var g := SimBall.new()
-						g.reset(Vector3(e["from"]))
-						g.launch(Vector3(e["vel"]), Vector3(e["spin"]))
-						var risen := false
-						for _i in int(5.0 / SimConsts.DT):
-							g.integrate(SimConsts.DT, ctx.env)
-							if g.pos.y >= 0.3:
-								risen = true
-							elif risen:
-								break
-						var man := ctx.players[int(fb["target"])]
-						var marker := ctx.nearest_to(g.pos, other)
-						fb["land_pos"] = g.pos
-						fb["land"] = [SimConsts.horizontal_length(g.pos - Vector3(fb["aim"])), man.dist_to(g.pos),
-							marker.dist_to(g.pos) if marker != null else 99.0,
-							SimConsts.horizontal_length(Vector3(fb["aim"]) - Vector3(e["from"])),
-							SimConsts.horizontal_length(g.pos - Vector3(e["from"]))]
-						if t == _trace:
-							print("      as struck it lands %.1f m from the point asked for (asked %.1f m, struck %.1f m); its man %.1f m and the nearest of theirs %.1f m from there" % [
-								fb["land"][0], fb["land"][3], fb["land"][4], fb["land"][1], fb["land"][2]])
+						_note_strike(ctx, fb, e, other, t)
 				elif not fb.has("first"):
 					var who := ctx.players[int(e["p"])]
 					var near := ctx.nearest_to(b.pos, other)
 					fb["first"] = [1 if who.team == team else 0, SimTelemetry.touch_name(int(e["kind"])),
 						float(ctx.tick_index - int(fb["struck"])) * SimConsts.DT,
 						near.dist_to(b.pos) if near != null else 99.0, Vector3(e["from"]).y,
-						ctx.players[int(fb["target"])].dist_to(Vector3(e["from"]))]
-				if t == _trace and fb.has("struck"):
-					var w := ctx.players[int(e["p"])]
-					print("      t%.2f touch #%d %s %s: %s, the ball %.1f m up, %.1f m from the aim" % [
-						float(ctx.tick_index - start) * SimConsts.DT, w.id, "ours" if w.team == team else "theirs",
-						SimRole.name_of(w.role), SimTelemetry.touch_name(int(e["kind"])), Vector3(e["from"]).y,
-						SimConsts.horizontal_length(Vector3(e["from"]) - Vector3(fb["aim"]))])
+						ctx.players[int(fb["target"])].dist_to(Vector3(e["from"])), _duel_share(team),
+						Vector3(e["from"]).y - SimAerial.leap_reach(ctx.players[int(fb["target"])]),
+						SimAerial.leap_reach(who) - SimAerial.leap_reach(ctx.players[int(fb["target"])])]
+					var rel := SimConsts.horizontal(who.pos - Vector3(fb["line_from"]))
+					var ld: Vector3 = fb["line_dir"]
+					fb["first_at"] = [rel.dot(ld), absf(rel.x * -ld.z + rel.z * ld.x), SimConsts.horizontal_length(who.vel)]
+			if t == _trace and int(e["ev"]) == SimTelemetry.Ev.TOUCH:
+				var w := ctx.players[int(e["p"])]
+				print("      t%.2f touch #%d %s %s: %s, the ball %.1f m up%s" % [
+					float(ctx.tick_index - start) * SimConsts.DT, w.id, "ours" if w.team == team else "theirs",
+					SimRole.name_of(w.role), SimTelemetry.touch_name(int(e["kind"])), Vector3(e["from"]).y,
+					"" if fb.is_empty() else ", %.1f m from the aim" % SimConsts.horizontal_length(Vector3(e["from"]) - Vector3(fb["aim"]))])
 			if int(e["ev"]) == SimTelemetry.Ev.PASS_ATTEMPT and int(e["team"]) == team:
 				passes_made += 1
 				var from: Vector3 = e.get("from", b.pos)
@@ -243,6 +259,12 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 				SimConsts.horizontal(man.vel).length(), man.dist_to(lp), rival.id,
 				SimMovement.ERRAND_NAMES[rival.errand], SimConsts.horizontal(rival.vel).length(),
 				rival.dist_to(lp), b.pos.y])
+			var mi := SimMovement.intercept_at(ctx, man)
+			var ri := SimMovement.intercept_at(ctx, rival)
+			print("        he is going to a point %.1f m short of where it lands, to meet it in %.2f s (his target %.1f m from him); theirs to %.1f m short of it in %.2f s" % [
+				SimConsts.horizontal_length(Vector3(mi.x, 0.0, mi.z) - Vector3(lp.x, 0.0, lp.z)), mi.w,
+				man.dist_to(man.move_target),
+				SimConsts.horizontal_length(Vector3(ri.x, 0.0, ri.z) - Vector3(lp.x, 0.0, lp.z)), ri.w])
 		if fb.has("struck") and not fb.has("down"):
 			if b.pos.y >= 0.3:
 				fb["up"] = true
@@ -299,7 +321,17 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 		var name: String = SimDecision.Action.keys()[a]
 		last_act = name.to_lower()
 		if _forced_pick >= 0 and fb.is_empty() and SimDecision._last_pick == _forced_pick:
-			fb = {"passer": p.id, "target": int(c["target"]), "aim": c["point"]}
+			fb = _followed(ctx, p, c)
+		# Unforced, the first long ball to the far side he picks himself.
+		elif _force == "" and fb.is_empty() and a == SimDecision.Action.LOFTED_PASS \
+				and Vector3(c.get("point", b.pos)).z * far_sign >= FAR:
+			fb = _followed(ctx, p, c)
+			_picked_far.append([float(c["success"]), 1.0 if bool(c.get("onto", false)) else 0.0, 1.0 if SimDecision._uncontrolled else 0.0])
+			# Struck first time, the strike is this tick's and already behind us.
+			for k in range(before, ev.size()):
+				var e: Dictionary = ev[k]
+				if int(e["ev"]) == SimTelemetry.Ev.TOUCH and int(e["p"]) == p.id and int(e["kind"]) == SimTelemetry.Touch.LOFTED_PASS:
+					_note_strike(ctx, fb, e, other, t)
 		var read := _read_list(ctx, p, team, dir, far_sign, not SimDecision._uncontrolled, t)
 		if SimDecision.is_pass(a):
 			var pt: Vector3 = c.get("point", b.pos)
@@ -313,12 +345,29 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 	if outcome == "":
 		outcome = "kept"
 	if fb.has("struck"):
-		var first: Array = fb.get("first", [-1, "none", 0.0, 99.0, 0.0, 99.0])
+		var first: Array = fb.get("first", [-1, "none", 0.0, 99.0, 0.0, 99.0, -1.0, 0.0, 0.0])
 		var down: Array = fb.get("down", [-1.0, -1.0])
 		var land: Array = fb.get("land", [0.0, 0.0, 0.0, 0.0, 0.0])
 		_forced.append([first[0], first[1], first[2], down[0], down[1], first[3], first[4], outcome,
-			land[0], land[1], land[2], land[3], land[4], first[5]])
+			land[0], land[1], land[2], land[3], land[4], first[5], first[6], first[7], first[8],
+				1.0 if bool(fb.get("first_time", false)) else 0.0])
+		if _rows:
+			print("FAR " + JSON.stringify({"trial": t, "p": snappedf(float(fb["price"]), 0.001), "parts": fb["parts"],
+				"up": snappedf(float(fb["way_up"]), 0.001), "down": snappedf(float(fb["way_down"]), 0.001),
+				"onto": 1 if bool(fb["onto"]) else 0, "ft": 1 if bool(fb["first_time"]) else 0,
+				"press": snappedf(float(fb["press"]), 0.1), "early": snappedf(float(fb["early"]), 0.01),
+				"first": int(first[0]), "kind": first[1], "after": snappedf(float(first[2]), 0.01),
+				"off": snappedf(float(land[0]), 0.1), "man": snappedf(float(land[1]), 0.1), "opp": snappedf(float(land[2]), 0.1),
+				"asked": snappedf(float(land[3]), 0.1), "struck": snappedf(float(land[4]), 0.1), "end": outcome,
+				"up_m": snappedf(float(first[4]), 0.01), "intent": fb["intent"], "role": fb["role"], "by": fb["by"], "run": snappedf(float(fb["run"]), 0.1),
+				"goal": snappedf(float(fb["goal"]), 0.1), "man_aim": snappedf(float(fb["man_aim"]), 0.1),
+				"across": snappedf(float(fb["across"]), 0.1), "ahead": snappedf(float(fb["ahead"]), 0.1), "up_by": fb["up_by"], "windup": snappedf(float(fb["windup"]), 0.01), "at": fb.get("first_at", [0.0, 0.0, 0.0])}))
 	_ends[outcome] = int(_ends.get(outcome, 0)) + 1
+	if _rows:
+		print("TRIAL " + JSON.stringify({"trial": t, "end": outcome,
+			"secs": snappedf(float(ctx.tick_index - start) * SimConsts.DT, 0.01), "passes": passes_made,
+			"long": 1 if long_ball else 0, "far": 1 if fb.has("struck") else 0,
+			"far_p": snappedf(float(fb["price"]), 0.001) if not fb.is_empty() else -1.0, "last": last_act}))
 	if outcome == "lost" or outcome == "dead":
 		var key := "%s after a %s" % [outcome, last_act]
 		_lost_after[key] = int(_lost_after.get(key, 0)) + 1
@@ -333,6 +382,73 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://runs/story"))
 		ToolBoard.sheet(ctx, frames, path)
 		print("    drew %s" % ProjectSettings.globalize_path(path))
+
+
+## The long ball followed: who struck it, for whom, and the price it was
+## picked at, part by part, with its way up and way down as solved.
+func _followed(ctx: SimContext, p: SimPlayer, c: Dictionary) -> Dictionary:
+	var from := ctx.ball.pos
+	var aim: Vector3 = c["point"]
+	var onto := bool(c.get("onto", false)) and SimTouch.loft_onto
+	var to := SimTouch.loft_down(from, aim, onto)
+	var flight := SimTouch.loft_hang(SimConsts.horizontal_length(aim - from), onto)
+	var windup := SimExecution.windup_of(ctx, p, c)
+	var mate := ctx.players[int(c["target"])]
+	# The way up by what takes it: a body in the rising ball's way, a leg on
+	# it off the boot, the presser there inside the wind-up.
+	var whole := SimConsts.horizontal(to - from)
+	var dir := whole.normalized()
+	var vx := whole.length() / flight
+	var vy := 9.81 * flight * 0.5
+	var disc := vy * vy - 2.0 * 9.81 * SimPassModel.RISING_CLEAR
+	var low := minf(vx * (vy - sqrt(disc)) / 9.81, whole.length()) if disc > 0.0 else whole.length()
+	var by := [1.0, 1.0, 1.0]
+	for oid in ctx.opponent_ids(p.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch:
+			continue
+		by[0] *= 1.0 - SimPassModel.body_block(ctx, o, from, dir, low, 0.0, windup, SimPassModel.RISING_WIDTH, vx)
+		by[1] *= 1.0 - SimPassModel.foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir, SimPassModel.foot_takes(ctx, p, o))
+		if SimPassModel.press_windup and windup > 0.0:
+			by[2] *= 1.0 - SimPassModel.press_cut(o, from, windup, SimPassModel.press_takes(ctx, p, o))
+	return {"passer": p.id, "target": int(c["target"]), "aim": aim, "first_time": SimDecision._uncontrolled,
+		"price": float(c["success"]), "parts": _parts_of(SimDecision._last_pick), "onto": onto,
+		"way_up": SimPassModel._rising_survival(ctx, p, to, flight, windup), "up_by": by, "windup": windup,
+		"way_down": SimPassModel._drop_survival(ctx, p, to, flight, windup, mate),
+		"press": ctx.nearest_to(from, SimConsts.other_team(p.team)).dist_to(from),
+		"intent": SimOffBall.KIND_NAMES[SimOffBall.intent_of(ctx, mate)], "role": SimRole.name_of(mate.role),
+		"by": SimRole.name_of(p.role), "run": SimConsts.horizontal_length(mate.vel),
+		"goal": SimConsts.horizontal_length(ctx.pitch.target_goal(p.team) - aim), "man_aim": mate.dist_to(aim),
+		"across": absf(aim.z - from.z), "ahead": (aim.x - from.x) * ctx.pitch.attack_dir(p.team),
+		"early": flight + windup - SimValueField.time_to_arrive(mate, Vector3(to.x, 0.0, to.z), 0.0)}
+
+
+## The followed ball struck: when, and where it comes down if nobody touches it.
+func _note_strike(ctx: SimContext, fb: Dictionary, e: Dictionary, other: int, t: int) -> void:
+	fb["struck"] = ctx.tick_index
+	fb["up"] = false
+	fb["line_from"] = Vector3(e["from"])
+	fb["line_dir"] = SimConsts.horizontal(Vector3(e["vel"])).normalized()
+	var g := SimBall.new()
+	g.reset(Vector3(e["from"]))
+	g.launch(Vector3(e["vel"]), Vector3(e["spin"]))
+	var risen := false
+	for _i in int(5.0 / SimConsts.DT):
+		g.integrate(SimConsts.DT, ctx.env)
+		if g.pos.y >= 0.3:
+			risen = true
+		elif risen:
+			break
+	var man := ctx.players[int(fb["target"])]
+	var marker := ctx.nearest_to(g.pos, other)
+	fb["land_pos"] = g.pos
+	fb["land"] = [SimConsts.horizontal_length(g.pos - Vector3(fb["aim"])), man.dist_to(g.pos),
+		marker.dist_to(g.pos) if marker != null else 99.0,
+		SimConsts.horizontal_length(Vector3(fb["aim"]) - Vector3(e["from"])),
+		SimConsts.horizontal_length(g.pos - Vector3(e["from"]))]
+	if t == _trace:
+		print("      as struck it lands %.1f m from the point asked for (asked %.1f m, struck %.1f m); its man %.1f m and the nearest of theirs %.1f m from there" % [
+			fb["land"][0], fb["land"][3], fb["land"][4], fb["land"][1], fb["land"][2]])
 
 
 func _class_of(pt: Vector3, ball: Vector3, dir: float, far_sign: float) -> String:
@@ -478,7 +594,9 @@ func _print_flight(ctx: SimContext, p: SimPlayer, c: Dictionary) -> void:
 	var vy := 9.81 * flight * 0.5
 	var disc := vy * vy - 2.0 * 9.81 * SimPassModel.DROP_REACH
 	var start := vx * (vy + sqrt(disc)) / 9.81 if disc > 0.0 else 0.0
-	var r_margin := flight + windup - SimValueField.time_to_arrive(mate, Vector3(to.x, 0.0, to.z), 0.0)
+	# The men under it run from the strike (`SimPassModel.drop_from_strike`).
+	var lead := 0.0 if SimPassModel.drop_from_strike else windup
+	var r_margin := flight + lead - SimValueField.time_to_arrive(mate, Vector3(to.x, 0.0, to.z), 0.0)
 	print("            flight %.2f s after a wind-up of %.2f s, down %.1f m short of the aim, peak %.1f m; the way up %.2f, the way down %.2f; his man %.1f m from the drop, there %.2f s early" % [
 		flight, windup, SimConsts.horizontal_length(aim - to), vy * vy / (2.0 * 9.81),
 		SimPassModel._rising_survival(ctx, p, to, flight, windup),
@@ -492,7 +610,7 @@ func _print_flight(ctx: SimContext, p: SimPlayer, c: Dictionary) -> void:
 		for k in SimPassModel.DROP_STATIONS:
 			var x := lerpf(start, d, (float(k) + 0.5) / float(SimPassModel.DROP_STATIONS))
 			var at := from + dir * x
-			var margin := x / vx + windup - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o))
+			var margin := x / vx + lead - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o))
 			if margin > best:
 				best = margin
 				best_x = x
@@ -619,8 +737,12 @@ func _report(trials: int) -> void:
 				theirs += 1
 			else:
 				nobody += 1
-		print("  the long ball struck at the first decision (%d): asked %.1f m and struck %.1f m; untouched it lands %.1f m from the point asked for, its man %.1f m and the nearest of theirs %.1f m from there at the strike" % [
-			n, _mean(_forced, 11), _mean(_forced, 12), _mean(_forced, 8), _mean(_forced, 9), _mean(_forced, 10)])
+		if not _picked_far.is_empty():
+			print("  the first long ball to the far side he picked himself, followed (%d picked, priced %.2f, %d%% of them hung onto the man, %d%% struck first time):" % [
+				_picked_far.size(), _mean(_picked_far, 0), roundi(100.0 * _mean(_picked_far, 1)), roundi(100.0 * _mean(_picked_far, 2))])
+		print("  the long ball %s (%d): asked %.1f m and struck %.1f m; untouched it lands %.1f m from the point asked for, its man %.1f m and the nearest of theirs %.1f m from there at the strike" % [
+			"struck at the first decision" if _force != "" else "as struck",
+			n,_mean(_forced, 11), _mean(_forced, 12), _mean(_forced, 8), _mean(_forced, 9), _mean(_forced, 10)])
 		print("    first touched by ours %d%% (%s; %.1f s after the strike, the ball %.1f m up, the nearest of theirs %.1f m), theirs %d%%, nobody %d%%" % [
 			roundi(100.0 * ours.size() / n), _counts(kinds, 0), _mean(ours, 2), _mean(ours, 6), _mean(ours, 5),
 			roundi(100.0 * theirs / n), roundi(100.0 * nobody / n)])
@@ -629,6 +751,60 @@ func _report(trials: int) -> void:
 		var block_kinds := {}
 		for r in blocked:
 			block_kinds[r[1]] = int(block_kinds.get(r[1], 0)) + 1
+		# How each kind of first touch ended, and the contest it came out of.
+		var by_first := {}
+		for r in _forced:
+			var key := "nobody" if int(r[0]) < 0 else ("%s %s" % ["ours" if int(r[0]) == 1 else "theirs", r[1]])
+			if not by_first.has(key):
+				by_first[key] = {}
+			by_first[key][r[7]] = int(by_first[key].get(r[7], 0)) + 1
+		for key in by_first:
+			var total := 0
+			for v in by_first[key].values():
+				total += int(v)
+			print("    after %-22s (%3d): %s" % [key, total, _counts(by_first[key], total)])
+		var duels := _forced.filter(func(r): return float(r[14]) > 0.0 and float(r[14]) < 1.0)
+		var duels_won := duels.filter(func(r): return int(r[0]) == 1)
+		print("    the first touch a contest between the sides in %d: ours had %.2f of the weight and won %d%%" % [
+			duels.size(), _mean(duels, 14) if not duels.is_empty() else 0.0,
+			roundi(100.0 * duels_won.size() / maxi(duels.size(), 1))])
+		# Theirs first at the far end: how they came to be first.
+		var far_theirs := _forced.filter(func(r): return int(r[0]) == 0 and float(r[2]) >= 1.0)
+		var how := {"a contest lost": 0, "over his reach, in theirs": 0, "he was not in reach of it": 0, "in his reach and not his": 0}
+		for r in far_theirs:
+			if float(r[14]) > 0.0 and float(r[14]) < 1.0:
+				how["a contest lost"] += 1
+			elif float(r[13]) > SimAerial.AERIAL_RANGE:
+				how["he was not in reach of it"] += 1
+			elif float(r[15]) > 0.0:
+				how["over his reach, in theirs"] += 1
+			else:
+				how["in his reach and not his"] += 1
+		print("    theirs first at the far end (%d): %s; their man's reach %.2f m over his" % [
+			far_theirs.size(), _counts(how, 0), _mean(far_theirs, 16) if not far_theirs.is_empty() else 0.0])
+		# How free the landing was at the strike, of the balls that got up.
+		var up := _forced.filter(func(r): return not (int(r[0]) == 0 and float(r[2]) < 1.0))
+		for band in [[0.0, 8.0], [8.0, 12.0], [12.0, 16.0], [16.0, 20.0], [20.0, 99.0]]:
+			var rows := up.filter(func(r): return float(r[10]) >= float(band[0]) and float(r[10]) < float(band[1]))
+			if rows.is_empty():
+				continue
+			var outs := rows.filter(func(r): return String(r[7]) == "out").size()
+			var first_ours := rows.filter(func(r): return int(r[0]) == 1).size()
+			var chested := rows.filter(func(r): return int(r[0]) == 1 and String(r[1]) == "chest").size()
+			print("    the nearest of theirs %2.0f-%2.0f m from where it lands (%2d): first touch ours %3d%% (on the chest %d), out %3d%%; its man %.1f m from there" % [
+				band[0], band[1], rows.size(), roundi(100.0 * first_ours / rows.size()), chested,
+				roundi(100.0 * outs / rows.size()), _mean(rows, 9)])
+		var headed := _forced.filter(func(r): return int(r[0]) == 1 and String(r[1]) == "header")
+		if not headed.is_empty():
+			var bands := [0, 0, 0, 0]
+			var outs := [0, 0, 0, 0]
+			for r in headed:
+				var d := float(r[5])
+				var k := 0 if d < 1.5 else (1 if d < 2.5 else (2 if d < 4.5 else 3))
+				bands[k] += 1
+				outs[k] += 1 if String(r[7]) == "out" else 0
+			print("    ours headed it (%d) with the nearest of theirs under 1.5 m %d (out %d), 1.5-2.5 m %d (out %d), 2.5-4.5 m %d (out %d), further %d (out %d); the ball %.1f m up" % [
+				headed.size(), bands[0], outs[0], bands[1], outs[1], bands[2], outs[2], bands[3], outs[3], _mean(headed, 6)])
 		print("    cut out on its way up (theirs within a second of the strike): %d%% (%s; %.2f s after it, the ball %.1f m up)" % [
 			roundi(100.0 * blocked.size() / n), _counts(block_kinds, 0),
 			_mean(blocked, 2) if not blocked.is_empty() else 0.0, _mean(blocked, 6) if not blocked.is_empty() else 0.0])

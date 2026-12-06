@@ -114,7 +114,7 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
    the act sends them. Act first: priced honestly as it flies now, a side
    would play a ball it keeps half the time.
 
-   *The flight is built, off* (`SimTouch.loft_onto`). From 30 m a lofted
+   *The flight is built and on* (`SimTouch.loft_onto`, since 2026-12-06). From 30 m a lofted
    pass can be hung onto its man: down on the aim, 40 m in 2.55 s and 8 m
    up (`SimStrikeModel.onto_flight`), where the ball as it is lands at 29 m
    and skims on. Each long ball takes whichever flight its own price
@@ -133,6 +133,10 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
    | the same, lost | 56% | 53% |
    | the same, the far ball's best price | 0.09 | 0.26 |
    | Flank drill, passes explored, long balls kept (58 and 60) | 0.50 | 0.38 |
+   | Matches (`branch`, 296 pairs): the side on the ball loses it | 0.493 | 0.446 |
+
+   The match row is 3.4 standard errors; the explored row is inside its
+   noise. Scenario checks did not move.
 
    The hung ball gets to a man who is free and is still not a ball the
    side chooses with theirs 12-14 m from him. What loses it, forced, 119:
@@ -140,9 +144,10 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      0.13 s after it, by the man closing the passer.
    - Of those that get up, its man is the nearer to where it lands in 65%
      and takes the first touch in 71% of those. When theirs take it he has
-     come 13.6 m and heads it 2.2 m up with our man 0.8 m from the ball: a
-     man set under it and a man arriving at a run are an even duel, and
-     our man waits where it reaches the grass.
+     come 13.6 m and heads it 2.2 m up with our man 0.8 m from the ball.
+     Both go to the same point, the first a standing head reaches, 1.3 m
+     short of where it lands; our man is there 1.4 s early and theirs
+     arrives with the ball.
    - The strike's miss is the smaller part. A 0.6 passer lands a 40 m ball
      a median 8.0 m from its aim (a 1.0 passer 5.0 m); with the miss halved
      (`SimTouch.loft_onto_error=0.5`, probe-only) it lands 5.8 m rather
@@ -150,13 +155,149 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
    - The price is not yet honest either way: hung balls priced over 0.5
      were kept 3 of 9, priced under 0.1 kept 0.43 (35).
 
-   So the way down is next, in the act before the price: the man the ball
-   is for meeting it where he can first take it when one of theirs is
-   coming, and what a man arriving late can do against a man set under it.
+   Under the ball, forced, 240 (`--force far --onto`):
+   - How free the landing is decides it. With the nearest of theirs under
+     8 m from where it lands the side gets out 16%, at 12-16 m 42%, at 20 m
+     or more 56%. The far men in this picture have one 12-14 m off, and he
+     is always there by the time a 47 m ball comes down.
+   - Theirs first at the far end (38 of 119): 24 because the ball came down
+     out of our man's reach and nearer theirs, 10 a contest lost, 4 over
+     his reach and in theirs. A contest between the sides at the first
+     touch is one ball in seven and even (ours 0.52 of the weight, won
+     51%).
+   - What our man did with it mattered more: he headed 70 of the 95 he
+     touched first, because one of theirs was within 4.5 m of the ball, and
+     a headed ball got the side out 46% against 86% for one taken down.
+
+   *Taken down by time, built and on* (`SimAerial.drop_by_time`, since
+   2026-12-06). He lets the
+   ball come down to his chest when none of theirs can be at it before it
+   is there, however near they stand. Forced, 240, with the hung flight on:
+   taken on the chest 21 -> 49, headed 70 -> 38 (37 of those with one of
+   theirs inside 1.5 m); out 30% -> 37%, lost 55% -> 48%. In matches
+   (`branch`) it parts 4% of 290 pairs and moves nothing by two standard
+   errors; scenario checks did not move.
+
+   *The second man closes, built and on* (`SimDefending.close_second`,
+   since 2026-12-06). One of theirs who gets to the spot after the man the
+   ball is for, and cannot be set there 0.3 s before it comes down, goes
+   3 m goal-side of him and does not go up for it. Set under it in time he
+   goes up as before, whoever was there first, and in front of his own
+   goal he goes up regardless. The price of the way down knows it
+   (`SimPassModel._drop_survival`). Forced, 240: out 37% -> 44%, lost 48%
+   -> 42%; with the nearest of theirs 12 m or more from where it lands the
+   side gets out 64-78% (42-56% before), under 12 m 29-35%. In matches
+   (`branch`, 268 pairs) it parts 26% and moves nothing by two standard
+   errors (kept 0.560 -> 0.541, 1.3); scenario checks did not move. The
+   half second before the ball is the rule: decided on who is there first
+   alone, men stood off duels they were set for, and in matches the side on
+   the ball kept it less (0.560 -> 0.500).
+
+   *The landing priced once* (`SimPassModel.hung_arrival`, on since
+   2026-12-06). The arrival contest gave a hung ball's landing outright to
+   any of theirs who could be there 0.55 s before it, and the way down
+   charged the same man again for the header. The forced far ball's price
+   0.21 -> 0.32, against 0.61 kept. In matches it parts 4% of 254 pairs
+   and moves nothing by two standard errors.
+
+   *The hung ball's price, audited part by part and on* (2026-12-06). Each
+   followed long ball is dumped as a row, its price by part against what
+   happened (`tools/_flank_drill.gd --rows`, `FAR` lines; 300-1200 trials).
+   Forced with nobody on the passer (`--press 8`) it was priced 0.42 and
+   kept 0.63. Three things were wrong, and one was missing:
+   - *The men under the drop run from the strike*
+     (`SimPassModel.drop_from_strike`). The price gave each of them the
+     passer's wind-up as well, 0.45 s, and nobody moves for a lofted ball
+     before it is struck: one of theirs 14-16 m from the drop read as under
+     it in time, and with theirs 12-16 m from where it came down our man
+     took 78% of first touches.
+   - *Under it short of the man is the same ball* (in
+     `SimPassModel._drop_survival`). A man clearly second was still charged
+     the duel where the ball passed 2.6 m up, three metres short of the
+     drop. As the act has it (`SimDefending.SECOND_SAME_SPOT`), it is his
+     only where its man cannot be to meet it too.
+   - *The way down is asked where the ball comes down*
+     (`SimPassModel.drop_where_lands`, `_landed_down`): nine points over the
+     strike's scatter, a quarter of the weight at the aim. Half the weight
+     at the aim is right in open ground and wrong for an aim picked as the
+     one good spot among bodies.
+   - *Their keeper's claim* (`SimPassModel._keeper_claims`): a ball hung to
+     come down in his area, and he there before it, is his. `hung_arrival`
+     had taken away the only thing that priced him.
+
+   Read after, real strikes: forced with nobody on the passer, priced 0.60
+   and kept 0.63 (priced 0.55 kept 0.57, priced 0.65 kept 0.67); the same
+   12 m infield 0.65 and 0.68. Struck with no error
+   (`SimStrikeModel.noise_scale=0`) it is kept 0.46: on its aim it is always
+   the duel, which the scatter mostly spares it.
+
+   The long balls the side picks itself, 1200 unforced trials, before and
+   after:
+
+   | | Before | After |
+   |---|---|---|
+   | Picked, of 1200 trials | 200 | 147 |
+   | Their price, and kept | 0.73, 0.39 | 0.68, 0.50 |
+   | Those trials: out, lost | 31%, 39% | 39%, 31% |
+   | Hung from halfway onto a run into the box (aim 14 m from goal) | 72: 0.66, 0.22 | 31: 0.53, 0.32 |
+   | The switch (aim 45 m or more from goal) | 80: 0.85, 0.59 | 65: 0.79, 0.69 |
+   | The whole drill: out, lost | 8%, 55% | 8%, 55% |
+
+   In matches (`branch`, 246 pairs) passes tried and completed in six
+   seconds 1.65 -> 1.75 and 1.50 -> 1.60 (3.2 and 3.3 standard errors), lost
+   and kept unmoved; scenario checks did not move. `tests/test_match.gd`
+   asks its bound on the most men within 10 m of the ball (under 15) of open
+   play: a clearance skied in a full penalty area is not counted.
+
+   *A head is asked the reaction a leg is, built and on*
+   (`SimDuel.head_reacts`, since 2026-12-06). A ball over head height was
+   any man's within a leap of it the tick it got there. Forced with a man
+   closing the passer from 4 m, a quarter of the long balls were headed
+   1.85 m up, 0.10 s after the strike, by him from 1-1.5 m in front of the
+   boot, and in 61 of 75 from 0.5-1.1 m off the ball's line. Now he heads it
+   once his reaction from the strike has run, as a leg reaches
+   (`SimDuel._ready_for`); into his body it still comes off him
+   (`SimTouch.body_contact`). The way up is priced the same two ways
+   (`SimPassModel._rising_survival`): his body on the line, or his head
+   where the ball takes his reaction to get to him.
+   - Forced from 4 m, 300: balls that get up 74% -> 98%; first touch ours
+     0.45 -> 0.57; priced 0.43 -> 0.54 against kept 0.61 -> 0.58; out 42% ->
+     47%, lost 45% -> 39%. Nobody on the passer, and a man 2.5 m off him:
+     unmoved.
+   - Unforced, 1200: long balls picked 147 -> 171, the switch 65 -> 73 (out
+     58% -> 64%); the whole drill out 8% -> 9%, lost 55%.
+   - In matches (`branch`, 280 pairs) it parts 15%: the side on the ball
+     keeps it 0.543 -> 0.589 (3.8 standard errors) and gains 9.4 -> 10.1 m
+     (2.4). Scenario checks did not move.
+
+   Still open on this ball:
+   - From 2.5 m the man closing is on the boot (tackle or deflection, 42%),
+     and the price reads the way up 0.10 where 58% get up: priced 0.04,
+     kept 0.39. A ball cut out at the boot is ours again about half the
+     time, and the price counts it lost.
+   - Picked balls in the middle of the price are still dear (0.67, kept
+     0.33), the first-time ones most (0.69, kept 0.42).
+
+   *Why the drill has not moved.* The long ball is now priced about what
+   it keeps, 0.6-0.7 for the switch, and a ball at 0.6 does not win the
+   pick: at a price of 0.50 its score is -0.06 against +0.02 to +0.04 for a
+   dribble priced 0.9, and it needs 0.85 or so to compete. Each step of
+   staying is priced right on its own (dribble 0.88 against 0.86 kept) and
+   the spell is lost 55% of the time. What is missing is what staying leaves
+   him with, which is fixes 2 and 4, not this ball.
 2. The ball back's lane with a man near the passer, against what the act
    does (`tools/_lane_drill.gd`): the price of going back and round.
 3. The far side showing for the ball when it is held on a flank, and no
-   box run from there with the ball at halfway.
+   box run from there with the ball at halfway. Read once, 2026-12-06, and
+   it is not what frees the far man. His station is already 23-25 m from
+   the middle, 5-7 m inside the touchline, so taking the line
+   (`SimOfferPoints.wide_point`, which a man over 40 m from the ball is not
+   offered) moves him little. Without the box runs
+   (`SimOffBall.box_by_delivery`: far-side men on `box` 35% -> 6%) the
+   nearest of theirs is 13.8 m off him against 12.4 and the drill reads out
+   7% against 10%. What decides the long ball is that a man 12-14 m off
+   arrives under it; clearly second, he now closes the man instead
+   (`SimDefending.close_second`, fix 1).
 4. The carry under a closing man worth what it leaves him with.
 5. The keeper as the way round (`SimKeeper.priced_feet`), read in the
    drill once 1-2 are in.
@@ -302,7 +443,8 @@ The drill lab's order (`docs/DIAGNOSTICS.md`):
    was never generated: `scenario --acts` says whether an act is never on
    the list or is listed and not chosen.
 5. Audit the price against the act, part by part.
-6. Change behind a switch, off and bit-identical by default.
+6. Change behind a switch, bit-identical when off; when it makes sense,
+   turn it on in the same piece of work.
 7. Confirm in matches last, then a reel for the owner.
 
 The standing rules hold. Nothing is gated or softened to protect a number; a

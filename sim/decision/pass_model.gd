@@ -1025,7 +1025,7 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	# kept for the air it read 0.62 on the lofted balls that arrived and 0.58 on
 	# the ones that did not, and 0.39 against 0.38 for the cross.
 	var arrival := ctx.value.control_at_pass(ctx, to, player.team, flight + windup,
-		receiver.id, player.id, true)
+		receiver.id, player.id, true, onto and hung_arrival)
 	var aerial: float = lerpf(0.55, 0.95, (receiver.attrs.heading + receiver.attrs.jumping) * 0.5)
 	var distance := SimConsts.horizontal_length(to - ctx.ball.pos)
 	# The skill the ball is *struck* with. `SimTouch.lofted_pass` hits a cross with
@@ -1053,9 +1053,18 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	var axis := SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR
 	if onto:
 		axis = SimStrikeModel.LONG_AIR_ONTO
-	var lands := landed(ctx, player, to, flight + windup, arrival,
-		SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * distance,
-		SimStrikeModel.long_sigma(player, skill, distance, axis, whip))
+	var sig_lat: float = SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * distance
+	var sig_long := SimStrikeModel.long_sigma(player, skill, distance, axis, whip)
+	# A hung ball's way down is asked where it comes down (`drop_where_lands`).
+	var hung_down := onto and drop_where_lands and rising_scatter and lofted_drop
+	var lands := 0.0
+	var far_end := 0.0
+	if hung_down:
+		var both := _landed_down(ctx, player, to, flight, windup, arrival, sig_lat, sig_long, receiver)
+		lands = both.x
+		far_end = both.y
+	else:
+		lands = landed(ctx, player, to, flight + windup, arrival, sig_lat, sig_long)
 	# Reported as the share of the aim point's worth that survives the scatter, so
 	# the `struck` column still says how well the ball was hit and the five factors
 	# still multiply out to the number the softmax was handed.
@@ -1078,7 +1087,21 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 		var whole := SimConsts.horizontal(to - ctx.ball.pos)
 		air_to = ctx.ball.pos + whole * (1.0 - SimTouch.LOFT_RUNON_SHARE)
 		air_flight = SimStrikeModel.lofted_flight(whole.length() * (1.0 - SimTouch.LOFT_RUNON_SHARE))
-	if rising_scatter and (lofted_body or lofted_drop):
+	if hung_down:
+		# The way up over the scatter of its climb, as below; the way down
+		# where it lands, as a share of who wins it there.
+		var up := 1.0
+		if lofted_body:
+			var pitch := SimStrikeModel.aim_sigma(ctx, player, skill, distance,
+				SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * SimStrikeModel.ELEVATION_SHARE
+			var spread := sqrt(pow(SimStrikeModel.weight_sigma(player, skill) * SimTouch.LOFT_WEIGHT_SCALE, 2.0)
+				+ pow(pitch * 2.0 * distance / (9.81 * flight * flight), 2.0))
+			up = 0.0
+			for node in SCATTER_NODES:
+				up += node.y * _rising_survival(ctx, player, to,
+					flight * maxf(1.0 + node.x * spread, RISING_SCATTER_FLOOR), windup)
+		rising = up * far_end / maxf(lands, 1e-4)
+	elif rising_scatter and (lofted_body or lofted_drop):
 		# Over the strike's own scatter of the ball's climb, as `landed` is
 		# over where it comes down: the weight and the elevation error, as a
 		# share of the vertical speed the solved flight has.
@@ -1106,12 +1129,14 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 ## a lofted ball priced 0.91 four times in ten, a quarter of them off a body
 ## at the boot. On since 2026-10-19; false is the engine before it.
 static var lofted_body := true
-## A ball still under a leaping head is still his: the drills lose lofted
-## balls headed 1.5-1.9 m up a fifth of a second after the strike, by the man
-## who was pressing the passer. And a head reaches across the line as a leg
-## does.
+## A ball still under a leaping head is still his, and a head reaches across
+## the line as a leg does: for the man it takes his reaction to get to
+## (`SimDuel.head_reacts`). Nearer the boot than that it is his only where it
+## runs into his body, the line's own width and no higher than he stands
+## (`RISING_BODY`).
 const RISING_CLEAR := 2.6
 const RISING_WIDTH := 0.9
+const RISING_BODY := 1.8
 ## Experiment switch: the drop is contested along the ball's way down, not
 ## only at its spot. Over the stretch where it falls through `DROP_REACH` (a
 ## header with a leap), each opponent's best margin to be under it before it
@@ -1152,6 +1177,109 @@ static func _flight_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 	return out
 
 
+## Experiment switch: a hung ball's way down (`_drop_survival`) is asked
+## where the ball comes down, over the strike's scatter, as who wins it is
+## (`landed`), not at its aim alone. The duel under the aim was charged to
+## every ball: a 47 m ball to a man with one of theirs 14 m off read 0.5 on
+## its way down and 0.42 in all, and was kept 0.61, because a 0.6 passer lands
+## it a median 9 m from the aim and there is no duel there; struck with no
+## error it was kept 0.46 (`tools/_flank_drill.gd --force far --press 8`).
+## On since 2026-12-06; false is the engine before it.
+static var drop_where_lands := true
+
+
+## `landed` for a hung ball, with the way down asked at each point it may
+## come down: x is who wins it over the scatter, y the same with each point's
+## share times the ball getting down to it.
+##
+## Nine points, by where the ball does land: a quarter of them inside
+## three-quarters of a sigma of the aim, and that is the aim's share; the ring
+## out to a sigma and a half at `HUNG_NEAR` on each axis; the rest at
+## `HUNG_FAR` on the diagonals. `landed`'s five give the aim half, which is
+## right where the ground round it is all one thing and wrong for an aim
+## picked as the one good spot among bodies: a ball hung from halfway onto a
+## run into the box read 0.68 and was kept 0.27, a median 12 m from its aim
+## (`tools/_flank_drill.gd`, 1200 unforced, the 120 it picked).
+const HUNG_AIM := 0.25
+const HUNG_NEAR := 1.1
+const HUNG_NEAR_SHARE := 0.1075
+const HUNG_FAR := 1.52
+const HUNG_FAR_SHARE := 0.08
+
+
+static func _landed_down(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,
+		arrival: float, sig_lat: float, sig_long: float, receiver: SimPlayer) -> Vector2:
+	var line := SimConsts.horizontal(to - ctx.ball.pos)
+	var down := _drop_survival(ctx, player, to, flight, windup, receiver) \
+		* (1.0 - _keeper_claims(ctx, player, to, flight))
+	if line.length_squared() < 1e-6:
+		return Vector2(arrival, arrival * down)
+	var along := line.normalized() * sig_long
+	var across := Vector3(-line.z, 0.0, line.x).normalized() * sig_lat
+	var won := HUNG_AIM * arrival
+	var got := HUNG_AIM * arrival * down
+	for k in 8:
+		var at := to
+		var share := HUNG_NEAR_SHARE
+		if k < 4:
+			at += (along if k < 2 else across) * (HUNG_NEAR if k % 2 == 0 else -HUNG_NEAR)
+		else:
+			share = HUNG_FAR_SHARE
+			at += along * (HUNG_FAR if k % 2 == 0 else -HUNG_FAR) + across * (HUNG_FAR if k < 6 else -HUNG_FAR)
+		# Over a line it is their restart (`landed`).
+		if not ctx.pitch.in_bounds(at):
+			continue
+		at = keep_in_play(ctx, at)
+		var his := ctx.value.control_at_time(ctx, at, player.team, flight + windup, player.id)
+		won += share * his
+		got += share * his * _drop_survival(ctx, player, at, flight, windup, receiver) \
+			* (1.0 - _keeper_claims(ctx, player, at, flight))
+	return Vector2(won, got)
+
+
+## Their goalkeeper's claim of a ball hung to come down at `at`
+## (`SimKeeper._claim_target`'s first half): inside his area, and there before
+## it drops into his hands, it is his whoever else is under it. The arrival
+## contest asked this as a step in front, which a hung ball does not have
+## (`hung_arrival`).
+static func _keeper_claims(ctx: SimContext, player: SimPlayer, at: Vector3, flight: float) -> float:
+	var keeper: SimPlayer = ctx.teams[SimConsts.other_team(player.team)].keeper()
+	if keeper == null or not keeper.on_pitch or not ctx.pitch.in_own_penalty_area(keeper.team, at):
+		return 0.0
+	# When it is down to his hands, from the strike.
+	var vy := 9.81 * flight * 0.5
+	var high := SimKeeper.CLAIM_HEIGHT * lerpf(0.8, 1.2, keeper.attrs.command)
+	var disc := vy * vy - 2.0 * 9.81 * high
+	var t := flight * 0.5 + (sqrt(disc) / 9.81 if disc > 0.0 else 0.0)
+	var his := SimValueField.time_to_arrive(keeper, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(keeper) * 0.6)
+	return 1.0 / (1.0 + exp(-(t - his) / DROP_TAU))
+
+
+## Experiment switch: a ball hung onto its man (`SimTouch.loft_onto`) is not
+## one an opponent steps in front of where it lands. The arrival contest gave
+## the landing outright to any of theirs who could be there `SimValueField
+## .AIMED_STEP_IN` before the ball, which under 2.8 s of flight is every man
+## within fifteen metres, and the way down (`_drop_survival`) then charged the
+## same man again for the header: the far ball forced in `tools/_flank_drill
+## .gd` was priced 0.21 and kept 0.61, its space 0.44 with the nearest of
+## theirs 14 m off. On, he is no earlier there than the ball, and what he does
+## under it is the drop's to price. False is the engine before it.
+static var hung_arrival := true
+
+
+## Experiment switch: the men under a lofted ball's drop run from its strike.
+## A ball in the air is news to nobody before it is struck (`SimReceiving
+## .announce` tells of a ground pass alone), and the price gave each of them
+## the wind-up as well: under a 47 m ball hung for 2.9 s after a 0.45 s
+## wind-up, one of theirs 15.9 m from the drop read as under it 0.37 s early,
+## and with theirs 12-16 m from where it came down our man took 78% of first
+## touches, 58% on his chest (`tools/_flank_drill.gd --force far --press 8`,
+## 600). False is the engine before it.
+static var drop_from_strike := true
+## Scratch: its man's lateness at each station of the drop.
+static var _drop_late := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+
+
 static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,
 		receiver: SimPlayer) -> float:
 	var from := ctx.ball.pos
@@ -1168,9 +1296,17 @@ static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	var start := 0.0
 	if disc > 0.0:
 		start = vx * (vy + sqrt(disc)) / g
+	var lead := 0.0 if drop_from_strike else windup
 	var r_time := SimValueField.time_to_arrive(receiver, Vector3(to.x, 0.0, to.z), 0.0)
-	var r_margin := flight + windup - r_time
+	var r_margin := flight + lead - r_time
 	var r_air: float = (receiver.attrs.heading + receiver.attrs.jumping) * 0.5
+	# How late its man would be at each station on the way down.
+	var second := SimDefending.close_second and r_margin > 0.0
+	if second:
+		for k in DROP_STATIONS:
+			var x := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS))
+			var at := from + dir * x
+			_drop_late[k] = SimValueField.time_to_arrive(receiver, Vector3(at.x, 0.0, at.z), 0.0) - (x / vx + lead)
 	var survival := 1.0
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
@@ -1179,11 +1315,18 @@ static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 		if o.dist_to(to) > d + 10.0:
 			continue
 		var best := -INF
+		# The same short of the man it is for: a ball this one meets on its
+		# way, where its man cannot be to meet it too. Where both can, it is
+		# the one ball (`SimDefending.SECOND_SAME_SPOT`).
+		var short := -INF
 		for k in DROP_STATIONS:
 			var x := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS))
 			var at := from + dir * x
-			var t := x / vx + windup
-			best = maxf(best, t - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o)))
+			var t := x / vx + lead
+			var margin := t - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o))
+			best = maxf(best, margin)
+			if second:
+				short = maxf(short, minf(margin, _drop_late[k]))
 		var there := 1.0 / (1.0 + exp(-best / DROP_TAU))
 		if there < 0.02:
 			continue
@@ -1191,7 +1334,17 @@ static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 		# Under it first wins it outright; under it together, the leap decides.
 		var first := 1.0 / (1.0 + exp(-(best - r_margin) / DROP_TAU))
 		var duel: float = o_air / maxf(o_air + r_air, 0.01)
-		survival *= 1.0 - there * lerpf(duel, 1.0, first)
+		var taken := there * lerpf(duel, 1.0, first)
+		# Clearly second under it where it lands, and not there to meet it
+		# short of the man, he closes him and does not go up
+		# (`SimDefending.close_second`, the act's own margins).
+		if second and SimDefending.box_lane_weight(ctx, o.team, to) < 1.0:
+			var spare := flight + lead \
+				- SimValueField.time_to_arrive(o, Vector3(to.x, 0.0, to.z), SimValueField.reaction_of(o))
+			taken *= 1.0 - SimDefending.second_by(r_margin - spare, spare) \
+				* (1.0 - SimDefending.box_lane_weight(ctx, o.team, to)) \
+				* (1.0 - 1.0 / (1.0 + exp(-short / DROP_TAU)))
+		survival *= 1.0 - taken
 	return survival
 
 
@@ -1209,14 +1362,26 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 	var disc := vy * vy - 2.0 * g * RISING_CLEAR
 	if disc > 0.0:
 		low = minf(vx * (vy - sqrt(disc)) / g, d)
+	var body := d
+	disc = vy * vy - 2.0 * g * RISING_BODY
+	if disc > 0.0:
+		body = minf(vx * (vy - sqrt(disc)) / g, d)
 	var survival := 1.0
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
 		if not o.on_pitch:
 			continue
+		var taken := 0.0
+		if SimDuel.head_reacts:
+			# Into his body with no reaction asked, or under his head once
+			# his reaction from the strike has run.
+			taken = maxf(body_block(ctx, o, from, dir, body, 0.0, windup, BODY_LINE, vx),
+				body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx, SimValueField.reaction_of(o)))
+		else:
+			taken = body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx)
 		# And the man on the boot during the wind-up, as a ball on the floor
 		# is charged (`foot_cut`): a lofted ball's backlift is the longest.
-		var taken := maxf(body_block(ctx, o, from, dir, low, 0.0, windup, RISING_WIDTH, vx),
+		taken = maxf(taken,
 			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir, foot_takes(ctx, player, o)))
 		if press_windup and windup > 0.0:
 			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o)))
@@ -1598,8 +1763,11 @@ const BODY_FALLOFF := 0.35
 const BODY_STOPS := 0.9
 
 
+## `after`: only a man the ball takes at least this long to get to, for the
+## head a ball in the air is met with (`SimDuel.head_reacts`).
 static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector3, journey: float,
-		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0) -> float:
+		speed: float, windup: float, width: float = BODY_LINE, air_speed: float = 0.0,
+		after: float = 0.0) -> float:
 	if not o.on_pitch or o.down:
 		return 0.0
 	var v := SimConsts.horizontal(o.vel)
@@ -1618,6 +1786,8 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 			t = along / air_speed
 		else:
 			t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
+	if t < after:
+		return 0.0
 	var p := at + v * t
 	var rel := SimConsts.horizontal(p - from)
 	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)

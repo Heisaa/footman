@@ -40,18 +40,21 @@ func run() -> void:
 		p.touch_cooldown = 0
 		p.strike_at = -1
 
-	# The forward beside him heads the ball on the tick it leaves the hand,
-	# unless it is leaving the hand.
+	# The forward beside him heads the ball, unless it is leaving the hand.
+	# He has watched it a second, so his reaction is not what keeps him off
+	# it (`SimDuel.head_reacts`).
 	for from_hands in [false, true]:
+		var struck := ctx.tick_index
+		ctx.tick_index += SimConsts.TICK_HZ
 		ctx.ball.reset(spot + Vector3(dir * 0.9, SimSetPiece.THROW_HEIGHT, 0.4))
 		ctx.ball.vel = Vector3(dir * 14.0, 1.0, 0.0)
 		ctx.ball.last_touch_player = k.id if from_hands else mate.id
 		ctx.ball.last_touch_team = k.team
-		ctx.ball.last_touch_tick = ctx.tick_index
+		ctx.ball.last_touch_tick = struck
 		ctx.ball.last_touch_kind = SimTelemetry.Touch.KEEPER_THROW if from_hands else SimTelemetry.Touch.HEADER
 		ctx.ball.intended_target = mate.id
-		ctx.hands_release_tick = ctx.tick_index if from_hands else -1
-		ctx.tick_index += 1
+		ctx.hands_release_tick = struck if from_hands else -1
+		o.ball_seen_tick = struck
 		SimDuel.resolve_contacts(ctx)
 		SimTouch.body_contact(ctx)
 		if from_hands:

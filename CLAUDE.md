@@ -26,11 +26,14 @@ Read `docs/INVARIANTS.md` before changing `sim/`.
 - How well a side plays is worked on in drills, not matches: name the
   behaviour as an outcome in a set situation, score it with
   `tools/_keepball.gd` or `tools/_lane_drill.gd`, read single trials
-  (`--trace`, `--draw`), audit the price against the act part by part, change
-  behind a switch (`--exp Class.var=value`, off and bit-identical by default),
-  and confirm in matches last. `docs/DIAGNOSTICS.md`, *The drill lab*.
+  (`--trace`, `--draw`), audit the price against the act part by part, read
+  the change against the engine before it (a switch, `--exp Class.var=value`;
+  paired by trial, `tools/drill_pair.sh`, ~45 s),
+  and confirm in matches last. A mechanic that makes sense goes in on, in the
+  same piece of work; it does not wait off behind its switch.
+  `docs/DIAGNOSTICS.md`, *The drill lab*.
 - A switch's effect on the moments matches reach: `./run.sh branch --b
-  Class.var=value` (paired, ~1 min), or `--at SEED:TICK` for one bookmark
+  Class.var=value` (paired, ~3 min), or `--at SEED:TICK` for one bookmark
   (seconds). Late ticks are cheap: `replay` and bookmarks start from saved
   states (`docs/DIAGNOSTICS.md`). A bookmark's `.json` carries its match and
   the owner's note; `./run.sh sheet --from-bookmark X` shows it as one image.

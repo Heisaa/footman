@@ -477,10 +477,101 @@ static func box_lane_weight(ctx: SimContext, team: int, at: Vector3) -> float:
 const CLOSE_LOST_BY := 0.3
 
 
+## Experiment switch: a man clearly second under a ball in the air closes the
+## man it is for and does not go up for it. Their man is set where he meets
+## it, this one gets there `SimMovement.CONTEST_DEAD_HEAT` and more after him,
+## and cannot be set there himself `SECOND_SET` before it comes down (each in
+## full from `CLOSE_LOST_BY` past that): he goes `SECOND_STANDOFF` goal-side
+## of the spot, there as it is taken down, and is no contender for it
+## (`SimDuel.resolve_contacts`). Set under it in time, he goes up as before,
+## whoever was there first: that is a duel. In front of his own goal he goes
+## up regardless (`box_lane_weight`). Off, the nearest of theirs always ran to
+## the ball's own spot: under a long ball hung to a man 7 m from where it
+## landed, one of theirs 13.5 m off was there with the ball and took the first
+## touch 26% of the time, and our man headed 70 of the 95 he reached first
+## (`tools/_flank_drill.gd --force far --onto`, 240). On, of 240: out 37% ->
+## 44%, lost 48% -> 42%, and 64-78% out where the nearest of theirs started
+## 12 m or more from where it landed; `branch` and the scenario checks
+## unmoved. On since 2026-12-06; false is the engine before it.
+static var close_second := true
+## Out of a leap's reach of the ball, and of the reach `SimAerial
+## .drop_by_time` asks about.
+const SECOND_STANDOFF := 3.0
+## How much sooner on its way the ball has to reach him than their man for it
+## to be a different ball: his to meet, not theirs to be closed.
+const SECOND_SAME_SPOT := 0.1
+## How long before the ball he has to be under it to go up for it: the plant
+## and the leap.
+const SECOND_SET := 0.3
+
+
+## How clearly a man is second under a ball: `behind` their man at the spot,
+## and there himself with `spare` before it comes down. 0 to 1.
+static func second_by(behind: float, spare: float) -> float:
+	return minf(clampf((behind - SimMovement.CONTEST_DEAD_HEAT) / CLOSE_LOST_BY, 0.0, 1.0),
+		clampf((SECOND_SET - spare) / CLOSE_LOST_BY, 0.0, 1.0))
+
+
+## `close_second`'s question for `p`: the point he closes to and, in w, how
+## clearly he is second (0 when he is not, or it is not that ball).
+static func second_under(ctx: SimContext, p: SimPlayer) -> Vector4:
+	var ball := ctx.ball
+	if ball.last_touch_team < 0 or ball.last_touch_team == p.team:
+		return Vector4.ZERO
+	# A pass of theirs still over a man's head: on the floor it is a race.
+	if ball.pos.y <= SimAerial.HEADER_FROM or not SimChase.a_pass_in_flight(ctx):
+		return Vector4.ZERO
+	# Their man under it soonest, among the men their side sent.
+	var meet := Vector3.ZERO
+	var his := INF
+	var lands := INF
+	for oid in ctx.opponent_ids(p.team):
+		var o := ctx.players[oid]
+		if ctx.chase_role[oid] == SimMovement.CHASE_NONE or not o.on_pitch:
+			continue
+		var at := SimMovement.intercept_at(ctx, o)
+		var spot := Vector3(at.x, 0.0, at.z)
+		var ready := SimValueField.time_to_arrive(o, spot, 0.0)
+		# Set there before it comes down, or it is nobody's yet.
+		if ready > at.w:
+			continue
+		if ready < his:
+			his = ready
+			meet = spot
+			lands = at.w
+	if is_inf(his):
+		return Vector4.ZERO
+	# The ball comes to this one first, further up its way: it is his to meet.
+	if SimMovement.intercept_at(ctx, p).w < lands - SECOND_SAME_SPOT:
+		return Vector4.ZERO
+	var mine := SimValueField.time_to_arrive(p, meet, 0.0)
+	var second := second_by(mine - his, lands - mine) * (1.0 - box_lane_weight(ctx, p.team, meet))
+	if second <= 0.0:
+		return Vector4.ZERO
+	var to_goal := SimConsts.horizontal(ctx.pitch.own_goal(p.team) - meet)
+	var gd := to_goal.length()
+	var at_point := meet
+	if gd > SECOND_STANDOFF + 0.5:
+		at_point = meet + to_goal / gd * SECOND_STANDOFF
+	at_point = ctx.pitch.clamp_to_pitch(at_point, 0.3)
+	return Vector4(at_point.x, 0.0, at_point.z, second)
+
+
 static func close_receiver(ctx: SimContext, p: SimPlayer) -> Vector4:
 	var ball := ctx.ball
 	if ball.last_touch_team < 0 or ball.last_touch_team == p.team or not SimMovement.ball_is_loose(ctx):
 		return Vector4.ZERO
+	var boxed := _close_before_goal(ctx, p)
+	if close_second:
+		var under := second_under(ctx, p)
+		if under.w > boxed.w:
+			return under
+	return boxed
+
+
+## `close_receiver` in front of his own goal.
+static func _close_before_goal(ctx: SimContext, p: SimPlayer) -> Vector4:
+	var ball := ctx.ball
 	# Nowhere near our goal, now or where it is going: nothing to walk.
 	var traj := ctx.trajectory_now()
 	if box_lane_weight(ctx, p.team, ball.ground_pos()) <= 0.0 and (traj.count == 0

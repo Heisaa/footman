@@ -760,16 +760,21 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 ## `docs/THE_FOOTBALL.md` 23 asks of the ball over the top. A cross is exempt: it is
 ## attacked in the air at the point it drops, so it keeps landing on its aim.
 const LOFT_RUNON_SHARE := 0.28
-## Experiment switch: a long lofted pass to a man who can be set under it is
-## flighted onto him -- hung for its whole distance and brought down on its
-## aim, as a cross is -- when the decision asks for it (`onto`,
-## `SimPassOptions.add_passes`). The ball that touches down short and runs on
-## is a low one: asked for 40 m it peaks at 3.5 m and comes down at 23 m
-## (`tools/_loft_bench.gd`), under the head of any man of theirs between, so
-## a switch to a free man on the far side read 0.02 through its flight and
-## was never played (`tools/_flank_drill.gd`, `docs/PLAN_MATCH.md` gap 1).
-## False is the engine before it, bit for bit.
-static var loft_onto := false
+## Experiment switch: a lofted pass of `LOFT_ONTO_FROM` or more can be
+## flighted onto its man -- hung for its whole distance and brought down on
+## its aim, as a cross is -- when the decision asks for it (`onto`: each long
+## ball takes the flight its own price prefers, `SimPassOptions.add_passes`).
+## The ball that touches down short and runs on is a low one: asked for 40 m
+## it peaks at 4.6 m and comes down at 29 m (`tools/_loft_bench.gd`), under
+## the head of any man of theirs between, so a switch to a free man on the
+## far side read 0.02 through its flight and was never played
+## (`tools/_flank_drill.gd`, `docs/PLAN_MATCH.md` gap 1). On, the `switch`
+## scenario's diagonal reaches the far side 19 of 60 (was 4), the far ball
+## forced in the flank drill gets out 39% (was 23%), and in matches
+## (`branch`, 296 pairs) the side on the ball loses it 0.446 against 0.493;
+## scenario checks unmoved. On since 2026-12-06; false is the engine before
+## it.
+static var loft_onto := true
 ## The shortest ball flighted onto its man. Under it the run-on is a few
 ## metres and the ball that sits down for him is the right one.
 const LOFT_ONTO_FROM := 30.0
