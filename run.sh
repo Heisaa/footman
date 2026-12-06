@@ -367,6 +367,13 @@ test_parallel() {
 		pids+=($!)
 	done
 	for pid in "${pids[@]}"; do wait "$pid" || true; done
+	# The times each case took, for the next run's deal: moved in only now,
+	# so every shard of this run dealt from the same ones.
+	if [ -d runs/test_times_next ]; then
+		mkdir -p runs/test_times
+		mv -f runs/test_times_next/* runs/test_times/ 2>/dev/null || true
+		rmdir runs/test_times_next 2>/dev/null || true
+	fi
 	local checks=0 failures=0 failing=0 missing=0
 	for (( w = 0; w < workers; w++ )); do
 		grep -E '^  (ok|FAIL) |^         - ' "$out/$w.log" || true

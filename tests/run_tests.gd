@@ -137,6 +137,12 @@ func _initialize() -> void:
 
 
 const TIMES := "res://runs/test_times"
+## Where a shard leaves the times it took, for `run.sh` to move over `TIMES`
+## once every shard is done. Written straight to `TIMES`, a case that ran in
+## a tenth of a second changed the deal of a shard still starting up: cases
+## ran twice or not at all, and the suite's count of checks came out anywhere
+## from 600 to 19000.
+const TIMES_NEXT := "res://runs/test_times_next"
 
 
 ## Which shard runs each case: longest first, each to the least loaded, by the
@@ -163,8 +169,8 @@ static func _deal(shards: int) -> Dictionary:
 
 
 static func _note_time(name: String, ms: int) -> void:
-	DirAccess.make_dir_recursive_absolute(TIMES)
-	var f := FileAccess.open("%s/%s" % [TIMES, name], FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(TIMES_NEXT)
+	var f := FileAccess.open("%s/%s" % [TIMES_NEXT, name], FileAccess.WRITE)
 	if f != null:
 		f.store_string(str(ms))
 
