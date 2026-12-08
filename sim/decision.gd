@@ -698,6 +698,13 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 ## what ball comes out of it -- the whole point being that no match is running,
 ## so the answer is a property of the rule and not of the situation it was
 ## reached from.
+## For the instruments: with `debug_score`, the last option `score_of` scored,
+## as it scored it -- the chance it is kept (onward loss in), what it is worth
+## kept, what it costs lost, and the time the man on it has where it ends.
+static var debug_score := false
+static var score_read := {}
+
+
 static func options_for(ctx: SimContext, player: SimPlayer) -> Array[Dictionary]:
 	_generate(ctx, player)
 	return candidates.duplicate()
@@ -795,6 +802,9 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
 	loss *= exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate)
+	if debug_score:
+		score_read = {"success": success, "gain": gain, "loss": risk * loss,
+			"free": SimPassModel.receiver_time(ctx, player, settles, float(c.get("seconds", DISCOUNT_SECONDS)))}
 	return success * gain - (1.0 - success) * risk * loss
 
 

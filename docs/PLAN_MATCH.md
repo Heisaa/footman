@@ -300,7 +300,6 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
    - In matches (`branch`, 288 pairs, both): parted 18%, nothing past two
      standard errors (kept 0.549 -> 0.524 at 2.0, lost unmoved).
 
-
    *Why the drill has not moved.* The long ball is now priced about what
    it keeps, 0.6-0.7 for the switch, and a ball at 0.6 does not win the
    pick: at a price of 0.50 its score is -0.06 against +0.02 to +0.04 for a
@@ -441,6 +440,131 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      and a third faster, and every ball after it is another draw. At 40
      trials that row's shots read 61% -> 44% (1.5 standard errors), `race`
      lost 35% -> 28%, `take-on` lost 38% -> 30%, `through-ball` level.
+   - `SimPassModel.lane_steered` (since 2026-12-07). The man in a lane is
+     carried through the wind-up and his reaction on the run he is steering
+     (`carried`): at his target as `SimMovement.update` steers him, his body
+     following as `SimPlayer.locomote` has it. He was carried on the
+     velocity he had at the pick. A man chasing the ball runs at it, so he
+     closes on the lane's own start, and at the pick he is often still on
+     the line he had before he turned for it: a presser 6-11 m up the ball's
+     road and 1-2.5 m off it, running along it, was read 2.7 m off it when
+     he could first go for it (0.6 s late, charged nothing) and was 1.4 m
+     off it with the ball going by. A quarter of the ground passes lost were
+     taken within 7 m of the boot, half of them priced 0.9 and over. A man
+     settling on his spot stops on it, where his velocity carried him past.
+     Paired, 240: out 31% -> 40% (2.6 standard errors), lost 42% -> 35%
+     (1.5), kept in there 10% -> 6% (1.5). Ground passes said 0.88 and were
+     kept 0.90, and say 0.90 and are kept 0.93 (Brier 0.092 -> 0.065); those
+     priced 0.95 and over were kept 0.94 and are kept 0.96. A ten-minute
+     match takes 5% longer to play.
+     Elsewhere: in matches (`branch`, 284 pairs) nothing past two standard
+     errors (kept 0.57 -> 0.60, 1.1). Scenario checks: 6 of 345 rows moved,
+     in three situations, each a ball into a crowd played less often and
+     lost less. At 40 trials: `through-ball` plays its ball 75% -> 38% of
+     trials and finds the runner 42% -> 20%, lost 60% -> 50% (of the fifteen
+     through balls it no longer plays nine were lost); `cross-pullback`
+     pulls it back 85% -> 60%, lost 52% -> 30% (ground passes lost 8 -> 2);
+     `wall-pass` plays the one-two 75% -> 50%, lost 35% -> 30%, and carries
+     instead. A through ball played still says 0.85 and finds its man about
+     half the time, as before.
+     Read and not it: the strike's weight error in the lane, each man raced
+     against the ball at five struck weights. The balls it was built for
+     were the presser's above, 0.6 s late where an underhit ball gives him
+     0.07 s. With the carry right, paired, 240: out 40% -> 42% (0.5 standard
+     errors), lost level, ground Brier 0.065 -> 0.063. Not in. And the same
+     carry for the man a knock is played past (`met_at_touch`): 8 trials of
+     240 differ. Not in.
+
+   *Where the drill stands, 240 trials:* out 40%, forward 7%, kept in
+   there 6%, lost 35%, out of play 11%: the ball gets out more often than it
+   is lost. By first pick: the ball back 70% of trials (out 51%, lost 30%), a
+   carry 20% (out 16%, lost 41%), a touch to take it down 5% (lost 73%), a
+   ball infield or forward 4% (lost 70%). Ground passes say 0.90 and are kept
+   0.94, knocks past a man 0.78 and 0.67 (60 of them).
+   What is left, in the order the trials show it:
+   - *The carry up the line gets nowhere.* A fifth of first picks, out 16%,
+     lost 41%. He goes up the touchline with their two after him, four to
+     nine decisions at nine in ten each. It is the same thing as round
+     below: what the place is worth, not the price of an act. The knock
+     past his man is the act to read again: 0.78 said and 0.67 kept here,
+     0.76 on the same trials before the lane's carry (1.2 standard errors
+     apart) and 0.81 over 480; with the man 2.2-2.6 m off, 0.79 and 0.62 (42).
+   - *Round is open and not played.* After the ball back the square ball to
+     the far centre-back is open at 70% of the centre-back's first decisions
+     and played at 14% of those: it scores 0.035 against 0.043 for his pick.
+     The ball's worth is read by depth (`SimPossessionValue.worth_at`) and
+     the time its man has up to 1.2 s (`pressed_share`), so a ball into
+     midfield or a carry forward outscores a ball square to a free man.
+     What he picks: a pass forward or infield 37 (lost 43%), a carry 35
+     (lost 29%), round 11 (out 55%), the long ball 10 (out 80%). Forced
+     wherever it is open (`--force round`) the drill reads out 33%, lost 35%
+     against 22% and 42%. A 1.0 side does not go round either (the open
+     square ball 1 time in 20), so it is the worth and not the skill.
+     Read and not it, each against what possessions went on to make in
+     matches (`tools/_attack_value_probe.gd`, 64 matches of 30 minutes,
+     11,816 decisions, as a share of the mean at the ball's depth):
+     - The phase: at halfway the side stays in probe.
+     - The crowd round the ball: 0.95, 1.01, 0.91, 1.20, 0.94 with none
+       or one, 2, 3, 4 and 5 or more of theirs within 15 m. Whether it is
+       still ours 5 s on does fall, 1.23 to 0.88.
+     - The time its man has, past 1.2 s: 1.07 at 1.2-1.6 s and 1.03 at
+       1.6-2.2 s against 1.00 at 0.8-1.2 s. Still ours 5 s on rises
+       throughout, 0.74 under 0.8 s to 1.58 over 2.2 s.
+     - The side of the pitch. Behind +15 m, a ball 8 m or more from the
+       middle with six or more of their outfielders on its side made 0.73
+       (5,098 decisions), with five or fewer 1.35 (952), and within 6 m of
+       the middle 1.36 (2,173). Built as a share of the ball's worth and
+       played in the drill, paired, 240: first balls infield or forward 21%
+       -> 28% of trials (the middle is inside the press), a long ball
+       followed 28% -> 17% (3.0 standard errors), out 27% -> 22% (1.4), the
+       open square ball played 13% -> 19%. Not in.
+     What the reads say together: in goals a ball into the press costs a
+     side nothing it can measure, because possessions are short (two times
+     in three the last decision of one comes within five seconds), and what
+     the drill counts is keeping it. Going round is worth what a kept possession goes
+     on to make, and that is not a price of the ball where it stands.
+     - A second step: a ball to a man worth the better of where it ends
+       and his best next ball (the line to each of his teammates, what the
+       ball is worth there). Built and played paired, 240: the open square
+       ball played 13% -> 9%, out 31% -> 33% (1.0 standard error). The plan
+       takes a fifth off a second (`SimTactics.discount_at`), so a ball two
+       passes away is worth less than the grass it stands on. Without that
+       second discount every pass rises and the carries go (32% -> 10% of
+       decisions, first balls infield 21% -> 48%), the square ball 14%, out
+       and lost unmoved. Not in.
+     - A patient plan (`--tempo 0.2 --directness 0.2`): out 22%, lost 47%,
+       a fifth of decisions a hold, the square ball 16%.
+     - What a lost ball costs. It is charged their worth there times the
+       high line's up to 2.5 (`turnover_exposure`), about 0.2 in the drill;
+       in the 64 matches the other side's next possession made 0.03, 0.06,
+       0.05 and 0.05 shots after a lost pass with the line under 25, to 33,
+       to 41 and over 41 m up. Charged without the line's multiplier,
+       paired, 240: out 31% -> 22% (2.6 standard errors), lost 42% -> 47%,
+       first balls infield 21% -> 43%. The drill wants the charge.
+     - The 64 matches again, with errors counted by possession: by side,
+       crowd and time no two groups are two standard errors apart (the
+       loaded flank against the open one behind halfway 0.011 against 0.026
+       in shot quality, errors 0.005 and 0.008). No worth by where their men
+       stand can be read off this many matches.
+     What beats the square ball is a ball as safe (0.95) back up the same
+     side to a man 20 m further up: the worth is the depth, and the far
+     side's men stand level with the ball. Round is not the way out either:
+     forced wherever it is open it reads out 33%, lost 35%. The long ball
+     across is: a trial with one is out 64%, lost 20%.
+   - *Where the ball is lost,* 85 lost trials of 240, by the price of the
+     last decision at his feet: under 0.6, 10; 0.6-0.8, 24; 0.8-0.9, 20;
+     0.9-0.95, 18; 0.95 and over, 13. A fifth of decisions are balls picked
+     under 0.8 and they are 40% of the losses. Balls priced 0.95 and over
+     are two decisions in five; ground passes among them say 0.98 and are
+     kept 0.96.
+   - *The touch to take it down* is worth the options as they stand, with
+     the man closing left where he is, as the carry was
+     (`SimDecision.hold_expected`): a midfielder took a touch with a man 5 m
+     off, and had one pass at 0.37 when it was down.
+   - *The long ball struck set*: 0.71 said, 0.69 kept (42 of them); first
+     time 0.74 and 0.68 (37).
+   - *The through ball first time* says 0.89 and is kept 0.71 (17 of them);
+     struck set 0.59 and 0.56 (16).
 5. The keeper as the way round (`SimKeeper.priced_feet`), read in the
    drill once 1-2 are in.
 

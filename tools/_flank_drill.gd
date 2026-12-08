@@ -23,8 +23,14 @@ extends SceneTree
 ## With `--exp SimDecision.debug_explore_pass=0.35` it plays passes the side
 ## would not choose, for the price of the far ball against what the act does.
 ## `--rows` prints `PASS` and `DEC` lines for pooling, a `FAR` line for each
-## long ball followed (its price and parts against what happened) and a
-## `TRIAL` line for how each trial ended. `--first T` starts at trial T, so
+## long ball followed (its price and parts against what happened), a `DUEL`
+## line for each contest for the ball and a `TRIAL` line for how each trial
+## ended. A `DEC` line is a decision at his feet with the pick's price, its
+## onward loss, the press on him and a carry's parts; the trial's next one
+## says whether ours kept it. A `PASS` line has the press on the passer, the
+## strike's error, the lane by what takes it and who cut it out. `--trace N`
+## follows each ground pass every tenth of a second and prints the picked
+## pass's lane man by man. `--first T` starts at trial T, so
 ## batches run side by side. A trial is its seed, so the same trials played
 ## under two settings are read as pairs: `tools/drill_pair.sh`.
 ##
@@ -35,6 +41,237 @@ extends SceneTree
 ## the first long ball to the far side the side picks itself is read the same
 ## way. `--trace N` or `--draw N` with no `--trials` plays that trial alone
 ## and prints every touch.
+
+## Where everyone of theirs stood and was going when a pass was picked, for
+## `_cut_read` to say of the man who took it where he came from.
+static func _pass_picture(ctx: SimContext, from: Vector3, to: Vector3, target: int, other: int, press: float) -> Dictionary:
+	var men := {}
+	for oid in ctx.opponent_ids(SimConsts.other_team(other)):
+		var o := ctx.players[oid]
+		if o.on_pitch:
+			men[oid] = [o.pos, o.vel]
+	var gap := -1.0
+	if target >= 0:
+		gap = ctx.players[target].dist_to(to)
+	var passer := ctx.players[ctx.ball.last_touch_player] if ctx.ball.last_touch_player >= 0 else null
+	var near := ctx.nearest_to(from, SimConsts.other_team(other))
+	if near != null:
+		passer = near
+	var line := SimConsts.horizontal(to - from)
+	var sig := -1.0
+	if passer != null and line.length() > 0.5:
+		sig = SimStrikeModel.aim_sigma(ctx, passer, passer.attrs.passing, line.length(),
+			SimStrikeModel.GROUND_AIM_BASE, line.normalized())
+	return {"from": from, "to": to, "men": men, "tick": ctx.tick_index, "target": target,
+		"gap": snappedf(gap, 0.1), "press": snappedf(press, 0.1), "sig": snappedf(sig, 0.0001)}
+
+
+## A pass in hand, each tick: the aim error as the price would read it at the
+## strike (`sig_struck`), the wind-up, the nearest of theirs to the passer
+## then, and the angle the ball is off its aimed line once it is 8 m along.
+static func _follow_pass(ctx: SimContext, pic: Dictionary, passer_id: int) -> void:
+	var b := ctx.ball
+	var from: Vector3 = pic["from"]
+	var line := SimConsts.horizontal(Vector3(pic["to"]) - from)
+	var length := line.length()
+	if length < 0.5:
+		return
+	var d := line / length
+	if not pic.has("sig_struck") and b.last_touch_player == passer_id and b.last_touch_tick >= int(pic["tick"]) \
+			and SimTelemetry.is_pass_kind(b.last_touch_kind):
+		var passer := ctx.players[passer_id]
+		pic["sig_struck"] = snappedf(SimStrikeModel.aim_sigma(ctx, passer, passer.attrs.passing, length,
+			SimStrikeModel.GROUND_AIM_BASE, d), 0.0001)
+		pic["wind"] = snappedf(float(b.last_touch_tick - int(pic["tick"])) * SimConsts.DT, 0.01)
+		pic["speed"] = snappedf(SimConsts.horizontal_length(b.vel), 0.1)
+		var near := ctx.nearest_to(passer.pos, SimConsts.other_team(passer.team))
+		pic["press_struck"] = snappedf(near.dist_to(passer.pos), 0.1) if near != null else 99.0
+	if pic.has("sig_struck") and not pic.has("err") and b.last_touch_player == passer_id:
+		var rel := SimConsts.horizontal(b.pos - from)
+		var along := rel.dot(d)
+		if along >= minf(8.0, length * 0.6):
+			pic["err"] = snappedf(atan2(rel.x * -d.z + rel.z * d.x, along), 0.0001)
+
+
+## The picked ground ball's lane on its aimed line, each way it is cut taken
+## alone: [the leg in the lane, the foot at the boot, the body on the line,
+## the presser in the wind-up], as survival. Priced again to read it.
+## The lane entry of the picked ball among those priced to its point: the
+## driven ball and the rolled one go to the same grass, so the driven is the
+## fastest entry there and the rolled the slowest. Empty if none.
+static func _lane_entry(c: Dictionary, to: Vector3) -> Dictionary:
+	var out := {}
+	var driven := bool(c.get("driven", false))
+	for entry in SimPassModel.cut_log:
+		if SimConsts.horizontal_length(Vector3(entry["to"]) - to) > 0.05:
+			continue
+		if out.is_empty() or (float(entry["speed"]) > float(out["speed"])) == driven:
+			out = entry
+	return out
+
+
+static func _lane_kinds(ctx: SimContext, p: SimPlayer, c: Dictionary, to: Vector3) -> Array:
+	var kept := SimDecision.candidates.duplicate()
+	SimPassModel.debug_cuts = true
+	SimPassModel.cut_log.clear()
+	SimDecision.options_for(ctx, p)
+	SimPassModel.debug_cuts = false
+	SimDecision.candidates.assign(kept)
+	var out := []
+	var entry := _lane_entry(c, to)
+	if not entry.is_empty():
+		for v in entry["kinds"]:
+			out.append(snappedf(float(v), 0.01))
+		# And the wind-up it was priced with, what the contact rules' own law
+		# says the man on him takes in it (`SimDuel.take_chance`), and the
+		# speed it was priced leaving the boot at.
+		var w := float(entry["windup"])
+		out.append(snappedf(w, 0.01))
+		out.append(snappedf(SimDuel.take_chance(ctx, p, ctx.nearest_challenger(p), w), 0.001))
+		out.append(snappedf(float(entry["speed"]), 0.1))
+	SimPassModel.cut_log.clear()
+	return out
+
+
+## The picked pass's lane as it was priced: each of theirs with a margin on
+## any struck line (the seconds he is at the ball's road before the ball, his
+## best over the road; the chance he is charged).
+static func _print_lane(ctx: SimContext, p: SimPlayer, c: Dictionary) -> void:
+	var to: Vector3 = c.get("point", ctx.ball.pos)
+	SimPassModel.debug_cuts = true
+	SimPassModel.cut_log.clear()
+	SimDecision.options_for(ctx, p)
+	SimPassModel.debug_cuts = false
+	for entry in [_lane_entry(c, to)]:
+		if entry.is_empty():
+			continue
+		print("        its lane as priced: %s, the ball at %.1f m/s after a wind-up of %.2f s, the strike's error %.1f deg, the road priced to %.1f m" % [
+			"driven" if bool(c.get("driven", false)) else "rolled",
+			float(entry["speed"]), float(entry["windup"]), rad_to_deg(float(entry["sigma"])), float(entry["journey"])])
+		for oid in entry["men"]:
+			var o := ctx.players[oid]
+			var out := "          #%d %s:" % [oid, SimRole.name_of(o.role)]
+			for node in entry["men"][oid]:
+				var r: Array = entry["men"][oid][node]
+				out += "  line %d margin %+.2f s, charged %.2f" % [node, r[1], r[0]]
+			print(out)
+			# And on the aimed line, his best station part by part: where his
+			# run has carried him when he can first go for it, when the ball is
+			# at the station, and what he pays to have a leg on it.
+			var from := ctx.ball.pos
+			var line := SimConsts.horizontal(to - from)
+			var length := line.length()
+			if length < 1.0:
+				continue
+			var dir := line / length
+			var windup := float(entry["windup"])
+			var speed := float(entry["speed"])
+			var journey := float(entry["journey"])
+			var head := SimReceiving.defence_head(ctx, p, o, windup) + SimDuel.read_head(o)
+			var drift := maxf(SimValueField.reaction_of(o) - head, 0.0)
+			var at := SimPassModel.carried(o, windup + drift)
+			var going := SimPassModel._carry_vel
+			var best := [-INF, 0.0, 0.0, 0.0, 0.0]
+			for st in SimPassModel.LANE_STATIONS:
+				var along := lerpf(0.5, journey, (float(st) + 0.5) / float(SimPassModel.LANE_STATIONS))
+				var bt := ctx.ballistics.ground_travel_time(along, speed, ctx.env)
+				var pt := from + dir * along
+				var reach := SimPassModel.station_reach(ctx, p, o, at, pt,
+					ctx.ballistics.ground_height_at(speed, along, ctx.env), drift, drift, going)
+				if bt - reach > float(best[0]):
+					best = [bt - reach, along, bt, reach, SimPassModel.facing_cost(ctx, p, o, at, pt)]
+			var rel := SimConsts.horizontal(at - from)
+			print("            aimed line: his reaction %.2f s less %.2f read ahead, carried to %.1f along %+.1f off; best at %.1f m along: the ball there %.2f s after the strike, he %.2f s (of it the turn or the look %.2f s)" % [
+				SimValueField.reaction_of(o), head, rel.dot(dir), rel.x * -dir.z + rel.z * dir.x,
+				float(best[1]), float(best[2]), float(best[3]), float(best[4])])
+	SimPassModel.cut_log.clear()
+
+
+## A traced pass, every tenth of a second: the ball along its line, its man
+## against the point asked, and each of theirs within 7 m of the line.
+static func _print_pass_step(ctx: SimContext, pic: Dictionary, other: int, start: int) -> void:
+	var b := ctx.ball
+	var from: Vector3 = pic["from"]
+	var line := SimConsts.horizontal(Vector3(pic["to"]) - from)
+	var length := maxf(line.length(), 0.1)
+	var d := line / length
+	var br := SimConsts.horizontal(b.pos - from)
+	var out := "      t%.2f ball %.1f of %.1f m, %+.1f off its line, at %.1f m/s" % [
+		float(ctx.tick_index - start) * SimConsts.DT, br.dot(d), length, br.x * -d.z + br.z * d.x,
+		SimConsts.horizontal_length(b.vel)]
+	var tid := int(pic["target"])
+	if tid >= 0:
+		var m := ctx.players[tid]
+		var mr := SimConsts.horizontal(m.pos - from)
+		out += "; its man #%d %.1f along %+.1f off on %s at %.1f m/s" % [tid, mr.dot(d), mr.x * -d.z + mr.z * d.x,
+			SimMovement.ERRAND_NAMES[m.errand], SimConsts.horizontal_length(m.vel)]
+	for oid in pic["men"]:
+		var o := ctx.players[oid]
+		var rel := SimConsts.horizontal(o.pos - from)
+		var along := rel.dot(d)
+		var off := rel.x * -d.z + rel.z * d.x
+		if absf(off) > 7.0 or along < 2.0 or along > length + 3.0:
+			continue
+		out += "; #%d %s %.1f along %+.1f off on %s at %.1f m/s" % [oid, SimRole.name_of(o.role), along, off,
+			SimMovement.ERRAND_NAMES[o.errand], SimConsts.horizontal_length(o.vel)]
+	print(out)
+
+
+## A traced knock, every tenth of a second: the ball and its carrier along
+## the knock's line from where it was struck, against where and when it was
+## priced to be his again, and each of theirs within 8 m of the ball.
+static func _print_knock_step(ctx: SimContext, k: Dictionary, start: int) -> void:
+	var b := ctx.ball
+	var from: Vector3 = k["from"]
+	var d: Vector3 = k["dir"]
+	var c := ctx.players[int(k["carrier"])]
+	var rb := SimConsts.horizontal(b.pos - from)
+	var rc := SimConsts.horizontal(c.pos - from)
+	var out := "      t%.2f ball %.1f of %.1f m (his in %.2f s), %+.1f off its line, at %.1f m/s; he %.1f along %+.1f off at %.1f m/s on %s, %.1f m from it" % [
+		float(ctx.tick_index - start) * SimConsts.DT, rb.dot(d), float(k["travel"]),
+		float(k["seconds"]) - float(ctx.tick_index - int(k["tick"])) * SimConsts.DT,
+		rb.x * -d.z + rb.z * d.x, SimConsts.horizontal_length(b.vel),
+		rc.dot(d), rc.x * -d.z + rc.z * d.x, SimConsts.horizontal_length(c.vel),
+		SimMovement.ERRAND_NAMES[c.errand], c.dist_to(b.pos)]
+	for oid in ctx.opponent_ids(c.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.dist_to(b.pos) > 8.0:
+			continue
+		var ro := SimConsts.horizontal(o.pos - from)
+		out += "; #%d %s %.1f along %+.1f off on %s at %.1f m/s, %.1f m from it" % [oid, SimRole.name_of(o.role),
+			ro.dot(d), ro.x * -d.z + ro.z * d.x, SimMovement.ERRAND_NAMES[o.errand],
+			SimConsts.horizontal_length(o.vel), o.dist_to(b.pos)]
+	print(out)
+
+
+## A pass that went to them: who took it, where he stood against its line at
+## the pick (metres along it and off it), the pace he had toward the line,
+## how far along the ball was taken and how long after the pick, and how far
+## its man was from the point asked.
+static func _cut_read(ctx: SimContext, pic: Dictionary, other: int) -> Dictionary:
+	var b := ctx.ball
+	var who := b.last_touch_player
+	if who < 0 or ctx.players[who].team != other or not pic["men"].has(who):
+		return {"by": "none"}
+	var o := ctx.players[who]
+	var from: Vector3 = pic["from"]
+	var line := SimConsts.horizontal(Vector3(pic["to"]) - from)
+	var length := maxf(line.length(), 0.1)
+	var d := line / length
+	var was: Vector3 = pic["men"][who][0]
+	var vel: Vector3 = SimConsts.horizontal(pic["men"][who][1])
+	var rel := SimConsts.horizontal(was - from)
+	var along := rel.dot(d)
+	var side := rel.x * -d.z + rel.z * d.x
+	var to_line := -signf(side) * (vel.x * -d.z + vel.z * d.x)
+	var taken := SimConsts.horizontal(o.pos - from).dot(d)
+	return {"by": SimRole.name_of(o.role), "keeper": 1 if o.is_keeper else 0,
+		"along": snappedf(along, 0.1), "off": snappedf(absf(side), 0.1),
+		"pace": snappedf(vel.length(), 0.1), "to_line": snappedf(to_line, 0.1),
+		"taken": snappedf(taken, 0.1), "len": snappedf(length, 0.1),
+		"after": snappedf(float(ctx.tick_index - int(pic["tick"])) * SimConsts.DT, 0.01),
+		"kind": SimTelemetry.touch_name(b.last_touch_kind), "man_gap": pic["gap"]}
+
 
 ## Past the middle of the pitch's width by this much is the far side.
 const FAR := 4.0
@@ -51,9 +288,14 @@ var _x := 0.0
 var _inset := 4.0
 var _trace := -1
 var _draw := -1
+## `--tempo`, `--directness`: ours' plan for the drill (-1 leaves the balanced plan's).
+var _tempo := -1.0
+var _directness := -1.0
 var _rows := false
 var _force := ""
 var _onto := false
+## `--list`: the trace prints the whole list at each decision, not its top five.
+var _list_all := false
 ## The forced ball's state for the trial in hand.
 var _armed := false
 var _forced_pick := -1
@@ -119,15 +361,22 @@ func _initialize() -> void:
 			"--exp": ToolExperiments.apply(v)
 			"--trace": _trace = int(v)
 			"--draw": _draw = int(v)
-			"--rows": _rows = true
+			"--tempo": _tempo = float(v)
+			"--directness": _directness = float(v)
+			"--rows":
+				_rows = true
+				SimCarryOptions.debug_parts = true
 			"--force": _force = v
 			"--onto": _onto = true
+			"--list": _list_all = true
 	print("flank drill, %d trials, ours %.2f v theirs %.2f, ball %.0f m up from halfway and %.0f m in from the touchline, nearest of theirs %.1f m closing %.1f m/s, %.0f s" % [
 		trials, att, def, _x, _inset, _press, _closing, seconds])
 	var deciding := [null]
 	SimDecision.probe = func(_ctx: SimContext, p: SimPlayer) -> void: deciding[0] = p
 	if _force == "far":
 		SimDecision.debug_force = _force_far
+	elif _force == "round":
+		SimDecision.debug_force = _force_round
 	var only := maxi(_trace, _draw) if lone else -1
 	for t in range(first if only < 0 else 0, first + trials if only < 0 else only + 1):
 		if only < 0 or t == only:
@@ -175,7 +424,36 @@ func _force_far(ctx: SimContext, player: SimPlayer) -> int:
 	return best
 
 
+## `--force round`: at every decision of ours at his feet, the best-priced
+## ground ball to a man round from the ball (`_read_round`'s men), when it is
+## priced `ROUND_OPEN` or more. The way round insisted on wherever it is open,
+## to read what it ends as against what the side picks.
+const ROUND_OPEN := 0.8
+var _round_forced := 0
+
+
+func _force_round(ctx: SimContext, player: SimPlayer) -> int:
+	if player.team != _team or SimDecision._uncontrolled:
+		return -1
+	var b := ctx.ball.pos
+	var dir := ctx.pitch.attack_dir(_team)
+	var best := -1
+	for ci in SimDecision.candidates.size():
+		var cc: Dictionary = SimDecision.candidates[ci]
+		if int(cc["action"]) != SimDecision.Action.GROUND_PASS or int(cc.get("target", -1)) < 0:
+			continue
+		var q := ctx.players[int(cc["target"])]
+		if (q.pos.x - b.x) * dir > ROUND_AHEAD or (q.pos.z - b.z) * _far_sign < ROUND_ACROSS:
+			continue
+		if float(cc["success"]) >= ROUND_OPEN and (best < 0 or float(cc["success"]) > float(SimDecision.candidates[best]["success"])):
+			best = ci
+	if best >= 0:
+		_round_forced += 1
+	return best
+
+
 func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> void:
+	_round_forced = 0
 	var sc := _make()
 	var opts := SimRunner.Options.new()
 	opts.seed_value = 8001 + t
@@ -187,6 +465,10 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 	var ctx := m.ctx
 	var team := sc.attacking_team
 	var other := SimConsts.other_team(team)
+	if _tempo >= 0.0:
+		ctx.tactics(team).tempo = _tempo
+	if _directness >= 0.0:
+		ctx.tactics(team).directness = _directness
 	var dir := ctx.pitch.attack_dir(team)
 	var far_sign := -signf(ctx.ball.pos.z)
 	_team = team
@@ -210,6 +492,11 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 	var act: Array = []
 	var ev: Array[Dictionary] = ctx.telemetry.events
 	var frames := []
+	# Their last touch, for how a ball lost was taken.
+	var took := "none"
+	# The knock in hand, traced: where it was struck, its line, and where
+	# and when it was priced to be his again.
+	var knock := {}
 	if t == _trace:
 		print("  trial %d" % t)
 	while ctx.tick_index - start < end_ticks and outcome == "":
@@ -221,6 +508,15 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 		var b := ctx.ball
 		for k in range(before, ev.size()):
 			var e: Dictionary = ev[k]
+			if int(e["ev"]) == SimTelemetry.Ev.TOUCH and ctx.players[int(e["p"])].team != team:
+				took = SimTelemetry.touch_name(int(e["kind"]))
+			if int(e["ev"]) == SimTelemetry.Ev.FOUL or int(e["ev"]) == SimTelemetry.Ev.OUT_OF_PLAY:
+				took = "foul by %s" % ("theirs" if int(e.get("team", -1)) != team else "ours") \
+					if int(e["ev"]) == SimTelemetry.Ev.FOUL else "out of play"
+			if _rows and int(e["ev"]) == SimTelemetry.Ev.DUEL:
+				print("DUEL " + JSON.stringify({"trial": t, "tick": ctx.tick_index,
+					"ours": 1 if int(e["team"]) == team else 0, "challenge": 1 if bool(e["challenge"]) else 0,
+					"share": snappedf(_duel_share(team), 0.01)}))
 			if not fb.is_empty() and int(e["ev"]) == SimTelemetry.Ev.TOUCH:
 				if not fb.has("struck"):
 					if int(e["p"]) == int(fb["passer"]) and int(e["kind"]) == SimTelemetry.Touch.LOFTED_PASS:
@@ -274,6 +570,15 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 				if t == _trace:
 					print("      t%.2f down %.1f m from its aim, its man %.1f m from it" % [
 						float(ctx.tick_index - start) * SimConsts.DT, fb["down"][0], fb["down"][1]])
+		if not knock.is_empty() and (ctx.tick_index - int(knock["tick"])) % 6 == 0:
+			if ctx.tick_index - int(knock["tick"]) > 180:
+				knock = {}
+			else:
+				_print_knock_step(ctx, knock, start)
+		if not pending.is_empty():
+			_follow_pass(ctx, pending[8], int(pending[0]))
+		if t == _trace and not pending.is_empty() and (ctx.tick_index - int(pending[8]["tick"])) % 6 == 0:
+			_print_pass_step(ctx, pending[8], other, start)
 		var p: SimPlayer = deciding[0]
 		var theirs_now := p != null and p.team != team
 		if b.last_touch_player >= 0 and ctx.players[b.last_touch_player].is_keeper \
@@ -286,7 +591,13 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 				print("PASS " + JSON.stringify({"trial": t, "class": pending[1], "kind": pending[2],
 					"p": snappedf(pending[3], 0.001), "ok": 0 if gone else 1,
 					"across": snappedf(pending[4], 0.1), "len": snappedf(pending[5], 0.1),
-					"x": int(pending[6]), "parts": pending[7]}))
+					"x": int(pending[6]), "parts": pending[7], "press": pending[8]["press"],
+					"sig": pending[8]["sig"], "sig_struck": pending[8].get("sig_struck", -1.0),
+					"err": pending[8].get("err", 99.0), "wind": pending[8].get("wind", -1.0),
+					"press_struck": pending[8].get("press_struck", -1.0), "kinds": pending[8].get("kinds", []),
+					"driven": pending[8].get("driven", 0), "speed": pending[8].get("speed", -1.0),
+					"ft": pending[8].get("ft", 0),
+					"cut": _cut_read(ctx, pending[8], other) if gone else {}}))
 			pending = []
 		if not act.is_empty() and (gone or p != null):
 			_passes.append(["feet", act[0], act[1], 0.0 if gone else 1.0, 0.0, 0.0])
@@ -337,11 +648,25 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 			var pt: Vector3 = c.get("point", b.pos)
 			pending = [p.id, _class_of(pt, b.pos, dir, far_sign), name.to_lower(), float(c["success"]),
 				(pt.z - b.pos.z) * far_sign, SimConsts.horizontal_length(pt - b.pos),
-				SimDecision.debug_explored, _parts_of(SimDecision._last_pick)]
+				SimDecision.debug_explored, _parts_of(SimDecision._last_pick),
+				_pass_picture(ctx, b.pos, pt, int(c.get("target", -1)), other, press)]
+			pending[8]["ft"] = 1 if SimDecision._uncontrolled else 0
+			if _rows and a != SimDecision.Action.LOFTED_PASS:
+				pending[8]["kinds"] = _lane_kinds(ctx, p, c, pt)
+				pending[8]["driven"] = 1 if bool(c.get("driven", false)) else 0
 		elif not SimDecision._uncontrolled:
 			act = [name.to_lower(), float(c["success"])]
 		if t == _trace:
+			knock = {}
+			if a == SimDecision.Action.DRIBBLE and c.has("push"):
+				knock = {"tick": ctx.tick_index, "from": b.ground_pos(), "dir": c["dir"], "carrier": p.id,
+					"travel": SimConsts.horizontal_length(Vector3(c["end"]) - b.ground_pos()),
+					"seconds": float(c.get("seconds", 0.0))}
 			_print_decision(ctx, p, secs, press, read)
+			if _list_all:
+				_print_round_men(ctx, p, team, dir, far_sign)
+			if SimDecision.is_pass(a) and a != SimDecision.Action.LOFTED_PASS:
+				_print_lane(ctx, p, c)
 	if outcome == "":
 		outcome = "kept"
 	if fb.has("struck"):
@@ -366,8 +691,9 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 	if _rows:
 		print("TRIAL " + JSON.stringify({"trial": t, "end": outcome,
 			"secs": snappedf(float(ctx.tick_index - start) * SimConsts.DT, 0.01), "passes": passes_made,
-			"long": 1 if long_ball else 0, "far": 1 if fb.has("struck") else 0,
-			"far_p": snappedf(float(fb["price"]), 0.001) if not fb.is_empty() else -1.0, "last": last_act}))
+			"long": 1 if long_ball else 0, "far": 1 if fb.has("struck") else 0, "round_forced": _round_forced,
+			"far_p": snappedf(float(fb["price"]), 0.001) if not fb.is_empty() else -1.0, "last": last_act,
+				"took": took}))
 	if outcome == "lost" or outcome == "dead":
 		var key := "%s after a %s" % [outcome, last_act]
 		_lost_after[key] = int(_lost_after.get(key, 0)) + 1
@@ -410,7 +736,7 @@ func _followed(ctx: SimContext, p: SimPlayer, c: Dictionary) -> Dictionary:
 		by[0] *= 1.0 - SimPassModel.body_block(ctx, o, from, dir, low, 0.0, windup, SimPassModel.RISING_WIDTH, vx)
 		by[1] *= 1.0 - SimPassModel.foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir, SimPassModel.foot_takes(ctx, p, o))
 		if SimPassModel.press_windup and windup > 0.0:
-			by[2] *= 1.0 - SimPassModel.press_cut(o, from, windup, SimPassModel.press_takes(ctx, p, o))
+			by[2] *= 1.0 - SimPassModel.press_cut(o, from, windup, SimPassModel.press_takes(ctx, p, o), ctx, p)
 	return {"passer": p.id, "target": int(c["target"]), "aim": aim, "first_time": SimDecision._uncontrolled,
 		"price": float(c["success"]), "parts": _parts_of(SimDecision._last_pick), "onto": onto,
 		"way_up": SimPassModel._rising_survival(ctx, p, to, flight, windup), "up_by": by, "windup": windup,
@@ -533,15 +859,144 @@ func _read_list(ctx: SimContext, p: SimPlayer, team: int, dir: float, far_sign: 
 		if _rows:
 			var fb: int = best["far"]
 			var bb: int = best["back"]
+			var opp := ctx.nearest_to(b.pos, SimConsts.other_team(team))
+			var closing := 0.0
+			if opp != null:
+				closing = SimConsts.horizontal(opp.vel - p.vel).dot(SimConsts.horizontal(b.pos - opp.pos).normalized())
+			var best_pass := -1.0
+			var best_pass_score := -9.0
+			for ci in SimDecision.candidates.size():
+				var cc: Dictionary = SimDecision.candidates[ci]
+				if SimDecision.is_pass(int(cc["action"])) and ci < SimDecision._scores.size() \
+						and SimDecision._scores[ci] > best_pass_score:
+					best_pass_score = SimDecision._scores[ci]
+					best_pass = float(cc["success"])
 			print("DEC " + JSON.stringify({"trial": t, "tick": ctx.tick_index, "role": SimRole.name_of(p.role),
-				"pick": name.to_lower(), "pick_class": pick_class,
+				"id": p.id, "press": snappedf(opp.dist_to(b.pos), 0.01) if opp != null else 99.0,
+				"closing": snappedf(closing, 0.01),
+				"p": snappedf(float(pick["success"]), 0.001),
+				"onward": snappedf(SimDecision.onward_loss(ctx, p, pick), 0.001),
+				"pressed": snappedf(SimDecision._carry_pressed(ctx, p, pick), 0.001) if pick.has("landing") else -1.0,
+				"score": snappedf(SimDecision._scores[SimDecision._last_pick], 0.0001),
+				"best_pass": snappedf(best_pass, 0.001), "best_pass_score": snappedf(best_pass_score, 0.0001),
+				"len": snappedf(SimConsts.horizontal_length(Vector3(pick.get("end", pick.get("point", b.pos))) - b.pos), 0.1),
+				"pick": name.to_lower(), "pick_class": pick_class, "parts": pick.get("parts", {}),
 				"far": snappedf(float(SimDecision.candidates[fb]["success"]), 0.001) if fb >= 0 else -1.0,
 				"far_gain": snappedf(float(SimDecision.candidates[fb]["gain"]), 0.0001) if fb >= 0 else 0.0,
 				"far_share": snappedf(float(share["far"]), 0.001), "far_parts": _parts_of(fb),
 				"back": snappedf(float(SimDecision.candidates[bb]["success"]), 0.001) if bb >= 0 else -1.0,
-				"back_share": snappedf(float(share["back"]), 0.001), "men": men}))
+				"back_share": snappedf(float(share["back"]), 0.001), "men": men,
+				"round": _read_round(ctx, p, team, dir, far_sign, total)}))
 	return {"best": best, "share": share, "total": total, "men": men,
 		"free": free / maxf(men, 1.0), "standing": standing, "at_feet": at_feet}
+
+
+## The way round: each of ours level with the ball or behind it (`ROUND_AHEAD`)
+## and `ROUND_ACROSS` or more towards the far side of it, the keeper too. How
+## many stand there, how many he has seen, how many are on his list, and the
+## best ball to one of them as scored.
+const ROUND_AHEAD := 5.0
+const ROUND_ACROSS := 8.0
+
+
+func _read_round(ctx: SimContext, p: SimPlayer, team: int, dir: float, far_sign: float, total: float) -> Dictionary:
+	var b := ctx.ball.pos
+	var there := 0
+	var seen := 0
+	var listed := 0
+	var best := -1
+	var share := 0.0
+	var scan := 1.0 - SimTempo.tempo_of(ctx, team)
+	for q in ctx.players:
+		if q.team != team or q == p or not q.on_pitch:
+			continue
+		if (q.pos.x - b.x) * dir > ROUND_AHEAD or (q.pos.z - b.z) * far_sign < ROUND_ACROSS:
+			continue
+		there += 1
+		if SimPerception.can_see(ctx, p, q, scan):
+			seen += 1
+		var on := false
+		for ci in SimDecision.candidates.size():
+			var cc: Dictionary = SimDecision.candidates[ci]
+			if not SimDecision.is_pass(int(cc["action"])) or int(cc.get("target", -1)) != q.id:
+				continue
+			on = true
+			if ci < SimDecision._weights.size():
+				share += SimDecision._weights[ci] / total
+			if ci < SimDecision._scores.size() and (best < 0 or SimDecision._scores[ci] > SimDecision._scores[best]):
+				best = ci
+		if on:
+			listed += 1
+	var out := {"there": there, "seen": seen, "listed": listed, "share": snappedf(share, 0.001)}
+	if best >= 0:
+		var bc: Dictionary = SimDecision.candidates[best]
+		var tm := ctx.players[int(bc["target"])]
+		var mk := ctx.nearest_to(tm.pos, SimConsts.other_team(team))
+		out["p"] = snappedf(float(bc["success"]), 0.001)
+		out["gain"] = snappedf(float(bc["gain"]), 0.0001)
+		out["loss"] = snappedf(float(bc["loss"]), 0.0001)
+		out["score"] = snappedf(SimDecision._scores[best], 0.0001)
+		out["onward"] = snappedf(SimDecision.onward_loss(ctx, p, bc), 0.001)
+		out["kind"] = SimDecision.Action.keys()[int(bc["action"])].to_lower()
+		out["to"] = SimRole.name_of(tm.role)
+		out["len"] = snappedf(SimConsts.horizontal_length(Vector3(bc["point"]) - b), 0.1)
+		out["free"] = snappedf(mk.dist_to(tm.pos), 0.1) if mk != null else 99.0
+		out["picked"] = 1 if best == SimDecision._last_pick else 0
+	return out
+
+
+## Each of ours round from the ball (`_read_round`'s men): where he stands
+## against his station, what he is on, how open the line from the ball to him
+## is as the off-ball layer reads it, and what that layer scores his standing
+## still, his coming short and his best move into space.
+func _print_round_men(ctx: SimContext, p: SimPlayer, team: int, dir: float, far_sign: float) -> void:
+	var b := ctx.ball.ground_pos()
+	ctx.value.begin_local(ctx, b, SimOffBall.LOCAL_RADIUS)
+	for q in ctx.players:
+		if q.team != team or q == p or not q.on_pitch or q.is_keeper:
+			continue
+		if (q.pos.x - b.x) * dir > ROUND_AHEAD or (q.pos.z - b.z) * far_sign < ROUND_ACROSS:
+			continue
+		var base := SimShape.shape_position(ctx, q)
+		var none := SimOffBall.value_of(ctx, q, team, b, base, 0.5, SimOffBall.lane_power(q)) * SimOffBall.hold_margin(q)
+		var show := SimOfferPoints.show_point(ctx, q, team, b)
+		var space := SimOfferPoints.space_point(ctx, q, team, b, base)
+		print("          round #%d %s on %s (ready in %.1f s): at %+.1f up %+.1f across, station %+.1f %+.1f; lane to him %.2f, to his station %.2f; still %.4f, show %s, space %s" % [
+			q.id, SimRole.name_of(q.role), SimOffBall.KIND_NAMES[SimOffBall.intent_of(ctx, q)],
+			maxf(float(ctx.offer_ready[q.id] - ctx.tick_index) * SimConsts.DT, 0.0),
+			q.pos.x * dir, q.pos.z * far_sign, base.x * dir, base.z * far_sign,
+			SimOffBall.lane_open(ctx, b, q.pos, team), SimOffBall.lane_open(ctx, b, base, team), none,
+			"-" if is_inf(show.x) else "%.4f at %+.1f %+.1f" % [
+				SimOffBall.value_of(ctx, q, team, b, show, 1.0) * ctx.tactics(team).retention_bias(), show.x * dir, show.z * far_sign],
+			"-" if is_inf(space.x) else "%.4f by %+.1f %+.1f" % [
+				SimOffBall.value_of(ctx, q, team, b, base + space, 0.5, SimOffBall.lane_power(q)), space.x * dir, space.z * far_sign]])
+		# The best-priced ground ball to him: its lane as priced, and each of
+		# theirs near its line.
+		var bi := -1
+		for ci in SimDecision.candidates.size():
+			var cc: Dictionary = SimDecision.candidates[ci]
+			if int(cc["action"]) == SimDecision.Action.GROUND_PASS and int(cc.get("target", -1)) == q.id \
+					and (bi < 0 or float(cc["success"]) > float(SimDecision.candidates[bi]["success"])):
+				bi = ci
+		if bi < 0:
+			continue
+		var bc: Dictionary = SimDecision.candidates[bi]
+		var kept := SimDecision.candidates.duplicate()
+		_print_lane(ctx, p, bc)
+		SimDecision.candidates.assign(kept)
+		var line := SimConsts.horizontal(Vector3(bc["point"]) - b)
+		var length := maxf(line.length(), 0.1)
+		var d := line / length
+		for oid in ctx.opponent_ids(team):
+			var o := ctx.players[oid]
+			var rel := SimConsts.horizontal(o.pos - b)
+			var along := rel.dot(d)
+			var off := rel.x * -d.z + rel.z * d.x
+			if absf(off) > 9.0 or along < -2.0 or along > length + 4.0 or o.is_keeper:
+				continue
+			print("            #%d %s %.1f along %+.1f off its %.1f m line, on %s at %.1f m/s (%.1f toward the line)" % [oid, SimRole.name_of(o.role),
+				along, off, length, SimMovement.ERRAND_NAMES[o.errand], SimConsts.horizontal_length(o.vel),
+				-signf(off) * (o.vel.x * -d.z + o.vel.z * d.x)])
 
 
 func _print_decision(ctx: SimContext, p: SimPlayer, secs: float, press: float, read: Dictionary) -> void:
@@ -553,7 +1008,7 @@ func _print_decision(ctx: SimContext, p: SimPlayer, secs: float, press: float, r
 		int(read["men"]), float(read["free"]), int(read["standing"])])
 	var order := range(SimDecision.candidates.size())
 	order.sort_custom(func(x, y): return float(SimDecision.candidates[x].get("score", -INF)) > float(SimDecision.candidates[y].get("score", -INF)))
-	var shown := order.slice(0, 5)
+	var shown := order.slice(0, 5) if not _list_all else order
 	for cls in ["far", "back"]:
 		var bi: int = read["best"][cls]
 		if bi >= 0 and not shown.has(bi):
@@ -566,12 +1021,35 @@ func _print_decision(ctx: SimContext, p: SimPlayer, secs: float, press: float, r
 		elif ci == int(read["best"]["back"]):
 			tag = "  <- the ball back, parts %s" % str(_parts_of(ci))
 		var pt: Vector3 = cc.get("point", ctx.ball.pos)
-		print("        %-12s to %3d  %4.1f m  succ %.2f  gain %+.4f  loss %.4f  bias %.2f  score %+.4f  share %.2f%s" % [
-			SimDecision.Action.keys()[int(cc["action"])].to_lower(), int(cc.get("target", -1)),
+		var tid := int(cc.get("target", -1))
+		var who := "      "
+		if tid >= 0:
+			# Its man: his role, how far up the pitch and across to the far side
+			# he stands, and the nearest of theirs to him.
+			var tm := ctx.players[tid]
+			var mk := ctx.nearest_to(tm.pos, SimConsts.other_team(p.team))
+			who = "%-2s at %+5.1f up %+5.1f across, theirs %4.1f m off him" % [SimRole.name_of(tm.role),
+				tm.pos.x * ctx.pitch.attack_dir(p.team), tm.pos.z * _far_sign, mk.dist_to(tm.pos) if mk != null else 99.0]
+		var worth := ""
+		if _list_all:
+			# The score as it was made: kept x worth less lost x cost, and the
+			# time the man on it has where it ends.
+			SimDecision.debug_score = true
+			SimDecision.score_of(ctx, p, cc)
+			SimDecision.debug_score = false
+			var sr := SimDecision.score_read
+			if not sr.is_empty():
+				worth = "  [kept %.2f x %.4f, lost x %.4f, free %.1f s, ends %+.1f up]" % [float(sr["success"]), float(sr["gain"]),
+					float(sr["loss"]), minf(float(sr["free"]), 9.9), Vector3(cc["end"]).x * ctx.pitch.attack_dir(p.team)]
+				SimDecision.score_read = {}
+		tag = worth + tag
+		print("        %-12s to %3d %s  %4.1f m  succ %.2f  onward %.2f  gain %+.4f  loss %.4f  bias %.2f  score %+.4f  share %.2f%s" % [
+			SimDecision.Action.keys()[int(cc["action"])].to_lower(), tid, who,
 			SimConsts.horizontal_length(pt - ctx.ball.pos),
-			float(cc["success"]), float(cc["gain"]), float(cc["loss"]),
+			float(cc["success"]), SimDecision.onward_loss(ctx, p, cc), float(cc["gain"]), float(cc["loss"]),
 			float(cc.get("bias", 1.0)), float(cc.get("score", 0.0)),
-			SimDecision._weights[ci] / total if ci < SimDecision._weights.size() else 0.0, tag])
+			SimDecision._weights[ci] / total if ci < SimDecision._weights.size() else 0.0,
+			tag if not _list_all or tid < 0 else tag + "  parts %s" % str(_parts_of(ci))])
 		if ci == int(read["best"]["far"]) and int(cc["action"]) == SimDecision.Action.LOFTED_PASS:
 			_print_flight(ctx, p, cc)
 

@@ -783,7 +783,8 @@ func _race(ctx: SimContext, passer: SimPlayer, c: Dictionary) -> Dictionary:
 			continue
 		var head := SimReceiving.defence_head(ctx, passer, o, windup)
 		var drift := maxf(SimValueField.reaction_of(o) - head, 0.0)
-		var at := o.pos + SimConsts.horizontal(o.vel) * (windup + drift)
+		var at := SimPassModel.carried(o, windup + drift)
+		var going := SimPassModel._carry_vel
 		var reaction := maxf(SimValueField.reaction_of(o) - head, 0.0)
 		var best := [-INF, 0.0, 0.0, 0.0, 0.0]
 		for k in SimPassModel.LANE_STATIONS:
@@ -792,11 +793,11 @@ func _race(ctx: SimContext, passer: SimPlayer, c: Dictionary) -> Dictionary:
 			var by := ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
 			var u := along / length
 			var pt := from + dir * along + Vector3(-dir.z, 0.0, dir.x) * (-4.0 * bow * u * (1.0 - u))
-			var reach := SimPassModel.station_reach(ctx, passer, o, at, pt, by, reaction, drift)
+			var reach := SimPassModel.station_reach(ctx, passer, o, at, pt, by, reaction, drift, going)
 			if bt - reach > best[0]:
 				best = [bt - reach, along, bt, by, reach]
-		var cut := SimPassModel.cut_chance(ctx, passer, o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
-			length, journey, travel, bow, speed, head)
+		var cut := SimPassModel.cut_chance(ctx, passer, o, SimPassModel.carried(o, windup), from, dir,
+			length, journey, travel, bow, speed, head, windup)
 		out[oid] = {"at": at, "pos": o.pos, "vel": o.vel, "react": SimValueField.reaction_of(o), "cut": cut, "best": best, "journey": journey, "windup": windup, "head": head,
 			"face": SimPassModel.facing_cost(ctx, passer, o, at, from + dir * best[1]), "speed": speed}
 	return out

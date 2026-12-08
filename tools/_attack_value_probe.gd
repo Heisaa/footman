@@ -15,6 +15,11 @@ extends SceneTree
 ## the nearest opponent's distance, `back` how far the act's end is behind the
 ## ball, `a` the act, `phase` the possession's (`SimTempo`), and the rest of
 ## the possession: `xg` the summed quality of its shots, `shots`, `goal`.
+## `on` is the seconds to the possession's last decision. How crowded the ball
+## is: `c10`, `c15`, `c25` their outfielders within that many metres of it,
+## `o15` ours within 15 m, `side` theirs on its side of the pitch's length,
+## `free` the seconds before one of theirs can be on him
+## (`SimContext.time_free`).
 
 var _rows: Array = []
 var _deciding: SimPlayer = null
@@ -69,7 +74,28 @@ func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
 		var dir := ctx.pitch.attack_dir(team)
 		var o := ctx.nearest_to(ctx.ball.pos, SimConsts.other_team(team))
 		var end: Vector3 = c.get("end", ctx.ball.pos)
-		rows.append({"seed": seed_value, "tick": ctx.tick_index, "team": team,
+		# How crowded the ball is: their outfielders within 10, 15 and 25 m of
+		# it, ours within 15 m, and how many of theirs stand on its side of the
+		# pitch's length.
+		var c10 := 0
+		var c15 := 0
+		var c25 := 0
+		var o15 := 0
+		var side := 0
+		for q in ctx.players:
+			if not q.on_pitch or q.is_keeper or q == _deciding:
+				continue
+			var dq := q.dist_to(ctx.ball.pos)
+			if q.team == team:
+				o15 += 1 if dq < 15.0 else 0
+				continue
+			c10 += 1 if dq < 10.0 else 0
+			c15 += 1 if dq < 15.0 else 0
+			c25 += 1 if dq < 25.0 else 0
+			side += 1 if q.pos.z * ctx.ball.pos.z > 0.0 else 0
+		var tf: float = ctx.time_free[_deciding.id] if _deciding.id < ctx.time_free.size() else 9.0
+		rows.append({"c10": c10, "c15": c15, "c25": c25, "o15": o15, "side": side, "free": minf(tf, 9.0),
+			"seed": seed_value, "tick": ctx.tick_index, "team": team,
 			"q": home if team == 0 else away, "poss": ctx.possession_id,
 			"x": ctx.ball.pos.x * dir, "z": absf(ctx.ball.pos.z), "line": _line(ctx, SimConsts.other_team(team)),
 			"own": _line(ctx, team),
@@ -86,7 +112,12 @@ func _match(seed_value: int, minutes: float, home: float, away: float) -> void:
 		acc[1] += 1
 		acc[2] = acc[2] or bool(s.get("goal", false))
 		spells[pid] = acc
+	# How long the side went on having it: the possession's last decision.
+	var last := {}
 	for r in rows:
+		last[int(r["poss"])] = int(r["tick"])
+	for r in rows:
+		r["on"] = snappedf(float(int(last[int(r["poss"])]) - int(r["tick"])) * SimConsts.DT, 0.01)
 		var acc: Array = spells.get(int(r["poss"]), [0.0, 0, false])
 		r["xg"] = acc[0]
 		r["shots"] = acc[1]

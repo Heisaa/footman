@@ -52,7 +52,10 @@ The method, in order:
    - `tools/_attack_value_probe.gd` -- matches, every decision with where
      the ball was, both back lines, the press and how far back the act
      takes it, against the shots the rest of its possession made: what
-     having the ball somewhere is worth, measured.
+     having the ball somewhere is worth, measured. Each row also has how
+     crowded the ball was (theirs within 10, 15 and 25 m, ours within 15,
+     theirs on its side of the pitch), the seconds its man had free, and
+     how long the possession went on.
    - `tools/_box_chain_probe.gd` -- matches, every decision on the ball by
      its distance from their goal: how far out their back line stands, a
      mate on its shoulder or in the box, the best ball into the box listed
@@ -88,7 +91,18 @@ The method, in order:
      prints the list at each decision and, for a lofted ball to the far
      side, its way up and way down with each of theirs counted under it;
      `--draw N`; `--rows` dumps `PASS` and `DEC` lines; takes the same
-     `debug_explore_pass` (`docs/PLAN_MATCH.md`, gap 1). `--force far`
+     `debug_explore_pass` (`docs/PLAN_MATCH.md`, gap 1). The way round:
+     every `DEC` row has `round`, the best ball to a man of ours level or
+     behind and across (there, seen, listed, priced, its share, picked);
+     `--list` with `--trace N` prints the whole list with each score as it
+     was made (kept x worth, lost x cost, the time its man has) and each
+     man round with his station, his off-ball scores and the lane to him;
+     `--force round` plays that ball wherever it is priced 0.8 or more.
+     `--tempo T` and `--directness D` set ours' plan for the drill.
+     A traced ground pass prints its lane as priced, driven or rolled, and
+     for each of theirs with a margin his best station part by part; a
+     `PASS` row has the wind-up and speed it was priced with (`kinds`)
+     against the ones it was struck with (`wind`, `speed`). `--force far`
      makes the first decision the longest lofted ball across
      (`SimDecision.debug_force`; `--onto` hung onto its man whatever its
      price prefers, `--exp SimTouch.loft_onto=false` for the low flight)
@@ -107,7 +121,30 @@ The method, in order:
      and the way down as solved, who it was for and on what errand, where
      it came down against its aim, its man and the nearest of theirs, who
      touched it first and where he stood against its line, and how the
-     trial ended, and each trial a `TRIAL` line. `--first T` starts at
+     trial ended, and each trial a `TRIAL` line (how it ended, and their
+     last touch or the whistle). A `DEC` line is one decision at his feet:
+     who, the nearest of theirs and the pace he closes at, the pick's
+     price, its onward loss (`pressed`: a carry's press read a touch early),
+     its score against the best pass's, and a carry's parts (`met`: the man
+     running onto the touch, `met_share`: his share of that contest). The
+     next `DEC` of the trial says whether ours kept it. A `DUEL` line is a
+     contest for the ball: who won, whether it was a challenge on the man,
+     our share of the weight. A `PASS` line carries the press on the
+     passer, the strike's error priced and struck, the lane by what takes
+     it (leg, foot, body, press) and, lost, who cut it out and where he
+     stood against the ball's line. `--trace N` prints a ground pass every
+     tenth of a second -- the ball along and off its line, its man, each of
+     theirs within 7 m -- and, for the pass picked, every defender's
+     margin on each struck line and, on the aimed line, where the run he is
+     steering has carried him when he can first go for it
+     (`SimPassModel.carried`) against where the steps after it show him. A
+     traced knock past a man prints, every
+     tenth of a second until the next touch, the ball along its line
+     against the travel and time it was priced on, the carrier's pace and
+     how far he is from it, and each of theirs within 8 m; its `DEC` parts
+     carry `knock_met` and `knock_share` (the man it goes past) and
+     `lane_him` (the lane with that man counted, which the price leaves
+     out). `--first T` starts at
      trial T, so batches run side by side (four of 300 in 3.5 min).
      `tools/drill_pair.sh --a "Class.var=v" [--b ...] [drill arguments]`
      plays the same trials under two settings and reads them as pairs: a
@@ -369,7 +406,10 @@ played on under both settings.
   says where it lands, against what the decision layer believes. The only check
   that the model of the ball matches the ball. Run it after touching `SimStrikeModel.perturb`,
   `aim_sigma`, `weight_sigma` or the lofted solver. Read the axes separately; the
-  `bias` column is the long axis signed.
+  `bias` column is the long axis signed. The last rows are the long ball as
+  matches strike it: `hung` onto its man (read where it first comes down), and
+  `1st`, met first time off a firm pass square across him. The striker is
+  fresh for every strike. `--exp Class.var=value` reads a switch.
 - **`./run.sh behind`**: the through-ball geometry, set. Can the man reach it?
 - **`./run.sh box`**: the one-on-one, which a match produces too rarely to measure.
 - **`./run.sh control`**: `control_at_pass` against what the engine did with the

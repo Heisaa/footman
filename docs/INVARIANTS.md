@@ -306,6 +306,15 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   press term read where the touch leaves him (`SimDecision.carry_pressed`).
   The marker of the man a ball to feet is for goes with his man, and pays no
   reaction in its lane (`SimPassModel.marker_follows`).
+  And every man in a lane is read where the run he is steering has him when
+  he can first go for the ball, not where the velocity he had at the pick
+  would (`SimPassModel.carried`, `lane_steered`): a man chasing the ball is
+  running at the lane's own start. The forecast is `SimPlayer.steer_to` and
+  `SimPlayer.locomote` over again at a coarser step; change either and
+  change `_steer` or `_forecast` with it (`tests/test_carried.gd` plays the
+  body beside the forecast). The chase's own lane question
+  (`SimChase._add_lane_legs`) is asked of a man it is about to steer, and
+  reads him on his velocity.
   And a man with a leg already on the ball's road has no run to make to it
   (`SimPassModel.station_reach`, `reach_stands`): the price of getting there
   never falls as he stands further off.

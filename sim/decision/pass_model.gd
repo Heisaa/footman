@@ -1396,7 +1396,7 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 		# And the man on the boot during the wind-up, as a ball on the floor
 		# is charged (`foot_cut`): a lofted ball's backlift is the longest.
 		taken = maxf(taken,
-			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir, foot_takes(ctx, player, o)))
+			foot_cut(o, carried(o, windup), from, dir, foot_takes(ctx, player, o)))
 		if press_windup and windup > 0.0:
 			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o), ctx, player))
 		survival *= 1.0 - taken
@@ -1503,13 +1503,16 @@ static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 	var length: float = maxf(seg.length(), 0.1)
 	var dir := seg / length
 	var journey: float = maxf(length - tail, length * 0.5)
+	if debug_cuts:
+		cut_log.append({"to": to, "speed": speed, "windup": windup, "sigma": sigma, "journey": journey, "men": {},
+			"kinds": [1.0, 1.0, 1.0, 1.0]})
 	if sigma <= 1e-4:
 		return _lane_along(ctx, player, from, dir, length, journey, travel, ignore_id, bow, speed, windup)
 	var survival := 0.0
 	for k in STRUCK_NODES.size():
 		var line := dir.rotated(Vector3.UP, sigma * float(STRUCK_NODES[k]))
 		survival += float(STRUCK_WEIGHTS[k]) * _lane_along(ctx, player, from, line, length, journey,
-			travel, ignore_id, bow, speed, windup)
+			travel, ignore_id, bow, speed, windup, k)
 	return clampf(survival, 0.0, 1.0)
 
 
@@ -1519,6 +1522,13 @@ static func lane_survival(ctx: SimContext, player: SimPlayer, from: Vector3, to:
 static var debug_lane := false
 static var lane_kinds := PackedFloat32Array()
 static var _lane_first := false
+## Instruments only: with `debug_cuts`, every lane priced leaves its aim and,
+## on each struck line, the margin of every man who has one (seconds he is at
+## the ball's road before the ball, his best over the road) in `cut_log`
+## (`tools/_flank_drill.gd --trace`). The reader empties it.
+static var debug_cuts := false
+static var cut_log: Array[Dictionary] = []
+static var _cut_margin := -INF
 
 
 ## Three-point Gauss-Hermite for a standard normal: nodes at 0 and plus or
@@ -1539,7 +1549,8 @@ static var lane_for := -1
 
 
 static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: Vector3, length: float,
-		journey: float, travel: float, ignore_id: int, bow: float, speed: float, windup: float = 0.0) -> float:
+		journey: float, travel: float, ignore_id: int, bow: float, speed: float, windup: float = 0.0,
+		node: int = 0) -> float:
 	var survival := 1.0
 	var keep := debug_lane and _lane_first
 	_lane_first = false
@@ -1547,16 +1558,22 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		var at := o.pos if not lane_drift else o.pos + SimConsts.horizontal(o.vel) * windup
+		var at := o.pos if not lane_drift else carried(o, windup)
+		_cut_margin = -INF
 		var head := SimReceiving.defence_head(ctx, player, o, windup)
 		if marker_follows and lane_for >= 0 and o.errand == SimMovement.Errand.MARK \
 				and o.marking_target == lane_for:
 			# The man marking the man it is for goes with him as he comes to
 			# the ball: he is moving when it is struck, and pays no reaction.
 			head = maxf(head, SimValueField.reaction_of(o))
-		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed, head)
-		var foot := foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
-			foot_takes(ctx, player, o))
+		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed, head,
+			windup if lane_drift else 0.0)
+		if debug_cuts and _cut_margin > -0.9 and not cut_log.is_empty():
+			var men: Dictionary = cut_log[-1]["men"]
+			if not men.has(o.id):
+				men[o.id] = {}
+			men[o.id][node] = [cut, _cut_margin]
+		var foot := foot_cut(o, carried(o, windup), from, dir, foot_takes(ctx, player, o))
 		var taken := maxf(cut, foot)
 		var body := 0.0
 		if lane_body:
@@ -1571,6 +1588,12 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 			lane_kinds[1] *= 1.0 - foot
 			lane_kinds[2] *= 1.0 - body
 			lane_kinds[3] *= 1.0 - press
+		if debug_cuts and node == 0 and not cut_log.is_empty():
+			var kinds: Array = cut_log[-1]["kinds"]
+			kinds[0] *= 1.0 - cut
+			kinds[1] *= 1.0 - foot
+			kinds[2] *= 1.0 - body
+			kinds[3] *= 1.0 - press
 		survival *= 1.0 - taken
 	return clampf(survival, 0.0, 1.0)
 
@@ -1637,18 +1660,27 @@ static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3, tak
 ## the wind-up before the strike (`SimReceiving.defence_head`).
 static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
 		length: float, journey: float, travel: float, bow: float = 0.0, speed: float = 0.0,
-		head: float = 0.0) -> float:
+		head: float = 0.0, spent: float = 0.0) -> float:
 	# Read sooner by a good reader of the game, as the act reads him
 	# (`SimDuel.reaction_now`).
 	head += SimDuel.read_head(o)
 	var drift := 0.0
+	var vel := SimConsts.horizontal(o.vel)
 	if lane_drift:
 		# He does not stand still while he reacts: the run he is on carries
 		# him through it, into the lane or out of it.
 		drift = maxf(SimValueField.reaction_of(o) - head, 0.0)
-		at = at + SimConsts.horizontal(o.vel) * drift
+		if lane_steered and not lane_unseen:
+			# `at` already holds `spent` seconds of that run; the reaction is
+			# the next stretch of the same one.
+			var was := carried(o, spent)
+			at = at + (carried(o, spent + drift) - was)
+			vel = _carry_vel
+		else:
+			at = at + vel * drift
 	if lane_intercept:
-		return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift, travel)
+		return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift, travel,
+			vel)
 	var rel := SimConsts.horizontal(at - from)
 	var along: float = rel.dot(dir)
 	if along <= 0.5 or along >= journey:
@@ -1713,7 +1745,7 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE * SimLegs.reach(o, point, ball_time), gap)
 	var opp_time := SimValueField.time_to_arrive_from(o, at, meet,
 		maxf(SimValueField.reaction_of(o) - head, 0.0)) if not lane_drift \
-		else drift + _arrive_on_the_move(o, at, meet)
+		else drift + _arrive_on_the_move(o, at, meet, vel)
 	opp_time += facing_cost(ctx, passer, o, at, meet)
 	# A man on the floor or off balance plays nothing until he is up: the
 	# contact rule skips him while `recovery_ticks` runs (`SimDuel.resolve_contacts`),
@@ -1735,6 +1767,138 @@ static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 ## his reaction (`cut_chance`), and from there to the ball without a turn
 ## charged for pace that is taking him the same way. On since 2026-10-19; false is the engine before it.
 static var lane_drift := true
+## Experiment switch: the man in the lane is carried on the run he is steering
+## and not on the velocity he has (`carried`): through the wind-up and his
+## reaction his velocity comes round to the one he is asking for, as his body
+## lets it. A man chasing the ball runs at it, so he closes on the lane's own
+## start from wherever he is, and the velocity he has at the pick is often
+## still the one he had before he turned for it. In the flank drill a quarter
+## of the ground passes lost (32 of 123) were taken within 7 m of the boot
+## inside 1.3 s, half of them priced 0.9 and over: a presser 6-11 m up the
+## ball's road and 1-2.5 m off it, running along it or slightly away, was read
+## 2.7 m off it when he could first go for it and was 1.4 m off it with the
+## ball going by (`tools/_flank_drill.gd --trace`, margin -0.6 s). A man
+## settling onto his spot stops on it, too, where his velocity carried him
+## past. False is his velocity.
+static var lane_steered := true
+## The forecast's step and how far it runs; past it he goes on as he is then.
+const CARRY_STEP := 0.05
+const CARRY_STEPS := 20
+## Within this of what he is asking for, the steering at his target is what
+## asks it (m/s).
+const CARRY_SAME := 0.5
+## The velocity he has where `carried` last put a man.
+static var _carry_vel := Vector3.ZERO
+## Each man's forecast, by id, with the state it was made from.
+static var _carry_of := {}
+
+
+## Where a man is `seconds` on, on the run he is making, and in `_carry_vel`
+## the velocity he has there. He is steered as `SimMovement.update` steers him
+## -- at his target, easing onto it (`SimPlayer.steer_to`) -- or, asked for a
+## velocity by anything else, held to that; and his body follows as
+## `SimPlayer.locomote` has it: the turn at the rate his pace and the ground
+## give him, the hairpin's ceiling, no drive out of a turn not yet made, his
+## acceleration and his brakes. A man off his feet or thrown into a move, and
+## a keeper, are on the velocity they have. `lane_steered`.
+static func carried(o: SimPlayer, seconds: float) -> Vector3:
+	var v := SimConsts.horizontal(o.vel)
+	_carry_vel = v
+	if seconds <= 0.0:
+		return o.pos
+	if not lane_steered or o.is_keeper or o.commit_ticks > 0 or o.recovery_ticks > 0 or o.down \
+			or o.follow_through_ticks > 0:
+		return o.pos + v * seconds
+	var f: Array = _carry_of.get(o.id, [])
+	if f.is_empty() or f[0] != o.pos or f[1] != o.vel or f[2] != o.desired_vel or f[3] != o.move_target \
+			or f[4] != o.facing or f[5] != o.max_speed() or f[6] != o.move_speed_cap or f[7] != o.move_arrive \
+			or f[8] != o.move_target_vel or f[9] != o.body_slaved or f[10] != o.move_deadband:
+		f = _forecast(o)
+		_carry_of[o.id] = f
+	var on: PackedVector3Array = f[11]
+	var vels: PackedVector3Array = f[12]
+	var x := seconds / CARRY_STEP
+	var i := int(x)
+	if i >= CARRY_STEPS:
+		_carry_vel = vels[CARRY_STEPS]
+		return on[CARRY_STEPS] + vels[CARRY_STEPS] * (seconds - CARRY_STEP * float(CARRY_STEPS))
+	var part := x - float(i)
+	_carry_vel = vels[i].lerp(vels[i + 1], part)
+	return on[i].lerp(on[i + 1], part)
+
+
+## What `SimPlayer.steer_to` asks of a man at `at` going at `v`, for the
+## target he has.
+static func _steer(o: SimPlayer, at: Vector3, v: Vector3) -> Vector3:
+	var d := SimConsts.horizontal(o.move_target - at)
+	var dist := d.length()
+	var cap: float = minf(o.move_speed_cap, o.max_speed())
+	var arrive: float = clampf(o.move_arrive, 0.0, cap)
+	if dist < o.move_deadband:
+		if arrive > 0.0 and v.length_squared() > 0.01:
+			return v.normalized() * arrive
+		return Vector3.ZERO
+	var wanted: float = clampf(sqrt(arrive * arrive + 2.0 * o.max_decel() * maxf(dist - o.move_deadband, 0.0)),
+		maxf(cap * 0.15, arrive), cap)
+	return d / dist * wanted
+
+
+## `carried`'s forecast of one man: where he is and how he is going at each
+## `CARRY_STEP`, by `SimPlayer.locomote`'s law at that step.
+static func _forecast(o: SimPlayer) -> Array:
+	var on := PackedVector3Array()
+	var vels := PackedVector3Array()
+	on.resize(CARRY_STEPS + 1)
+	vels.resize(CARRY_STEPS + 1)
+	var at := o.pos
+	var v := SimConsts.horizontal(o.vel)
+	var want := SimConsts.horizontal(o.desired_vel)
+	var follows := o.move_target_vel == Vector3.ZERO \
+		and (_steer(o, at, v) - want).length_squared() < CARRY_SAME * CARRY_SAME
+	var vmax: float = maxf(o.max_speed(), 0.1)
+	var decel: float = o.max_decel()
+	var cur := v.length()
+	var dir := v / cur if cur > 0.05 else Vector3(cos(o.facing), 0.0, sin(o.facing))
+	on[0] = at
+	vels[0] = v
+	for k in CARRY_STEPS:
+		if follows and k > 0:
+			want = _steer(o, at, v)
+		var asked := want.length()
+		var slaved := o.body_slaved or asked > vmax * SimPlayer.STRAFE_SHARE
+		var to := want / asked if asked > 1e-4 else dir
+		if cur <= 0.05 and not slaved and asked > 1e-4:
+			dir = to
+		var owed := atan2(dir.x * to.z - dir.z * to.x, clampf(dir.dot(to), -1.0, 1.0))
+		var most: float = minf(o.turn_rate(cur), SimPlayer.TURN_GRIP / maxf(cur, 0.35)) * CARRY_STEP
+		var turn := clampf(owed, -most, most)
+		var ca := cos(turn)
+		var sa := sin(turn)
+		dir = Vector3(dir.x * ca - dir.z * sa, 0.0, dir.x * sa + dir.z * ca)
+		var top := vmax
+		if not slaved:
+			top = minf(top, vmax * SimPlayer.STRAFE_SHARE)
+		var swing := 1.0 - cos(owed)
+		if swing > 1e-3:
+			top = minf(top, sqrt(SimPlayer.TURN_GRIP * SimPlayer.TURN_SWING / swing))
+		var target := minf(asked, top)
+		if cur > SimPlayer.TURN_PIVOT and absf(owed) > SimPlayer.TURN_COMMIT:
+			target = minf(target, cur)
+		var planted := SimPlayer.planted_turn and absf(owed) > SimPlayer.PLANT_ANGLE and cur > SimPlayer.PLANT_SPEED
+		if planted:
+			target = minf(target, SimPlayer.PLANT_SPEED)
+		if target > cur:
+			cur = minf(target, cur + o.accel_at(cur) * CARRY_STEP)
+		else:
+			cur = maxf(target, cur - decel * (SimPlayer.PLANT_BRAKE if planted else 1.0) * CARRY_STEP)
+		v = dir * cur
+		at += v * CARRY_STEP
+		on[k + 1] = at
+		vels[k + 1] = v
+	return [o.pos, o.vel, o.desired_vel, o.move_target, o.facing, o.max_speed(), o.move_speed_cap, o.move_arrive,
+		o.move_target_vel, o.body_slaved, o.move_deadband, on, vels]
+
+
 ## Experiment switch: the lane has bodies. A man whose body is on the ball's
 ## line when it gets to him -- carried there on his own velocity through the
 ## wind-up and the flight, no reaction needed -- blocks it
@@ -1829,7 +1993,7 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 	var t := 0.0
 	var along := 0.0
 	for _i in 2:
-		var p := at + v * t
+		var p := carried(o, windup + t) if lane_steered else at + v * t
 		along = SimConsts.horizontal(p - from).dot(dir)
 		if along <= 0.0 or along >= journey:
 			return 0.0
@@ -1839,7 +2003,7 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 			t = ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 else 0.0
 	if t < after:
 		return 0.0
-	var p := at + v * t
+	var p := carried(o, windup + t) if lane_steered else at + v * t
 	var rel := SimConsts.horizontal(p - from)
 	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)
 	return BODY_STOPS * clampf(1.0 - (lateral - width) / BODY_FALLOFF, 0.0, 1.0)
@@ -1984,7 +2148,7 @@ const LANE_STATIONS := 16
 
 static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3,
 		dir: Vector3, length: float, journey: float, bow: float, speed: float, head: float, drift: float,
-		travel := 1.0) -> float:
+		travel := 1.0, vel := Vector3.INF) -> float:
 	var rel := SimConsts.horizontal(at - from)
 	var lat_dir := Vector3(-dir.z, 0.0, dir.x)
 	var side: float = rel.dot(lat_dir)
@@ -1999,13 +2163,14 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed, travel if lane_travel else 1.0)
 	var priced := LANE_STATIONS
 	if not contest and lane_drift and not lane_unseen:
-		best = _best_lead(ctx, passer, o, at, reaction, drift, shift)
+		best = _best_lead(ctx, passer, o, at, reaction, drift, shift, vel)
 		priced = 0
 	for k in priced:
 		var point := _road_point[k]
 		var ball_time := _road_time[k]
-		var lead := ball_time - station_reach(ctx, passer, o, at, point, _road_y[k], reaction, drift)
-		best = maxf(best, lead)
+		var lead := ball_time - station_reach(ctx, passer, o, at, point, _road_y[k], reaction, drift, vel)
+		if lead > best:
+			best = lead
 		if contest:
 			# In the one contest the station is his only if he is there before
 			# the ball and before the receiver, who is wherever his run to the
@@ -2021,11 +2186,12 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 		# contests one -- his only if he is there `AIMED_STEP_IN` before the
 		# receiver is, at `AIMED_TAU`.
 		var ahead := maxf(_road_end_time, _point_time) - station_reach(ctx, passer, o, at, _road_end, _road_end_y,
-			reaction, drift)
+			reaction, drift, vel)
 		point_take = 1.0 / (1.0 + exp(-(ahead - SimValueField.AIMED_STEP_IN) / SimValueField.AIMED_TAU))
 		if _receiver != null:
 			return clampf(maxf(station_take, point_take), 0.0, 0.995)
 	var margin := best + shift
+	_cut_margin = margin
 	if margin <= -0.9:
 		return clampf(point_take, 0.0, 0.995)
 	return clampf(maxf(1.0 / (1.0 + exp(-(margin + lane_late) / lane_tau)), point_take), 0.0, 0.995)
@@ -2104,10 +2270,10 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 ## Read only while the lane drifts and sees (`lane_drift`, not `lane_unseen`),
 ## the switches the bound is written for.
 static func _best_lead(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, reaction: float,
-		drift: float, shift: float) -> float:
+		drift: float, shift: float, vel := Vector3.INF) -> float:
 	var vmax: float = maxf(o.max_speed(), 1.0)
 	var a0: float = maxf(o.max_accel(), 0.5)
-	var pace: float = minf(SimConsts.horizontal_length(o.vel), o.max_speed())
+	var pace: float = minf(SimConsts.horizontal_length(o.vel if is_inf(vel.x) else vel), o.max_speed())
 	# The acceleration off the mark at that pace, as `arrive_time`'s law has it.
 	var lift: float = maxf(vmax - pace, 0.0) * a0 / vmax
 	var paid := drift + float(o.recovery_ticks) * SimConsts.DT - BOUND_SLACK
@@ -2126,11 +2292,14 @@ static func _best_lead(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vec
 			top = k
 	if _road_bound[top] + shift <= -0.9:
 		return _road_bound[top]
-	var best := _road_time[top] - station_reach(ctx, passer, o, at, _road_point[top], _road_y[top], reaction, drift)
+	var best := _road_time[top] - station_reach(ctx, passer, o, at, _road_point[top], _road_y[top], reaction, drift,
+		vel)
 	for k in LANE_STATIONS:
 		if k != top and _road_bound[k] > best:
-			best = maxf(best, _road_time[k] - station_reach(ctx, passer, o, at, _road_point[k], _road_y[k],
-				reaction, drift))
+			var lead := _road_time[k] - station_reach(ctx, passer, o, at, _road_point[k], _road_y[k],
+				reaction, drift, vel)
+			if lead > best:
+				best = lead
 	return best
 
 
@@ -2151,7 +2320,7 @@ const BOUND_SLACK := 1e-3
 ## `SimChase.one_reach`, the chase sends a man into the lane on
 ## (`SimChase._add_lane_legs`). `ball_y` is read only with `one_reach`.
 static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, point: Vector3,
-		ball_y: float, reaction: float, drift: float) -> float:
+		ball_y: float, reaction: float, drift: float, vel := Vector3.INF) -> float:
 	var unseen := lane_unseen and lane_drift and drift > 0.0
 	if unseen:
 		# Every caller carried him `drift` on his velocity; he steers instead.
@@ -2173,7 +2342,7 @@ static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: 
 	elif unseen:
 		opp_time = _arrive_unseen(o, at, meet, drift)
 	elif lane_drift:
-		opp_time = drift + _arrive_on_the_move(o, at, meet)
+		opp_time = drift + _arrive_on_the_move(o, at, meet, vel)
 	else:
 		opp_time = SimValueField.time_to_arrive_from(o, at, meet, reaction)
 	return opp_time + facing_cost(ctx, passer, o, at, meet) + float(o.recovery_ticks) * SimConsts.DT
@@ -2199,12 +2368,12 @@ static func _arrive_unseen(o: SimPlayer, at: Vector3, meet: Vector3, drift: floa
 	return drift + SimValueField.arrive_time(dist - early, v1, vmax, a0)
 
 
-static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3) -> float:
+static func _arrive_on_the_move(o: SimPlayer, at: Vector3, meet: Vector3, vel := Vector3.INF) -> float:
 	var d := SimConsts.horizontal(meet - at)
 	var dist := d.length()
 	if dist < 0.05:
 		return 0.0
-	var v_along := clampf(SimConsts.horizontal(o.vel).dot(d / dist), 0.0, o.max_speed())
+	var v_along := clampf(SimConsts.horizontal(o.vel if is_inf(vel.x) else vel).dot(d / dist), 0.0, o.max_speed())
 	return SimValueField.arrive_time(dist, v_along, maxf(o.max_speed(), 1.0), maxf(o.max_accel(), 0.5))
 
 
