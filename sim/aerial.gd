@@ -128,16 +128,6 @@ const DROP_CONTEST_RANGE := 4.5
 ## and a half: he can shuffle under a ball, he cannot follow one downfield.
 const DROP_SECONDS := 1.1
 const DROP_RANGE := 2.2
-## Experiment switch: a ball a teammate has just sent up is left to go over.
-## A ball still rising made every man in reach a contender, so the men round a
-## lofted pass or a header headed it on its way up, one after another, and it
-## looped about among them while both sides piled in (`tools/_clump_probe.gd`,
-## world 4 seed 1 at 3:27: a centre-half's lofted ball headed twice by his own
-## side within six ticks of the strike). Not the man it was meant for. The
-## seconds with seven men within 4 m of one, seed 1's first twenty minutes,
-## 26 to 0; paired over 138 moments it parted 3% and moved nothing. On since
-## 2026-10-25; false is the engine before it.
-static var mates_ball_goes_over := true
 ## Experiment switch: whether he waits for it is asked of time, not of
 ## distance. He lets it come down to his chest when none of theirs can be at
 ## the ball before it gets there, however near they stand: a long ball falls
@@ -221,7 +211,9 @@ static func contact_range(ball_y: float) -> float:
 ## arriving is a ball you have given away.
 static func lets_it_drop(ctx: SimContext, player: SimPlayer) -> bool:
 	var ball := ctx.ball
-	if mates_ball_goes_over and ball.vel.y > 0.0 and ball.last_touch_team == player.team \
+	# A ball a teammate has just sent up is left to go over, unless it was meant
+	# for him.
+	if ball.vel.y > 0.0 and ball.last_touch_team == player.team \
 			and ball.last_touch_player != player.id and ball.intended_target != player.id:
 		return true
 	# Still going up, or going past him: it is not a ball that is coming to him.

@@ -61,15 +61,7 @@ enum { NONE, SHOW, SPACE, BEHIND, BOX, DECOY, SECOND, WIDE, DROP }
 ## For the instruments: called with (ctx, player, scores, weights, kind) at
 ## every off-ball choice. Unset in a match.
 static var choice_probe := Callable()
-## Experiment switch: the run in behind is worth the ball there, as every
-## option `value_of` scores is -- the threat and the possession, at the
-## `retain` the drift and the station get. Off, it is the threat alone, and
-## holding the station carries a possession value `SimPossessionValue
-## .value_scale` 4 made four times larger: in the attack drill's `block` the
-## striker's run scored 0.051 against holding's 0.070, a wide man's 0.007
-## against 0.072, and a man of ours was on a run in behind 1% of ticks. On
-## since 2026-10-19; false is the threat alone.
-static var behind_kept := true
+## Retention share carried by a run in behind, matching the drift and station.
 const BEHIND_RETAIN := 0.5
 ## Experiment switch: with nobody wide to cross it (`SimOfferPoints
 ## .cross_coming`), the box run is scored as the run in behind is -- the race
@@ -692,9 +684,8 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		# whether *he* beats them to it if he sets off this instant.
 		var race := _race(ctx, p, behind)
 		var lane := lane_open(ctx, ball, behind, team)
-		var behind_worth := ctx.value.xt_at(team, behind, ctx.pitch)
-		if behind_kept:
-			behind_worth += SimPossessionValue.possession_value(ctx, team, behind) * BEHIND_RETAIN
+		var behind_worth := ctx.value.xt_at(team, behind, ctx.pitch) \
+			+ SimPossessionValue.possession_value(ctx, team, behind) * BEHIND_RETAIN
 		_scores[BEHIND] = behind_worth * race * lane \
 			* ctx.tactics(team).direct_bias() * ctx.tactics(team).focus_at(behind.z, ctx.pitch)
 		_points[BEHIND] = behind
@@ -720,9 +711,8 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		if box_by_delivery and not SimOfferPoints.cross_coming(ctx, team):
 			# Nobody wide to cross it: the ball that finds him there is one
 			# played in behind, and it is priced as the run in behind is.
-			var box_worth := ctx.value.xt_at(team, box, ctx.pitch)
-			if behind_kept:
-				box_worth += SimPossessionValue.possession_value(ctx, team, box) * BEHIND_RETAIN
+			var box_worth := ctx.value.xt_at(team, box, ctx.pitch) \
+				+ SimPossessionValue.possession_value(ctx, team, box) * BEHIND_RETAIN
 			_scores[BOX] = box_worth * _race(ctx, p, box) * lane_open(ctx, ball, box, team) \
 				* ctx.tactics(team).direct_bias() * ctx.tactics(team).focus_at(box.z, ctx.pitch)
 		_points[BOX] = box

@@ -32,25 +32,9 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	# a strike and earns the same beat.
 	if not first_time and SimDecision.readiness(ctx, player) < SET_STRIKE_FLOOR:
 		return
-	var aim := goal
-	var quality := 0.0
-	var parts := {}
-	if aim_by_price:
-		# Where his own price says: the middle or a low corner (`goals_at_best`,
-		# the aims the ball that found him was priced at).
-		quality = expected_goals(ctx, player, from, aim, first_time)
-		parts = last_parts.duplicate() if keep_parts else {}
-		for side in [-1.0, 1.0]:
-			var at := Vector3(goal.x, BEST_AIM_HIGH, goal.z + side * (ctx.pitch.goal_half_width - BEST_AIM_IN))
-			var q := expected_goals(ctx, player, from, at, first_time)
-			if q > quality:
-				quality = q
-				aim = at
-				parts = last_parts.duplicate() if keep_parts else {}
-	else:
-		aim = pick_shot_aim(ctx, player, goal)
-		quality = expected_goals(ctx, player, from, aim, first_time)
-		parts = last_parts.duplicate() if keep_parts else {}
+	var aim := pick_shot_aim(ctx, player, goal)
+	var quality := expected_goals(ctx, player, from, aim, first_time)
+	var parts := last_parts.duplicate() if keep_parts else {}
 	# Not every sight of goal is a shot, and the floor is here to keep a hopeless
 	# attempt out of the softmax rather than to decide anything: a candidate
 	# nobody would ever take still widens the spread of scores, and the spread is
@@ -80,12 +64,10 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	# never which way: through the laces, straight at full pace; with the
 	# inside, bent and slower (`SimStrikeModel.SHOT_BENT_PACE`); with the
 	# outside, bent the other way at full pace for a control tax
-	# (`TRIVELA_CONTROL`, `SimTouch.TRIVELA_SIGMA`). Each is priced where its
-	# ball goes -- the bodies its path clears (`shot_blockers` on its bow) and
-	# the keeper it beats (`SimKeeper.beaten_chance`: the path, his reach, the
-	# pace and the swerve he reads short) -- as a ratio to the straight ball,
-	# which `expected_goals` has already priced. The best of the three is the
-	# candidate: a variant inside it, never a candidate beside it.
+	# (`TRIVELA_CONTROL`, `SimTouch.TRIVELA_SIGMA`). Each is priced by the
+	# bodies its path clears (`shot_blockers` on its bow) as a ratio to the
+	# straight ball, which `expected_goals` has already priced. The best of the
+	# three is the candidate: a variant inside it, never a candidate beside it.
 	var power := shot_power(distance)
 	var curl := 0.0
 	var trivela := false
@@ -95,8 +77,6 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 	var technique := clampf(player.attrs.technique, 0.0, 1.0)
 	var meant: float = SimStrikeModel.SHOT_CURL_BENT * technique * foot_sign
 	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
-	var windup := SimExecution.plant_wait(ctx, player, from, aim,
-		SimTouch.windup_for(SimTelemetry.Touch.SHOT, distance, power, first_time))
 	# The strike's aim error, as `SimTouch.shot` will charge it: a first-time
 	# ball by the turn and pace it needs (`first_time_aim`), a ball met off the
 	# grass by its height (`volley_sigma`). `expected_goals` is calibrated on
@@ -114,10 +94,7 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		struck = SimStrikeModel.on_target(ctx, from, aim, sigma, SimTouch.SHOT_ELEVATION_SPREAD, speed) \
 			/ maxf(SimStrikeModel.on_target(ctx, from, aim, set_sigma, SimTouch.SHOT_ELEVATION_SPREAD, speed), 1e-3)
 		quality *= clampf(struck, 0.0, 1.0)
-	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var straight_blockers := shot_blockers(ctx, player, from, aim)
-	var straight_beat := maxf(SimKeeper.beaten_chance(ctx, keeper, from, aim, speed,
-		SimStrikeModel.SHOT_CURL * technique * foot_sign, windup, sigma * distance), 0.01)
 	var best := 1.0
 	for flip in [1.0, -1.0]:
 		var outside: bool = flip < 0.0
@@ -125,9 +102,6 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		var v_curl: float = meant * flip
 		var bow := SimBallistics.curl_bow(v_curl, v_speed, distance)
 		var bought := pow(0.72, float(shot_blockers(ctx, player, from, aim, bow) - straight_blockers))
-		if not bend_bodies_only:
-			bought *= SimKeeper.beaten_chance(ctx, keeper, from, aim, v_speed, v_curl, windup,
-				sigma * distance * (SimTouch.TRIVELA_SIGMA if outside else 1.0)) / straight_beat
 		if outside:
 			bought *= SimDecision.TRIVELA_CONTROL
 		if bought > best:
@@ -281,16 +255,15 @@ static func shot_power(distance: float) -> float:
 	return clampf(0.5 + distance / 40.0, 0.45, 1.0)
 
 
-## Measured on the day it landed, twenty seeds: **it costs 1.58 goals a match**
-## (4.04 to 2.46) and 0.07 of the conversion rate. That is the largest single
-## scoring move in the engine's history and it is a *correction*, not a tuning
-## choice -- the model was pricing a shot struck at a flat-out sprint by a spent
-## man as if he were set and fresh. `PLAN.md` §11.1.1 and `CLAUDE.md` both say a
-## mechanic is not softened to protect a statistic, so it stays and the number is
-## recorded here rather than absorbed. One line each to lift if the owner wants
-## the goal count back before the tuning freeze.
-const SHOT_AT_PACE := 0.72
-const SHOT_SPENT := 0.80
+## Experiment switch: a shot struck now is priced against the keeper where his
+## pace carries him through the wind-up. Off, where he stands at the
+## decision: the attack drill's struck balls, priced from where the keeper
+## was at the decision, read him beaten 0.82 where he was beaten 0.70 with
+## the corner aimed at (`aim_by_price`); carried on at his pace, 0.69. With
+## the aim drawn as now it moves the drill's rows little; ten matches, goals
+## a side 2.25 -> 1.65, priced 1.92 -> 1.74, shots 6.05 -> 5.45. On since
+## 2026-10-23; false is where he stands.
+static var keeper_carries := true
 
 
 ## `first_time` is a strike at an arriving ball, which has no wind-up for
@@ -301,121 +274,7 @@ const SHOT_SPENT := 0.80
 ## than narrowed on a man who has not got it yet (`delay` when not given).
 static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
 		first_time := false, delay := 0.0, keeper_run := NAN) -> float:
-	if shot_from_act:
-		return _goals_from_act(ctx, player, from, aim, first_time, delay,
-			delay if is_nan(keeper_run) else keeper_run)
-	var goal := ctx.pitch.target_goal(player.team)
-	var dx := absf(goal.x - from.x)
-	var dz := absf(from.z)
-	var d: float = maxf(sqrt(dx * dx + dz * dz), 1.0)
-	var half := ctx.pitch.goal_half_width
-	var theta := absf(atan2(half - from.z, maxf(dx, 0.4)) - atan2(-half - from.z, maxf(dx, 0.4)))
-	var angle_factor: float = pow(clampf(theta / 1.047, 0.0, 1.0), 0.7)
-	# Calibrated against real shot data: about 0.26 from the penalty spot, 0.09
-	# from the edge of the box, 0.03 from 25 m. Expected goals and expected
-	# threat are compared directly when a player decides whether to shoot, so
-	# getting their relative scale wrong means a team that walks it in or a team
-	# that shoots from the halfway line.
-	var base := 1.35 * exp(-0.11 * d) * angle_factor
-	base *= lerpf(0.55, 1.35, player.attrs.finishing)
-	# `delay` is how long before the shot is struck: a carry to the spot, a
-	# setting touch. The defence does not wait for it -- what a shot *later* is
-	# worth is priced against where they will be then, not where they stand
-	# now. Priced now, a carry of half a metre was credited with a better shot
-	# than the one on offer, every time, and the volley was taken down, the
-	# cut-back held and the chance walked into two centre-backs.
-	var pressure := ctx.pressure_on(player)
-	if delay > 0.0:
-		pressure = maxf(pressure, _pressure_after(ctx, player, from, delay))
-	base *= lerpf(1.0, 0.35, clampf(pressure, 0.0, 1.5) / 1.5)
-	base *= lerpf(0.8, 1.05, player.attrs.composure)
-	# The backlift: `SimTouch.windup_for`, the same function `wind_up` plants
-	# him with. The block reads it as its window and the body as its turn.
-	var windup := SimExecution.plant_wait(ctx, player, from, aim,
-		SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, shot_power(d), first_time))
-	# And whether there is a shot there at all from where his body is pointing
-	# -- after the run-up has turned him onto the line (`faced_line`).
-	# `SimOffBallTally.shot` scales the strike by the same number, so the chance the
-	# engine prices and the ball it then hits are the same event: a man with the
-	# goal over his shoulder gets a scuffed poke, and the way to a real shot is to
-	# turn first.
-	base *= SimStrikeModel.strike_scale(player, SimStrikeModel.faced_line(player, aim - from, windup))
-	# The two things the model was blind to, and only those two
-	# (`docs/THE_FOOTBALL.md` 2). The trap this proposal names is double-counting:
-	# `aim_sigma` prices skill, pressure, speed, distance, composure, facing and
-	# fatigue, and four of those are already above -- so multiplying by execution
-	# accuracy, which was the obvious fix, counts them twice. Body facing is done,
-	# by the other route, through `strike_scale` a line up.
-	#
-	# What is left is a man shooting while running flat out, who cannot get his
-	# body over it, and a man at the end of ninety minutes, whose strike has gone.
-	# Neither appears anywhere else in this function.
-	var running: float = SimConsts.horizontal_length(player.vel) / maxf(player.max_speed(), 0.1)
-	base *= lerpf(1.0, SHOT_AT_PACE, clampf(running, 0.0, 1.0))
-	base *= lerpf(SHOT_SPENT, 1.0, clampf(player.stamina, 0.0, 1.0))
-	# Bodies in the way. A man mid-recovery is not one of them: a keeper who
-	# has committed and a defender the cut has just left are on the ground or
-	# facing the wrong way, and the moment they are is *the* moment to strike
-	# -- it is what waiting for the right moment waits for, and until this the
-	# model could not see it, so the number never rose and there was never a
-	# reason not to shoot early.
-	# Two populations. Inside `SimDuel.BLOCK_RANGE` a body throws itself at
-	# the strike on the backlift, and the chance is the act's own
-	# (`block_chance`, one function for the price and the block); beyond it a
-	# body in the corridor sticks a leg out after his reaction, the old count.
-	base *= SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
-	base *= pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
-	return clampf(base, 0.002, 0.92)
-
-
-## Experiment switch: the chance of a goal read off this engine's own strike
-## and keeper rather than a curve fitted to real shots -- the strike on target
-## with the aim error `SimTouch.shot` will charge (`SimStrikeModel.on_target`),
-## the keeper beaten by `_shot_response`'s numbers (`SimKeeper.beaten_chance`),
-## and the bodies in the way as before. The attack drill (`tools/_attack.gd`)
-## has shots priced 0.13 scoring 0.42-0.49: the curve is real football's, the
-## keeper is not. On since 2026-10-19; false is the fitted curve.
-static var shot_from_act := true
-## Experiment switch: a shot struck later is priced against the keeper where
-## he will be by then (`SimKeeper.priced_stand`). Off, he is where he stands at
-## the decision, so a carry around him or a ball across him reads him beaten
-## for certain: in `1v1-clear` a 1.7 m carry from a 0.37 shot was credited
-## the cap, 0.92, and won. On since 2026-10-22; false is where he stands.
-static var keeper_moves := true
-## Experiment switch: the strike's aim error priced with the press and the
-## challenge on him when it is struck, every man of theirs carried on as he
-## is moving, the keeper too. Off, the pressure is forecast without the
-## keeper and the challenge is the decision's: in `1v1-clear` the challenge
-## on the striker went 0.14 at the decision to 0.70 at the strike, the keeper
-## coming, and the strike drew 1.18 times the error priced (1.0 with it).
-## In matches it does not earn its place: ten matches, the struck error 1.08
-## times the priced at the median with it and without, on target priced
-## 0.61 and played 0.52 (0.60 and 0.58 off), and shots a side 6.05 -> 4.40.
-## Carried on at their pace, the men of theirs are not where they are when
-## he strikes.
-static var strike_closing := false
-## Experiment switch: a shot struck now is priced against the keeper where his
-## pace carries him through the wind-up. Off, where he stands at the
-## decision: the attack drill's struck balls, priced from where the keeper
-## was at the decision, read him beaten 0.82 where he was beaten 0.70 with
-## the corner aimed at (`aim_by_price`); carried on at his pace, 0.69. With
-## the aim drawn as now it moves the drill's rows little; ten matches, goals
-## a side 2.25 -> 1.65, priced 1.92 -> 1.74, shots 6.05 -> 5.45. On since
-## 2026-10-23; false is where he stands.
-static var keeper_carries := true
-## Experiment switch: the bend in a shot priced on the bodies its path clears
-## and nothing else (`add_shot`). Off, it is priced on the keeper it beats as
-## well (`SimKeeper.beaten_chance`), read off where he stands at the decision:
-## from 30-38 m the bent ball was beaten 1.00 against 0.15 struck straight,
-## the shot's price x1.6-3.5, where the act's keeper, who moves across before
-## he dives, was beaten by a third of those on target
-## (`tools/_long_shot_drill.gd --why`). The keeper is not yet a model to price
-## against. On since 2026-10-20; false is the keeper's bend.
-static var bend_bodies_only := true
-
-
-static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
-		first_time: bool, delay: float, keeper_run: float) -> float:
+	var kr := delay if is_nan(keeper_run) else keeper_run
 	var goal := ctx.pitch.target_goal(player.team)
 	var d: float = maxf(SimConsts.horizontal_length(goal - from), 1.0)
 	var line := aim - from
@@ -426,36 +285,16 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, d,
 		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(d),
 		SimStrikeModel.faced_line(player, line, windup))
-	var until := delay + (windup if windup_pressure else 0.0)
-	if strike_closing and delay + windup > 0.0:
-		# The press and the challenge on him when he strikes, as the field
-		# reads them (`SimContext.press_and_challenge`): every man of theirs,
-		# the keeper too, carried on as he is moving, against him at the ball.
-		var then := delay + windup
-		var facing := SimConsts.horizontal(aim - from).normalized()
-		var press_then := 0.0
-		var chal_then := 0.0
-		for oid in ctx.opponent_ids(player.team):
-			var o := ctx.players[oid]
-			if o.on_pitch:
-				var pc := SimContext.press_and_challenge(from, player.vel, facing, o.pos + o.vel * then, o.vel,
-					o.attrs.tackling)
-				press_then += pc[0]
-				chal_then += pc[1]
-		var press_now := ctx.pressure_on(player)
-		var chal_now := ctx.challenge_on(player)
-		sigma *= (1.0 + 0.16 * clampf(press_then, 0.0, 2.5)) / (1.0 + 0.16 * press_now) \
-			* (1.0 + SimStrikeModel.CHALLENGE_AIM * clampf(chal_then, 0.0, 2.0)) \
-			/ (1.0 + SimStrikeModel.CHALLENGE_AIM * chal_now)
-	elif until > 0.0:
+	var until := delay + windup
+	if until > 0.0:
 		# Struck later, against the pressure that will be on him then.
 		var later := _pressure_after(ctx, player, from, until)
 		sigma *= (1.0 + 0.16 * maxf(later, ctx.pressure_on(player))) / (1.0 + 0.16 * ctx.pressure_on(player))
 	var foot_sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) == SimAttributes.FOOT_RIGHT else -1.0
 	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
 	var stand := Vector3.INF
-	if keeper_moves and delay > 0.0 and keeper != null and keeper.on_pitch:
-		stand = SimKeeper.priced_stand(ctx, keeper, from, keeper_run, keeper_run == delay)
+	if delay > 0.0 and keeper != null and keeper.on_pitch:
+		stand = SimKeeper.priced_stand(ctx, keeper, from, kr, kr == delay)
 	elif keeper_carries and keeper != null and keeper.on_pitch:
 		# Struck now, at the end of the wind-up: he is where his pace has
 		# carried him by then.
@@ -467,74 +306,42 @@ static func _goals_from_act(ctx: SimContext, player: SimPlayer, from: Vector3, a
 		SimStrikeModel.weight_sigma(player, player.attrs.finishing),
 		sigma * SimStrikeModel.ELEVATION_SHARE * SimTouch.SHOT_ELEVATION_SPREAD * d)
 	var q := on * beat
-	var lunge := SimDuel.block_survival(ctx, player, from, aim, SHOT_PRICED_SPEED, windup + delay)
-	var corridor := pow(0.72, float(shot_blockers(ctx, player, from, aim, 0.0, delay)))
-	if bodies_by_reach:
-		# Each man in front: the better of his thrown block and the ball
-		# running into him where his run has him (`SimDuel.standing_block`).
-		var dir := SimConsts.horizontal(aim - from)
-		var length := dir.length()
-		dir /= maxf(length, 1e-3)
-		lunge = 1.0
-		corridor = 1.0
-		for oid in ctx.opponent_ids(player.team):
-			var o := ctx.players[oid]
-			var thrown := SimDuel.block_chance(ctx, o, player, from, dir, speed, 0.0, 0.0, windup + delay)
-			var standing := SimDuel.standing_block(o, from, dir, length, speed, sigma, delay, aim.y, windup,
-				ctx.ball.last_touch_player == player.id)
-			lunge *= 1.0 - maxf(thrown, standing)
-	q *= lunge * corridor
+	# Each man in front: the better of his thrown block and the ball
+	# running into him where his run has him (`SimDuel.standing_block`).
+	var dir := SimConsts.horizontal(aim - from)
+	var length := dir.length()
+	dir /= maxf(length, 1e-3)
+	var lunge := 1.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		var thrown := SimDuel.block_chance(ctx, o, player, from, dir, speed, 0.0, 0.0, windup + delay)
+		var standing := SimDuel.standing_block(o, from, dir, length, speed, sigma, delay, aim.y, windup,
+			ctx.ball.last_touch_player == player.id)
+		lunge *= 1.0 - maxf(thrown, standing)
+	q *= lunge
 	if keep_parts:
-		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": corridor, "sigma": sigma}
+		last_parts = {"on": on, "beat": beat, "lunge": lunge, "corridor": 1.0, "sigma": sigma}
 	return clampf(q, 0.002, 0.92)
 
 
-## Experiment switch: a shot not yet chosen -- the one a ball into the box
-## buys, the carry toward a shot, the shot once he has turned onto it -- is
-## priced at the best of the corners and the middle (`goals_at_best`), not
-## at the middle of the goal; priced at the middle in some places and the
-## corner in others, the ball into the box beat the carry and goals a side
-## fell 1.8 -> 1.0 over five matches. Off, with the keeper at his station, the cut-back
-## read a shot straight at him: `cross-byline`'s was priced 0.002 on arrival
-## (`SimPassOptions.shot_when_met`), 0.31 at its best corner, about what a
-## cut-back there scores. On since 2026-10-22; false is the middle.
-static var best_aim := true
-## Experiment switch: he aims where his own price is highest, of the aims a
-## ball to him is priced at (`goals_at_best`). Off, the aim is drawn by
-## lottery over `pick_shot_aim`'s own score -- distance from the keeper and
-## height, sharper with composure and finishing -- and the shot is priced at
-## the aim drawn: a square ball into the box priced 0.29 at its best aim was
-## offered to its man at 0.16, and he passed it up for a hold or a pass. On,
-## in `tools/_attack.gd` the square ball becomes his shot 45% of the time
-## (17%) and scores 0.12 a ball (0.07), but where the keeper comes at the
-## striker the corner is priced above what it scores (`1v1-clear` 0.54 v
-## 0.35): the act's keeper takes those on his body, 2-6 m from the ball at
-## the strike, more often than the price's -- most of it the keeper's run
-## through the wind-up, which `keeper_carries` now prices (12-16 m 0.43 v
-## 0.36 -> 0.43 v 0.42). Still off: from 16-20 m the corner goes on target
-## 0.41 against 0.58 priced, and in ten matches shots from 23-40 m went 14
-## -> 31 and from 17-23 m priced 0.22 and scored 0.12.
-static var aim_by_price := false
 ## The corners, low, this far inside the post.
 const BEST_AIM_IN := 0.5
 const BEST_AIM_HIGH := 0.4
 
 
 ## `expected_goals` at the best of the corners and the middle, for a shot not
-## yet chosen (`best_aim`), at the middle without it.
+## yet chosen.
 static func goals_at_best(ctx: SimContext, player: SimPlayer, from: Vector3,
 		first_time := false, delay := 0.0, keeper_run := NAN) -> float:
 	var goal := ctx.pitch.target_goal(player.team)
 	var best := expected_goals(ctx, player, from, goal, first_time, delay, keeper_run)
-	if not best_aim:
-		return best
 	for side in [-1.0, 1.0]:
 		var aim := Vector3(goal.x, BEST_AIM_HIGH, goal.z + side * (ctx.pitch.goal_half_width - BEST_AIM_IN))
 		best = maxf(best, expected_goals(ctx, player, from, aim, first_time, delay, keeper_run))
 	return best
 
 
-## For the instruments: `_goals_from_act` leaves its parts in `last_parts`.
+## For the instruments: `expected_goals` leaves its parts in `last_parts`.
 static var keep_parts := false
 static var last_parts := {}
 
@@ -567,32 +374,6 @@ const SHOT_PRICED_SPEED := 22.0
 const CORRIDOR_CLOSE := 0.4
 ## How near a shot's line a man has to be to be a leg in it.
 const CORRIDOR := 1.1
-## Experiment switch: over a delay, a man is a body in the shot's lane if his
-## legs get him into it in time (`SimValueField.time_to_arrive`, his momentum
-## and reaction included), not if he is within a corridor widened at
-## `CORRIDOR_CLOSE` of his pace. Off, a cut-back's shot priced on arrival two
-## seconds on had every defender within seven metres of its line in the way,
-## the men running back toward their own goal included (x0.37,
-## `cross-byline`). False is the widened corridor.
-static var blockers_run := false
-## Experiment switch: the strike priced against the pressure forecast for
-## when it is struck, at the end of its wind-up (`_pressure_after`), and not
-## only after a delay. Off, against the pressure at the decision: in matches
-## the strike drew 1.2-1.35 times the aim error priced, and shots from 12-20 m
-## were priced on target 0.62 and went on 0.42 (0.59 and 0.55 with it),
-## priced 0.31 a shot and scored 0.16 (0.34 with it). On since 2026-10-23;
-## false is the decision's pressure.
-static var windup_pressure := true
-## Experiment switch: a shot's bodies as each man's thrown block or the ball
-## running into him within his reach where his run takes him, through the
-## wind-up and the flight, a man sent to the ball running at the striker
-## (`SimDuel.standing_block`). Off, a man inside lunge range was the thrown
-## block's alone and anyone else a leg in a 1.1 m corridor at 0.72 each: in
-## the attack drill shots from 12-16 m priced through the bodies 0.95 and
-## got through 0.83 (0.96 and 0.94 with it), `cross-byline` 0.98 and 0.64,
-## blocked mostly by the man pressing the shooter from in front, standing
-## when the shot was chosen. On since 2026-10-23; false is the corridor.
-static var bodies_by_reach := true
 
 
 ## Bodies on a shot's corridor, the count `expected_goals` charges -- and, with
@@ -607,31 +388,10 @@ static func shot_blockers(ctx: SimContext, player: SimPlayer, from: Vector3, aim
 		# A shot `delay` from now has the corridor as wide as he can close in it.
 		if not o.on_pitch or o.recovery_ticks != 0 or o.dist_to(from) <= SimDuel.BLOCK_RANGE:
 			continue
-		if blockers_run and delay > 0.0:
-			# In it, or his legs get him into it before it is struck.
-			if SimExecution.near_segment(o.pos, from, aim, CORRIDOR, bow) \
-					or SimValueField.time_to_arrive(o, _lane_point(o.pos, from, aim, bow),
-						SimValueField.reaction_of(o)) <= delay:
-				blockers += 1
-			continue
 		var corridor := CORRIDOR + o.max_speed() * CORRIDOR_CLOSE * delay
 		if SimExecution.near_segment(o.pos, from, aim, corridor, bow):
 			blockers += 1
 	return blockers
-
-
-## The point of a shot's lane (bent by `bow`) nearest `p`.
-static func _lane_point(p: Vector3, a: Vector3, b: Vector3, bow: float) -> Vector3:
-	var ab := SimConsts.horizontal(b - a)
-	var length_sq: float = ab.length_squared()
-	if length_sq < 1e-6:
-		return a
-	var t: float = clampf(SimConsts.horizontal(p - a).dot(ab) / length_sq, 0.0, 1.0)
-	var at := a + ab * t
-	if bow != 0.0:
-		var dir := ab / sqrt(length_sq)
-		at += Vector3(-dir.z, 0.0, dir.x) * (-4.0 * bow * t * (1.0 - t))
-	return Vector3(at.x, 0.0, at.z)
 
 
 ## How far off his line the keeper has to be before there is anything to chip

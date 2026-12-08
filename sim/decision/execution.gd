@@ -173,14 +173,6 @@ static func _windup_for(ctx: SimContext, c: Dictionary) -> float:
 	return 0.0
 
 
-## Experiment switch: the wind-up lasts until he can be stood on his plant
-## foot behind the ball (`plant_windup`). Off, the strike went at the end of
-## the act's own wind-up wherever he had got to: on seed 1, 16 of 153 ground
-## passes were struck with the ball 110-176 degrees off his hips, behind him,
-## after wind-ups of 0.15-0.30 s that left him 0.6-1.6 m short of his plant
-## spot (`./run.sh act-audit`, where the ball was). On since 2026-10-20;
-## false is the act's own.
-static var plant_first := true
 ## The longest a wind-up is stretched for the plant.
 const PLANT_WAIT := 1.2
 ## Past this off the strike's line, from him, the ball is behind his hips once
@@ -219,7 +211,7 @@ static func lay_off_arc_for(length: float) -> float:
 	return LAY_OFF_ARC if lay_off_arc and length <= LAY_OFF_LENGTH else PLANT_ARC
 
 
-## The wind-up a strike at `target` needs, with `plant_first`, for a man with
+## The wind-up a strike at `target` needs for a man with
 ## the ball more than `PLANT_ARC` off the line from him to come round it to the spot `wind_up`
 ## plants him on -- `PLANT_BEHIND` behind where the ball will be, on the line --
 ## and stand on it `PLANT_HOLD`, if that is longer than `seconds`. Solved twice, since the spot is where a rolling ball has got to by
@@ -228,7 +220,7 @@ static func lay_off_arc_for(length: float) -> float:
 ## (`from`) is a hypothetical one, and keeps `seconds`.
 static func plant_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target: Vector3,
 		seconds: float, arc := PLANT_ARC) -> float:
-	if not plant_first or seconds <= 0.0 \
+	if seconds <= 0.0 \
 			or SimConsts.horizontal_length(from - ctx.ball.pos) > 0.05:
 		return seconds
 	var forecast := ctx.trajectory_now()
@@ -318,10 +310,9 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		var window := maxf(seconds - PLANT_HOLD, SimConsts.DT)
 		var pace := clampf(dist / window, PLANT_PACE, cap)
 		run_ticks = mini(int(ceil(dist / (pace * SimConsts.DT))), ticks)
-		# Waited for (`plant_first`): the whole wind-up up to the plant is his
-		# run to the spot, or from a standstill he covers half of it and stops.
-		if plant_first:
-			run_ticks = maxi(run_ticks, ticks - int(round(PLANT_HOLD / SimConsts.DT)))
+		# The whole wind-up up to the plant is his run to the spot, or from a
+		# standstill he covers half of it and stops.
+		run_ticks = maxi(run_ticks, ticks - int(round(PLANT_HOLD / SimConsts.DT)))
 	var plant_seconds := float(ticks - run_ticks) * SimConsts.DT
 	player.strike_act["plant_tick"] = ctx.tick_index + run_ticks
 	# The run-up turns the hips onto the line, by the turn the price read
@@ -663,7 +654,7 @@ const ONE_TWO_TIME := 1.6
 
 
 ## Where the last priced return was aimed (`one_two_gain`), for the wall's
-## way out (`SimDecision.one_two_outlet`). Scratch, read straight after.
+## way out (`SimDecision.onward_loss`). Scratch, read straight after.
 static var one_two_to := Vector3.INF
 
 

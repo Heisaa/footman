@@ -50,7 +50,7 @@ var shape_ball := Vector3.ZERO
 ## a long ball -- past it the shape moves with the ball again, which is the one
 ## time a block really does have to sprint.
 const SHAPE_BALL_SPEED := 3.0
-## How fast the shape's ball moved over the last tick (`SimMovement.shape_pace`).
+## How fast the shape's ball moved over the last tick.
 var shape_ball_vel := Vector3.ZERO
 const SHAPE_BALL_LEASH := 22.0
 
@@ -100,12 +100,11 @@ func advance_shape(dt: float) -> void:
 	var step := dt / SHAPE_PHASE_SECONDS
 	for team in shape_phase.size():
 		shape_phase[team] = move_toward(shape_phase[team], 1.0 if possession_team == team else 0.0, step)
-	if SimShape.man_transition:
-		_advance_man_phase(dt)
+	_advance_man_phase(dt)
 
 
-## Each man's own way between his side's two shapes (`SimShape.man_transition`),
-## and how far apart his two stations are, refreshed every `MAN_SPAN_TICKS`.
+## Each man's own way between his side's two shapes, and how far apart his two
+## stations are, refreshed every `MAN_SPAN_TICKS`.
 var man_phase := PackedFloat32Array()
 var man_span := PackedFloat32Array()
 const MAN_SPAN_TICKS := 15
@@ -304,8 +303,8 @@ var receive_struck := -1
 var receive_point := Vector3.INF
 var receive_speed := 0.0
 var receive_through := Vector3.ZERO
-## The pass being received is met on the run through its point whatever
-## `SimReceiving.no_through` says: a through ball (`SimReceiving.through_met`).
+## The pass being received is met on the run through its point (a through ball
+## not struck to feet).
 var receive_led := false
 ## When the receiver, steering for it, means to meet the ball: seconds of the
 ## ball's forecast from the tick it was asked (`SimReceiving.steer`), and the
@@ -343,8 +342,7 @@ var belief_ticks := PackedInt32Array()
 ## fact, and it is what `SimPerception.can_see` reads.
 var seen_ticks := PackedInt32Array()
 ## Each observer's misreading of each target, in units of the noise his scan
-## has (`SimPerception.smooth_error`): it drifts from scan to scan rather than
-## being drawn afresh. y is unused.
+## has: it drifts from scan to scan rather than being drawn afresh. y is unused.
 var belief_err := PackedVector3Array()
 
 ## Which team the sim currently considers to be in possession, derived from the

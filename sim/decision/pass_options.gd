@@ -35,16 +35,6 @@ const MAX_LOFTED_PASS := 55.0
 ## side on the ball gained in six seconds fell 2 m (`branch`, t -2.2). On since
 ## 2026-10-25; false is the engine before it.
 static var second_ball := true
-## Experiment switch, with `second_ball`: the race for the drop covers only
-## the ball that gets through its flight (`SimPassModel.lofted_success`'s
-## `rising`, the bodies under it on the way up and down), asked where it
-## touches down rather than at the aim. Off, every ball not his was raced
-## for at the aim, where the man it was for stands: in the receive drill
-## (`tools/_receive_drill.gd`) balls from 30 m priced 0.86 were ours at the
-## next decision 0.63 of the time, the race priced 0.60 and won 0.21, and
-## 62% of the balls theirs first were taken 15 m or more short of the aim,
-## in flight. On since 2026-10-26; false is the engine before it.
-static var second_ball_at_drop := true
 ## Experiment switch: the clipped ball over a man is offered from
 ## `SHORT_LOFT_FROM`, not only past `SimDecision.LOFTED_FROM` (or into the
 ## box). Real moments put in the engine (`tools/_real_moments.gd`,
@@ -55,15 +45,6 @@ static var second_ball_at_drop := true
 ## 42% -> 62% of 40, lofted passes lost 4 -> 11. True is the change.
 static var short_loft := false
 const SHORT_LOFT_FROM := 10.0
-## Experiment switch: the same ball struck once he has taken an arriving one
-## down (`set_success`, what the touch defers to in `SimDecision.hold_score`)
-## waits for the touch and the strike's own wind-up, struck off a ball at his
-## feet. Off, it waited `SimExecution.plant_wait` on the ball as it is now,
-## still rolling: he was priced chasing it to where it would have run on to,
-## the wind-up's cap of 1.2 s, and in the receive drill a ball to a man nobody
-## was near read 0.99 first time and 0.03 after the touch. On since
-## 2026-10-26; false is the engine before it.
-static var set_after_touch := true
 const SECOND_BALL_FROM := 30.0
 const SECOND_BALL_AFTER := 0.6
 
@@ -103,19 +84,6 @@ const OFFSIDE_DISCOUNT := 0.12
 ## the channel level with the last man is played in behind by anybody's eye, and
 ## the defender is turning while the runner is not.
 const BEHIND_BREAK := 1.0
-## Experiment switch: the wall's return in a one-two (`SimPatterns.one_two_run`)
-## offered as a ball into the runner's path, the through ball's act: aimed
-## along his run to where he meets it (`SimPassModel.behind_aim`), and "in
-## behind" read as behind his marker rather than the back line. Off, the
-## return was a ball to where he was -- in `wall-pass` 3-6 m to the passer's
-## feet with his man beside him -- because the ground pass leads a man only
-## as far as he gets in its half-second flight, and the through ball was
-## refused short of the offside line. Never behind the wall: a runner a
-## stride into his run is still behind the man he gave it to, and the return
-## "into his run" went 5 m back (seed 1, t25369); nor does the pattern's lift
-## go to a ball back to him (`SimPatterns.pass_bias`). On since 2026-10-21;
-## false is the line.
-static var return_into_run := true
 
 
 ## The stride of slack past which the runner is judged to beat the ball to its
@@ -126,11 +94,6 @@ const BEHIND_EARLY := 3.0
 ## What a pass into the box keeps of the receiver's own shot: he still has to
 ## take it and hit it. See the square-ball note in `SimPassOptions.add_passes`.
 const SQUARE_CONVERT := 0.6
-## Experiment switch: the cut-back's receiver is priced meeting it first
-## time (`SimShotOptions.best_aim`), which is the taking and hitting of it
-## that `SQUARE_CONVERT` stood in for: the prior is dropped there (1). On
-## since 2026-10-22; false is the prior.
-static var square_priced := true
 ## Experiment switch: the shot a ball into the box buys priced when the ball
 ## gets there. Off, the receiver's shot is priced as if struck now, from the
 ## ball's point, with the defence where it stands at the decision, so a ball
@@ -144,27 +107,17 @@ static var square_priced := true
 ## rather than narrowed (`expected_goals`' `keeper_run`). On since
 ## 2026-10-23; false is the shot struck now.
 static var shot_when_met := true
-## Experiment switch, with `shot_when_met`: that shot struck from where its
-## man meets the ball and when (`SimPassModel.meeting`), not from its aimed
-## point. Off, a cut-back met 8 m short of a point aimed past the striker
-## was priced as a shot from the point. With `shot_when_met`, the attack
-## drill's passes Brier 0.114 -> 0.090, goals a trial the same (19%). On
-## since 2026-10-23; false is the point.
-static var shot_from_meeting := true
 
 
 ## What a ball into the box is worth as the shot its man takes on it: struck
-## now from its point, or (`shot_when_met`) when it gets to him -- with
-## `shot_from_meeting` from where he meets it.
+## now from its point, or (`shot_when_met`) when and where he meets it.
 static func _shot_on_arrival(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from: Vector3,
 		to: Vector3, travel: float, windup: float, first_time: bool) -> float:
 	if not shot_when_met:
 		return SimShotOptions.goals_at_best(ctx, mate, to, first_time, 0.0, travel)
-	if shot_from_meeting:
-		var met := SimPassModel.meeting(ctx, from, to, travel, windup, mate)
-		var at := Vector3(met.x, to.y, met.z)
-		return SimShotOptions.goals_at_best(ctx, mate, at, first_time, met.w, maxf(met.w - windup, 0.0))
-	return SimShotOptions.goals_at_best(ctx, mate, to, first_time, travel + windup, travel)
+	var met := SimPassModel.meeting(ctx, from, to, travel, windup, mate)
+	var at := Vector3(met.x, to.y, met.z)
+	return SimShotOptions.goals_at_best(ctx, mate, at, first_time, met.w, maxf(met.w - windup, 0.0))
 
 
 ## The share of the last lofted ball priced that gets through its flight:
@@ -175,7 +128,7 @@ static func _through_flight() -> float:
 	return SimDecision._parts[SimDecision.PART_LANE]
 
 
-## A lofted ball's success with the race for the drop (`second_ball_at_drop`):
+## A lofted ball's success with the race for the drop:
 ## of the ball that gets through its flight, what is not his is his side's by
 ## `after`.
 static func _with_second_ball(success: float, through: float, after: float) -> float:
@@ -186,12 +139,9 @@ static func _with_second_ball(success: float, through: float, after: float) -> f
 
 
 ## How long the ball struck after taking an arriving one down waits, for
-## its price (`set_after_touch`).
-static func _set_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target: Vector3,
-		windup: float) -> float:
-	if set_after_touch:
-		return player.touch_cooldown_length() + windup
-	return SimExecution.plant_wait(ctx, player, from, target, windup)
+## its price.
+static func _set_wait(player: SimPlayer, windup: float) -> float:
+	return player.touch_cooldown_length() + windup
 
 
 static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, regain: float) -> void:
@@ -252,19 +202,18 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		if (raw_distance > ground_reach and raw_distance <= SimDecision.MAX_GROUND_PASS) \
 				or (raw_distance > air_reach and raw_distance <= MAX_LOFTED_PASS):
 			var deferred := ctx.value.xt_at(player.team, believed, ctx.pitch)
-			if SimHoldOptions.set_priced:
-				# The ball itself, struck once he is set: on the grass to the
-				# ground pass's length, in the air past it.
-				var settled := SimHoldOptions.SET_SECONDS
-				if raw_distance <= SimDecision.MAX_GROUND_PASS:
-					var d_pace := SimPassModel.arrival_pace(ctx, raw_distance, player.team)
-					var d_travel := ctx.ballistics.ground_travel_time(raw_distance,
-						ctx.ballistics.ground_pass_speed(raw_distance, d_pace, ctx.env), ctx.env)
-					deferred *= SimPassModel.pass_success(ctx, player, from, believed, d_travel, mate,
-						false, false, 0.0, settled)
-				else:
-					deferred *= SimPassModel.lofted_success(ctx, player, believed,
-						SimStrikeModel.lofted_flight(raw_distance), mate, SimDecision.Action.LOFTED_PASS, settled)
+			# The ball itself, struck once he is set: on the grass to the
+			# ground pass's length, in the air past it.
+			var settled := SimHoldOptions.SET_SECONDS
+			if raw_distance <= SimDecision.MAX_GROUND_PASS:
+				var d_pace := SimPassModel.arrival_pace(ctx, raw_distance, player.team)
+				var d_travel := ctx.ballistics.ground_travel_time(raw_distance,
+					ctx.ballistics.ground_pass_speed(raw_distance, d_pace, ctx.env), ctx.env)
+				deferred *= SimPassModel.pass_success(ctx, player, from, believed, d_travel, mate,
+					false, false, 0.0, settled)
+			else:
+				deferred *= SimPassModel.lofted_success(ctx, player, believed,
+					SimStrikeModel.lofted_flight(raw_distance), mate, SimDecision.Action.LOFTED_PASS, settled)
 			if deferred > SimHoldOptions.set_worth:
 				SimHoldOptions.set_worth = deferred
 				SimHoldOptions.set_point = believed
@@ -348,7 +297,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var set_success := 0.0
 			if uncontrolled:
 				set_success = SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
-					false, 0.0, _set_wait(ctx, player, from, lead,
+					false, 0.0, _set_wait(player,
 						SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false)))
 			var set_parts := _set_parts(uncontrolled)
 			var success := SimPassModel.pass_success(ctx, player, from, lead, travel, mate, into_space,
@@ -390,9 +339,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var one_two := SimExecution.one_two_gain(ctx, player, mate, tactics)
 			var for_the_return := one_two > gain
 			gain = maxf(gain, one_two)
-			var length_bias := (SimPassModel.plan_length(raw_distance, tactics.length_tax())
-				if SimPassModel.length_plan_only
-				else 1.0 / (1.0 + raw_distance * 0.21 * tactics.length_tax())) \
+			var length_bias := SimPassModel.plan_length(raw_distance, tactics.length_tax()) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			# The prior is football's pass-length distribution, which is about
 			# circulation. A ball played for the shot -- the square ball, the
@@ -450,7 +397,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				SimDecision.candidates[-1]["set_bias"] = float(SimDecision.candidates[-1]["bias"]) / layoff
 			if SimDecisionTally.calib_logging:
 				SimDecision.candidates[-1]["sp_dbg"] = sp_dbg
-			if SimDecision.one_two_outlet and for_the_return:
+			if for_the_return:
 				SimDecision.candidates[-1]["return_to"] = SimExecution.one_two_to
 			SimDecision.keep_parts()
 			SimDecision.keep_factors()
@@ -498,7 +445,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_set := 0.0
 				if uncontrolled:
 					d_set = SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
-						into_space, true, bow, _set_wait(ctx, player, from, lead,
+						into_space, true, bow, _set_wait(player,
 							SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, false)))
 				var d_parts := _set_parts(uncontrolled)
 				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
@@ -550,7 +497,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					driven_ball["set_success"] = d_set
 					_keep_set_parts(driven_ball, d_parts)
 					driven_ball["set_bias"] = float(driven_ball["bias"]) / layoff
-				if SimDecision.one_two_outlet and one_two > 0.0 and d_gain <= one_two:
+				if one_two > 0.0 and d_gain <= one_two:
 					driven_ball["return_to"] = SimExecution.one_two_to
 				SimDecision.candidates.append(driven_ball)
 				SimDecision.keep_parts()
@@ -569,7 +516,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# `making_run` is the movement layer saying so.
 		var runner := SimRole.is_attacking(mate.role) or mate.making_run
 		# The one-two's runner and the man he goes past, when the return is his.
-		var one_two_to := SimPatterns.one_two_run(ctx, mate_id, player.id) if return_into_run else Vector3.INF
+		var one_two_to := SimPatterns.one_two_run(ctx, mate_id, player.id)
 		var one_two_marker: SimPlayer = null
 		if not is_inf(one_two_to.x):
 			runner = true
@@ -686,13 +633,12 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var t_bend := _bend(ctx, player, from, target, t_speed, t_travel,
 					SimPassModel.LANE_TAIL)
 				var t_bow: float = float(t_bend["bow"]) if float(t_bend["curl"]) != 0.0 else 0.0
-				# Struck to his feet, he meets it as a ball to feet
-				# (`SimReceiving.early_to_feet`), and it is priced as one.
-				var t_space := not (t_early and SimReceiving.early_to_feet and SimPassModel.feet_priced)
+				# Struck to his feet, he meets it as a ball to feet, and it is priced as one.
+				var t_space := not t_early
 				var t_set := 0.0
 				if uncontrolled:
 					t_set = SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
-						false, t_bow, _set_wait(ctx, player, from, target,
+						false, t_bow, _set_wait(player,
 							SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, false)), false)
 				var t_parts := _set_parts(uncontrolled)
 				var t_success := SimPassModel.pass_success(ctx, player, from, target, t_travel, mate, t_space,
@@ -754,7 +700,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				if uncontrolled:
 					SimDecision.candidates[-1]["set_success"] = t_set
 					_keep_set_parts(SimDecision.candidates[-1], t_parts)
-				if t_early and SimReceiving.early_to_feet:
+				if t_early:
 					SimDecision.candidates[-1]["to_feet"] = true
 				SimDecision.keep_parts()
 				SimDecision.keep_factors()
@@ -809,7 +755,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var l_set_through := 1.0
 			if uncontrolled:
 				l_set = SimPassModel.lofted_success(ctx, player, lofted_target, flight, mate,
-					SimDecision.Action.LOFTED_PASS, _set_wait(ctx, player, from, lofted_target,
+					SimDecision.Action.LOFTED_PASS, _set_wait(player,
 						SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false)), 1.0, onto)
 			var l_parts := _set_parts(uncontrolled)
 			if uncontrolled:
@@ -823,30 +769,22 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				l_set *= OFFSIDE_DISCOUNT
 			if second_ball and raw_distance >= SECOND_BALL_FROM:
 				# Not his, the ball is still somebody's: the race to where it
-				# comes down, his side against theirs.
-				if second_ball_at_drop:
-					# Only a ball that gets through its flight comes down loose,
-					# and it comes down where it touches down, not at the aim.
-					var whole := SimConsts.horizontal(lofted_target - from)
-					var down := SimTouch.loft_down(from, lofted_target, onto)
-					var after := ctx.value.control_at_time(ctx, down, player.team,
-						SimTouch.loft_hang(whole.length(), onto)
-						+ l_windup + SECOND_BALL_AFTER, player.id)
-					lofted_success = _with_second_ball(lofted_success, l_through, after)
-					l_set = _with_second_ball(l_set, l_set_through, after)
-				else:
-					var after := ctx.value.control_at_time(ctx, lofted_target, player.team,
-						flight + l_windup + SECOND_BALL_AFTER, player.id)
-					lofted_success += (1.0 - lofted_success) * after
-					l_set += (1.0 - l_set) * after
+				# comes down, his side against theirs. Only a ball that gets
+				# through its flight comes down loose, and it comes down where
+				# it touches down, not at the aim.
+				var whole := SimConsts.horizontal(lofted_target - from)
+				var down := SimTouch.loft_down(from, lofted_target, onto)
+				var after := ctx.value.control_at_time(ctx, down, player.team,
+					SimTouch.loft_hang(whole.length(), onto)
+					+ l_windup + SECOND_BALL_AFTER, player.id)
+				lofted_success = _with_second_ball(lofted_success, l_through, after)
+				l_set = _with_second_ball(l_set, l_set_through, after)
 			# The lofted ball over the top is the other act whose value is the line
 			# it clears, so it gets the same correction as the through ball.
 			# `docs/THE_FOOTBALL.md` 8b.
 			var l_xt := ctx.value.xt_at(player.team, lofted_target, ctx.pitch)
 			var l_focus := tactics.focus_at(lofted_target.z, ctx.pitch)
-			var l_length := (SimPassModel.plan_length(raw_distance, tactics.length_tax())
-				if SimPassModel.length_plan_only
-				else 1.0 / (1.0 + raw_distance * 0.055 * tactics.length_tax())) \
+			var l_length := SimPassModel.plan_length(raw_distance, tactics.length_tax()) \
 				* SimTempo.length_scale(ctx, player.team, raw_distance)
 			var l_pattern := SimPatterns.pass_bias(ctx, player, mate_id, lofted_target)
 			var l_call := SimPassModel.call_bias(ctx, mate)
@@ -1120,12 +1058,12 @@ static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool)
 		# and the softmax would read the pair as evidence for the act.
 		if _has_pullback_to(mate):
 			continue
-		# Met first time by the man arriving onto it (`best_aim`): no wind-up
+		# Met first time by the man arriving onto it: no wind-up
 		# for the bodies in front of him to read.
 		var worth := _shot_on_arrival(ctx, player, ctx.players[mate], from, point, travel,
 			SimExecution.plant_wait(ctx, player, from, point,
 				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, 0.0, uncontrolled)),
-			SimShotOptions.best_aim)
+			true)
 		_emit_pullback(ctx, player, uncontrolled, tactics, from, point, mate, worth, travel, pace)
 		offered = true
 	# Once a decision, not once a point: the ratio this feeds is how often the act
@@ -1158,7 +1096,7 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	var set_success := 0.0
 	if uncontrolled:
 		set_success = SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
-			_set_wait(ctx, player, from, point, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
+			_set_wait(player, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
 				SimConsts.horizontal_length(point - from), 0.0, false)), true)
 	var success := SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, true, false, 0.0,
 		SimExecution.plant_wait(ctx, player, from, point, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS,
@@ -1170,8 +1108,7 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 	# What it is worth is what *his* shot is worth, not what the grass is. A point
 	# thirteen metres out reads much like any other patch of the D on the map, and
 	# the difference — that he is facing goal and nobody is — is the whole act.
-	var convert := 1.0 if square_priced and SimShotOptions.best_aim else SQUARE_CONVERT
-	var gain: float = best_worth * convert
+	var gain: float = best_worth
 	var call := SimPassModel.call_bias(ctx, mate)
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, point)
 	SimDecision.note_factor(SimAblation.F_CALL, call)
@@ -1334,7 +1271,7 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 	var set_success := 0.0
 	if uncontrolled:
 		set_success = SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
-			_set_wait(ctx, player, from, best_point,
+			_set_wait(player,
 				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, false)))
 	var success := SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
 		SimExecution.plant_wait(ctx, player, from, best_point,

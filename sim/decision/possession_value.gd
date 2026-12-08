@@ -156,34 +156,8 @@ static func attack_given_back(ctx: SimContext, team: int, from: Vector3, to: Vec
 ## little at the back and in their box (0.037 against 0.044, 0.17 against
 ## 0.26). On since 2026-10-22; false is the flat value.
 static var measured := true
-## Experiment switch, with `measured`: the plan acts on the ball's worth
-## (`SimDecision.score`). The side's retention scales what keeping it is
-## worth, and its tempo discounts that worth over the option's seconds as it
-## does the gain. Off, both reached only the positional part, which the worth
-## beside it outweighed thirteen to one in midfield: `--ablate` had the worth
-## flipping half the picks and retention 2-3%. On since 2026-10-22; false is
-## the worth on its own.
-static var plan_on_worth := true
-## Experiment switch, with `measured`: a kept option is worth the better of
-## what it buys (its positional gain, the shot it sets up) and the worth of
-## the ball where it ends, not their sum -- the measured worth already holds
-## the shots possessions from there go on to take. Off, `cross-byline`'s
-## winger valued holding the ball at the byline (0.26) over the cut-back
-## (82% -> 52% of trials). On since 2026-10-22; false is the sum.
-static var one_currency := true
-## Experiment switch, with `measured`: the ball's worth where an option ends
-## is what possessions make from there with the time the man on it will have
-## (`SimPassModel.receiver_time`, the first opponent the passer knows of who
-## can be on him), from `PRESSED_SHARE` of it with none to all of it with
-## `PRESSED_FREE` seconds (`pressed_share`). Measured (ten matches, by the
-## nearest opponent at the decision): with a man within 1.5 m a possession
-## made 0.4-0.7 of what it made with nobody within 6 m, at every depth. Off,
-## a carry into two defenders and a pass to a free man ended at the same
-## worth, and keep-ball sides dribbled into the press. On since 2026-10-22:
-## ten matches, shots a side 7.8 -> 9.5, goals 1.65 -> 1.5 -- a pressed man
-## in range shoots rather than keep a ball worth less. False is where it
-## ends alone.
-static var pressed_worth := true
+## Share of the ball's worth the man on it keeps with no time before an
+## opponent is on him, and seconds of freedom at which he keeps all of it.
 const PRESSED_SHARE := 0.6
 const PRESSED_FREE := 1.2
 
@@ -209,14 +183,6 @@ static func worth_at(x: float) -> float:
 	return WORTH_FLOOR + WORTH_RISE * exp(minf(x, WORTH_TOP) / WORTH_FOLD)
 
 
-## Experiment switch, with `measured`: near their goal the worth is read off
-## the angle the posts make from the ball as well as how far up it is
-## (`worth_of`), measured again by width (`tools/_attack_value_probe.gd`, ten
-## matches): inside the box's depth 0.47 in the middle, 0.44 at 8-18 m out,
-## 0.14 wide of the box; at 30-40 m up 0.28, 0.28 and 0.22. Off, the byline
-## was worth what the penalty spot is (0.26), and the winger held the ball
-## there rather than cut it back. On since 2026-10-22; false is depth alone.
-static var by_angle := true
 ## Up to `ANGLE_FROM` metres past halfway the depth curve; from there the
 ## better of it and `ANGLE_FLOOR` + `ANGLE_GAIN` x the posts' angle (radians)
 ## to `ANGLE_POW`.
@@ -229,7 +195,7 @@ const ANGLE_POW := 1.3
 ## The worth of the ball at `point` for `team`, in goals.
 static func worth_of(ctx: SimContext, team: int, point: Vector3) -> float:
 	var x := point.x * ctx.pitch.attack_dir(team)
-	if not by_angle or x < ANGLE_FROM:
+	if x < ANGLE_FROM:
 		return worth_at(x)
 	var goal := ctx.pitch.target_goal(team)
 	var dx: float = maxf(absf(goal.x - point.x), 0.4)

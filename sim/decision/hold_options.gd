@@ -65,25 +65,8 @@ const RECEIVE_SPACE_WORTH := 0.1
 ## by how free the receiver is. At 1.0 the pressed man keeps first-time
 ## football; the free man's end is the knob for how composed the receive looks.
 const RECEIVE_FREE_BIAS := 2.2
-## Experiment switch: the take-down's lift for a free receiver
-## (`RECEIVE_FREE_BIAS`, the owner's composed receive) is open play's, not
-## their box's. Off, a free man meeting a square ball 13 m out took it down
-## (hold 0.72 = the best ball after control x 1.68) over a shot priced 0.15:
-## in the attack drill such men shot on 37% of the balls that reached them,
-## and those shots scored 0.41. On: the attack drill's goals a trial 19% ->
-## 20%, `cross-byline` 31% -> 39%, chances let go fewer; ten matches 1.80 ->
-## 1.85 goals a side. On since 2026-10-23; false is everywhere.
-static var take_down_box := true
-## Experiment switch: the hold is priced as the touch it is -- his side's at
-## his next decision -- not as the ball still his side's three seconds on,
-## which holds the next act's risk that `SimDecision.hold_score` already
-## charges through the continuation, and the press after the touch that
-## `SimDecision.onward_loss` charges. Only a challenge arriving now is taken
-## off. Off, in the keep-ball and receive drills taking it down was priced
-## 0.80 with a man 2-4 m off and kept all 25 times, 0.62 with a poor first
-## touch and kept 0.92-1.00. On since 2026-10-26; false is the engine before
-## it.
-static var touch_only := true
+## Base chance a hold touch leaves the ball his side's at his next decision,
+## by first touch.
 const TOUCH_KEPT_POOR := 0.95
 const TOUCH_KEPT_GOOD := 0.99
 
@@ -91,7 +74,7 @@ const TOUCH_KEPT_GOOD := 0.99
 static func _take_down_bias(ctx: SimContext, player: SimPlayer) -> float:
 	# In their box the first-time act it stands against is the shot, and a
 	# composed touch there is the defence's time to close.
-	if take_down_box and ctx.pitch.in_opponent_penalty_area(player.team, ctx.ball.pos):
+	if ctx.pitch.in_opponent_penalty_area(player.team, ctx.ball.pos):
 		return 1.0
 	var pressed := ctx.closed_on(player)
 	return lerpf(RECEIVE_FREE_BIAS, 1.0, pressed)
@@ -145,13 +128,9 @@ static func add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, reg
 	# the challenge tax that buys back is strength and balance, not luck. The
 	# duel model honours the same fact from the other side (`SimDuel`), so the
 	# option priced here and the contest that tests it agree.
-	var success: float = lerpf(0.72, 0.97, player.attrs.first_touch)
 	var shield_cost: float = lerpf(0.30, SimCarryModel.SHIELD_CHALLENGE_COST, SimCarryModel.shield_skill(player))
-	if touch_only:
-		success = lerpf(TOUCH_KEPT_POOR, TOUCH_KEPT_GOOD, player.attrs.first_touch) \
-			- ctx.challenge_on(player) * shield_cost
-	else:
-		success -= ctx.pressure_on(player) * 0.16 + ctx.challenge_on(player) * shield_cost
+	var success: float = lerpf(TOUCH_KEPT_POOR, TOUCH_KEPT_GOOD, player.attrs.first_touch) \
+		- ctx.challenge_on(player) * shield_cost
 	# And a settling touch is a *check*, which a man at a sprint cannot make in
 	# one touch.
 	#
@@ -213,23 +192,11 @@ static func add_hold(ctx: SimContext, player: SimPlayer, uncontrolled: bool, reg
 ## price what a bad facing costs; this is the act a footballer answers them
 ## with, made a candidate so it competes with playing something now. How far
 ## out of the feet it goes, what fraction of his facing the strike must have
-## lost before the touch is worth a candidate, how long the beat costs (charged
-## through the discount as `seconds`), and what a deferred long ball is assumed
-## to complete at -- an estimate, because the real pass is scored properly on
-## the next decision, once he is facing it.
+## lost before the touch is worth a candidate, and how long the beat costs
+## (charged through the discount as `seconds`).
 const SET_AHEAD := 1.3
 const SET_FACING := 0.7
 const SET_SECONDS := 0.7
-const SET_PASS_SUCCESS := 0.62
-## Experiment switch: the long ball a setting touch buys is priced as that
-## ball, struck once he is set (`SimPassOptions.add_passes`: the pass model
-## over its lane and its man, `SET_SECONDS` on), not its map value times a
-## flat `SET_PASS_SUCCESS`. In matches (`branch`, 268 pairs) it parts 12%
-## of moments: the side on the ball gains 0.7 m less in six seconds (t
-## -2.4), fewer setting touches bought for a ball the model prices under
-## 0.62; nothing else moves, scenario checks nothing. On since 2026-10-25;
-## false is the flat estimate.
-static var set_priced := true
 
 ## The best long ball refused for facing this decision, filed by `SimPassOptions.add_passes`.
 static var set_worth := 0.0
@@ -256,11 +223,9 @@ static func add_set_touch(ctx: SimContext, player: SimPlayer, uncontrolled: bool
 				best_gain = q_set
 				best_dir = SimConsts.horizontal(goal - from).normalized()
 	# The long ball he cannot hit facing this way.
-	if set_worth > 0.0:
-		var pass_gain: float = set_worth * (1.0 if set_priced else SET_PASS_SUCCESS)
-		if pass_gain > best_gain:
-			best_gain = pass_gain
-			best_dir = SimConsts.horizontal(set_point - from).normalized()
+	if set_worth > 0.0 and set_worth > best_gain:
+		best_gain = set_worth
+		best_dir = SimConsts.horizontal(set_point - from).normalized()
 	if best_gain <= 0.0 or best_dir == Vector3.ZERO:
 		return
 	if SimCarryModel.settle_room(ctx, player, best_dir, SET_AHEAD) < SimTouch.DRIBBLE_AHEAD_FLOOR:

@@ -130,13 +130,10 @@ func _a_carry_is_charged_the_press_its_next_ball_meets() -> void:
 
 	man.pos = ball + from * 2.5
 	var keep := SimDecision.carry_pressed
-	var keep_old := SimDecision.carry_onward
-	SimDecision.carry_onward = false
 	SimDecision.carry_pressed = true
 	check_near(SimDecision.onward_loss(ctx, holder, c), clampf(closing * SimDecision.onward_scale, 0.0, 0.9), 1e-5,
 		"and that is the carry's onward loss")
 	SimDecision.carry_pressed = keep
-	SimDecision.carry_onward = keep_old
 
 
 func _a_presser_comes_at_the_pace_he_closes_at() -> void:

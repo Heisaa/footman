@@ -167,7 +167,7 @@ static func _print_lane(ctx: SimContext, p: SimPlayer, c: Dictionary) -> void:
 			var windup := float(entry["windup"])
 			var speed := float(entry["speed"])
 			var journey := float(entry["journey"])
-			var head := SimReceiving.defence_head(ctx, p, o, windup) + SimDuel.read_head(o)
+			var head := SimReceiving.defence_head(ctx, p, o, windup)
 			var drift := maxf(SimValueField.reaction_of(o) - head, 0.0)
 			var at := SimPassModel.carried(o, windup + drift)
 			var going := SimPassModel._carry_vel

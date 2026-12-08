@@ -1,8 +1,7 @@
 class_name TestBeat
 extends SimTestCase
-## The beat (`SimDecision._apply_set_damp`) prices the strikes of a man who
-## has just come by the ball: the shot always, the passes while
-## `SimDecision.DAMP_PASSES` says so.
+## The beat (`SimDecision._apply_set_damp`) prices the shots of a man who
+## has just come by the ball; passes are undamped.
 
 
 func run() -> void:
@@ -61,6 +60,6 @@ func _the_beat_damps_the_shot_and_the_pass_as_switched() -> void:
 			check_less(float(c.get("set", 1.0)), 1.0, "his shot is damped")
 		elif a == SimDecision.Action.GROUND_PASS:
 			passes += 1
-			check(c.has("set") == SimDecision.DAMP_PASSES, "his ball to feet is damped as the switch says")
+			check(not c.has("set"), "his ball to feet is not damped")
 	check_greater(float(shots), 0.0, "a shot is on the list")
 	check_greater(float(passes), 0.0, "a pass is on the list")

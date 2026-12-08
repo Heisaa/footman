@@ -44,7 +44,6 @@ func _initialize() -> void:
 			"--away": _away_q = float(args[i + 1])
 			"--noise": SimStrikeModel.noise_scale = float(args[i + 1])
 			"--value": SimPossessionValue.value_scale = float(args[i + 1])
-			"--damp": SimDecision.DAMP_PASSES = args[i + 1] != "off"
 	for sd in seeds:
 		_run(int(sd), minutes)
 	_report(seeds.size(), minutes)

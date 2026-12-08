@@ -184,8 +184,7 @@ static func goal_kick(ctx: SimContext, team: int) -> void:
 	# outfielder onto the ball — two players standing over a goal kick reads as
 	# a bug to anyone watching.
 	_default_spots(ctx, spot, team, 12.0, keeper == null, true, true)
-	if goal_kick_shape:
-		_goal_kick_shape(ctx, team)
+	_goal_kick_shape(ctx, team)
 	# And the law: the defending side waits outside the area. The radial clearance
 	# above cannot say that -- twelve metres from a spot on the six-yard line is
 	# still inside the box anywhere off the middle of it, which is where a striker
@@ -214,31 +213,15 @@ static func goal_kick(ctx: SimContext, team: int) -> void:
 				ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(spot + dir * KEEPER_CLEARANCE, 0.5)
 
 
-## Experiment switch: how both sides stand for a goal kick. Both shapes were
-## built as if the ball were at halfway, so nobody of the kicking side stood
-## near the keeper for a short one (0.3 men in the area, `tools/_restart_sheet.gd`)
-## and the other side stood in its own half whatever its plan. With it the
-## kicking side's centre-backs split to the edges of the area, its holding
-## man drops just outside it, its full-backs go high and wide and the rest
-## stand `GK_REST` of the way up; the other side's shape is built as high as
-## its press line takes it, from halfway for a deep block to the edge of the
-## area for a press. On since 2026-10-24; false is the engine before it.
-static var goal_kick_shape := true
-const GK_CB := Vector2(10.0, 19.0)  # metres out from the goal line, metres across
+## How both sides stand for a goal kick. The kicking side's centre-backs split
+## to the edges of the area, its holding man drops just outside it, its
+## full-backs go high and wide and the rest stand `GK_REST` of the way up; the
+## other side's shape is built as high as its press line takes it, from halfway
+## for a deep block to the edge of the area for a press.
 const GK_CB_MIDDLE := Vector2(17.0, 0.0)
 const GK_PIVOT := Vector2(22.0, 0.0)
-const GK_FB := Vector2(26.0, 29.0)
-## Experiment switch: the centre-halves and full-backs where the DFL tracking
-## has them at a short goal kick -- centre-halves 12-13 m out and 11-14 m off
-## the middle, full-backs 24-25 m out and 26-27 m off it
-## (`docs/REFERENCE_SHAPES.md`). `GK_CB` split the centre-halves 38 m apart,
-## so against a press the man the kick reached was 35 m from his partner
-## and 34 from the far full-back, and every ball out of it was long
-## (`tools/_buildout_probe.gd`). Measured on (60 trials of `goal-kick`):
-## against a press lost 45% -> 37%, out to the middle third 55% -> 63%, the
-## ball to his partner priced 0.07 -> 0.44; against the balanced plan lost 37%
-## -> 33%. On since 2026-10-25; false is the engine before it.
-static var gk_shape_fit := true
+## Centre-halves and full-backs at a short goal kick (metres out from the goal
+## line, metres across).
 const GK_CB_FIT := Vector2(12.5, 12.5)
 const GK_FB_FIT := Vector2(24.5, 26.5)
 const GK_REST := 0.3  # of the half length out of their own half's goal end
@@ -262,8 +245,7 @@ static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
 			SimRole.FB:
 				var home := SimShape.shape_position(ctx, p)
 				var across: float = signf(ctx.pitch.orient(team, home).z)
-				var fb := GK_FB_FIT if gk_shape_fit else GK_FB
-				ctx.restart_spots[p.id] = at.call(Vector2(fb.x, fb.y * across))
+				ctx.restart_spots[p.id] = at.call(Vector2(GK_FB_FIT.x, GK_FB_FIT.y * across))
 			SimRole.DM:
 				if pivot == null:
 					pivot = p
@@ -273,13 +255,12 @@ static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
 				ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(SimShape.shape_position(ctx, p, build), 0.5)
 	cbs.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
 		return ctx.pitch.orient(team, SimShape.shape_position(ctx, a)).z < ctx.pitch.orient(team, SimShape.shape_position(ctx, b)).z)
-	var cb := GK_CB_FIT if gk_shape_fit else GK_CB
 	for i in cbs.size():
 		var v := GK_CB_MIDDLE
 		if i == 0:
-			v = Vector2(cb.x, -cb.y)
+			v = Vector2(GK_CB_FIT.x, -GK_CB_FIT.y)
 		elif i == cbs.size() - 1:
-			v = cb
+			v = GK_CB_FIT
 		ctx.restart_spots[cbs[i].id] = at.call(v)
 	if pivot != null:
 		ctx.restart_spots[pivot.id] = at.call(GK_PIVOT)
@@ -292,25 +273,17 @@ static func _goal_kick_shape(ctx: SimContext, team: int) -> void:
 		if not p.on_pitch or p.is_keeper:
 			continue
 		ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(SimShape.shape_position(ctx, p, build_them), 0.5)
-	if gk_press_front:
-		_press_front_at_engagement(ctx, team, them)
+	_press_front_at_engagement(ctx, team, them)
 
 
-## Experiment switch: the other side stands a goal kick with its front on its
-## line of engagement (`SimTactics.engagement`, where it starts to press),
-## the rest of its shape behind it as the shape put them, and its back line no
-## further up than its own half. Built off `GK_PRESS_DEEPEST` of a fraction
-## of the press line, a balanced side's front man stood 46 m from the kicking
-## goal and its back line 34 m from its own, against the Bundesliga's 22 and
-## 47 (DFL tracking, `docs/REFERENCE_SHAPES.md`); a pressing plan now stands
-## at the edge of the area and a balanced one some 37 m out; a deep block,
-## whose shape already stands higher than its line, stays as it was. On since
-## 2026-10-25; false is the engine before it.
-static var gk_press_front := true
-## How far inside its own half the back line holds at most.
+## How far inside its own half the back line holds at most when pressing a goal
+## kick.
 const GK_LINE_HOLD := 3.0
 
 
+## Stands the defending side's front on its line of engagement
+## (`SimTactics.engagement`, where it starts to press), the rest of its shape
+## behind it, and its back line no further up than its own half.
 static func _press_front_at_engagement(ctx: SimContext, team: int, them: int) -> void:
 	var hl := ctx.pitch.half_length
 	var tactics := ctx.tactics(them)
@@ -393,38 +366,22 @@ static func free_kick(ctx: SimContext, team: int, at: Vector3, indirect: bool) -
 	# and the side takes it the same way: it pushes out. Past halfway the shape is
 	# already where the ball is and the rule does nothing.
 	_default_spots(ctx, spot, team, WALL_DISTANCE, true, true)
-	if fk_by_station:
-		_station_taker(ctx, team, spot)
+	_station_taker(ctx, team, spot)
 	if SimConsts.horizontal_length(ctx.pitch.target_goal(team) - spot) < FK_DELIVERY_RANGE:
 		_load_box(ctx, team, spot)
-	elif fk_offers:
+	else:
 		_offer_for_free_kick(ctx, team, spot)
 	if not indirect:
 		_wall_spots(ctx, team, spot)
-	if fk_box_defence and SimConsts.horizontal_length(ctx.pitch.target_goal(team) - spot) < FK_DELIVERY_RANGE:
+	if SimConsts.horizontal_length(ctx.pitch.target_goal(team) - spot) < FK_DELIVERY_RANGE:
 		_defend_box(ctx, team, spot)
 
 
-## Experiment switch: for a free kick out of delivering range the nearest
-## `FK_OFFERS` teammates come for it, each to the most open point
-## `FK_OFFER_NEAR`-`FK_OFFER_FAR` from the ball. Both sides stood on their
-## shape and the shapes put men of the two sides on the same spot, so the
-## taker had one man free (`tools/_restart_sheet.gd`, `fk-deep`). On since
-## 2026-10-24; false is the engine before it.
-static var fk_offers := true
-## Experiment switch: a free kick's taker and the men who come for it are
-## the side's nearest by where its shape stands them (`ctx.restart_spots`),
-## not by where they were when the whistle went, and an offer point costs the
-## ground a man gives up behind his own spot. Off, the first free kick of
-## `view3d --world 4` (halfway, 00:30) was taken by the striker and three of
-## the four forwards came back 7-9 m behind the ball to offer: everyone but a
-## winger stood behind the taker (owner). On, the central midfielder took
-## it and the forwards stayed up: ours in their own half 8 -> 4; `branch`
-## parts 6% of moments, nothing moves. On since 2026-10-25; false is where
-## they were.
-static var fk_by_station := true
-## With it, what a metre of ground a man gives up behind his own spot to come
-## for it costs an offer point, against a metre of room around it.
+## For a free kick out of delivering range the nearest `FK_OFFERS` teammates
+## (by where their shape stands them) come for it, each to the most open point
+## `FK_OFFER_NEAR`-`FK_OFFER_FAR` from the ball. `FK_OFFER_GIVE_UP` is what a
+## metre of ground given up behind his own spot costs an offer point, against a
+## metre of room around it.
 const FK_OFFER_GIVE_UP := 0.5
 const FK_OFFERS := 3
 const FK_OFFER_NEAR := 10.0
@@ -440,13 +397,9 @@ static func _offer_for_free_kick(ctx: SimContext, team: int, spot: Vector3) -> v
 		var p := ctx.players[pid]
 		if p.on_pitch and not p.is_keeper and p.id != ctx.restart_taker and ctx.restart_spots.has(p.id):
 			near.append(p)
-	if fk_by_station:
-		near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
-			return SimConsts.horizontal_length(ctx.restart_spots[a.id] - spot) \
-				< SimConsts.horizontal_length(ctx.restart_spots[b.id] - spot))
-	else:
-		near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
-			return a.dist_to(spot) < b.dist_to(spot))
+	near.sort_custom(func(a: SimPlayer, b: SimPlayer) -> bool:
+		return SimConsts.horizontal_length(ctx.restart_spots[a.id] - spot) \
+			< SimConsts.horizontal_length(ctx.restart_spots[b.id] - spot))
 	var taken: Array[Vector3] = []
 	for i in mini(FK_OFFERS, near.size()):
 		var best := Vector3.INF
@@ -477,10 +430,9 @@ static func _offer_for_free_kick(ctx: SimContext, team: int, spot: Vector3) -> v
 					var u: float = clampf(SimConsts.horizontal(at - spot).dot(road) / maxf(length * length, 1e-4), 0.0, 1.0)
 					lane = minf(lane, SimConsts.horizontal_length(at - (spot + road * u)))
 				var score := room + lane * 1.5 + (point.x - spot.x) * dir * 0.1
-				if fk_by_station:
-					# Ground he gives up behind his own spot.
-					var own: Vector3 = ctx.restart_spots[near[i].id]
-					score -= maxf((own.x - point.x) * dir, 0.0) * FK_OFFER_GIVE_UP
+				# Ground he gives up behind his own spot.
+				var own: Vector3 = ctx.restart_spots[near[i].id]
+				score -= maxf((own.x - point.x) * dir, 0.0) * FK_OFFER_GIVE_UP
 				if score > best_score:
 					best_score = score
 					best = point
@@ -489,9 +441,8 @@ static func _offer_for_free_kick(ctx: SimContext, team: int, spot: Vector3) -> v
 			ctx.restart_spots[near[i].id] = best
 
 
-## `fk_by_station`: the taker is the outfielder whose shape spot is nearest
-## the ball, and the man `_default_spots` picked goes back to his own.
-## Those who come for it pay for ground given up (`FK_OFFER_GIVE_UP`).
+## The taker is the outfielder whose shape spot is nearest the ball, and the
+## man `_default_spots` picked goes back to his own.
 static func _station_taker(ctx: SimContext, team: int, spot: Vector3) -> void:
 	var best: SimPlayer = null
 	var best_d := INF
@@ -629,17 +580,10 @@ static func _load_box(ctx: SimContext, team: int, spot: Vector3) -> void:
 			goal + Vector3(o.x * dir, 0.0, o.z * side), 0.5)
 
 
-## Experiment switch: the side defending a free kick within delivering range
-## defends its box. It stood on its ordinary shape round the ball, so a wide
-## free kick put 3.4 of theirs in the box against 2.6 defenders
-## (`tools/_restart_sheet.gd --scenario fk-wide`), where the DFL tracking has
-## 5.1 against 7.8. Out of the wall: a man on each attacker in the box,
-## goal-side of him as at a corner (`CORNER_MARK_GAP`), the spare men across
-## the box `FK_LINE` from goal, one at the edge for the second ball and the
-## most attacking at the outlet. Nobody inside `WALL_DISTANCE` of the ball.
-## Measured on: `fk-wide` 6.5 in the box, `fk-shot` 8.1 (5.7 off). On since
-## 2026-10-25; false is the engine before it.
-static var fk_box_defence := true
+## Box defence for a free kick within delivering range. Out of the wall: a man
+## on each attacker in the box, goal-side of him (`CORNER_MARK_GAP`), spare men
+## across the box `FK_LINE` from goal, one at the edge for the second ball and
+## the most attacking at the outlet. Nobody inside `WALL_DISTANCE` of the ball.
 const FK_LINE := 12.0
 const FK_LINE_Z := [0.0, -7.0, 7.0, -13.0, 13.0]
 
@@ -722,12 +666,6 @@ static func dir_of(ctx: SimContext, team: int) -> float:
 # --- Shared machinery -------------------------------------------------------
 
 
-## Whether a restart sets the shape's ball on the spot and each side's phase
-## from who takes it (`_begin`). On since 2026-10-24; false is the engine
-## before it.
-static var restart_phase := true
-
-
 static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void:
 	ctx.in_play = false
 	ctx.phase = SimConsts.Phase.SET_PIECE
@@ -748,19 +686,18 @@ static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void
 	ctx.ball.reset(spot)
 	ctx.ball.last_touch_team = team
 	ctx.ball.last_touch_player = -1
-	if restart_phase:
-		# A restart is a fact: the side taking it has the ball and the other
-		# does not, and the ball is on the spot. The spots below are built off
-		# the shape, which read whatever the two sides were doing before the
-		# whistle -- a side fouled the moment it won the ball stood its free
-		# kick in its defending shape, behind the ball (owner, 2026-10-24), and
-		# the side that had just scored stood the kick-off in its attacking
-		# one, every man pushed onto halfway. At a kick-off neither side has it
-		# yet, so both stand in their defending shape.
-		ctx.shape_ball = Vector3(spot.x, 0.0, spot.z)
-		for t in ctx.shape_phase.size():
-			ctx.shape_phase[t] = 1.0 if t == team and kind != Kind.KICKOFF else 0.0
-		ctx.sync_man_phase()
+	# A restart is a fact: the side taking it has the ball and the other
+	# does not, and the ball is on the spot. The spots below are built off
+	# the shape, which read whatever the two sides were doing before the
+	# whistle -- a side fouled the moment it won the ball stood its free
+	# kick in its defending shape, behind the ball (owner, 2026-10-24), and
+	# the side that had just scored stood the kick-off in its attacking
+	# one, every man pushed onto halfway. At a kick-off neither side has it
+	# yet, so both stand in their defending shape.
+	ctx.shape_ball = Vector3(spot.x, 0.0, spot.z)
+	for t in ctx.shape_phase.size():
+		ctx.shape_phase[t] = 1.0 if t == team and kind != Kind.KICKOFF else 0.0
+	ctx.sync_man_phase()
 	ctx.offside_pending = -1
 	ctx.log_event(SimTelemetry.Ev.SET_PIECE, {
 		"kind": kind,
@@ -828,69 +765,16 @@ static func _default_spots(ctx: SimContext, spot: Vector3, team: int, clearance_
 		ctx.restart_spots[taker.id] = _taker_stance(ctx, spot, team)
 
 
-## Where the two sides stand for a corner.
+## Where the two sides stand for a corner, assigned by role.
 ##
-## **The z offsets are mirrored onto the flag the corner is taken from.** They
-## were not, and the same near-post/far-post pattern was therefore laid out the
-## same way round whichever side the ball came from -- so one flank's corner put
-## the bodies where the ball swings and the other put them where it does not,
-## from one list. Measured on the scenario pair, which is the same corner twice
-## and differs in nothing else: `corner-left` won 0.4 headers a trial and scored
-## 20%, `corner-right` 0.1 and 10%, and 28% of right corners ran the clock out
-## with nobody having attacked the ball at all.
-##
-## **And the defenders are dealt in order rather than by `p.id % 7`.** Ten
-## outfielders onto seven offsets by their id meant three spots held two men
-## each, standing on the same square metre, while other spots stood empty.
-static func _corner_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
-	if corner_roles:
-		_corner_role_spots(ctx, team, spot)
-		return
-	var goal := ctx.pitch.target_goal(team)
-	var dir := ctx.pitch.attack_dir(team)
-	# Positive on the flag the corner is being taken from, so the first offset of
-	# each list is the near post whichever side it comes from.
-	var side: float = signf(spot.z) if absf(spot.z) > 1e-3 else 1.0
-	var attackers := 0
-	var defenders := 0
-	for p in ctx.players:
-		if p.team == team:
-			if p.is_keeper:
-				ctx.restart_spots[p.id] = ctx.pitch.own_goal(p.team) + Vector3(dir * 14.0, 0.0, 0.0)
-				continue
-			# Attackers fill the box; one stays out for the second ball.
-			var offsets := [Vector3(-6.0, 0.0, -4.0), Vector3(-9.0, 0.0, 2.0), Vector3(-4.5, 0.0, 5.0), Vector3(-12.0, 0.0, -1.0), Vector3(-16.0, 0.0, 4.0), Vector3(-2.5, 0.0, -1.0)]
-			var o: Vector3 = offsets[attackers % offsets.size()]
-			attackers += 1
-			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(goal + Vector3(o.x * dir, 0.0, o.z * side), 0.5)
-		else:
-			if p.is_keeper:
-				ctx.restart_spots[p.id] = ctx.pitch.own_goal(p.team) + Vector3(-dir * 1.0, 0.0, 0.0)
-				continue
-			# Defenders mark, spread across the six-yard area and the spot.
-			var d_offsets := [Vector3(-5.0, 0.0, -3.0), Vector3(-7.5, 0.0, 1.0), Vector3(-4.0, 0.0, 4.5), Vector3(-11.0, 0.0, -2.0), Vector3(-3.0, 0.0, 0.5), Vector3(-14.0, 0.0, 3.0), Vector3(-9.0, 0.0, 6.0)]
-			var d: Vector3 = d_offsets[defenders % d_offsets.size()]
-			defenders += 1
-			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(goal + Vector3(d.x * dir, 0.0, d.z * side), 0.5)
-	var taker := _nearest_of(ctx, team, spot, true)
-	if taker != null:
-		ctx.restart_taker = taker.id
-		ctx.restart_spots[taker.id] = _taker_stance(ctx, spot, team)
-	# The keeper of the defending side stands on the line.
-	_snap_nobody(ctx)
-
-
-## Experiment switch: a corner is stood for by role, not by dealing every
-## outfielder of both sides onto six or seven spots in the box, which put the
-## whole of both teams in the area with two men to some spots and nobody back
-## (`tools/_restart_sheet.gd`: nine of theirs and ten of ours in the box). With
-## it the attacking side sends its `CORNER_BOX` best in the air into the box,
-## puts one on the D for the second ball and one short, and keeps the rest
-## back at halfway; the defending side keeps its keeper on the line, leaves a
-## forward up, puts a man on the edge of the box, marks each man in the box
-## goal-side with its best in the air and covers the near post and the six-yard
-## area with the rest. On since 2026-10-24; false is the engine before it.
-static var corner_roles := true
+## The attacking side sends its best crosser to the flag, its `CORNER_BOX` best
+## in the air into the box (z offsets mirrored onto the flag the corner comes
+## from), puts one on the D for the second ball and one short, and keeps its
+## rest defence `CORNER_REST` from goal. The defending side keeps its keeper on
+## the line, puts a forward at `CORNER_OUTLET` outside the box on the far side,
+## a man on the edge of the box, marks each attacker in the box goal-side with
+## its best in the air, and covers the near post and six-yard area with the
+## rest.
 const CORNER_BOX := 5
 ## The attackers' places in the box, near post first (goal-relative, x out of
 ## the goal, z toward the flag the corner comes from), and where the two at the
@@ -903,32 +787,12 @@ const CORNER_SHORT := Vector3(-10.0, 0.0, 25.0)
 const CORNER_MARK_GAP := 1.2
 const CORNER_ZONES := [Vector3(-1.0, 0.0, 3.0), Vector3(-4.5, 0.0, 1.8), Vector3(-4.5, 0.0, -2.2)]
 const CORNER_CLEAR := Vector3(-19.0, 0.0, 0.0)
-
-
-## A man's worth in the air, for who goes into the box and who marks there.
-## Experiment switch: nobody is left on halfway at a corner. The defending
-## side left its forward there and the attacking side kept two men back for
-## him; in the DFL tracking the defending side kept every man within 30 m of
-## its goal at 49 corners of 51, and the attacking side's last man stood 33 m
-## from the goal it attacked, not on halfway (`docs/REFERENCE_SHAPES.md`).
-## The forward stands at `CORNER_OUTLET`, outside the box on the far side,
-## for the ball out; the two kept back stand `CORNER_REST` from goal,
-## `CORNER_REST_Z` either side of the middle. On since 2026-10-25; false is
-## the engine before it.
-static var corner_rest := true
+## Rest defence and defending outlet: the forward stands at `CORNER_OUTLET`,
+## outside the box on the far side, and the two attackers kept back stand
+## `CORNER_REST` from goal, `CORNER_REST_Z` either side of the middle.
 const CORNER_OUTLET := Vector3(-21.0, 0.0, -14.0)
 const CORNER_REST := 33.0
 const CORNER_REST_Z := 9.0
-
-
-## Experiment switch: a corner is taken by the side's best crosser on the
-## pitch, not by whoever stood nearest the flag. Off, in `view3d --world 4`
-## the corners went to wingers and strikers with crossing 0.16-0.28 while the
-## side had better on the pitch, and 3 of 7 went out untouched. With
-## `SimTouch.curl_margin`, three matches: out untouched 5 of 15 -> 1 of 11;
-## `corner-right` cleared 12% -> 88%, `corner-left` 62% -> 38% (8 trials).
-## On since 2026-10-25; false is the nearest man.
-static var corner_taker_best := true
 
 
 ## The outfielder on the pitch with the best crossing.
@@ -941,17 +805,18 @@ static func _best_crosser(ctx: SimContext, team: int) -> SimPlayer:
 	return best
 
 
+## A man's worth in the air, for who goes into the box and who marks there.
 static func _aerial_rank(p: SimPlayer) -> float:
 	return p.attrs.heading + (SimAerial.leap_reach(p) - SimAerial.LEAP_REF)
 
 
-static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
+static func _corner_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
 	var goal := ctx.pitch.target_goal(team)
 	var dir := ctx.pitch.attack_dir(team)
 	var side: float = signf(spot.z) if absf(spot.z) > 1e-3 else 1.0
 	var at := func(o: Vector3) -> Vector3:
 		return ctx.pitch.clamp_to_pitch(goal + Vector3(o.x * dir, 0.0, o.z * side), 0.5)
-	var taker := _best_crosser(ctx, team) if corner_taker_best else _nearest_of(ctx, team, spot, true)
+	var taker := _best_crosser(ctx, team)
 	if taker != null:
 		ctx.restart_taker = taker.id
 		ctx.restart_spots[taker.id] = _taker_stance(ctx, spot, team)
@@ -979,13 +844,8 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 	for i in rest.size():
 		var p := rest[i]
 		if i < back:
-			# At halfway, either side of the middle, where their forward is left;
-			# with `corner_rest` nobody is, and they stand `CORNER_REST` out.
-			var z := (6.0 + 8.0 * float(i)) * (1.0 if i % 2 == 0 else -1.0)
-			var x := dir * 2.0
-			if corner_rest:
-				x = goal.x - dir * CORNER_REST
-				z = CORNER_REST_Z * (1.0 if i % 2 == 0 else -1.0)
+			var x := goal.x - dir * CORNER_REST
+			var z := CORNER_REST_Z * (1.0 if i % 2 == 0 else -1.0)
 			ctx.restart_spots[p.id] = ctx.pitch.clamp_to_pitch(Vector3(x, 0.0, z), 0.5)
 		elif i == back:
 			ctx.restart_spots[p.id] = at.call(CORNER_EDGE)
@@ -1012,10 +872,7 @@ static func _corner_role_spots(ctx: SimContext, team: int, spot: Vector3) -> voi
 			return aa
 		return a.attrs.pace > b.attrs.pace)
 	if them.size() > 0:
-		var outlet := Vector3(dir * 1.0, 0.0, 0.0)
-		if corner_rest:
-			outlet = at.call(CORNER_OUTLET)
-		ctx.restart_spots[them[0].id] = ctx.pitch.clamp_to_pitch(outlet, 0.5)
+		ctx.restart_spots[them[0].id] = at.call(CORNER_OUTLET)
 	if them.size() > 1:
 		ctx.restart_spots[them[1].id] = at.call(CORNER_CLEAR)
 	var markers: Array[SimPlayer] = them.slice(mini(2, them.size()))
@@ -1155,39 +1012,26 @@ static func _min_delay(ctx: SimContext) -> int:
 			return _compress(ctx, MIN_DELAY, MIN_DELAY_FLOOR)
 
 
-## The cut. A restart was taken off how far men had walked: a goal kick after
-## 1.2 s at the default clock, with the shape still on its way out (owner,
-## 2026-10-24). Instead the ball lies dead for `CUT_AFTER`, everyone is put on
-## his spot at once (the picture cuts, as a broadcast does), and the kick waits
+## The cut. The ball lies dead for `CUT_AFTER`, everyone is put on his spot at
+## once (and looks round so perception sees the new layout), and the kick waits
 ## from there: a corner or a free kick for the signal, anything else for
 ## `CUT_SET`. Both are the deliberate part of a restart and compress with the
 ## clock, to their floors. Kick-offs and penalties snap at the whistle already.
-## On since 2026-10-24; false is the engine before it.
-static var cut := true
 const CUT_AFTER := SimConsts.TICK_HZ * 2
 const CUT_AFTER_FLOOR := 45
 const CUT_SET := SimConsts.TICK_HZ * 2
 const CUT_SET_FLOOR := 45
-## Experiment switch: at the cut everyone looks round (`SimPerception.look_round`).
-## Perception does not run over a dead ball, so a taker priced his kick off
-## where his teammates stood before the cut put them on their spots: at a
-## free kick on halfway every man he believed in was behind him, and he
-## lofted it back to where the full-back had been. Paired over 138 moments
-## it parted 5% and moved nothing. On since 2026-10-25; false is the engine
-## before it.
-static var cut_looks := true
 
 
 static func _cuts(ctx: SimContext) -> bool:
-	return cut and ctx.restart_kind != Kind.KICKOFF and ctx.restart_kind != Kind.PENALTY
+	return ctx.restart_kind != Kind.KICKOFF and ctx.restart_kind != Kind.PENALTY
 
 
 static func update(ctx: SimContext) -> void:
 	ctx.restart_ticks += 1
 	if _cuts(ctx) and not ctx.restart_cut and ctx.restart_ticks >= _compress(ctx, CUT_AFTER, CUT_AFTER_FLOOR):
 		_snap_everyone(ctx, true)
-		if cut_looks:
-			SimPerception.look_round(ctx)
+		SimPerception.look_round(ctx)
 		ctx.restart_cut = true
 	for p in ctx.players:
 		if not p.on_pitch:
@@ -1436,14 +1280,13 @@ static func _throw_target(ctx: SimContext, taker: SimPlayer) -> SimPlayer:
 
 
 static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
-	if priced_throws:
-		var priced := _priced_kick(ctx, taker, THROW_ACTS, throw_range(taker))
-		if not priced.is_empty() and int(priced.get("target", -1)) >= 0:
-			var to: Vector3 = priced["point"]
-			var span := SimConsts.horizontal_length(to - ctx.ball.pos)
-			SimTouch.lofted_pass(ctx, taker, to, clampf(0.45 + span * 0.035, 0.45, 1.25), int(priced["target"]),
-				SimTelemetry.Touch.THROW_IN)
-			return
+	var priced := _priced_kick(ctx, taker, THROW_ACTS, throw_range(taker))
+	if not priced.is_empty() and int(priced.get("target", -1)) >= 0:
+		var to: Vector3 = priced["point"]
+		var span := SimConsts.horizontal_length(to - ctx.ball.pos)
+		SimTouch.lofted_pass(ctx, taker, to, clampf(0.45 + span * 0.035, 0.45, 1.25), int(priced["target"]),
+			SimTelemetry.Touch.THROW_IN)
+		return
 	var mate := _throw_target(ctx, taker)
 	if mate == null:
 		SimTouch.clearance(ctx, taker, Vector3.INF, true)
@@ -1457,7 +1300,7 @@ static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
 
 
 static func _plan_goal_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
-	if priced_restarts and not SimPatterns.keeper_plays_short(ctx, taker.team):
+	if not SimPatterns.keeper_plays_short(ctx, taker.team):
 		var priced := _priced_kick(ctx, taker, GOAL_KICK_ACTS)
 		if not priced.is_empty():
 			return priced
@@ -1479,28 +1322,12 @@ static func _plan_goal_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 	return {"action": SimDecision.Action.GROUND_PASS, "point": mate.pos, "pace": 4.0, "target": mate.id}
 
 
-## Experiment switch: a goal kick and a free kick out of shooting and
-## delivering range (`FK_DELIVERY_RANGE`; inside it the box is loaded and the
-## ball goes in) are chosen from the open-play list, priced as any pass is
-## (the lane, the man it is for, the plan's directness), instead of scripted:
-## a goal kick went long to the furthest man up 60% of the time whatever was
-## around him, and a free kick to the teammate with the most grass round him
-## whatever stood in the lane. On since 2026-10-24; false is the engine
-## before it.
-static var priced_restarts := true
+## Open-play action lists used to price goal kicks, deep free kicks (out of
+## shooting and delivering range), and throw-ins (filtered to `throw_range`).
 const GOAL_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
 	SimDecision.Action.THROUGH_BALL]
 const FREE_KICK_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PASS,
 	SimDecision.Action.THROUGH_BALL, SimDecision.Action.CROSS]
-## Experiment switch: a throw-in goes where the open-play list prices best,
-## to a man within `throw_range`, and is thrown there. It went to whoever
-## scored best on control and the grass's worth, with length charged a
-## quarter at the most and a ball back never weighed against what it keeps,
-## so the throw went 6 m and forward 97% of the time against real football's
-## 15 m and forward 45%, back 44% (`tools/_restart_acts.gd`,
-## `docs/reference/set_piece_acts.md`). With it 9 m, forward 52%, back 48%
-## over eight matches. On since 2026-10-25; false is the engine before it.
-static var priced_throws := true
 const THROW_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.THROUGH_BALL,
 	SimDecision.Action.LOFTED_PASS]
 
@@ -1688,10 +1515,9 @@ static func _plan_free_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 		return {"action": SimDecision.Action.CROSS, "point": aim, "flight": 1.5,
 			"target": mate.id if mate != null else -1}
 	# Out of delivering range: no box was loaded, and the kick is a pass.
-	if priced_restarts:
-		var priced := _priced_kick(ctx, taker, FREE_KICK_ACTS)
-		if not priced.is_empty():
-			return priced
+	var priced := _priced_kick(ctx, taker, FREE_KICK_ACTS)
+	if not priced.is_empty():
+		return priced
 	var option := _pass_option(ctx, taker, 30.0, 0.1)
 	if option == null:
 		return {"action": SimDecision.Action.CLEAR}

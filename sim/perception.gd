@@ -18,14 +18,9 @@ const REFRESH_FAST := 8
 ## Positional noise, in metres, for a player in view and for one behind you.
 const NOISE_IN_VIEW := 0.35
 const NOISE_BEHIND := 1.5
-## Experiment switch: a misreading lasts. Each scan drew a fresh error, so the
-## belief about a man behind you jumped up to a metre and a half four to eight
-## times a second, and a marker's point moved at 5.5 m/s to his man's 4
-## (`tools/_mark_sheet.gd`). With it the error drifts, held about
-## `ERROR_SECONDS`, with the spread it had; kept in units of the noise, so a
-## man coming into view is seen as sharply at once. On since 2026-10-24;
-## false is the engine before it.
-static var smooth_error := true
+## Persistence of a positional misreading, in seconds: the error drifts across
+## scans rather than jumping fresh every look, kept in units of the noise so a
+## man coming into view is seen sharply at once.
 const ERROR_SECONDS := 1.0
 
 
@@ -95,14 +90,13 @@ static func update(ctx: SimContext) -> void:
 				0.0,
 				ctx.rng.gauss_clamped(0.0, noise, 2.5)
 			)
-			if smooth_error:
-				# The same draw as a step of the drift, over the time since he
-				# last read this man.
-				var idx := i * n + j
-				var keep := exp(-float(ctx.tick_index - ctx.belief_ticks[idx]) * SimConsts.DT / ERROR_SECONDS)
-				var z := ctx.belief_err[idx] * keep + err / noise * sqrt(1.0 - keep * keep)
-				ctx.belief_err[idx] = z
-				err = z * noise
+			# The same draw as a step of the drift, over the time since he
+			# last read this man.
+			var idx := i * n + j
+			var keep := exp(-float(ctx.tick_index - ctx.belief_ticks[idx]) * SimConsts.DT / ERROR_SECONDS)
+			var z := ctx.belief_err[idx] * keep + err / noise * sqrt(1.0 - keep * keep)
+			ctx.belief_err[idx] = z
+			err = z * noise
 			ctx.beliefs[i * n + j] = target.pos + err
 			ctx.belief_ticks[i * n + j] = ctx.tick_index
 			# And whether this one was actually in front of him, which is the

@@ -20,40 +20,17 @@ const PRESS_WINDOW := 8.0
 const ONE_TWO_MAX := 22.0
 const ONE_TWO_MARKED := 6.0
 const ONE_TWO_AHEAD := 12.0
-## With `run_past_wall`, how far past the wall the one-two's runner goes at
-## least.
+## How far past the wall the one-two's runner goes at least.
 const ONE_TWO_PAST_WALL := 6.0
-## Experiment switch: the one-two's run ends `ONE_TWO_PAST_WALL` past the
-## man he gave it to when `ONE_TWO_AHEAD` from where he stood would not. The
-## lay-off can be 22 m forward, and over seeds 1-3 28 runs in 80 ended
-## behind the wall, where the return into the run is never played
-## (`SimPassOptions.return_into_run`): 2 of them were given back. On since
-## 2026-10-21; false is `ONE_TWO_AHEAD` from the passer.
-static var run_past_wall := true
-## Experiment switch: the one-two's run ends in the widest gap at its depth
-## (`_one_two_gap_z`), not `ONE_TWO_SIDE` off the passer's line away from his
-## marker whatever stands there. Off, a run past a striker on their back line
-## went into it: seed 1 t12517 the runner took the return at 7.3 m/s with
-## their centre-back 6 m in front and coming, every carry on priced
-## 0.00-0.16, and gave it back. On since 2026-10-21; false is the passer's
-## line.
-static var run_into_gap := true
-## With `run_into_gap`: how far either side of the passer's line the run's end
-## is probed, and how far apart; how clear of the nearest defender a point
-## has to be before more room is worth nothing; what each metre off the line
-## costs, in metres of room; and how wide of the wall the run passes.
+## How far either side of the passer's line the run's end is probed, and how
+## far apart; how clear of the nearest defender a point has to be before more
+## room is worth nothing; what each metre off the line costs, in metres of
+## room; and how wide of the wall the run passes.
 const ONE_TWO_GAP_REACH := 10.0
 const ONE_TWO_GAP_STEP := 2.0
 const ONE_TWO_GAP_FULL := 8.0
 const ONE_TWO_GAP_BEND := 0.25
 const ONE_TWO_GAP_WALL := 2.5
-## Experiment switch: with `run_into_gap`, the run's end is probed again
-## every off-ball tick until the return is struck (`_follow_gap`), charged
-## for bending off the end he is already running to. Chosen once, the gap
-## at the firing was 9.5 m clear on average and the room when the return
-## reached him 4.5 m: their line shifts and his man goes with him. On since
-## 2026-10-21; false is the gap at the firing.
-static var gap_follows := true
 ## How far off the passer's line, away from his marker, the run goes.
 const ONE_TWO_SIDE := 3.0
 ## How far up the pitch an overlap runs past the player it is overlapping.
@@ -70,8 +47,7 @@ static func update(ctx: SimContext) -> void:
 	_resolve_expired(ctx)
 	if ctx.tick_index % SimConsts.OFF_BALL_DECISION_TICKS != 0:
 		return
-	if gap_follows and run_into_gap:
-		_follow_gap(ctx)
+	_follow_gap(ctx)
 	for team in 2:
 		for pattern in ctx.tactics(team).patterns:
 			if not pattern.ready(ctx.tick_index):
@@ -362,12 +338,9 @@ static func _try_one_two(ctx: SimContext, team: int, pattern: SimPattern) -> voi
 		return
 	# Past him on the goal side, and past the man he gave it to, which is what
 	# makes the return ball worth anything.
-	var ahead := passer.pos.x * dir + ONE_TWO_AHEAD
-	if run_past_wall:
-		ahead = maxf(ahead, receiver.pos.x * dir + ONE_TWO_PAST_WALL)
-	var side := passer.pos.z + signf(passer.pos.z - marker.pos.z) * ONE_TWO_SIDE
-	if run_into_gap:
-		side = _one_two_gap_z(ctx, team, ahead * dir, side, receiver)
+	var ahead := maxf(passer.pos.x * dir + ONE_TWO_AHEAD, receiver.pos.x * dir + ONE_TWO_PAST_WALL)
+	var side := _one_two_gap_z(ctx, team, ahead * dir,
+		passer.pos.z + signf(passer.pos.z - marker.pos.z) * ONE_TWO_SIDE, receiver)
 	var target := Vector3(ahead * dir, 0.0, side)
 	_fire(ctx, team, pattern, passer_id, receiver_id, ctx.pitch.clamp_to_pitch(target, 1.5), WINDOW)
 
@@ -397,8 +370,8 @@ static func _one_two_gap_z(ctx: SimContext, team: int, x: float, line: float, wa
 	return best
 
 
-## `gap_follows`: each live one-two's run end probed again across their line
-## as it stands now, until the return to him is struck.
+## Each live one-two's run end probed again across their line as it stands now,
+## until the return to him is struck.
 static func _follow_gap(ctx: SimContext) -> void:
 	for run in ctx.pattern_runs:
 		if int(run["kind"]) != SimPattern.Kind.ONE_TWO:
@@ -585,10 +558,9 @@ static func pass_bias(ctx: SimContext, player: SimPlayer, target_id: int, point:
 				wanted = signf(point.z) == signf(target.z) \
 					and absf(point.z) > ctx.pitch.half_width * 0.3
 			SimPattern.Kind.ONE_TWO:
-				wanted = target_id >= 0 and target_id == int(run["runner"])
 				# The return into the run, not a ball back to where he stood.
-				if SimPassOptions.return_into_run:
-					wanted = wanted and (point.x - player.pos.x) * ctx.pitch.attack_dir(player.team) >= 0.0
+				wanted = target_id >= 0 and target_id == int(run["runner"]) \
+					and (point.x - player.pos.x) * ctx.pitch.attack_dir(player.team) >= 0.0
 			_:
 				wanted = target_id >= 0 and target_id == int(run["runner"])
 		if wanted:

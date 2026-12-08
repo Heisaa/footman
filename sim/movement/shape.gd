@@ -94,11 +94,7 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	# How much this side is the side in possession, eased over a couple of seconds
 	# rather than switched in a tick. Four things below read it and they are worth
 	# fifteen metres of station between them; see `SimContext.shape_phase`.
-	var phase := ctx.shape_phase_of(p.team)
-	if phase_at >= 0.0:
-		phase = phase_at
-	elif man_transition:
-		phase = ctx.man_phase_of(p)
+	var phase := phase_at if phase_at >= 0.0 else ctx.man_phase_of(p)
 
 	# The shape slides with play rather than being pinned to the formation, and
 	# the front of it does not trail back with a ball played behind it.
@@ -109,9 +105,9 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 		var b := block_station(ctx, team, home, ball_c, tactics)
 		x = lerpf(x, b.x, 1.0 - phase)
 		z = lerpf(z, b.z, 1.0 - phase)
-	if possession_depth and not p.is_keeper and phase > 0.0:
+	if not p.is_keeper and phase > 0.0:
 		var poss_home := home
-		if fullback_push and team.formation.roles[slot] == SimRole.FB:
+		if team.formation.roles[slot] == SimRole.FB:
 			poss_home.x = minf(team.formation.midfield_depth(), home.x + FULLBACK_PUSH_MOST) - FULLBACK_BEHIND_MID
 			poss_home.x = pitch.scale_point(Vector3(poss_home.x, 0.0, 0.0)).x
 			poss_home.x = maxf(poss_home.x, home.x)
@@ -122,7 +118,7 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 	var line_shift := tactics.line_x(pitch) - default_line_x(ctx, team, pitch)
 	var anchor: float = 1.0 if SimRole.is_defensive(p.role) else lerpf(0.65, 0.2, float(SimRole.is_attacking(p.role)))
 	# A block moves as one: out of possession the whole side takes the line.
-	if block_unit and not p.is_keeper:
+	if not p.is_keeper:
 		anchor = lerpf(1.0, anchor, phase)
 	x += line_shift * anchor
 
@@ -190,18 +186,6 @@ const BLOCK_PULL_X := 0.55
 const BLOCK_PULL_Z := 0.38
 
 
-## Experiment switch: out of possession the plan's line height moves the whole
-## block, not its back line alone. The front line hung off the shape at a
-## fifth of the line's shift, which in possession keeps the side long; out of
-## it, a deep block dropped its back four and left its forwards up, 37-44 m
-## long against a real side's 30 (`tools/shape_pool.sh --plan block
-## --away-plan block`). Eased in by the side's phase. Measured on, two deep
-## blocks defending their own third: 30-34 long and 32-35 wide against real
-## 31 and 29-34 (34-41 and 35-38 off). On since 2026-10-25; false is the
-## engine before it.
-static var block_unit := true
-
-
 ## Where a man stands in the block, canonical frame, before the plan's line,
 ## the press and the score move it (`shape_position` adds those to both).
 static func block_station(ctx: SimContext, team: SimTeam, home: Vector3, ball_c: Vector3, tactics: SimTactics) -> Vector3:
@@ -210,33 +194,8 @@ static func block_station(ctx: SimContext, team: SimTeam, home: Vector3, ball_c:
 		home.z * tactics.width_scale() * BLOCK_WIDTH + ball_c.z * BLOCK_PULL_Z)
 
 
-## In possession the side's depth is fitted the same way (`docs/REFERENCE_SHAPES.md`).
-## As built it was 40-54 m from its last man to its first against a real side's
-## 33-38, its back line left behind: 25 m from its own goal with the ball in
-## the middle third against 37, and 33-36 with the ball in the final third
-## against 53-54. Fitted on the DFL matches, each role in possession slides
-## 0.5-0.6 m for a metre of ball and the striker stands about 27 m ahead of
-## the centre-halves. Depth only: the width in possession is the owner's
-## (`BUILD_UP_WIDTH`, `BALL_PULL_Z_BUILD`). On since 2026-10-24; false is the
-## engine before it.
-static var possession_depth := true
-
-
-## Experiment switch: each man changes between his side's two shapes at a
-## running pace, `TRANSITION_PACE`, over however far apart his two stations
-## are. The side's phase eases over `SimContext.SHAPE_PHASE_SECONDS`, sized
-## when the largest swing between the shapes was fifteen metres; with the
-## block and the possession depth a striker's is twenty-five, and his station
-## crossed it at ten metres a second: 18.6% of samples had a station outrun a
-## sprinter (0.7% before the two) and the mean speed of a man went from 2.75
-## to 3.36 m/s (`diagnose`, seed 2). A centre-half whose two stations are
-## eight metres apart turns round in a second and a half; the striker jogs
-## his twenty-five back in five. Only a man's station reads it; the side's
-## own phase still eases as it did for everything else. Measured on: the
-## sprinter's share 18.6% -> 2.3%, mean speed 3.36 -> 3.18 m/s, and the own
-## third on the ball 40/43/19/59 against real 38/47/19/57 (46/48/17/63
-## without). On since 2026-10-25; false is the engine before it.
-static var man_transition := true
+## Pace each man changes between his side's two shapes at, over however far
+## apart his two stations are.
 const TRANSITION_PACE := 5.0
 
 
@@ -245,18 +204,11 @@ static func transition_span(ctx: SimContext, p: SimPlayer) -> float:
 	var ball := ctx.shape_ball
 	ball.y = 0.0
 	return SimConsts.horizontal_length(shape_position(ctx, p, ball, 1.0) - shape_position(ctx, p, ball, 0.0))
-## Experiment switch: in possession a full-back stands with his midfield,
-## `FULLBACK_BEHIND_MID` behind its line (`SimFormation.midfield_depth`),
-## rather than at the formation's own depth for him. The possession shape
-## scales each formation's depths alike, and a full-back's home is a centre-
-## half's: on the ball the engine's full-backs stood 1-3 m ahead of their
-## centre-halves and 23 / 44 / 64 m from their own goal by the ball's third,
-## against real football's 12 m ahead and 33 / 52 / 70, 2-4 m behind its
-## midfield (`tools/_role_depth.gd`, `tools/reference/dfl_role_depth.py`).
-## On: 26 / 47 / 71, the settled station further up and the man still
-## changing shape when it is measured; scenario checks and `branch` unmoved.
-## On since 2026-10-27; false is the engine before it.
-static var fullback_push := true
+
+
+## In possession a full-back stands with his midfield, `FULLBACK_BEHIND_MID`
+## behind its line (`SimFormation.midfield_depth`), pushed up by at most
+## `FULLBACK_PUSH_MOST`.
 const FULLBACK_BEHIND_MID := 3.0
 const FULLBACK_PUSH_MOST := 20.0
 

@@ -40,12 +40,8 @@ const THREAT_BUFFER := 1
 ## was played to.
 const FROM := 0.4
 const SAMPLES := 24
-## How far past its point a ball led along his run carries him, and how far
-## the point has to be in front of him at the plant to be a ball he meets on
-## the run rather than one to his feet. `SimMovement.RUN_ON_THROUGH`'s rule,
-## for every led ball.
+## How far past its point a through ball led along his run carries him.
 const THROUGH := 3.0
-const THROUGH_AHEAD := 2.0
 ## A receiver at or under this share of his top speed is set: the contest at
 ## the arrival does not hand the man running in the closing-speed term
 ## against him (`SimDuel._resolve_contest`).
@@ -92,17 +88,17 @@ static func announce(ctx: SimContext, passer: SimPlayer, c: Dictionary, seconds:
 	ctx.receive_news.fill(-1)
 	ctx.receive_for = -1
 	ctx.receive_led = false
-	var through_ball := int(c["action"]) == SimDecision.Action.THROUGH_BALL and through_met
+	var through_ball := int(c["action"]) == SimDecision.Action.THROUGH_BALL
 	if int(c["action"]) != SimDecision.Action.GROUND_PASS and not through_ball:
 		return
 	var tid := int(c.get("target", -1))
 	if tid < 0 or tid >= n:
 		return
 	var mate := ctx.players[tid]
-	# The run in behind keeps its own timing and offside handling: with
-	# `behind_met` he meets the through ball too, but only from the strike.
+	# The run in behind keeps its own timing and offside handling: he meets the
+	# through ball too, from the strike.
 	var in_behind := SimOffBall.is_running_in_behind(ctx, mate)
-	if mate.is_keeper or mate.team != passer.team or (in_behind and not (behind_met and through_ball)):
+	if mate.is_keeper or mate.team != passer.team or (in_behind and not through_ball):
 		return
 	var from := passer.anim_contact if seconds > 0.0 and not is_inf(passer.anim_contact.x) else ctx.ball.pos
 	var point: Vector3 = c["point"]
@@ -113,22 +109,15 @@ static func announce(ctx: SimContext, passer: SimPlayer, c: Dictionary, seconds:
 	ctx.receive_struck = -1
 	ctx.receive_point = Vector3(point.x, 0.0, point.z)
 	ctx.receive_speed = ctx.ballistics.ground_pass_speed(maxf(length, 0.6), float(c.get("pace", 0.0)), ctx.env)
-	# Led along his run: the point well in front of him, which way he meets it.
+	# Led along his run: through balls not struck to feet are met on the run
+	# through their point; ground balls and through balls to feet are met set.
 	ctx.receive_through = Vector3.ZERO
-	if through_ball and bool(c.get("to_feet", false)):
-		# Struck to his feet at the spot, because he is there first: met as a
-		# ball to feet, set and coming to it, not run through.
-		pass
-	elif through_ball:
+	if through_ball and not bool(c.get("to_feet", false)):
 		# Struck at his pace to a point solved on his run (`behind_aim`): he
 		# runs onto it there, through it.
 		var ahead := SimConsts.horizontal(ctx.receive_point - mate.pos)
 		ctx.receive_through = ahead.normalized() * THROUGH if ahead.length() > 0.1 else Vector3.ZERO
 		ctx.receive_led = true
-	elif bool(c.get("into_space", false)):
-		var ahead := SimConsts.horizontal(ctx.receive_point - mate.pos)
-		if ahead.length() > THROUGH_AHEAD:
-			ctx.receive_through = ahead.normalized() * THROUGH
 	if warned_by(ctx, mate, passer, seconds) and not in_behind:
 		ctx.receive_news[tid] = ctx.tick_index
 		mate.next_decision_tick = ctx.tick_index
@@ -402,7 +391,7 @@ static func steer(ctx: SimContext, p: SimPlayer) -> void:
 		line_path(ctx, from, ctx.receive_point, ctx.receive_speed, left)
 	else:
 		forecast_path(ctx, p)
-	var led := ctx.receive_through != Vector3.ZERO and (not no_through or ctx.receive_led)
+	var led := ctx.receive_through != Vector3.ZERO and ctx.receive_led
 	var met := meet(ctx, p, 0.0, led)
 	if is_inf(met.x):
 		met = Vector4(ctx.receive_point.x, 0.0, ctx.receive_point.z, 1.0)
@@ -416,37 +405,6 @@ static func steer(ctx: SimContext, p: SimPlayer) -> void:
 		point += ctx.receive_through
 	p.move_target = point
 	p.move_deadband = 0.25
-
-
-## Experiment switch: no led ball -- every ground ball met where `meet` meets
-## a ball to feet (on since 2026-10-19: the step through had the receiver run
-## a line beside the ball, `tools/_keepball.gd` 3v1 22% to 48% kept).
-static var no_through := true
-## Experiment switch: the through ball is a receive too. Off, it is not
-## announced, and a man not already on a run in behind takes it as a loose
-## ball: the chase sends him to the first grass on its road he can reach,
-## so he checks his run and the ball, struck to a point ten metres past him
-## at his pace, goes by him at 16 m/s (`tools/_through_drill.gd`, trial 7).
-## On, he learns it at the plant like a ground pass and meets it on the run
-## at its point, whatever `no_through` says of led ground balls. On since
-## 2026-10-19; false is the loose-ball chase.
-static var through_met := true
-## Experiment switch: the man on a run in behind meets the through ball as the
-## receive does, from its strike -- so the run keeps its timing and its
-## offside -- rather than chasing it as a loose ball. Off, the chase sent him
-## to the first grass on its road he could reach: seed 1 at 1.0 v 0.6, tick
-## 1257, he checked from 7.4 to 2.1 m/s 9 m short of the point, side-on, and
-## the ball went past him at 15 m/s. On since 2026-10-20; false is the
-## loose-ball chase.
-static var behind_met := true
-## Experiment switch: the through ball struck to his feet at the spot, because
-## he is there first (`SimPassOptions`, `BEHIND_EARLY`), is met as a ball to
-## feet: no step through its point. Off, he ran on through the point at the
-## pace that got him there early and the ball came into his back at twice
-## it: 8 of the 11 drill balls that went within reach of him and were lost
-## (`tools/_through_drill.gd`). On since 2026-10-20; false is the step
-## through.
-static var early_to_feet := true
 
 
 ## Whether the man a ground pass is aimed at is set for it: on its road and

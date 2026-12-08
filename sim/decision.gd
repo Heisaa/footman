@@ -322,20 +322,6 @@ static var onward_scale := 1.0
 ## stands (`SimPossessionValue.possession_value`), not only the best option
 ## a moment later. False is the football.
 static var hold_keeps := false
-## Experiment switch: a shot that does not score is not charged as a turnover
-## in open play. Off, its loss -- their ball at the restart -- carries the
-## exposure of our line and the stretch to the restart, the costs of being
-## countered, up to 2.5 and 2.0: a 29 m shot priced 0.17 was charged 0.155
-## for missing, three times their ball at a goal kick, and lost to holding it
-## (`1v1-chased`). On, it is their ball at the restart: a goal kick or the
-## keeper's, with time for the side to recover. On since 2026-10-22.
-static var shot_restart := true
-## Experiment switch: a carry's onward loss is the man on him taking it at his
-## next decision, where the carry leaves him (`_carry_onward`), not the
-## receiver's clock and outlet `onward_loss` reads for everyone else. In
-## keep-ball a carry under pressure was charged 1.4% for the next decision,
-## which lost it 10.6%. False is the shared reading.
-static var carry_onward := false
 ## Experiment switch: a carry's onward loss is the men closing on him being on
 ## him before he can get the next ball away, where the touch leaves him
 ## (`_carry_pressed`): the press the pass he plays there will be charged
@@ -367,22 +353,6 @@ static var carry_pressed := true
 ## balanced plan and `branch` unchanged. On since 2026-10-25; false is the
 ## outlet as it stands.
 static var restart_press := true
-## Experiment switch: a ball into the wall priced for its return
-## (`SimExecution.one_two_gain`) leaves the wall that return as his way out --
-## the passer where it is played to, past his marker -- not the passer where
-## he stands, behind the man about to follow him. In `wall-pass` the ball into
-## the striker was charged 13-15% for his losing it before he played it on;
-## forced in 400 trials he lost it before playing it on 0 times. On since
-## 2026-10-21; false reads teammates where they stand.
-static var one_two_outlet := true
-## Experiment switch: on a ball still arriving, the touch to take it down is
-## worth the carries he will have once it is down (`_after_touch`), as well as
-## the options on the list played a moment later. On a moving ball no carry is
-## offered (`SimCarryOptions.add_dribbles`), so the touch could only ever defer
-## to a pass: in a match (seed 1, t25369) a striker through on goal from a
-## one-two scored the touch -0.010 and gave it back 5 m behind him. On since
-## 2026-10-21; false is the list alone.
-static var touch_then_carry := true
 ## The carries a man taking a moving ball down will have, priced as if it were
 ## at his feet, and the long balls only the touch turns him for
 ## (`SimPassOptions._after_touch_only`); read only by the touch's
@@ -427,8 +397,6 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 				else _pass_travel(ctx, SimConsts.horizontal_length(point - ctx.ball.pos), player.team)
 		Action.DRIBBLE, Action.FEINT, Action.SET, Action.HOLD:
 			after = float(c.get("seconds", player.touch_cooldown_length()))
-			if carry_onward and action == Action.DRIBBLE and c.has("landing"):
-				return clampf(_carry_onward(ctx, player, c) * onward_scale, 0.0, 0.9)
 			if carry_pressed and action == Action.DRIBBLE and c.has("landing"):
 				return clampf(_carry_pressed(ctx, player, c) * onward_scale, 0.0, 0.9)
 		_:
@@ -436,7 +404,7 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 	var t := SimPassModel.receiver_time(ctx, player, point, after)
 	var pressed := restart_press and not ctx.in_play
 	var outlet := outlet_quality(ctx, holder, point, after if pressed else -1.0)
-	if one_two_outlet and c.has("return_to"):
+	if c.has("return_to"):
 		outlet = maxf(outlet, _return_quality(ctx, holder, point, c["return_to"]))
 	var lost := _lost_before_on(t, holder, outlet)
 	if pressed and _outlet_mate >= 0:
@@ -478,7 +446,7 @@ static func _lost_before_on(t: float, holder: SimPlayer, outlet: float) -> float
 
 ## The one-two's return as the wall's way out: how clear the line from him to
 ## where it is played is, as `outlet_quality` reads a line, the runner free
-## (he is running into the grass past his marker). `one_two_outlet`.
+## (he is running into the grass past his marker).
 static func _return_quality(ctx: SimContext, holder: SimPlayer, point: Vector3, to: Vector3) -> float:
 	var line := SimConsts.horizontal(to - point)
 	var d := line.length()
@@ -494,25 +462,6 @@ static func _return_quality(ctx: SimContext, holder: SimPlayer, point: Vector3, 
 		var along := clampf(rel.dot(u), 0.0, d)
 		near = minf(near, (rel - u * along).length())
 	return clampf((near - 0.8) / 2.5, 0.0, 1.0)
-
-
-## Where a carry leaves him, he decides again with the man on him following
-## him there: his take over the next touch's time, as the carry itself
-## was priced (`SimDuel.take_chance`). `carry_onward`.
-static func _carry_onward(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
-	var challenger := ctx.nearest_challenger(player)
-	if challenger == null:
-		return 0.0
-	var landing: Vector3 = c["landing"]
-	var when := float(c.get("when", player.touch_cooldown_length()))
-	# He follows: as far along the carry as he can run in its time, which for a
-	# man pressing is the whole of it -- he is still on him.
-	var moved := SimConsts.horizontal(landing - player.pos)
-	var along := moved.length()
-	var at := challenger.pos
-	if along > 1e-3:
-		at += moved / along * minf(along, SimValueField.reach_in(challenger, moved, when))
-	return SimDuel.take_chance(ctx, player, challenger, when, landing, at)
 
 
 ## Where a carry leaves him he has to get the next ball away, and the men
@@ -675,7 +624,7 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	SimPassOptions.add_crosses(ctx, player, _uncontrolled)
 	SimPassOptions.add_pullback(ctx, player, _uncontrolled)
 	SimCarryOptions.add_dribbles(ctx, player, _uncontrolled, challenger, regain)
-	if touch_then_carry and _uncontrolled:
+	if _uncontrolled:
 		var listed := candidates.size()
 		SimCarryOptions.add_dribbles(ctx, player, false, challenger, regain)
 		for i in range(listed, candidates.size()):
@@ -771,15 +720,13 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		# plan has an opinion on, it is the ball.
 		var kept := SimPossessionValue.possession_value(ctx, player.team, settles, ablate,
 			tactics.territory_weight())
-		if SimPossessionValue.pressed_worth and SimPossessionValue.measured:
+		if SimPossessionValue.measured:
 			# With the time the man on it will have there.
 			kept *= SimPossessionValue.pressed_share(SimPassModel.receiver_time(ctx, player, settles,
 				float(c.get("seconds", DISCOUNT_SECONDS))))
-		if SimPossessionValue.plan_on_worth and SimPossessionValue.measured:
 			# The plan's say on the ball itself: how much its side wants it,
 			# and how soon it wants what it is worth.
 			kept *= later * (1.0 if ablate == SimAblation.T_RETENTION else tactics.retention_bias())
-		if SimPossessionValue.one_currency and SimPossessionValue.measured:
 			# What possessions make from there includes the shots they take:
 			# the option is worth what it buys or what the ball there is
 			# worth, the better of the two, not both.
@@ -791,13 +738,13 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 	else:
 		gain *= bias
 	var theirs := SimPossessionValue.possession_value(ctx, SimConsts.other_team(player.team), settles, ablate)
-	if loss_one_currency and SimPossessionValue.one_currency and SimPossessionValue.measured:
+	if SimPossessionValue.measured:
 		# Their measured worth there holds the shots they would take from it:
 		# the threat and the ball are one price, the larger, as the gain's.
 		loss = maxf(loss, theirs)
 	else:
 		loss += theirs
-	if shot_restart and c["action"] == Action.SHOOT:
+	if c["action"] == Action.SHOOT:
 		return success * gain - (1.0 - success) * risk * loss
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
@@ -877,25 +824,7 @@ static func _wait_discount(ctx: SimContext, player: SimPlayer, ablate: int = -1)
 ## **And it is a price with no act behind it.** Nothing in the strike reads
 ## `readiness`: a ball played off the first touch is charged up to half its
 ## chance and goes exactly as well as a set one, which prices one- and
-## two-touch passing off the list. `DAMP_PASSES` off, over twenty matches 15%
-## more balls went to a man at the same completion and a spell went from
-## 1.18-1.29 passes to 1.37-1.63; with the ball worth more besides
-## (`SimPossessionValue.POSSESSION_VALUE`), worked moves were 13% of sixty
-## matches' goals against 8%. It was left on because the through ball was
-## priced above what it did and `1v1-chased` stopped shooting undamped. Off
-## since 2026-10-19: the shot is priced off the act
-## (`SimShotOptions.shot_from_act`) and `1v1-chased` shoots again, and the
-## through ball is met on the run (`SimReceiving.through_met`,
-## `docs/BACKLOG.md`, Management 3). The shot keeps its beat; this is the
-## passes'.
-static var DAMP_PASSES := false
-## Experiment switch: a ball lost costs the larger of the threat it hands them
-## (`loss`) and their measured worth of the ball there, not both, as the
-## gain is priced (`SimPossessionValue.one_currency`). Off, the sum: the
-## worth already holds the shots possessions from there take. Ten matches:
-## goals a side 1.45 -> 1.80, the price of the shots taken 1.86 -> 1.76
-## against them; keep-ball unchanged. On since 2026-10-23; false is the sum.
-static var loss_one_currency := true
+## The shot keeps its beat; passes are undamped.
 const PREPARE_SECONDS := 0.8
 
 
@@ -924,16 +853,13 @@ static func _apply_set_damp(ctx: SimContext, player: SimPlayer) -> void:
 	var damp := lerpf(SET_SUCCESS_FLOOR, 1.0, ready)
 	for i in candidates.size():
 		var c: Dictionary = candidates[i]
-		match int(c["action"]):
-			Action.GROUND_PASS, Action.LOFTED_PASS, Action.THROUGH_BALL, \
-			Action.CROSS, Action.SHOOT:
-				if not DAMP_PASSES and int(c["action"]) != Action.SHOOT:
-					continue
-				c["success"] = clampf(float(c["success"]) * damp, 0.01, 0.98)
-				# For the debug overlay, printed as `set`.
-				c["set"] = damp
-				if SimAblation.enabled and _cand_factors.size() >= (i + 1) * SimAblation.FACTORS:
-					_cand_factors[i * SimAblation.FACTORS + SimAblation.F_SET] = damp
+		if int(c["action"]) != Action.SHOOT:
+			continue
+		c["success"] = clampf(float(c["success"]) * damp, 0.01, 0.98)
+		# For the debug overlay, printed as `set`.
+		c["set"] = damp
+		if SimAblation.enabled and _cand_factors.size() >= (i + 1) * SimAblation.FACTORS:
+			_cand_factors[i * SimAblation.FACTORS + SimAblation.F_SET] = damp
 
 
 ## The dwell: what one more look is worth to a man with time to take one.

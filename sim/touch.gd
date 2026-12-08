@@ -795,9 +795,6 @@ static var loft_onto := true
 ## The shortest ball flighted onto its man. Under it the run-on is a few
 ## metres and the ball that sits down for him is the right one.
 const LOFT_ONTO_FROM := 30.0
-## Probe-only: the strike's miss on a ball flighted onto its man, as a share
-## of the lofted pass's own. 1.0 is the strike as it is.
-static var loft_onto_error := 1.0
 
 
 ## Where a lofted pass aimed at `aim` first touches down: short of it by the
@@ -836,7 +833,7 @@ const LOFT_WEIGHT_SCALE := 1.15
 ## fastest off the boot, so the early swing -- the one that goes out -- is
 ## larger than the symmetric bow says. Once a strike, never in the decision loop.
 ## `miss`, radians: the flight has to stay in struck that far off either way
-## too (`curl_margin`).
+## too (one sigma of his aim error).
 static func in_play_curl(ctx: SimContext, from: Vector3, aim: Vector3, flight_time: float, curl: float,
 		miss := 0.0) -> float:
 	if curl == 0.0 or flight_time <= 0.0:
@@ -864,18 +861,6 @@ static func _stays_in(ctx: SimContext, from: Vector3, aim: Vector3, flight_time:
 	return true
 
 
-## Experiment switch: the bend a taker puts on a lofted ball keeps it in on
-## his ordinary miss, one sigma of his aim either way (`in_play_curl`), not
-## only on the ball struck exactly. Off, the bend was cut only until the exact
-## flight stayed in, so a corner could leave the boot along the goal line and
-## half his misses went out: in `view3d --world 4` 3 of 7 corners went out
-## over the goal line within 0.2 s, untouched, from strikes that left -4 to
-## 26 degrees inside the line. On, a poor crosser's corner leaves about 9.5
-## degrees inside it, his bend given up (with `SimSetPiece.corner_taker_best`
-## the corner count above). On since 2026-10-25; false is the exact flight.
-static var curl_margin := true
-
-
 static var _in_play_scratch := SimBall.new()
 
 
@@ -900,12 +885,10 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		# Arrive on the head, not on the grass. See `CROSS_ARRIVE`.
 		aim.y = maxf(aim.y, SimStrikeModel.CROSS_ARRIVE)
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS else player.attrs.passing
-	var miss := 0.0
-	if curl_margin:
-		var to := SimConsts.horizontal(aim - ctx.ball.pos)
-		miss = SimStrikeModel.aim_sigma(ctx, player, skill, to.length(), SimStrikeModel.AIR_AIM_BASE, to)
-		if first_time:
-			miss *= first_time_aim(first_time_incoming(ctx, player), to)
+	var to := SimConsts.horizontal(aim - ctx.ball.pos)
+	var miss := SimStrikeModel.aim_sigma(ctx, player, skill, to.length(), SimStrikeModel.AIR_AIM_BASE, to)
+	if first_time:
+		miss *= first_time_aim(first_time_incoming(ctx, player), to)
 	curl = in_play_curl(ctx, ctx.ball.pos, aim, flight_time, curl, miss)
 	var spin := Vector3.UP * curl
 	var vel := ctx.ballistics.solve_lofted(ctx.ball.pos, aim, flight_time, ctx.env, spin)
@@ -918,9 +901,6 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		ctx.tallies.touch.ft_played += 1
 	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
 	var weight := SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE
-	if hung and loft_onto_error != 1.0:
-		sigma *= loft_onto_error
-		weight *= loft_onto_error
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, weight, elevation)
 	vel.y = maxf(vel.y, 1.0)
 
@@ -1189,13 +1169,6 @@ const BODY_GRACE := 0.25
 const BODY_MIN_SPEED := 1.0
 
 
-## Experiment switch: the ball does not come off the body of the man a pass
-## was played to, nor of a teammate a carry runs into; the contact rules own
-## both. On since 2026-10-19 (`docs/BACKLOG.md`, Management 3); false is the
-## engine before it.
-static var own_body_controls := true
-
-
 static func body_contact(ctx: SimContext) -> void:
 	var ball := ctx.ball
 	if ball.last_touch_tick == ctx.tick_index or SimKeeper.ball_in_hands(ctx):
@@ -1236,7 +1209,9 @@ static func body_contact(ctx: SimContext) -> void:
 			continue
 		if ball.pos.y > tall or ball.pos.y + step.y > tall:
 			continue
-		if own_body_controls and p.team == ball.last_touch_team and (p.id == ball.intended_target
+		# The ball does not deflect off the intended receiver or a teammate a
+		# carry runs into; the contact rules own both.
+		if p.team == ball.last_touch_team and (p.id == ball.intended_target
 				or ball.last_touch_kind == SimTelemetry.Touch.DRIBBLE):
 			continue
 		# The closest the ball's path this tick comes to him.

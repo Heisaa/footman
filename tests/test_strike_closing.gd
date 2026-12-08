@@ -1,10 +1,7 @@
 class_name TestStrikeClosing
 extends SimTestCase
-## The strike's aim error priced with the press and the challenge on him when
-## it is struck (`SimShotOptions.strike_closing`): the field's own numbers are
-## the sum of each man's (`SimContext.press_and_challenge`), and a keeper
-## charging the striker makes the same shot worth less than one standing.
-## And a keeper on his way to a corner is priced where his pace carries him
+## Pressure and challenge are the sum of each opponent's (`SimContext.press_and_challenge`),
+## and a keeper on his way to a corner is priced where his pace carries him
 ## by the strike (`SimShotOptions.keeper_carries`).
 
 
@@ -48,21 +45,7 @@ func run() -> void:
 	k.recovery_ticks = 0
 	ctx.update_pressure()
 	var aim := Vector3(goal.x, 0.4, 3.0)
-	var keep := SimShotOptions.strike_closing
-	# His run read by the press alone, not by where it carries him.
 	var keep_carry := SimShotOptions.keeper_carries
-	SimShotOptions.keeper_carries = false
-	for on in [true, false]:
-		SimShotOptions.strike_closing = on
-		k.vel = Vector3.ZERO
-		var standing := SimShotOptions.expected_goals(ctx, st, ctx.ball.pos, aim)
-		k.vel = Vector3(out * 7.0, 0.0, 0.0)
-		var charging := SimShotOptions.expected_goals(ctx, st, ctx.ball.pos, aim)
-		if on:
-			check_less(charging, standing - 0.005, "a keeper charging him is on him by the strike")
-		else:
-			check_near(charging, standing, 1e-6, "off, the keeper's run is not read")
-	SimShotOptions.strike_closing = keep
 
 	# A keeper already on his way to the corner aimed at is there by the
 	# strike (`keeper_carries`); off, he is read where he stands.

@@ -68,68 +68,27 @@ const BEHIND_ARRIVE := 1.0
 const KEEPER_BEAT := 0.25
 
 
-## The length term the ball in behind did not have.
-##
-## The ground pass has carried `1/(1 + d·0.21)` since it was written, and its own
-## note says why: football's pass-length distribution is heavily short, and without
-## it the engine plays a Hollywood ball every time. The through ball carried no
-## length term at all, so a 12 m ball slipped between two centre backs and a 30 m
-## raking one were priced alike on length while `xt_at` paid the longer one more
-## for finishing further up the pitch. On bias alone it was worth about five times
-## a ground pass of the same length, and 8.5% of through balls were being played
-## over thirty metres.
-##
-## **It is not the ground pass's law reused.** That law starts falling at the boot,
-## and a ball in behind lives at fifteen to twenty-five metres — applied here it
-## would not shape the pass, it would delete it. So length costs nothing up to
-## `BEHIND_FREE`, the range the pass exists at, and falls away past it, where what
-## is being played is a raking sixty-yarder wearing a through ball's name.
-##
-## Three constants answering two questions, kept apart because they move different
-## things. `BEHIND_FREE` and `BEHIND_LENGTH` are the shape: where the term starts
-## biting and how hard. `BEHIND_WORTH` is the level -- what a ball in behind is
-## worth against a ball to feet of the same length -- and it is the one that would
-## change how *often* the pass is played rather than how long it is.
-##
-## **The level was tried below 1.0 and it bought nothing.** At 0.75, over three
-## ten-minute seeds, through balls fell from 207 to 161 and the through ball's
-## share of all passes went from 14.3% to 14.1% -- because the whole passing game
-## shrank with it, from 479 passes a run (both teams) to 383. It cost a fifth of
-## the football to buy two tenths of a percentage point. So the level stays at 1.0 and the
-## frequency, which is still high, is not a length problem.
-##
-## All three are tuning constants -- `PLAN.md` §11.1.1.
-const BEHIND_FREE := 24.0
-const BEHIND_LENGTH := 0.16
+## What a ball in behind is worth against a ball to feet of the same length.
+## Kept at 1.0 (trying 0.75 shrank the whole passing game without changing the
+## through-ball share). Tuning constant -- `PLAN.md` §11.1.1.
 const BEHIND_WORTH := 1.0
 
 
-## Experiment switch: the length of a pass priced by the plan alone. Its
-## risk is in the price -- the lane, the strike's error growing with distance
-## (`SimStrikeModel.aim_sigma`), the receiver's time -- and the generic curve
-## on top was football's distribution of pass lengths applied as a cost, the
-## same for every side: a 20 m ball kept a fifth of its positional gain
-## before anything was asked of it. With it, `plan_length` is the plan's lean
-## (`SimTactics.length_tax`), neutral for a neutral plan. On since
-## 2026-10-22: press v block (eight matches) passes a spell 1.86 v 2.28 (1.71
-## v 2.13 with the curve), forward per pass 6.4 v 2.6 m (5.1 v 2.6), balls
-## of 30 m+ 10% v 7%; at 0.03 a metre the plans converged (2.0 v 2.1). Ten
-## matches 1.7 goals a side, 9.2 shots. False is the curve.
-static var length_plan_only := true
-## How strongly the plan's lean bends a pass's gain, per metre.
+## How strongly the plan's lean (`SimTactics.length_tax`) bends a pass's gain,
+## per metre. Pass length is priced by the plan alone, neutral for a neutral
+## plan; the risk of distance is already in the lane, the strike's error
+## (`SimStrikeModel.aim_sigma`), and the receiver's time.
 const PLAN_LENGTH := 0.06
 
 
-## The plan's lean on a pass of `distance` (`length_plan_only`): above one
-## for a direct plan's long ball, below for a patient plan's.
+## The plan's lean on a pass of `distance`: above one for a direct plan's long
+## ball, below for a patient plan's.
 static func plan_length(distance: float, tax: float) -> float:
 	return exp(-(tax - 1.0) * distance * PLAN_LENGTH)
 
 
 static func behind_length_bias(distance: float, tax: float = 1.0) -> float:
-	if length_plan_only:
-		return BEHIND_WORTH * plan_length(distance, tax)
-	return BEHIND_WORTH / (1.0 + maxf(distance - BEHIND_FREE, 0.0) * BEHIND_LENGTH * tax)
+	return BEHIND_WORTH * plan_length(distance, tax)
 
 
 ## How firmly to strike a ball in behind.
@@ -514,7 +473,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# passer, at the strike if he cannot (`SimReceiving.announce`), so the man
 	# with his back to the passer is charged the wind-up on top.
 	var late := 0.0 if SimReceiving.warned_by(ctx, receiver, player, windup) else windup
-	if space_met and into_space and runs_on:
+	if into_space and runs_on:
 		# Met on its road well short of its point, it is the ball to feet he
 		# meets there, and the grass past him is nobody's question.
 		var met := meeting(ctx, from, to, travel, windup, receiver, late)
@@ -526,8 +485,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# receiver is there -- not the road and then the point again (`space`),
 	# which charged the same centre-backs twice.
 	var contest := one_contest and into_space and not runs_on
-	# Where a through ball to feet is met (`feet_priced`), and where any ball to
-	# feet is met for his race alone (`feet_time_at_meet`).
+	# Where a through ball to feet is met (also shortens the lane), and where
+	# any other ball to feet is met for his race alone.
 	var met_at := Vector4(INF, 0.0, INF, 0.0)
 	var time_at := Vector4(INF, 0.0, INF, 0.0)
 	if contest:
@@ -545,7 +504,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 			met.w, receiver.id, player.id, false)
 		if not runs_on:
 			met_at = met
-		elif feet_time_at_meet:
+		else:
 			time_at = met
 	# The man marking the receiver of a ball into space is not at the point the
 	# line above asks about. He is priced where the ball passes him: a ball led
@@ -590,15 +549,14 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var raced := met_at if not is_inf(met_at.x) else time_at
 	if not into_space and not is_inf(raced.x):
 		var at := Vector3(raced.x, 0.0, raced.z)
-		if time_leg_reach:
-			# He takes it with a leg, not standing on its line: his race is to
-			# the edge of his reach of it, as the lane times the defender's.
-			var toward := SimConsts.horizontal(receiver.pos - at)
-			if toward.length() > 1e-3:
-				at += toward / toward.length() * minf(SimConsts.CONTROL_RANGE, toward.length())
+		# He takes it with a leg, not standing on its line: his race is to
+		# the edge of his reach of it, as the lane times the defender's.
+		var toward := SimConsts.horizontal(receiver.pos - at)
+		if toward.length() > 1e-3:
+			at += toward / toward.length() * minf(SimConsts.CONTROL_RANGE, toward.length())
 		in_time = _in_time(raced.w + 0.3 - SimValueField.time_to_arrive(receiver, at, receiver.reaction + late),
 			SimConsts.horizontal_length(at - receiver.pos))
-		if feet_time_either and (is_inf(met_at.x) or met_either) and in_time < 0.999 and space > 1e-3:
+		if in_time < 0.999 and space > 1e-3:
 			# A stride late to the meeting, he takes it at its point -- if he is
 			# in time there and nobody beats him to it. `space` above is the
 			# meeting's; the share is folded into `in_time` so the product reads
@@ -629,18 +587,8 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	lane_for = -1
 	_point_time = -1.0
 	_receiver = null
-	# The driven ball is airborne over the middle of its journey, and that is the
-	# whole football reason for hitting one (`docs/THE_FOOTBALL.md` 26). A leg put
-	# in the lane takes a rolled ball and misses a driven one, so the interception
-	# term is the one that has to know -- not the success as a whole, which is what
-	# a scale factor on the outside would have done.
-	#
-	# It is a share of the way to a clear lane rather than a clear lane, because
-	# the ball is only up for the middle of the flight: it leaves the floor and
-	# sits back down onto it, and a man standing right in front of the striker or
-	# right on the receiver can still take it.
-	if driven and not (driven_by_road and SimChase.one_reach):
-		lane = lerpf(lane, 1.0, SimDecision.DRIVEN_LANE)
+	# The driven ball's airborne middle is priced directly along its road in
+	# `_ball_road` via the ball's height at each station.
 	# The line is handed to the accuracy estimate, not just its length, so the ball
 	# the passer would have to hit blind off his back foot is priced as the harder
 	# ball it is. Without it the engine happily selects a pass it then scuffs, and
@@ -649,7 +597,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var tolerance := pass_tolerance(distance) * (SPACE_TOLERANCE if into_space else 1.0)
 	# A ball to feet a little off its line is a ball he steps across to: he
 	# meets the struck road, not the aimed one (`SimReceiving.forecast_path`).
-	if struck_reach and not into_space and distance > 1.0:
+	if not into_space and distance > 1.0:
 		var line := SimConsts.horizontal(to - from) / distance
 		var across := Vector3(-line.z, 0.0, line.x)
 		tolerance = maxf(tolerance, SimConsts.CONTROL_RANGE
@@ -658,7 +606,7 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# only the first of them can be the wrong *length*. See `SimStrikeModel.LONG_NONE`.
 	# On the body the wind-up leaves him with, not the one he has now
 	# (`SimStrikeModel.faced_line`): the run-up turns him onto the line.
-	var met_on_road := into_space and through_struck and not runs_on
+	var met_on_road := into_space and not runs_on
 	var struck := SimStrikeModel.execution_accuracy(ctx, player, player.attrs.passing, distance,
 		SimStrikeModel.GROUND_AIM_BASE * aim_scale, tolerance, faced,
 		SimStrikeModel.LONG_GROUND if into_space and not met_on_road else SimStrikeModel.LONG_NONE)
@@ -673,10 +621,9 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	# runner met a stride to the side of at nine metres a second read as
 	# delivered: said 0.6-0.9, arrived 38-52% (`tools/_pass_explore_probe.gd`,
 	# 24). Charged as lost outright, it said 0.48 over six matches and arrived
-	# 64%. To feet the miss is the ball running past a standing man, and the
-	# pass to feet was already calibrated, so it stays as it was.
+	# 64%.
 	var delivered := struck
-	if feet_miss and not into_space and struck < 0.999 and distance > 1.0:
+	if not into_space and struck < 0.999 and distance > 1.0:
 		# Missed, it is a ball on other grass: his, unless one of theirs gets
 		# there first -- the race for a ball into space, where it lands.
 		var sig := SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
@@ -744,10 +691,9 @@ static func run_on(ctx: SimContext, player: SimPlayer, from: Vector3, to: Vector
 		return at_point
 	var rolling := arrival_pace(ctx, line.length(), player.team)
 	var past := keep_in_play(ctx, to + line.normalized() * rolling * RUN_ON)
-	# Past it, the same race for the same ball (`SimValueField.space_race`):
-	# the man it was played for knows it is coming.
-	var beyond := ctx.value.control_at_pass(ctx, past, player.team, ball_time + RUN_ON, receiver.id, player.id, true) \
-		if SimValueField.space_race else ctx.value.control_at_time(ctx, past, player.team, ball_time + RUN_ON, player.id)
+	# Past it, the same race for the same ball: the man it was played for knows
+	# it is coming.
+	var beyond := ctx.value.control_at_pass(ctx, past, player.team, ball_time + RUN_ON, receiver.id, player.id, true)
 	_dbg_meet = meet
 	_dbg_beyond = beyond
 	return lerpf(beyond, at_point, meet)
@@ -885,7 +831,7 @@ const LANE_POSITION := 0.08
 
 
 static func _lane_position(o: SimPlayer) -> float:
-	if SimDuel.position_read or SimDuel.read_windup or SimMovement.position_station:
+	if SimDuel.read_windup:
 		return 0.0
 	return lerpf(-LANE_POSITION, LANE_POSITION, o.attrs.positioning)
 ## A leg on the ball before it has left the striker's reach (`foot_cut`): the
@@ -1070,7 +1016,7 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 			SimStrikeModel.calm_sigma(player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE), distance, down, down_flight,
 			SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimDecision.Action.CROSS else 1.0)
 	# A hung ball's way down is asked where it comes down (`drop_where_lands`).
-	var hung_down := onto and drop_where_lands and rising_scatter and lofted_drop
+	var hung_down := onto and drop_where_lands
 	var lands := 0.0
 	var far_end := 0.0
 	if hung_down:
@@ -1097,25 +1043,23 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	# than a ball landed on it.
 	var air_to := to
 	var air_flight := flight
-	if kind == SimDecision.Action.LOFTED_PASS and not onto and (lofted_body or lofted_drop):
+	if kind == SimDecision.Action.LOFTED_PASS and not onto:
 		var whole := SimConsts.horizontal(to - ctx.ball.pos)
 		air_to = ctx.ball.pos + whole * (1.0 - SimTouch.LOFT_RUNON_SHARE)
 		air_flight = SimStrikeModel.lofted_flight(whole.length() * (1.0 - SimTouch.LOFT_RUNON_SHARE))
 	if hung_down:
 		# The way up over the scatter of its climb, as below; the way down
 		# where it lands, as a share of who wins it there.
-		var up := 1.0
-		if lofted_body:
-			var pitch := SimStrikeModel.aim_sigma(ctx, player, skill, distance,
-				SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * SimStrikeModel.ELEVATION_SHARE
-			var spread := sqrt(pow(SimStrikeModel.weight_sigma(player, skill) * SimTouch.LOFT_WEIGHT_SCALE, 2.0)
-				+ pow(pitch * 2.0 * distance / (9.81 * flight * flight), 2.0))
-			up = 0.0
-			for node in SCATTER_NODES:
-				up += node.y * _rising_survival(ctx, player, to,
-					flight * maxf(1.0 + node.x * spread, RISING_SCATTER_FLOOR), windup)
+		var pitch := SimStrikeModel.aim_sigma(ctx, player, skill, distance,
+			SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * SimStrikeModel.ELEVATION_SHARE
+		var spread := sqrt(pow(SimStrikeModel.weight_sigma(player, skill) * SimTouch.LOFT_WEIGHT_SCALE, 2.0)
+			+ pow(pitch * 2.0 * distance / (9.81 * flight * flight), 2.0))
+		var up := 0.0
+		for node in SCATTER_NODES:
+			up += node.y * _rising_survival(ctx, player, to,
+				flight * maxf(1.0 + node.x * spread, RISING_SCATTER_FLOOR), windup)
 		rising = up * far_end / maxf(lands, 1e-4)
-	elif rising_scatter and (lofted_body or lofted_drop):
+	else:
 		# Over the strike's own scatter of the ball's climb, as `landed` is
 		# over where it comes down: the weight and the elevation error, as a
 		# share of the vertical speed the solved flight has.
@@ -1128,21 +1072,10 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 		for node in SCATTER_NODES:
 			var f := air_flight * maxf(1.0 + node.x * spread, RISING_SCATTER_FLOOR)
 			rising += node.y * _flight_survival(ctx, player, air_to, f, windup, receiver)
-	else:
-		if lofted_body:
-			rising = _rising_survival(ctx, player, air_to, air_flight, windup)
-		if lofted_drop:
-			rising *= _drop_survival(ctx, player, air_to, air_flight, windup, receiver)
 	SimDecision.note_parts(arrival, 1.0, rising, contested, delivered)
 	return clampf(arrival * contested * delivered * rising, 0.0, 0.97)
 
 
-## Experiment switch: a ball in the air is still low for its first metres, and
-## a body standing there takes it (`body_block`, the ground lane's own), over
-## the stretch before it climbs past `RISING_CLEAR`. The keep-ball drills lose
-## a lofted ball priced 0.91 four times in ten, a quarter of them off a body
-## at the boot. On since 2026-10-19; false is the engine before it.
-static var lofted_body := true
 ## A ball still under a leaping head is still his, and a head reaches across
 ## the line as a leg does: for the man it takes his reaction to get to
 ## (`SimDuel.head_reacts`). Nearer the boot than that it is his only where it
@@ -1151,44 +1084,26 @@ static var lofted_body := true
 const RISING_CLEAR := 2.6
 const RISING_WIDTH := 0.9
 const RISING_BODY := 1.8
-## Experiment switch: the drop is contested along the ball's way down, not
-## only at its spot. Over the stretch where it falls through `DROP_REACH` (a
-## header with a leap), each opponent's best margin to be under it before it
-## passes (`SimChase.intercept_time`'s question), shared by heading with the
-## man it is for where he can be there too. The drills lose a fifth of lofted
-## balls to an opponent's header. On since 2026-10-19; false is the engine before it.
-static var lofted_drop := true
+## The drop is contested along the ball's way down over the stretch where it
+## falls through `DROP_REACH` (a header with a leap), shared by heading with
+## the man it is for where he can be there too.
 const DROP_REACH := 2.6
 const DROP_TAU := 0.12
 const DROP_STATIONS := 8
 
 
-## Experiment switch: a lofted ball's flight past the bodies under it
-## (`lofted_body`, `lofted_drop`) is averaged over the strike's own scatter
-## of its climb -- `SimStrikeModel.perturb`'s weight and elevation error --
-## rather than asked of the solved flight alone. A thirty-metre ball touches
-## down at about twenty-two after 1.56 s, which peaks at about 3.0 m, so a
-## strike one sigma low never clears a jumping head. Off, the receive drill's
-## lofted balls from 30 m read 0.97-1.00 through their flight and were taken
-## in it 30% of the time, peaking 1.1-2.5 m where the ones kept peaked
-## 2.6-7 m. On since 2026-10-26; false is the engine before it.
-static var rising_scatter := true
-## Three-point Gauss-Hermite: (node in sigmas, weight).
+## Three-point Gauss-Hermite for the scatter of a lofted ball's climb:
+## (node in sigmas, weight).
 const SCATTER_NODES: Array[Vector2] = [Vector2(-SQRT3, 1.0 / 6.0), Vector2(0.0, 2.0 / 3.0), Vector2(SQRT3, 1.0 / 6.0)]
 ## The shortest flight, as a share of the solved one, the scatter is asked at.
 const RISING_SCATTER_FLOOR := 0.4
 
 
-## The bodies under a lofted ball on its way up and down, as `lofted_body`
-## and `lofted_drop` ask them.
+## The bodies under a lofted ball on its way up and down.
 static func _flight_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,
 		receiver: SimPlayer) -> float:
-	var out := 1.0
-	if lofted_body:
-		out = _rising_survival(ctx, player, to, flight, windup)
-	if lofted_drop:
-		out *= _drop_survival(ctx, player, to, flight, windup, receiver)
-	return out
+	return _rising_survival(ctx, player, to, flight, windup) \
+		* _drop_survival(ctx, player, to, flight, windup, receiver)
 
 
 ## Experiment switch: a hung ball's way down (`_drop_survival`) is asked
@@ -1558,7 +1473,7 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.id == ignore_id:
 			continue
-		var at := o.pos if not lane_drift else carried(o, windup)
+		var at := carried(o, windup)
 		_cut_margin = -INF
 		var head := SimReceiving.defence_head(ctx, player, o, windup)
 		if marker_follows and lane_for >= 0 and o.errand == SimMovement.Errand.MARK \
@@ -1566,8 +1481,7 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 			# The man marking the man it is for goes with him as he comes to
 			# the ball: he is moving when it is struck, and pays no reaction.
 			head = maxf(head, SimValueField.reaction_of(o))
-		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed, head,
-			windup if lane_drift else 0.0)
+		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed, head, windup)
 		if debug_cuts and _cut_margin > -0.9 and not cut_log.is_empty():
 			var men: Dictionary = cut_log[-1]["men"]
 			if not men.has(o.id):
@@ -1575,10 +1489,8 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 			men[o.id][node] = [cut, _cut_margin]
 		var foot := foot_cut(o, carried(o, windup), from, dir, foot_takes(ctx, player, o))
 		var taken := maxf(cut, foot)
-		var body := 0.0
-		if lane_body:
-			body = body_block(ctx, o, from, dir, journey, speed, windup)
-			taken = maxf(taken, body)
+		var body := body_block(ctx, o, from, dir, journey, speed, windup)
+		taken = maxf(taken, body)
 		var press := 0.0
 		if press_windup and windup > 0.0:
 			press = press_cut(o, from, windup, press_takes(ctx, player, o), ctx, player)
@@ -1661,112 +1573,22 @@ static func foot_cut(o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3, tak
 static func cut_chance(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, from: Vector3, dir: Vector3,
 		length: float, journey: float, travel: float, bow: float = 0.0, speed: float = 0.0,
 		head: float = 0.0, spent: float = 0.0) -> float:
-	# Read sooner by a good reader of the game, as the act reads him
-	# (`SimDuel.reaction_now`).
-	head += SimDuel.read_head(o)
-	var drift := 0.0
+	# He does not stand still while he reacts: the run he is on carries him
+	# through it, into the lane or out of it.
+	var drift := maxf(SimValueField.reaction_of(o) - head, 0.0)
 	var vel := SimConsts.horizontal(o.vel)
-	if lane_drift:
-		# He does not stand still while he reacts: the run he is on carries
-		# him through it, into the lane or out of it.
-		drift = maxf(SimValueField.reaction_of(o) - head, 0.0)
-		if lane_steered and not lane_unseen:
-			# `at` already holds `spent` seconds of that run; the reaction is
-			# the next stretch of the same one.
-			var was := carried(o, spent)
-			at = at + (carried(o, spent + drift) - was)
-			vel = _carry_vel
-		else:
-			at = at + vel * drift
-	if lane_intercept:
-		return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift, travel,
-			vel)
-	var rel := SimConsts.horizontal(at - from)
-	var along: float = rel.dot(dir)
-	if along <= 0.5 or along >= journey:
-		return 0.0
-	# A curled ball is priced where the ball actually goes: a bend of `bow` at
-	# mid-chord offsets the path by 4*bow*u*(1-u) at each station, positive
-	# toward the passer's left. The station stays the chord projection and the
-	# local direction stays the chord's -- both a few degrees off on a real
-	# bend, accepted here -- but the metres of offset are what move a leg in
-	# or out of reach, and those are real.
-	var side: float = rel.x * -dir.z + rel.z * dir.x
-	var u := along / length
-	# `side` is positive to the right of travel, so a left bow sits negative.
-	var path_side := -4.0 * bow * u * (1.0 - u)
-	var lateral: float = absf(side - path_side)
-	if lateral > 12.0:
-		return 0.0
-	var lat_dir := Vector3(-dir.z, 0.0, dir.x)
-	var point := from + dir * along + lat_dir * path_side
-	# A ball coming from behind him is not his until it is round to where his leg
-	# reaches -- `SimDuel.in_reach_arc`, the contact rule's own gate -- so the
-	# meeting is not at the foot of the perpendicular but further along the lane,
-	# where the bearing first enters the arc. Bisected along the remaining lane;
-	# no such point means he never gets a leg to it.
-	var face := SimConsts.horizontal(o.heading_dir())
-	if face.length_squared() > 1e-6 and not _bearing_in_arc(face, at, point):
-		var lo := 0.0
-		var hi: float = journey - along
-		if not _bearing_in_arc(face, at, from + dir * journey):
-			return 0.0
-		for _i in 6:
-			var mid := (lo + hi) * 0.5
-			if _bearing_in_arc(face, at, point + dir * mid):
-				hi = mid
-			else:
-				lo = mid
-		along += hi
-		u = along / length
-		path_side = -4.0 * bow * u * (1.0 - u)
-		point = from + dir * along + lat_dir * path_side
-	# A rolled ball slows as it goes, so it reaches the middle of its journey
-	# well before half its travel time: timed evenly, a man mid-lane was given
-	# a tenth of a second the ball never gave him.
-	var ball_time := travel * (along / length)
-	if speed > 0.0:
-		ball_time = ctx.ballistics.ground_travel_time(along, speed, ctx.env)
-	# When does the ball get there, and when could they?
-	#
-	# "Could they" is not "could they stand on that spot". A defender a metre
-	# off the line does not run to it, he sticks a leg out, and the first
-	# CONTROL_RANGE of the gap between him and the ball's path costs him
-	# nothing but his reaction. Charging him the full locomotion cost for it
-	# is what made this model kind to a pass threaded straight past somebody:
-	# measured across three ten-minute seeds, a quarter of all passes were
-	# played with an opponent inside a metre and a half of the line, and they
-	# completed at about 40% -- the engine was choosing them, watching them
-	# get cut out, and choosing them again.
-	var toward := SimConsts.horizontal(at - point)
-	var gap := toward.length()
-	var meet := point
-	if gap > 1e-3:
-		meet = point + toward / gap * minf(SimConsts.CONTROL_RANGE * SimLegs.reach(o, point, ball_time), gap)
-	var opp_time := SimValueField.time_to_arrive_from(o, at, meet,
-		maxf(SimValueField.reaction_of(o) - head, 0.0)) if not lane_drift \
-		else drift + _arrive_on_the_move(o, at, meet, vel)
-	opp_time += facing_cost(ctx, passer, o, at, meet)
-	# A man on the floor or off balance plays nothing until he is up: the
-	# contact rule skips him while `recovery_ticks` runs (`SimDuel.resolve_contacts`),
-	# and the lane charged him as if he were standing.
-	opp_time += float(o.recovery_ticks) * SimConsts.DT
-	# Positioning is a head start, not a discount on the chance. Read as a
-	# multiplier on `p_cut` it put a floor under every lane in the match --
-	# `1 - 0.97 * 0.75` at worst -- so a defender standing half a metre off
-	# the line came back at 0.17 survival while the engine took that ball
-	# 100 times out of 100. Read as time it says the same thing about the
-	# man without saying anything about a ball that has no chance.
-	var margin := ball_time - opp_time + _lane_position(o)
-	if margin <= -0.9:
-		return 0.0
-	return clampf(1.0 / (1.0 + exp(-(margin + lane_late) / lane_tau)), 0.0, 0.995)
+	if lane_steered and not lane_unseen:
+		# `at` already holds `spent` seconds of that run; the reaction is
+		# the next stretch of the same one.
+		var was := carried(o, spent)
+		at = at + (carried(o, spent + drift) - was)
+		vel = _carry_vel
+	else:
+		at = at + vel * drift
+	return _cut_by_intercept(ctx, passer, o, at, from, dir, length, journey, bow, speed, head, drift, travel,
+		vel)
 
 
-## Experiment switch: the man in the lane carried on his own velocity through
-## his reaction (`cut_chance`), and from there to the ball without a turn
-## charged for pace that is taking him the same way. On since 2026-10-19; false is the engine before it.
-static var lane_drift := true
 ## Experiment switch: the man in the lane is carried on the run he is steering
 ## and not on the velocity he has (`carried`): through the wind-up and his
 ## reaction his velocity comes round to the one he is asking for, as his body
@@ -1884,7 +1706,7 @@ static func _forecast(o: SimPlayer) -> Array:
 		var target := minf(asked, top)
 		if cur > SimPlayer.TURN_PIVOT and absf(owed) > SimPlayer.TURN_COMMIT:
 			target = minf(target, cur)
-		var planted := SimPlayer.planted_turn and absf(owed) > SimPlayer.PLANT_ANGLE and cur > SimPlayer.PLANT_SPEED
+		var planted := absf(owed) > SimPlayer.PLANT_ANGLE and cur > SimPlayer.PLANT_SPEED
 		if planted:
 			target = minf(target, SimPlayer.PLANT_SPEED)
 		if target > cur:
@@ -1899,14 +1721,6 @@ static func _forecast(o: SimPlayer) -> Array:
 		o.move_target_vel, o.body_slaved, o.move_deadband, on, vels]
 
 
-## Experiment switch: the lane has bodies. A man whose body is on the ball's
-## line when it gets to him -- carried there on his own velocity through the
-## wind-up and the flight, no reaction needed -- blocks it
-## (`SimTouch.body_contact`). The keep-ball drills lose most of their balls
-## within a few metres of the boot, a deflection a median 0.08 s after the
-## strike, and the race in `cut_chance` charges those men a reaction they
-## never needed. On since 2026-10-19; false is the engine before it.
-static var lane_body := true
 ## Experiment switch: through his reaction the man in the lane goes for the
 ## ball at the legs' unseen pace (`SimMovement.UNSEEN_PACE`, `_arrive_unseen`)
 ## rather than carried on his velocity. In `block` a centre-back stood still at
@@ -1936,37 +1750,18 @@ static var press_carried := true
 const PRESS_CLOSING := 1.0
 const PRESS_TAKES := 0.9
 const PRESS_WIDTH := 0.1
-## Experiment switch: a presser who reaches the ball in the wind-up takes it at
-## the share the act draws (`SimDuel.ball_share`): the contest is for the ball,
-## and a passer who holds him off strikes it rushed (`SimDuel._resolve_contest`).
-## Off, `PRESS_TAKES`. In twelve matches the passes this charge priced at 0.37
-## arrived 8 of 9 (`tools/_moments.gd --pressed`). With it, in keep-ball the
-## passes played under a press went 54 -> 95 a 300-trial run, said 0.65 and
-## arrived 0.77, possession unchanged. On since 2026-10-25.
-static var press_contest := true
 
 
-## Experiment switch: a man with a leg on the ball as it leaves the boot
-## (`foot_cut`) takes it at the share the act draws (`SimDuel.ball_share`),
-## as `press_contest` has the presser in the wind-up: the contact rule gives
-## him a contest for the ball, not the ball. Off, `FOOT_CUT`. In the receive
-## drill (`tools/_receive_drill.gd`, passes played at random from the list of
-## a man pressed within 2.5 m) the balls it priced at 0.01 reached the man
-## they were for first 41% of the time; it charged one in five passes struck
-## straight away from the presser, and the carry, honest at 0.85 a touch, was
-## chosen over a pass priced a median 0.41. On since 2026-10-27; false is
-## the engine before it.
-static var foot_contest := true
-
-
-## What a leg on the ball off the boot is worth (`foot_cut`). `foot_contest`.
+## What a leg on the ball off the boot is worth (`foot_cut`): the share the
+## contest draws (`SimDuel.ball_share`).
 static func foot_takes(ctx: SimContext, passer: SimPlayer, o: SimPlayer) -> float:
-	return SimDuel.ball_share(ctx, passer, o) if foot_contest else FOOT_CUT
+	return SimDuel.ball_share(ctx, passer, o)
 
 
-## What a presser reaching the ball in `passer`'s wind-up is worth (`press_cut`).
+## What a presser reaching the ball in `passer`'s wind-up is worth (`press_cut`):
+## the share the contest draws (`SimDuel.ball_share`).
 static func press_takes(ctx: SimContext, passer: SimPlayer, o: SimPlayer) -> float:
-	return SimDuel.ball_share(ctx, passer, o) if press_contest else PRESS_TAKES
+	return SimDuel.ball_share(ctx, passer, o)
 
 
 ## See `_rising_survival`.
@@ -2007,31 +1802,8 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 	var rel := SimConsts.horizontal(p - from)
 	var lateral := absf(rel.x * -dir.z + rel.z * dir.x)
 	return BODY_STOPS * clampf(1.0 - (lateral - width) / BODY_FALLOFF, 0.0, 1.0)
-## Experiment switch: the through ball (`runs_on` false), met on the run at its point once
-## `SimReceiving.through_met` has him run onto it: its strike charged as a
-## ball to feet, the length a stride earlier or later. Off, the length error
-## and the scatter round the point (`landed`) read 0.74 on balls that all
-## arrived (`tools/_through_drill.gd`, lane 0.9 and over). On since
-## 2026-10-19.
-static var through_struck := true
 
 
-## Experiment switch: the lane asks the chase's question (`SimChase.intercept_time`)
-## of the planned line -- the earliest station on the ball's road his leg
-## (`SimChase.leg_point`) gets to in time -- rather than the one station at the
-## foot of the perpendicular. The best margin over the road goes through the
-## same logistic. On since 2026-10-19; false is the engine before it.
-static var lane_intercept := true
-## Experiment switch: a lane asked with no pace (`cut_chance`'s `speed` 0 --
-## the carry's knock-on, the burst, the shielded ball) times the ball over the
-## `travel` it was given, evenly. Off, the intercept's road timed every one
-## of them as a one-second journey, whatever its length: a knock-past the
-## man reaches in 0.6 s gave the defender four tenths it never had. Six
-## ten-minute seeds: dribbles under pressure priced 0.75 and kept 0.82
-## before, 0.77 and 0.90 with it, and 126 -> 185 of them; `through-ball`
-## plays its ball 58% -> 40% of 40 trials, carrying instead. On since
-## 2026-10-23; false is the second.
-static var lane_travel := true
 ## Experiment switch: the through ball priced as one contest per defender
 ## (`pass_success`): his best chance on the whole road and at its point,
 ## with no `space` term beside it. A station is his only if he is there before
@@ -2041,90 +1813,9 @@ static var lane_travel := true
 ## 0.29, and in `block` a through ball on the list read 0.19-0.21 and was
 ## played one time in twenty. False is the two terms.
 static var one_contest := false
-## Experiment switch: the through ball struck to the feet of a runner there
-## first (`SimReceiving.early_to_feet`) priced as the ball to feet he meets it
-## as: the contest, his race (`_in_time`) and the lane, each where he meets it
-## (`meeting`) -- he checks back and takes it 10-15 m short of its point, in
-## front of the line, and the road beyond is nobody's. The lane to the meeting
-## for every ball to feet made the ordinary pass worse (`tools/_attack.gd`,
-## other balls Brier 0.093 to 0.107). On since 2026-10-20; false prices it as
-## the run onto it.
-static var feet_priced := true
-## Experiment switch: the strike of a ball to feet is charged only past what
-## the receiver can step across to in its flight (`struck`): he meets the
-## struck road, not the aimed one. Off, the tolerance was a standing man's
-## (`pass_tolerance`): in matches 103 passes with `struck` at 0.73-0.98 and
-## every other part clear all arrived. On since 2026-10-21; false is the
-## standing man.
-static var struck_reach := true
-## Experiment switch: the receiver's race (`_in_time`) for every ball to feet
-## asked where he meets it (`meeting`), as `feet_priced` asks it of the through
-## ball, not at its point. The lane stays run to the point. Off, in matches
-## `in_time` at 0.87-0.97 with every other part clear arrived 97-100%. On since
-## 2026-10-21; false is the point.
-static var feet_time_at_meet := true
-## Experiment switch: with `feet_time_at_meet`, the arrival is two outcomes:
-## he is in time at the meeting, or a stride late he takes it at its point, if
-## he is in time there and wins it (`control_at_pass` at the point). The
-## meeting comes in front of a man who could be there
-## (`SimReceiving.meet_line`); in `wall-pass` the striker's read 0.12 s late,
-## `in_time` 0.62-0.66 on 9 trials in 12 (0.97 at the point), and against 1.0
-## defenders the ball reached him 98% of the time. The better of the two races
-## alone made keep-ball's pass Brier 0.104 to 0.119: there the man the meeting
-## comes in front of does reach the point. On since 2026-10-21; false is the
-## meeting alone.
-static var feet_time_either := true
-## Experiment switch: a ball into space its man meets on its road more than
-## `SPACE_MET_SHORT` short of its point (`meeting`) priced as the ball to
-## feet he meets there (`pass_success`'s met-on-road branch: the contest,
-## his race and the lane all stop at the meeting). Off, priced at the point:
-## `cross-byline`'s cut-back, met 8 m short of a point 6.5 m past the
-## striker, read 0.34-0.49 (space and lane about 0.7 each) and arrived
-## 97-100%. Pass Brier in the cut-back rows 0.236 -> 0.178. On since
-## 2026-10-23; false is the point.
-static var space_met := true
+## A ball into space met on its road more than this short of its point is
+## priced as the ball to feet he meets there (`pass_success`).
 const SPACE_MET_SHORT := 2.0
-## Experiment switch: the receiver's race to where he meets a ball to feet
-## (`_in_time`) run to the edge of his reach of it (`SimConsts.CONTROL_RANGE`),
-## not to its line. Off, a striker 1.6 m off a cut-back's road was timed to
-## stand on it: `in_time` about 0.57 where 96% arrived. With `space_met`,
-## the lane drill's Brier 0.1063 -> 0.0971. On since 2026-10-23; false is
-## its line.
-static var time_leg_reach := true
-## Experiment switch: the met-on-road branch (`space_met`, the through ball
-## to feet) keeps the ball to feet's fallback (`feet_time_either`): a stride
-## late to the meeting, he takes it at its point if he is in time there.
-## Off, his race was to the meeting alone -- the furthest forward he can just
-## reach, near even by construction: `cross-pullback`'s pull-back to a
-## striker standing on its point read 0.6 and arrived nearly always. On:
-## the attack drill's passes Brier 0.090 -> 0.077, the lane drill's 0.0971 ->
-## 0.0958, match calibration unchanged. On since 2026-10-23; false is the
-## meeting alone.
-static var met_either := true
-## Experiment switch: a driven ball's lane is its road's (`_ball_road`, the
-## ball's height at each station off the driven flight, `SimChase.one_reach`)
-## and no more. Off, `DRIVEN_LANE` lifted it a share toward clear on top,
-## wherever the man stood: in the lane drill, a man on the line a quarter of
-## the way out was priced 0.46-0.75 and took the ball, low, with his body.
-## On since 2026-10-23; false is the share.
-static var driven_by_road := true
-## Experiment switch: the lane reaches a passing ball as the contact rule does
-## (`SimDuel.resolve_contacts`: `CONTROL_RANGE` across the grass at any height
-## under `SimAerial.HEADER_FROM`), not only under `SimChase.LEG_HEIGHT`. Off,
-## a ball passing a man at thigh height had to meet him on its line: in the
-## lane drill a man 0.6 m off it took a driven ball at 0.65 m with his leg
-## 19 times in 20 and was priced to take it about two in five. With
-## `driven_by_road`, the lane drill's Brier 0.0958 -> 0.0909 and keep-ball's
-## ground passes within 0.02 of arriving under every press. On since
-## 2026-10-23; false is the leg's height.
-static var lane_contact_reach := true
-## Experiment switch: a ball to feet struck off its man is a ball on other
-## grass, his unless one of theirs wins the race to it there
-## (`pass_success`). Off, lost: in keep-ball, balls clear of every other
-## part priced 0.80-0.97 on the strike arrived 48 of 48. In matches ground
-## passes said 0.85 and arrived 0.93, 0.88 and 0.90 with it. On since
-## 2026-10-23; false is lost.
-static var feet_miss := true
 ## When the receiver gets to a through ball's point, seconds from the strike,
 ## for `_cut_by_intercept` while `one_contest` prices one; -1 otherwise.
 static var _point_time := -1.0
@@ -2160,9 +1851,9 @@ static func _cut_by_intercept(ctx: SimContext, passer: SimPlayer, o: SimPlayer, 
 	var shift := _lane_position(o)
 	var station_take := 0.0
 	var contest := _point_time >= 0.0 and _receiver != null
-	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed, travel if lane_travel else 1.0)
+	_ball_road(ctx, from, dir, lat_dir, length, journey, bow, speed, travel)
 	var priced := LANE_STATIONS
-	if not contest and lane_drift and not lane_unseen:
+	if not contest and not lane_unseen:
 		best = _best_lead(ctx, passer, o, at, reaction, drift, shift, vel)
 		priced = 0
 	for k in priced:
@@ -2216,7 +1907,7 @@ static var _road_key := []
 static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Vector3, length: float,
 		journey: float, bow: float, speed: float, travel: float) -> void:
 	var contest := _point_time >= 0.0 and _receiver != null
-	var key := [ctx, ctx.tick_index, from, dir, length, journey, bow, speed, travel, SimChase.one_reach, _point_time,
+	var key := [ctx, ctx.tick_index, from, dir, length, journey, bow, speed, travel, _point_time,
 		_receiver, _receiver_from, _receiver_to,
 		_receiver.max_speed() if contest else 0.0, _receiver.max_accel() if contest else 0.0]
 	if key == _road_key:
@@ -2234,7 +1925,7 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 		var ball_time := ctx.ballistics.ground_travel_time(along, speed, ctx.env) if speed > 0.0 \
 			else travel * along / maxf(length, 0.1)
 		var ball_y := SimConsts.BALL_RADIUS
-		if SimChase.one_reach and speed > 0.0:
+		if speed > 0.0:
 			ball_y = ctx.ballistics.ground_height_at(speed, along, ctx.env, bow != 0.0)
 		_road_point[k] = point
 		_road_time[k] = ball_time
@@ -2247,7 +1938,7 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 	_road_end = from + dir * length
 	_road_end_time = ctx.ballistics.ground_travel_time(length, speed, ctx.env) if speed > 0.0 else travel
 	_road_end_y = ctx.ballistics.ground_height_at(speed, length, ctx.env, bow != 0.0) \
-		if SimChase.one_reach and speed > 0.0 else SimConsts.BALL_RADIUS
+		if speed > 0.0 else SimConsts.BALL_RADIUS
 
 
 ## The largest of the stations' leads, as pricing all sixteen would find it,
@@ -2267,8 +1958,8 @@ static func _ball_road(ctx: SimContext, from: Vector3, dir: Vector3, lat_dir: Ve
 ## not. If even the best bound leaves the margin under the cut-off it is
 ## returned unpriced: `_cut_by_intercept` answers the same for it as for the
 ## true lead. The answer is the full loop's to the bit.
-## Read only while the lane drifts and sees (`lane_drift`, not `lane_unseen`),
-## the switches the bound is written for.
+## Read only while the lane sees (not `lane_unseen`), the mode the bound is
+## written for.
 static func _best_lead(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, reaction: float,
 		drift: float, shift: float, vel := Vector3.INF) -> float:
 	var vmax: float = maxf(o.max_speed(), 1.0)
@@ -2313,15 +2004,14 @@ const BOUND_SLACK := 1e-3
 
 ## How long a man standing at `at` takes to get to the ball at `point`, `ball_y`
 ## up: his leg to it (`CONTROL_RANGE` short of the spot) under
-## `SimChase.LEG_HEIGHT`, his body on the line above it, nobody over
-## `LANE_BODY_TOP` (INF). Carried on his run through `drift`
-## (`lane_drift`), turned (`facing_cost`), and up off the floor. The one
-## answer the lane prices a pass with (`_cut_by_intercept`) and, with
-## `SimChase.one_reach`, the chase sends a man into the lane on
-## (`SimChase._add_lane_legs`). `ball_y` is read only with `one_reach`.
+## `SimAerial.HEADER_FROM`, his body on the line above it, nobody over
+## `LANE_BODY_TOP` (INF). Carried on his run through `drift`, turned
+## (`facing_cost`), and up off the floor. The one answer the lane prices a pass
+## with (`_cut_by_intercept`) and the chase sends a man into the lane on
+## (`SimChase._add_lane_legs`).
 static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: Vector3, point: Vector3,
 		ball_y: float, reaction: float, drift: float, vel := Vector3.INF) -> float:
-	var unseen := lane_unseen and lane_drift and drift > 0.0
+	var unseen := lane_unseen and drift > 0.0
 	if unseen:
 		# Every caller carried him `drift` on his velocity; he steers instead.
 		at = at - SimConsts.horizontal(o.vel) * drift
@@ -2331,20 +2021,18 @@ static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: 
 	# Within a leg of the spot he has no run to make: his reach is already
 	# on it, and only the turn to it is left (`reach_stands`).
 	var stands := reach_stands and gap <= SimConsts.CONTROL_RANGE and not unseen
-	if SimChase.one_reach and ball_y > (SimAerial.HEADER_FROM if lane_contact_reach else SimChase.LEG_HEIGHT):
+	if ball_y > SimAerial.HEADER_FROM:
 		if ball_y > LANE_BODY_TOP:
 			return INF
 		meet = Vector3(point.x, 0.0, point.z)
 		stands = false
 	var opp_time: float
 	if stands:
-		opp_time = drift if lane_drift else reaction
+		opp_time = drift
 	elif unseen:
 		opp_time = _arrive_unseen(o, at, meet, drift)
-	elif lane_drift:
-		opp_time = drift + _arrive_on_the_move(o, at, meet, vel)
 	else:
-		opp_time = SimValueField.time_to_arrive_from(o, at, meet, reaction)
+		opp_time = drift + _arrive_on_the_move(o, at, meet, vel)
 	return opp_time + facing_cost(ctx, passer, o, at, meet) + float(o.recovery_ticks) * SimConsts.DT
 
 

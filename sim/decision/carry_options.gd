@@ -228,12 +228,6 @@ static func add_feint(ctx: SimContext, player: SimPlayer, uncontrolled: bool, ch
 const FEINT_GATES := ["no man closing", "moving", "too far", "not committed", "no probe", "offered"]
 
 
-## Logistic width, in seconds, on the race between carrier and challenger for a
-## dribble's landing point. Tighter than the pitch-control equivalent because
-## this is one race between two known men, not a field-wide average.
-const ESCAPE_TAU := 0.30
-
-
 ## The race for a dribble's landing point, between the carrier and the man
 ## closing on him.
 ##
@@ -258,22 +252,10 @@ static func _escape_value(challenger: SimPlayer, player: SimPlayer, target: Vect
 	# The carrier is not reacting to anything: he has just chosen this himself.
 	var mine := SimValueField.time_to_arrive(player, target, 0.0)
 	var theirs := SimValueField.time_to_arrive(challenger, target, challenger.reaction)
-	if escape_by_lane:
-		# The lane's race, refitted to the engine's defender: he has it if
-		# he is there before it, or up to `lane_late` after.
-		return clampf(1.0 - 1.0 / (1.0 + exp(-(mine - theirs + SimPassModel.lane_late) / SimPassModel.lane_tau)),
-			0.02, 1.0)
-	return clampf(1.0 / (1.0 + exp(-(theirs - mine) / ESCAPE_TAU)), 0.02, 1.0)
-
-
-## Experiment switch: the race for a carry's landing read as the lane's race
-## for a ball (`SimPassModel.lane_tau`, `lane_late`, fitted to the defender
-## the engine has), not on `ESCAPE_TAU`'s own width. Off, a carrier a third
-## of a second ahead was priced caught one time in four: in keep-ball a carry
-## under a man within 2 m said 0.77 and was kept 0.90 (0.87 with it), and
-## the drills kept the ball 20-53% of trials (40-67% with it). On since
-## 2026-10-23; false is the width.
-static var escape_by_lane := true
+	# The lane's race, refitted to the engine's defender: he has it if
+	# he is there before it, or up to `lane_late` after.
+	return clampf(1.0 - 1.0 / (1.0 + exp(-(mine - theirs + SimPassModel.lane_late) / SimPassModel.lane_tau)),
+		0.02, 1.0)
 
 
 ## Beating a man with the cut. The knock past a man is a foot race; this is the other
@@ -308,20 +290,6 @@ const BEAT_FOUL := 0.16
 ## `CARRY_SHOT_CONVERT` is under 1.0 because a shot now is certain to be taken
 ## and a shot a touch from now is not, and `score_of`'s own discount charges
 ## the wait on top.
-## Experiment switch: a carry is credited with the run he makes on from where
-## it ends, as a pass is credited with its receiver's (`SimPassModel.arrival_gain`,
-## the same function, the carrier as the man arriving). Without it a striker
-## clean through priced carrying on 15 m at 0.05 and a ball to a teammate
-## arriving beside him at 0.25 -- the pass counted the run the teammate would
-## make, the carry not the one he was making -- and passed: `1v1-chased`
-## got its shot away 7% of the time (28% before the possession shape put the
-## teammate there) and lost the ball 58%. On: the carry 0.33 against the
-## pass's 0.25 there, `1v1-clear` goals 23% -> 25% and lost 27% -> 22%; in
-## matches it parts 3% of moments and moves nothing (`branch`). On since
-## 2026-10-25; false is the engine before it.
-static var carry_runs_on := true
-
-
 const CARRY_SHOT_RANGE := 26.0
 ## Experiment switch: the shot a carry leads to priced as he will take it,
 ## over the aims he draws by lottery (`SimShotOptions.goals_by_lottery`), not
@@ -549,19 +517,6 @@ const DRIBBLE_DISTANCE := 4.5
 ## its success factors. Off in play -- the dictionary is allocation per probe --
 ## and turned on only by the factor probes in tools/.
 static var debug_parts := false
-## Experiment switch: the man on the carrier priced once, as the contact rules
-## take the ball (`SimDuel.take_chance`): his chance to commit to a challenge
-## inside the touch's time and win it, in place of the race to the landing
-## (`escape`), the pressure and the skill tax. Off, the three read the same man:
-## in keep-ball a carry under a presser within 4 m said 0.66 and was kept 92%,
-## said 0.4-0.6 kept 90%. On since 2026-10-20; false is the three.
-static var carry_contest := true
-## Experiment switch, with `carry_contest`: the race to the landing back, as
-## what it is in the act -- a man there first contests the ball itself, and
-## wins it on `SimDuel.ball_share` -- rather than as a lost ball. Without it,
-## `wall-pass` carried straight at the defender in front, priced 0.83-0.88,
-## and lost it. On since 2026-10-20; false is the challenge alone.
-static var carry_race := true
 ## Experiment switch: the man running onto the ball as the touch is played
 ## (`met_at_touch`), read with the race to the landing as the one man there
 ## first. Without it the race was run to where the touch lands, the man on
@@ -802,17 +757,13 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# that as a *choice*. The race in `_escape_value` already charges him for
 		# the momentum he has to shed to get there; this is the separate question
 		# of whether the ball goes where he meant it to.
-		if carry_contest:
-			success *= (1.0 - SimDuel.take_chance(ctx, player, challenger, when)) * SimExecution.carry_facing(player, dir)
-			# And the man who is at the touch first contests the ball itself.
-			if carry_race:
-				var first := (1.0 - escape) * SimDuel.ball_share(ctx, player, challenger)
-				if touch_met:
-					first = maxf(first, met_at_touch(ctx, player, challenger, dir, ahead, when)
-						* met_share(ctx, player, challenger))
-				success *= 1.0 - first
-		else:
-			success *= open_skill * press * escape * SimExecution.carry_facing(player, dir)
+		success *= (1.0 - SimDuel.take_chance(ctx, player, challenger, when)) * SimExecution.carry_facing(player, dir)
+		# And the man who is at the touch first contests the ball itself.
+		var first := (1.0 - escape) * SimDuel.ball_share(ctx, player, challenger)
+		if touch_met:
+			first = maxf(first, met_at_touch(ctx, player, challenger, dir, ahead, when)
+				* met_share(ctx, player, challenger))
+		success *= 1.0 - first
 		# And it is only a carry if the ball is still on the field afterwards.
 		#
 		# Priced on what he *wanted* to do, not on what the touchline has already
@@ -848,7 +799,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		var c_focus := tactics.focus_at(target.z, ctx.pitch)
 		# Near goal the carry is worth the shot it carries toward, not the
 		# grass. See `carry_shot_gain`.
-		var c_run := SimPassModel.arrival_gain(ctx, player.team, target, player.pos, player, when) if carry_runs_on else 0.0
+		var c_run := SimPassModel.arrival_gain(ctx, player.team, target, player.pos, player, when)
 		var c_gain: float = maxf(c_xt * c_focus + c_run, carry_shot_gain(ctx, player, target))
 		# And the delivery the direction carries toward, which is the wide
 		# ground's version of the same idea.
@@ -1066,7 +1017,7 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		ctx, arrival, player.team, burst_seconds, player.id,
 		beat_man.id if beat_man != null else -1, true)
 	burst_success *= skill * burst_escape
-	if touch_met and carry_contest and carry_race:
+	if touch_met:
 		burst_success *= 1.0 - met_at_touch(ctx, player, beat_man, burst_dir, push, burst_seconds) \
 			* met_share(ctx, player, beat_man)
 	# The same question the carry above is asked. `SimCarryModel.room_ahead` shortens the knock
@@ -1098,7 +1049,7 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 	var b_focus := tactics.focus_at(arrival.z, ctx.pitch)
 	# The knock round the keeper arrives at an empty net, and only the shot
 	# value can say so. Same rule as the probes above.
-	var b_run := SimPassModel.arrival_gain(ctx, player.team, arrival, player.pos, player, burst_seconds) if carry_runs_on else 0.0
+	var b_run := SimPassModel.arrival_gain(ctx, player.team, arrival, player.pos, player, burst_seconds)
 	var b_gain: float = maxf(b_xt * b_focus + b_run, carry_shot_gain(ctx, player, arrival))
 	SimDecision.note_factor(SimAblation.F_FOCUS, b_xt * b_focus - b_xt)
 	SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())

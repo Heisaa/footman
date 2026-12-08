@@ -33,16 +33,6 @@ const RECOVER_SPEED := 0.72
 const SHAPE_SPEED_GAP := 12.0
 ## How far off their station a player is willing to be before bothering to move.
 const SHAPE_DEADBAND := 3.9
-## Experiment switch: out of possession that tolerance is his positioning --
-## `DEADBAND_GOOD` for a man who keeps to the right spot, `DEADBAND_POOR` for
-## one who lets it go, `SHAPE_DEADBAND` between them at 0.5 -- eased in and out
-## with his side's phase (`SimContext.shape_phase`). `steer_to` brings him to
-## rest at the deadband's edge, so it is how far short of his mark or his zone
-## he stands. The lane prices him where he stands and drops its own head start
-## (`SimPassModel.LANE_POSITION`). False is the engine before it.
-static var position_station := false
-const DEADBAND_GOOD := 2.4
-const DEADBAND_POOR := 5.4
 ## A probe has to be this much better than standing still before an attacker
 ## bothers to move. Without hysteresis they chase a flickering optimum and end
 ## the match having run twice as far as a footballer.
@@ -121,19 +111,9 @@ static func _rest_defence(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vect
 	return shape
 
 
-## Experiment switch: a man out of position on the wrong side of the ball
-## runs back. Holding shape is a jog up to `SHAPE_SPEED_GAP` from his point,
-## which is right for a side keeping its shape and wrong for a defender the
-## play has gone past: with the ball in their final third the side on it had
-## its striker 23 m from goal and the defence's centre-halves were 28 m out,
-## sent to 18 and jogging there (`tools/shape_pool.sh --of station --roles`).
 ## Out of possession, with the ball in his own half and his point more than
-## `RECOVER_BEHIND` goal-side of him, he runs at recovery pace whatever the
-## gap, a little less for a man who will not work. Measured on: defending its
-## own third with the ball central, the centre-halves 28 -> 25 m from goal and
-## the last line 20 -> 18 (real 14). On since 2026-10-25; false is the engine
-## before it.
-static var recover_goal_side := true
+## `RECOVER_BEHIND` goal-side of him, a player runs back at recovery pace
+## whatever the gap.
 const RECOVER_BEHIND := 3.0
 
 
@@ -146,22 +126,8 @@ static func _recovering(ctx: SimContext, p: SimPlayer) -> bool:
 	return (p.pos.x - p.move_target.x) * dir > RECOVER_BEHIND
 
 
-## Experiment switch: a man holding his shape moves with it. His station was
-## recomputed every few ticks and held still between, while the shape slid
-## with its ball at up to 1.7 m/s in each direction (`SHAPE_BALL_SPEED` times
-## the block's and the possession shape's pull); he jogged after a point that
-## stepped away from him and stopped `SHAPE_DEADBAND` short of it, so the
-## front of a side on the ball stood ten metres behind where it was sent
-## (`tools/shape_pool.sh --of target`). With it his target carries the
-## shape's velocity, read off the shape itself with its ball moved on
-## `SHAPE_LOOKAHEAD`; it travels on between recomputes and he keeps its pace
-## inside his tolerance. Errands held off the station only. Off: with
-## `SimShape.man_transition` on it moved the shape by no more than the
-## seeds do (`tools/shape_pool.sh`) and took the mean speed from 3.18 to
-## 2.97 m/s; the gap it was for is mostly transitions, not steady drift.
-## On since 2026-10-25, for the man moving with his shape; false is the
-## engine before it.
-static var shape_pace := true
+## Lookahead used to read a station's velocity off the shape so a man holding
+## his shape moves with it between recomputes.
 const SHAPE_LOOKAHEAD := 0.5
 
 
@@ -236,7 +202,7 @@ static func update(ctx: SimContext) -> void:
 		if first or ctx.tick_index >= p.next_decision_tick:
 			p.next_decision_tick = ctx.tick_index + SimConsts.OFF_BALL_DECISION_TICKS * stride
 			recompute_target(ctx, p)
-			p.move_target_vel = _shape_velocity(ctx, p) if shape_pace and _held_off_shape(p) else Vector3.ZERO
+			p.move_target_vel = _shape_velocity(ctx, p) if _held_off_shape(p) else Vector3.ZERO
 			p.move_target_tick = ctx.tick_index
 		if p.move_target_vel == Vector3.ZERO:
 			p.steer_to(p.move_target, p.move_speed_cap, p.move_deadband, p.move_arrive)
@@ -544,7 +510,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		# from 5.4 to 3.6 m/s in the quarter-second before he reacted, and lost
 		# every race in `race` -- eight of eight, faster or not.
 		if ctx.ball.last_touch_team != p.team \
-				and SimDuel.ball_news_age(ctx, p) < SimDuel.reaction_now(ctx, p):
+				and SimDuel.ball_news_age(ctx, p) < p.reaction:
 			var going := SimConsts.horizontal_length(p.vel)
 			p.move_speed_cap = minf(p.move_speed_cap, maxf(p.max_speed() * UNSEEN_PACE, going))
 		# A shield is a body between the man and the ball. `SimExecution.play_hold` chose
@@ -608,9 +574,9 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# Holding shape is a jog; recovering a long way out of position is not.
 	var gap := p.dist_to(p.move_target)
 	p.move_speed_cap = p.max_speed() * (SHAPE_SPEED * lerpf(0.85, 1.2, p.attrs.work_rate) if gap < SHAPE_SPEED_GAP else RECOVER_SPEED)
-	if recover_goal_side and _recovering(ctx, p):
+	if _recovering(ctx, p):
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * lerpf(RECOVER_SPEED * 0.8, RECOVER_SPEED, p.attrs.work_rate))
-	if mark_pace and p.errand == Errand.MARK and p.marking_target >= 0:
+	if p.errand == Errand.MARK and p.marking_target >= 0:
 		p.move_speed_cap = maxf(p.move_speed_cap, _mark_follow_pace(ctx, p, gap))
 	# A line springing a trap steps up at a run, not at shape-holding pace.
 	if (p.role == SimRole.CB or p.role == SimRole.FB) and SimDefending.trap_lift(ctx, p.team) > 0.0:
@@ -1186,33 +1152,18 @@ static func _hold_the_line(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 	return Vector3(aligned * dir, shape.y, shape.z)
 
 
-## How far off his station or his mark he lets himself be (`position_station`).
+## How far off his station or his mark he lets himself be.
 static func station_deadband(ctx: SimContext, p: SimPlayer) -> float:
 	var held := SHAPE_DEADBAND
-	if position_station:
-		held = lerpf(DEADBAND_POOR, DEADBAND_GOOD, p.attrs.positioning)
-	# A marker keeps to his point by how near the ball his man is (`mark_pace`).
-	if mark_pace and p.errand == Errand.MARK and p.marking_target >= 0:
-		var tight_band := lerpf(MARK_DEADBAND_POOR, MARK_DEADBAND_GOOD, p.attrs.positioning) \
-			if position_station else MARK_DEADBAND
-		held = lerpf(held, tight_band, _mark_tight(ctx, p))
-	if not position_station and not mark_pace:
-		return SHAPE_DEADBAND
+	# A marker keeps to his point by how near the ball his man is.
+	if p.errand == Errand.MARK and p.marking_target >= 0:
+		held = lerpf(held, MARK_DEADBAND, _mark_tight(ctx, p))
 	return lerpf(held, SHAPE_DEADBAND, ctx.shape_phase_of(p.team))
 
 
-## Experiment switch: with the ball in his own half a man of the back line
-## marks no further out of it than `LINE_STEP_OUT` past his station; a man
-## who drops further is handed on. Defending their own third with the ball
-## central, the centre-halves were marking 54-71% of the time at 28-31 m from
-## goal with their station at 18 -- following a striker who came short, or a
-## midfielder, out of the line, while the man in behind had the space
-## (`tools/_shape_sheet.gd --errands CB:off`). Marking only: the press and the
-## close are errands of their own. Measured on, defending the own third:
-## 30/35/13/44 central and 33/37/15/47 wide against real 31/29/14/45 and
-## 31/34/15/46 (the centre-halves 19-22 m from goal, were 25-31). On since
-## 2026-10-25; false is the engine before it.
-static var mark_holds_line := true
+## With the ball in his own half a man of the back line marks no further out of
+## it than `LINE_STEP_OUT` past his station; a man who drops further is handed
+## on.
 const LINE_STEP_OUT := 5.0
 
 
@@ -1257,7 +1208,7 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	if mark_full:
 		pull = lerpf(pull, 1.0, _mark_tight(ctx, p) * tactics.mark_full_weight())
 	var marked := shape.lerp(station, pull)
-	if mark_holds_line and (p.role == SimRole.CB or p.role == SimRole.FB):
+	if p.role == SimRole.CB or p.role == SimRole.FB:
 		var dir := ctx.pitch.attack_dir(p.team)
 		if ctx.ball.pos.x * dir < 0.0:
 			var cap := shape.x * dir + LINE_STEP_OUT
@@ -1287,20 +1238,11 @@ static func mark_tightness(opponent_to_ball: float, tactics: SimTactics) -> floa
 	return lerpf(1.0, tactics.mark_zonal(), t)
 
 
-## Experiment switch: a marker goes with his man. Holding shape is a jog
-## (`SHAPE_SPEED`) until he is `SHAPE_SPEED_GAP` off, and near the ball his man
-## was going 3.8 m/s to his 2.8 (`tools/_mark_sheet.gd`): the point he is sent
-## to moves at his man's pace and he could not occupy it. With it he runs at
-## his man's pace plus `MARK_CLOSE` of the gap a second, and keeps to
-## `MARK_DEADBAND` of his point rather than a zone's `SHAPE_DEADBAND` -- by
-## positioning with `position_station`, `MARK_DEADBAND_POOR` to `_GOOD` -- each
-## as far as the ball makes his man a threat (`mark_tightness`). On since
-## 2026-10-24, the owner's eye; false is the engine before it.
-static var mark_pace := true
+## A marker matches his man's pace plus `MARK_CLOSE` of the gap a second, and
+## keeps to `MARK_DEADBAND` of his point, scaled by how near the ball his man
+## is (`mark_tightness`).
 const MARK_CLOSE := 0.5
 const MARK_DEADBAND := 1.2
-const MARK_DEADBAND_POOR := 2.0
-const MARK_DEADBAND_GOOD := 0.6
 
 
 ## How far the ball makes a marker's man a threat, 0 (zonal) to 1 (tight).
@@ -1333,13 +1275,8 @@ static func _mark_follow_pace(ctx: SimContext, p: SimPlayer, gap: float) -> floa
 static var mark_full := false
 
 
-## Experiment switch: a man already marked by a teammate is claimed, and
-## skipped unless this player is `MARK_STEAL` metres nearer him than the man
-## who has him -- who then gives him up at his own next look. Without it the
-## assignment below never asked: in a match (`tools/_mark_sheet.gd`) nearly
-## half of all markers had a man somebody else was marking too. On since
-## 2026-10-24; false is the engine before it.
-static var mark_claims := true
+## A man already marked by a teammate is claimed, and skipped unless this
+## player is `MARK_STEAL` metres nearer him than the man who has him.
 const MARK_STEAL := 3.0
 
 
@@ -1359,7 +1296,7 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 		var d2 := dx * dx + dz * dz
 		if d2 > 484.0:
 			continue
-		if mark_claims and _claimed_from(ctx, p, o):
+		if _claimed_from(ctx, p, o):
 			continue
 		var score := sqrt(d2) - ctx.player_threat[oid] * 30.0
 		# Stick with whoever you were already marking unless someone else is
@@ -1375,7 +1312,7 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 
 
 ## Whether a teammate marks `o` and is not `MARK_STEAL` further from him than
-## `p` is (`mark_claims`).
+## `p` is.
 static func _claimed_from(ctx: SimContext, p: SimPlayer, o: SimPlayer) -> bool:
 	var mine := p.dist_to(o.pos)
 	for q in ctx.players:

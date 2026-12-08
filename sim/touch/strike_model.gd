@@ -817,49 +817,33 @@ static func _within(r: float, sigma: float) -> float:
 	return clampf(2.0 / (1.0 + exp(-1.702 * r / sigma)) - 1.0, 0.0, 1.0)
 
 
-## The chance a ball struck from `from` at `aim` with `sigma_rad` of aim error
-## (`perturb`'s yaw, and its pitch at `elevation_scale`) crosses the line inside
-## the frame. The error at the goal is the angle times the distance; a ball
-## driven into the grass is still on target, so only the bar bounds it above.
-## Read as a ratio of two strikes at the same aim, which is how the decision
-## prices what a harder strike costs (`SimShotOptions.add_shot`). Given the
-## `speed` it leaves the boot at, with `bar_by_flight`, the bar is read through
-## the flight's own curve.
-## Experiment switch: the aim error read along the goal line through the
-## angle the shot meets it at (`on_target`). Off, it was read as if every
-## shot were struck square to the line, so from a tight angle the miss was
-## half what the struck ball's is: the keeper drill's angle row priced on
-## target 0.81 and played 0.67 (0.68 with it). On since 2026-10-22: ten
-## matches, shots from the box a side 4.3 -> 5.1, goals from it 1.25 ->
-## 1.55, goals 1.7 either way. False is the square line.
-static var angle_spread := true
 ## The flattest a shot meets the goal line at, as the cosine, for the spread.
 const ANGLE_SPREAD_MIN := 0.25
-## Experiment switch: over the bar priced by the launch that puts the ball at
-## the bar (`SimBallistics.bar_margin`), not by the pitch error times the
-## distance. A shot from range is struck up and dropping when it gets there,
-## a low one skids in off a bounce, and the height at the goal follows the
-## launch by half the straight line's rate: from 25-32 m the keeper drill's
-## shots priced on target 0.53 and played 0.65 (0.60 with it). On since
-## 2026-10-22; false is the straight line.
-static var bar_by_flight := true
 
 
+## The chance a ball struck from `from` at `aim` with `sigma_rad` of aim error
+## (`perturb`'s yaw, and its pitch at `elevation_scale`) crosses the line inside
+## the frame. The error at the goal is read along the goal line through the
+## angle the shot meets it at; a ball driven into the grass is still on target,
+## so only the bar bounds it above. Read as a ratio of two strikes at the same
+## aim, which is how the decision prices what a harder strike costs
+## (`SimShotOptions.add_shot`). Given the `speed` it leaves the boot at, the
+## bar is read through the flight's own curve (`SimBallistics.bar_margin`).
 static func on_target(ctx: SimContext, from: Vector3, aim: Vector3, sigma_rad: float,
 		elevation_scale: float, speed := 0.0) -> float:
 	var d: float = maxf(SimConsts.horizontal_length(aim - from), 1.0)
-	var sz: float = maxf(sigma_rad * d, 1e-3)
-	if angle_spread:
-		# The miss is across the line it was struck on, and the goal line is
-		# met at an angle: from out wide the same miss lands further along it.
-		sz /= maxf(absf(aim.x - from.x) / d, ANGLE_SPREAD_MIN)
-	var sy: float = maxf(sigma_rad * ELEVATION_SHARE * elevation_scale * d, 1e-3)
+	# The miss is across the line it was struck on, and the goal line is
+	# met at an angle: from out wide the same miss lands further along it.
+	var sz: float = maxf(sigma_rad * d, 1e-3) / maxf(absf(aim.x - from.x) / d, ANGLE_SPREAD_MIN)
 	var half := ctx.pitch.goal_half_width
 	var across := normal_cdf((half - aim.z) / sz) - normal_cdf((-half - aim.z) / sz)
-	var under := normal_cdf((ctx.pitch.goal_height - aim.y) / sy)
-	if bar_by_flight and speed > 0.0:
+	var under: float
+	if speed > 0.0:
 		under = normal_cdf(ctx.ballistics.bar_margin(ctx.env, from.y, d, aim.y, ctx.pitch.goal_height, speed)
 			/ maxf(sigma_rad * ELEVATION_SHARE * elevation_scale, 1e-4))
+	else:
+		var sy: float = maxf(sigma_rad * ELEVATION_SHARE * elevation_scale * d, 1e-3)
+		under = normal_cdf((ctx.pitch.goal_height - aim.y) / sy)
 	return clampf(across * under, 0.0, 1.0)
 
 

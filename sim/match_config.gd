@@ -137,23 +137,17 @@ const KEEPER_SAVE_URGENT := 0.7
 const KEEPER_REACH_URGENT := 0.75
 
 
-## Experiment switch: the fit by range. Flat, the straighter strike and the
-## weaker keeper are paid on every shot, so a strike from thirty metres is
-## worth what the format meant a chance in the box to be worth, and priced
-## off the act (`SimShotOptions.shot_from_act`) the long shot is taken. On,
-## the fit is paid in full on a shot struck from `fit_near` or closer, in
-## proportion out to `fit_far`, and not at all beyond: the format's goals
-## come from its chances, and a strike from distance is the real-time
-## engine's. `distance` is from where the ball is struck to the goal; NAN
-## (a caller that does not know it) pays the fit in full, as before. On since
-## 2026-10-19; false is the flat fit.
-static var fit_by_range := true
+## The fit by range: paid in full on a shot struck from `fit_near` or closer,
+## in proportion out to `fit_far`, and not at all beyond, so the format's goals
+## come from its chances and a strike from distance is the real-time engine's.
+## `distance` is from where the ball is struck to the goal; NAN (a caller that
+## does not know it) pays the fit in full.
 static var fit_near := 16.0
 static var fit_far := 30.0
 
 
 func _fit(distance: float) -> float:
-	if not fit_by_range or is_nan(distance):
+	if is_nan(distance):
 		return urgency()
 	return urgency() * clampf((fit_far - distance) / maxf(fit_far - fit_near, 0.01), 0.0, 1.0)
 
