@@ -621,10 +621,12 @@ static func pass_success(ctx: SimContext, player: SimPlayer, from: Vector3, to: 
 	var tail := 0.0 if contest else LANE_TAIL if into_space else FEET_TAIL
 	if not is_inf(met_at.x):
 		tail += SimConsts.horizontal_length(to - Vector3(met_at.x, 0.0, met_at.z))
+	lane_for = receiver.id if receiver != null and not into_space else -1
 	var lane := lane_survival(ctx, player, from, to, travel, tail, -1, bow,
 		ctx.ballistics.ground_speed_for_time(distance, travel, ctx.env),
 		SimStrikeModel.aim_sigma(ctx, player, player.attrs.passing, distance,
 			SimStrikeModel.GROUND_AIM_BASE * aim_scale, faced), windup)
+	lane_for = -1
 	_point_time = -1.0
 	_receiver = null
 	# The driven ball is airborne over the middle of its journey, and that is the
@@ -1396,7 +1398,7 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 		taken = maxf(taken,
 			foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir, foot_takes(ctx, player, o)))
 		if press_windup and windup > 0.0:
-			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o)))
+			taken = maxf(taken, press_cut(o, from, windup, press_takes(ctx, player, o), ctx, player))
 		survival *= 1.0 - taken
 	return survival
 
@@ -1523,6 +1525,17 @@ static var _lane_first := false
 ## minus the square root of three, weights two-thirds and a sixth each.
 const STRUCK_NODES := [0.0, -1.7320508, 1.7320508]
 const STRUCK_WEIGHTS := [0.6666667, 0.1666667, 0.1666667]
+## Experiment switch: the man marking the man a ball to feet is for pays no
+## reaction in its lane. The man it is for is told at the plant and comes to
+## the ball; his marker goes with him, so he is moving toward the ball's road
+## when it is struck. Off, he was read standing through a reaction: a 22 m
+## ball infield off the touchline to a man marked from 5 m to the side of
+## its road read 0.96 on him and he took it one time in four
+## (`tools/_flank_drill.gd --rows`). On since 2026-12-06; false is the engine
+## before it.
+static var marker_follows := true
+## The man the lane being priced is for, or -1 (`pass_success` sets it).
+static var lane_for := -1
 
 
 static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: Vector3, length: float,
@@ -1535,8 +1548,13 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 		if not o.on_pitch or o.id == ignore_id:
 			continue
 		var at := o.pos if not lane_drift else o.pos + SimConsts.horizontal(o.vel) * windup
-		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed,
-			SimReceiving.defence_head(ctx, player, o, windup))
+		var head := SimReceiving.defence_head(ctx, player, o, windup)
+		if marker_follows and lane_for >= 0 and o.errand == SimMovement.Errand.MARK \
+				and o.marking_target == lane_for:
+			# The man marking the man it is for goes with him as he comes to
+			# the ball: he is moving when it is struck, and pays no reaction.
+			head = maxf(head, SimValueField.reaction_of(o))
+		var cut := cut_chance(ctx, player, o, at, from, dir, length, journey, travel, bow, speed, head)
 		var foot := foot_cut(o, o.pos + SimConsts.horizontal(o.vel) * windup, from, dir,
 			foot_takes(ctx, player, o))
 		var taken := maxf(cut, foot)
@@ -1546,7 +1564,7 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 			taken = maxf(taken, body)
 		var press := 0.0
 		if press_windup and windup > 0.0:
-			press = press_cut(o, from, windup, press_takes(ctx, player, o))
+			press = press_cut(o, from, windup, press_takes(ctx, player, o), ctx, player)
 			taken = maxf(taken, press)
 		if keep:
 			lane_kinds[0] *= 1.0 - cut
@@ -1561,7 +1579,8 @@ static func _lane_along(ctx: SimContext, player: SimPlayer, from: Vector3, dir: 
 ## within reach of it before the strike, from where he is and the pace he has.
 ## A man already closing on it pays no reaction -- he is pressing, not reading
 ## the wind-up, times `takes`, what reaching it is worth. `press_windup`.
-static func press_cut(o: SimPlayer, ball: Vector3, windup: float, takes := PRESS_TAKES) -> float:
+static func press_cut(o: SimPlayer, ball: Vector3, windup: float, takes := PRESS_TAKES,
+		ctx: SimContext = null, passer: SimPlayer = null) -> float:
 	if not o.on_pitch:
 		return 0.0
 	# Off his feet or getting up, he starts when he is up -- inside a wind-up
@@ -1572,7 +1591,17 @@ static func press_cut(o: SimPlayer, ball: Vector3, windup: float, takes := PRESS
 	var closing := SimConsts.horizontal(o.vel).dot(to_ball / maxf(d, 1e-3))
 	var re := 0.0 if closing > PRESS_CLOSING else SimValueField.reaction_of(o)
 	var t := up + SimValueField.time_to_reach(o, Vector3(ball.x, 0.0, ball.z), re)
-	return takes / (1.0 + exp(-(windup - t) / PRESS_WIDTH))
+	if press_carried and closing > PRESS_CLOSING:
+		# He comes at the pace he is closing at, as every other man in the
+		# lane is carried on his velocity: a man closing a passer down does
+		# not sprint through him.
+		t = up + maxf(d - SimConsts.CONTROL_RANGE, 0.0) / closing
+	var direct := takes / (1.0 + exp(-(windup - t) / PRESS_WIDTH))
+	if press_carried and ctx != null and passer != null:
+		# And the challenge on the man while he winds up, by the contact
+		# rules' own law.
+		return 1.0 - (1.0 - direct) * (1.0 - SimDuel.take_chance(ctx, passer, o, windup))
+	return direct
 
 
 ## The ball's first stretch, still inside the striker's reach: a man with a
@@ -1730,6 +1759,16 @@ static var lane_unseen := false
 ## 0.91 arrived 62% (`tools/_moments.gd --pressed`). On since 2026-10-20;
 ## false is `foot_cut` alone.
 static var press_windup := true
+## Experiment switch: the presser in the wind-up comes at the pace he is
+## closing at, not flat out from it, and the challenge he puts on the man
+## while he winds up is charged by the law the contact rules run
+## (`SimDuel.take_chance`). Off, a man closing from 3.5 m at 3 m/s was timed
+## to sprint: the ball back off the touchline, a wind-up of 0.45-0.6 s to
+## come round the ball, read 0.70 on him alone and was lost before its
+## strike once in 33; with the ball at his feet and the man 3-5 m off, 0.06-
+## 0.10 said against 0.01 lost (`tools/_flank_drill.gd --rows`, `kinds`).
+## On since 2026-12-06; false is the engine before it.
+static var press_carried := true
 const PRESS_CLOSING := 1.0
 const PRESS_TAKES := 0.9
 const PRESS_WIDTH := 0.1

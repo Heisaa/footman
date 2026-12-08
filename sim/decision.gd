@@ -336,6 +336,17 @@ static var shot_restart := true
 ## keep-ball a carry under pressure was charged 1.4% for the next decision,
 ## which lost it 10.6%. False is the shared reading.
 static var carry_onward := false
+## Experiment switch: a carry's onward loss is the men closing on him being on
+## him before he can get the next ball away, where the touch leaves him
+## (`_carry_pressed`): the press the pass he plays there will be charged
+## (`SimPassModel.press_cut`), read a touch early. Without it the carry was
+## charged the receiver's clock and outlet, which read his way out with the
+## man closing on him left where he stands: on the flank
+## (`tools/_flank_drill.gd --rows`) a carry with a man closing inside 3.6 m
+## was charged 0.01-0.03 for what followed, 0.13-0.33 of them were lost
+## before he played it on, and the pass he had went from 0.79 to 0.58 in the
+## one touch. On since 2026-12-07; false is the shared reading.
+static var carry_pressed := true
 ## Experiment switch: at a dead ball the way out is read with the press set
 ## off. The other side stands where the law and its press front hold it and
 ## goes at the kick, so a teammate free now is not free when the ball is
@@ -418,6 +429,8 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 			after = float(c.get("seconds", player.touch_cooldown_length()))
 			if carry_onward and action == Action.DRIBBLE and c.has("landing"):
 				return clampf(_carry_onward(ctx, player, c) * onward_scale, 0.0, 0.9)
+			if carry_pressed and action == Action.DRIBBLE and c.has("landing"):
+				return clampf(_carry_pressed(ctx, player, c) * onward_scale, 0.0, 0.9)
 		_:
 			return 0.0
 	var t := SimPassModel.receiver_time(ctx, player, point, after)
@@ -500,6 +513,36 @@ static func _carry_onward(ctx: SimContext, player: SimPlayer, c: Dictionary) -> 
 	if along > 1e-3:
 		at += moved / along * minf(along, SimValueField.reach_in(challenger, moved, when))
 	return SimDuel.take_chance(ctx, player, challenger, when, landing, at)
+
+
+## Where a carry leaves him he has to get the next ball away, and the men
+## closing on him are a touch nearer: each of them within reach of the
+## touch's landing before he is back on it and has wound up the quickest ball
+## he has (`SimTouch.WINDUP_ROLLED`), as the pass price reads a presser
+## (`SimPassModel.press_cut`: a man closing comes at the pace he closes at),
+## and the nearest's challenge on him while he winds it up
+## (`SimDuel.take_chance`, the man run on to there). `carry_pressed`.
+static func _carry_pressed(ctx: SimContext, player: SimPlayer, c: Dictionary) -> float:
+	var landing: Vector3 = c["landing"]
+	var when := float(c.get("when", player.touch_cooldown_length()))
+	var windup := SimTouch.WINDUP_ROLLED
+	var kept := 1.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		if SimConsts.horizontal_length(o.pos - landing) > SimPassModel.RECEIVER_TIME_RANGE:
+			continue
+		kept *= 1.0 - SimPassModel.press_cut(o, landing, when + windup, SimPassModel.press_takes(ctx, player, o))
+	var challenger := ctx.nearest_challenger(player)
+	if challenger != null:
+		var to := SimConsts.horizontal(landing - challenger.pos)
+		var gap := to.length()
+		var at := challenger.pos
+		if gap > SimConsts.CONTROL_RANGE:
+			at += to / gap * minf(gap - SimConsts.CONTROL_RANGE, SimValueField.reach_in(challenger, to, when))
+		kept *= 1.0 - SimDuel.take_chance(ctx, player, challenger, windup, landing, at)
+	return 1.0 - kept
 
 
 ## The best way out a man at `point` would have: over his teammates, how clear
@@ -1249,6 +1292,41 @@ static var debug_explored := false
 static var debug_pick_share := 0.0
 
 
+## Experiment switch: the pick's temperature is taken from the spread of the
+## options that can be drawn. A ball under the success floor is never drawn
+## (`SUCCESS_FLOOR_POOR`) and still set the temperature: one hopeless ball on
+## a pressed man's list widened the spread, and he picked among the rest
+## nearer to at random. On the flank (`tools/drill_pair.sh`, 240 trials) the
+## ball is lost 55% -> 41% and gets out 16% -> 24%, 2.7 passes a trial ->
+## 3.4; in matches (`branch`) and the scenario checks nothing moved. On since
+## 2026-12-07; false is the spread of the whole list.
+static var spread_of_drawn := true
+
+
+## The weights again over the options still drawn, on the temperature their
+## own spread gives (`spread_of_drawn`). Returns that temperature.
+static func _sharpen_to_drawn(temp: float, spread: float) -> float:
+	var n := candidates.size()
+	var mean := 0.0
+	var best := -INF
+	var drawn := 0
+	for i in n:
+		if _weights[i] > 0.0:
+			mean += _scores[i]
+			best = maxf(best, _scores[i])
+			drawn += 1
+	mean /= float(drawn)
+	var variance := 0.0
+	for i in n:
+		if _weights[i] > 0.0:
+			variance += (_scores[i] - mean) * (_scores[i] - mean)
+	var own := maxf(temp * sqrt(variance / float(drawn)) / maxf(spread, 1e-9), 1e-7)
+	for i in n:
+		if _weights[i] > 0.0:
+			_weights[i] = exp((_scores[i] - best) / own)
+	return own
+
+
 static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 	var n := candidates.size()
 	if _weights.size() != n:
@@ -1274,6 +1352,8 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 			kept += 1
 	if kept == 0:
 		_softmax_weights(player, _scores, _weights)
+	elif spread_of_drawn and kept > 1:
+		temp = _sharpen_to_drawn(temp, spread)
 
 	var total := 0.0
 	for i in n:

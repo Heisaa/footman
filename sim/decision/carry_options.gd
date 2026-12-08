@@ -562,6 +562,88 @@ static var carry_contest := true
 ## `wall-pass` carried straight at the defender in front, priced 0.83-0.88,
 ## and lost it. On since 2026-10-20; false is the challenge alone.
 static var carry_race := true
+## Experiment switch: the man running onto the ball as the touch is played
+## (`met_at_touch`), read with the race to the landing as the one man there
+## first. Without it the race was run to where the touch lands, the man on
+## him charged his reaction: on the flank (`tools/_flank_drill.gd --rows`) a
+## carry with a man within 1.2 m of the ball said 0.85 and was kept 0.66,
+## taken inside a tenth of a second of the touch by a man closing at 3.6 m/s
+## (kept, he was closing at 1.8). On since 2026-12-06; false is the landing
+## alone.
+static var touch_met := true
+## How many moments of the touch's way out `met_at_touch` reads.
+const MET_STEPS := 6
+## `met_at_touch`'s edge, fitted to the contests the contact rules gave the
+## same touches (480 carries on the flank, by how far inside his reach the
+## ball came at the pace he came at): he has it half the time when it comes
+## `MET_INSIDE` seconds inside his reach, on a width of `MET_TAU`. A man on
+## his way to a carrier pulls up as he gets there and a body's width keeps
+## him off (`SimMatch._separate_players`); read at the edge of his reach on
+## the lane's width, a ball 0-0.06 s short of it said 0.33 and was contested
+## 0.09.
+const MET_INSIDE := 0.04
+const MET_TAU := 0.035
+
+
+## The chance the man closing on him has the ball in his reach as the touch is
+## played, running on as he is: the contact rules ask no reaction of a man for
+## a ball still within its carrier's reach, or one at his own feet
+## (`SimDuel._ready_for`), and a touch takes the ball away at a few metres a
+## second. Read over his reaction -- after that he is the race to the
+## landing's (`_escape_value`) -- and as far
+## as where he is going (a man coming to stand
+## off him pulls up there), with the reach the rules give him: the leg he can
+## get to it (`SimLegs.reach`), inside the arc he can reach without turning
+## (`SimDuel.in_reach_arc`), on `MET_INSIDE` and `MET_TAU` at the pace he comes
+## at.
+static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlayer, dir: Vector3,
+		ahead: float, when: float) -> float:
+	if challenger == null:
+		return 0.0
+	var window := minf(SimValueField.reaction_of(challenger), when)
+	var busy := float(challenger.recovery_ticks) * SimConsts.DT
+	if window <= busy:
+		return 0.0
+	var steps := MET_STEPS
+	var decel: float = maxf(ctx.env.roll_decel, 0.1)
+	var pace: float = maxf(player.vel.dot(dir), 0.0) \
+		+ sqrt(2.0 * decel * SimTouch.dribble_opening(ctx, player, dir, ahead))
+	var ball := ctx.ball.ground_pos()
+	var his := SimConsts.horizontal(player.vel)
+	var theirs := SimConsts.horizontal(challenger.vel)
+	var comes := maxf(theirs.length(), 1.0)
+	# As far as where he is going: a man coming to stand off him pulls up there.
+	var stops := INF
+	if theirs.length() > 0.1:
+		stops = maxf(SimConsts.horizontal(challenger.move_target - challenger.pos).dot(theirs.normalized()), 0.0) / theirs.length()
+	var short := INF
+	for i in steps + 1:
+		var t := lerpf(busy, window, float(i) / float(steps))
+		var at := ball + dir * maxf(pace * t - 0.5 * decel * t * t, 0.0)
+		var from := challenger.pos + theirs * minf(t, stops)
+		var gap := SimConsts.horizontal(at - from)
+		if gap.length() > 0.2 and gap.normalized().dot(challenger.heading_dir()) < cos(SimDuel.REACH_ARC):
+			continue
+		# His reach for it while it is still in its carrier's, his feet after.
+		var reach := SimDuel.AT_FEET
+		if SimConsts.horizontal_length(at - (player.pos + his * t)) <= SimConsts.CONTROL_RANGE:
+			reach = SimConsts.CONTROL_RANGE * SimLegs.reach(challenger, at, t)
+		short = minf(short, (gap.length() - reach) / comes)
+	return 1.0 / (1.0 + exp((short + MET_INSIDE) / MET_TAU))
+
+
+## The share of the contest he wins there (`SimDuel.contest_weight`): the ball
+## at the edge of his reach, the carrier on it at his own pace.
+static func met_share(ctx: SimContext, player: SimPlayer, challenger: SimPlayer) -> float:
+	if challenger == null:
+		return 0.0
+	var ball := ctx.ball.ground_pos()
+	var to_ball := SimConsts.horizontal(ball - player.pos)
+	var gap := to_ball.length()
+	var his_closing: float = maxf(player.vel.dot(to_ball / gap), 0.0) if gap > 1e-3 else player.speed()
+	var theirs := SimDuel.contest_weight(ctx, challenger, false, false, false, challenger.speed(), 1.0, 1.0)
+	var his := SimDuel.contest_weight(ctx, player, true, false, false, his_closing, gap / SimConsts.CONTROL_RANGE, 1.0)
+	return theirs / (theirs + his)
 
 
 static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool, challenger: SimPlayer, regain: float) -> void:
@@ -711,7 +793,11 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 			success *= (1.0 - SimDuel.take_chance(ctx, player, challenger, when)) * SimExecution.carry_facing(player, dir)
 			# And the man who is at the touch first contests the ball itself.
 			if carry_race:
-				success *= 1.0 - (1.0 - escape) * SimDuel.ball_share(ctx, player, challenger)
+				var first := (1.0 - escape) * SimDuel.ball_share(ctx, player, challenger)
+				if touch_met:
+					first = maxf(first, met_at_touch(ctx, player, challenger, dir, ahead, when)
+						* met_share(ctx, player, challenger))
+				success *= 1.0 - first
 		else:
 			success *= open_skill * press * escape * SimExecution.carry_facing(player, dir)
 		# And it is only a carry if the ball is still on the field afterwards.
@@ -793,6 +879,9 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 				"escape": escape,
 				"skill_press": open_skill * press,
 				"take": SimDuel.take_chance(ctx, player, challenger, when),
+				"met": met_at_touch(ctx, player, challenger, dir, ahead, when),
+				"share": SimDuel.ball_share(ctx, player, challenger),
+				"met_share": met_share(ctx, player, challenger),
 				"face": SimExecution.carry_facing(player, dir),
 				"in_play": SimCarryModel.in_play_odds(ctx, player, dir, wanted),
 				"lane": SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id),
@@ -964,6 +1053,9 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		ctx, arrival, player.team, burst_seconds, player.id,
 		beat_man.id if beat_man != null else -1, true)
 	burst_success *= skill * burst_escape
+	if touch_met and carry_contest and carry_race:
+		burst_success *= 1.0 - met_at_touch(ctx, player, beat_man, burst_dir, push, burst_seconds) \
+			* met_share(ctx, player, beat_man)
 	# The same question the carry above is asked. `SimCarryModel.room_ahead` shortens the knock
 	# to fit the grass, which stops him aiming it off the pitch, and says nothing
 	# about his aiming it *near* the line and mishitting it -- and this is the
@@ -1039,5 +1131,10 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 			"seconds": burst_seconds,
 			"travel": SimConsts.horizontal_length(arrival - ctx.ball.ground_pos()),
 			"push": push,
+			"knock_met": met_at_touch(ctx, player, beat_man, burst_dir, push, burst_seconds),
+			"knock_share": met_share(ctx, player, beat_man),
+			# The lane with the man it is knocked past left in it: what he
+			# alone would be charged as a leg in its road.
+			"lane_him": SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), arrival, burst_seconds, 0.0, -1),
 		}
 	SimDecision.keep_factors()

@@ -103,8 +103,7 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
   passes forward or square priced under 0.2 were kept 0.30, priced 0.2-0.5
   kept 0.46, priced 0.70-0.85 kept 0.64.
 - *The carry under a closing man.* Each touch is priced right and the man
-  is closer at the next one: the open item of `docs/BACKLOG.md`,
-  Management 3.
+  is closer at the next one (fix 4).
 
 **Suggested fixes**, in this order.
 
@@ -310,7 +309,25 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
    the spell is lost 55% of the time. What is missing is what staying leaves
    him with, which is fixes 2 and 4, not this ball.
 2. The ball back's lane with a man near the passer, against what the act
-   does (`tools/_lane_drill.gd`): the price of going back and round.
+   does: the price of going back and round. *Built and on*, two switches
+   (since 2026-12-06), read at the drill's first decision (the man closing
+   from 3.5 m):
+   - `SimPassModel.press_carried`. The man closing the passer comes at the
+     pace he closes at and his challenge is the contact rules' own
+     (`SimDuel.take_chance`). He was priced sprinting through the passer
+     from where he stood: the ball back 14 m read 0.69 and was kept 0.95;
+     the act closes at 3-3.5 m/s to about 1.1 m and took 0.01 of them
+     before the strike against 0.06-0.10 priced. Now 0.91 against 0.96.
+   - `SimPassModel.marker_follows`. The man marking the man a ball to feet
+     is for pays no reaction in its lane: he goes with his man as he comes
+     to the ball. The ball infield 22 m read 0.86 and was kept 0.72, forward
+     23 m 0.76 and 0.50; now 0.77 against 0.69 and 0.49 against 0.50.
+   - The ball back is the first pick in 37% of trials (was 8%). The drill
+     itself, 240 trials played both ways: out 11% -> 14%, lost 54% -> 60%
+     (1.4 standard errors): the ball back is the best first pick (out 28%)
+     and what follows it loses it (below). In matches (`branch`, 290 pairs)
+     nothing moved, and ground passes are priced 0.86 against 0.93 arrived
+     either way (`tools/_calib_probe.gd`, 10 seeds of 10 minutes).
 3. The far side showing for the ball when it is held on a flank, and no
    box run from there with the ball at halfway. Read once, 2026-12-06, and
    it is not what frees the far man. His station is already 23-25 m from
@@ -322,7 +339,51 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
    7% against 10%. What decides the long ball is that a man 12-14 m off
    arrives under it; clearly second, he now closes the man instead
    (`SimDefending.close_second`, fix 1).
-4. The carry under a closing man worth what it leaves him with.
+4. The carry under a closing man worth what it leaves him with. *Built and
+   on*, two switches, read on the drill's `DEC` rows (every decision at his
+   feet: the pick's price, its onward loss, the nearest of theirs, the best
+   pass, and whether ours had the ball at the next decision).
+   - `SimCarryOptions.touch_met` (since 2026-12-06). A man running onto the
+     ball as the touch is played contests it: the contact rules ask him no
+     reaction for a ball still in its carrier's reach. The price ran him
+     to where the touch lands, after his reaction. A carry with a man within
+     1.2 m of the ball said 0.85 and was kept 0.66, taken inside a tenth of a
+     second by a man closing at 3.6 m/s (kept, he was closing at 1.8). The
+     term reads his path over his reaction against the ball's way out, with
+     the reach the rules give him, and the contest on the rules' weights
+     (`met_at_touch`, `met_share`); its edge is fitted to the contests the
+     rules gave the same 480 touches (said 0.31, 0.65, 0.92 against 0.30,
+     0.67, 0.86 contested). The same carries now say 0.73 against 0.67.
+     Paired, 240: lost 60% -> 54% (2.7 standard errors), kept in there 5% ->
+     7% (2.3), passes a trial 2.4 -> 2.6 (2.4). In keep-ball, unfitted, the
+     carries it reads above 0.5 had said 0.76 and were kept 0.28.
+   - `SimDecision.carry_pressed` (since 2026-12-07). A carry's onward loss
+     is the men closing on him being on him before he can get the next ball
+     away from where the touch leaves him: the press its next pass will be
+     charged (`SimPassModel.press_cut`), read a touch early. It was charged
+     the receiver's clock and outlet, which read his way out with the man
+     closing on him left where he stood: 0.02 priced, 0.20 of carries lost
+     before he played it on, and the pass he had went from 0.79 to 0.58 in
+     the one touch. Now 0.21 priced. Paired, 240: touches carried 570 ->
+     285; from a first pick to carry, lost while carrying 41% -> 30%; the
+     drill out 15% -> 16%, lost 54% -> 55%, neither moved.
+   - Both, elsewhere. Keep-ball (60 trials a drill, with fix 2's two): kept
+     to the clock rondo 20% -> 35%, 4v2 28% -> 32%, 3v1 35% -> 43%, 3v2 15%
+     -> 25%. In matches (`branch`, 284 pairs) passes completed in six
+     seconds 1.57 -> 1.68 (2.1 standard errors), lost and kept unmoved.
+     Scenario checks: 4 of 345 rows moved two standard errors, fewer than
+     chance.
+
+   - `SimDecision.spread_of_drawn` (since 2026-12-07). The pick's
+     temperature is the spread of the scores on the list, and a ball under
+     the floor is never drawn: a hopeless ball on the list was still setting
+     how freely he picked among the rest. The temperature is now the spread
+     of what can be drawn. Paired, 240: out 16% -> 24% (2.7 standard errors),
+     kept in there 5% -> 14% (3.3), lost 55% -> 41% (3.3), passes a trial
+     2.7 -> 3.4 (3.8). In matches (`branch`, 290 pairs) nothing past two
+     standard errors (lost -0.034, 1.4). Keep-ball 4v2 32% -> 42% (60
+     trials), 3v2 unmoved. Scenario checks: none of 345 moved; the take-on's
+     knock past his man went 5% -> 2% of 40 trials.
 5. The keeper as the way round (`SimKeeper.priced_feet`), read in the
    drill once 1-2 are in.
 

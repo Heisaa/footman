@@ -283,6 +283,18 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   one without the other is the drift below, and it was measured the day the
   facing charge went in alone: 0.44 said against 82% cut out.
 
+- **A man closing on the ball is priced as he comes, not as he could.** The
+  rules ask no reaction of a man for a ball in its carrier's reach, and a
+  presser closes at a few metres a second to a stand-off: he does not sprint
+  through. So the pass's press term carries him at the pace he closes at and
+  adds his challenge by `SimDuel.take_chance` (`SimPassModel.press_carried`);
+  a carry's touch is his to contest when his path over his reaction brings
+  the ball into his reach (`SimCarryOptions.met_at_touch`, on the contest's
+  own weights); and what a carry is charged for what follows is that same
+  press term read where the touch leaves him (`SimDecision.carry_pressed`).
+  The marker of the man a ball to feet is for goes with his man, and pays no
+  reaction in its lane (`SimPassModel.marker_follows`).
+
 - **One strike, one reach and one error, in the option and in the act.** An
   option is gated on `SimStrikeModel.strike_range` of the longest ball of its
   kind and the act clamps on `strike_range` of `SimTouch.GROUND_RANGE` and

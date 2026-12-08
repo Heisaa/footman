@@ -76,7 +76,8 @@ and goals are mostly scrambles.
    - `SimDecision.hold_keeps`: the hold floored at the ball's own worth;
      keep-ball 3v2 19% to 30%, the rest flat.
    - `SimDecision.carry_onward`: orders the next loss, reads about 0.07
-     under, moved no row.
+     under, moved no row. `SimDecision.carry_pressed` is what the carry is
+     charged for what follows it (`docs/PLAN_MATCH.md`, gap 1, fix 4).
    - `SimPassModel.one_contest`, `lane_unseen`: the through ball's lane as
      one contest per defender, and the lane's reaction as the legs run it.
      Honest in `block`, but through balls played fell 21 to 6 and goals with
