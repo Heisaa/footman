@@ -1038,7 +1038,7 @@ static func _file_develop(ctx: SimContext, player: SimPlayer) -> void:
 			continue
 		var mate := ctx.players[mate_id]
 		match SimOffBall.intent_of(ctx, mate):
-			SimOffBall.SHOW, SimOffBall.SPACE, SimOffBall.BEHIND, SimOffBall.BOX, SimOffBall.SECOND:
+			SimOffBall.SHOW, SimOffBall.SPACE, SimOffBall.BEHIND, SimOffBall.BOX, SimOffBall.SECOND, SimOffBall.DROP:
 				pass
 			_:
 				continue

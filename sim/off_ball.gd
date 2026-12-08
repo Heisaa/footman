@@ -28,6 +28,10 @@ extends RefCounted
 ##              `SimPassOptions.add_crosses` aims at, and the trigger is that
 ##              function's own test on the ball, because a run to meet a ball
 ##              nobody is going to play is worse than holding shape.
+##   drop    -- a defender level with the ball or behind it, who would be met
+##              as a pass to him arrived, drops off to where he would have
+##              time on it. He is the way round, and only if the ball can come
+##              to him (`SimOfferPoints.drop_point`).
 ##
 ## The four are scored in the same units as everything else in the engine --
 ## pitch control times expected threat -- picked by softmax rather than argmax,
@@ -53,7 +57,7 @@ extends RefCounted
 ##
 ## Where each kind of offer goes is `SimOfferPoints`, in `sim/off_ball/`.
 
-enum { NONE, SHOW, SPACE, BEHIND, BOX, DECOY, SECOND, WIDE }
+enum { NONE, SHOW, SPACE, BEHIND, BOX, DECOY, SECOND, WIDE, DROP }
 ## For the instruments: called with (ctx, player, scores, weights, kind) at
 ## every off-ball choice. Unset in a match.
 static var choice_probe := Callable()
@@ -76,7 +80,18 @@ const BEHIND_RETAIN := 0.5
 ## (`tools/_attack.gd`, `block`). False is the header's price.
 static var box_by_delivery := false
 
-const KIND_NAMES := ["none", "show", "space", "behind", "box", "decoy", "second", "wide"]
+## Experiment switch: the drop (`SimOfferPoints.drop_point`). Without it a
+## centre-half stood on his station with one of theirs running onto him, and
+## on the flank (`tools/_flank_drill.gd`) the ball square to him was priced
+## under 0.8 at 36% of his partner's first decisions with it. False is the
+## engine without the offer.
+static var drop_off := true
+## What dropping off is wanted by, over the same worth read at his station:
+## the offer is made only when he is short of time there and the drop buys
+## some, so given that it mostly wins.
+const DROP_WANTED := 1.6
+
+const KIND_NAMES := ["none", "show", "space", "behind", "box", "decoy", "second", "wide", "drop"]
 
 ## Assignment cadence, in ticks. This is built out of the value field, which is
 ## a 5 Hz quantity (PLAN.md §2.5), so it is refreshed at the same rate.
@@ -114,12 +129,12 @@ const ASSIGN_TICKS := 12
 ##                  the constant was raised from two on -- more of the side moving
 ##                  is more of the side available -- and because the cost of being
 ##                  wrong is a man drifting rather than a man abandoning his post.
-const QUOTA := [0, 1, 4, 2, 3, 1, 1, 2]
+const QUOTA := [0, 1, 4, 2, 3, 1, 1, 2, 2]
 ## And the ration while the side is settling (`SimTempo.SETTLE`): one man in
 ## behind and one in the box, where a probing or attacking side sends two and
 ## three. The runs are the errand the tempo names, and a side keeping the ball
 ## at the back is not throwing men past the last defender. First values.
-const SETTLE_QUOTA := [0, 1, 4, 1, 1, 1, 1, 2]
+const SETTLE_QUOTA := [0, 1, 4, 1, 1, 1, 1, 2, 2]
 
 ## Nobody further than this from the ball is offering to receive it. He is
 ## holding shape, which at that distance is the right thing to be doing.
@@ -144,11 +159,11 @@ const BEHIND_PASS_SPEED := 16.0
 ## and for a move into space that now means long enough to finish the far probe,
 ## which at the pace below is a little over three seconds. A window that expires
 ## as he arrives is a man who never arrives.
-const HOLD_SECONDS := [0.0, 3.0, 4.5, 4.0, 3.5, 3.0, 2.5, 4.0]
+const HOLD_SECONDS := [0.0, 3.0, 4.5, 4.0, 3.5, 3.0, 2.5, 4.0, 2.5]
 ## And the rest afterwards, before the same player will do it again. The sprint
 ## in behind is the expensive one and carries much the longest cooldown; without
 ## it a front three covers eighteen kilometres between them.
-const REST_SECONDS := [0.0, 4.5, 4.0, 10.0, 7.0, 6.0, 3.0, 2.0]
+const REST_SECONDS := [0.0, 4.5, 4.0, 10.0, 7.0, 6.0, 3.0, 2.0, 1.0]
 
 ## Pace of each kind as a fraction of the player's maximum, and how close counts
 ## as arrived. A run in behind has to be made to the metre; drifting into space
@@ -162,8 +177,8 @@ const REST_SECONDS := [0.0, 4.5, 4.0, 10.0, 7.0, 6.0, 3.0, 2.0]
 ## per cent of moves into space ever had the ball played to them. He goes at the
 ## pace he was scored at, near enough, and what is left of the gap is the
 ## difference between a footballer's cruise and his sprint.
-const PACE := [0.0, 0.62, 0.75, 0.97, 0.95, 0.9, 0.85, 0.8]
-const DEADBAND := [0.0, 1.5, 1.8, 1.0, 1.2, 1.5, 1.6, 1.5]
+const PACE := [0.0, 0.62, 0.75, 0.97, 0.95, 0.9, 0.85, 0.8, 0.75]
+const DEADBAND := [0.0, 1.5, 1.8, 1.0, 1.2, 1.5, 1.6, 1.5, 1.2]
 
 ## How much better than standing still an idea has to look before it is worth
 ## the legs. The same hysteresis as SimMovement.PROBE_MARGIN and for the same
@@ -400,7 +415,7 @@ static func destination_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	if not is_inf(override.x):
 		return override
 	match intent_of(ctx, p):
-		SHOW, BEHIND, BOX, SECOND, WIDE:
+		SHOW, BEHIND, BOX, SECOND, WIDE, DROP:
 			return ctx.offer_point[p.id]
 		SPACE:
 			return SimShape.shape_position(ctx, p) + ctx.offer_point[p.id]
@@ -760,6 +775,14 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		_scores[WIDE] = value_of(ctx, p, team, ball, wide, 1.0) * wanted
 		_points[WIDE] = wide
 
+	# Dropping off: the way round, for a defender the ball could not reach
+	# with time where he stands. Worth the ball there, as the show's is.
+	if drop_off:
+		var drop := SimOfferPoints.drop_point(ctx, p, team, ball, base)
+		if drop != Vector3.INF:
+			_scores[DROP] = value_of(ctx, p, team, ball, drop, 1.0) * ctx.tactics(team).retention_bias() * DROP_WANTED
+			_points[DROP] = drop
+
 	# The give-and-go, from the side that has to make the run. A man who has
 	# just laid the ball off is the one player on the pitch whose marker is
 	# watching something else, and nothing in a positional model knows that --
@@ -834,7 +857,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	# against a drift's four and a half. Held through the pass he kept offering
 	# for a carrier who no longer had it, and the next man on the ball got
 	# whatever the shape left him.
-	if live != NONE and kind != BOX and kind != BEHIND \
+	if live != NONE and kind != BOX and kind != BEHIND and kind != DROP \
 			and not (live == SPACE and ctx.last_pass_tick > ctx.offer_since[p.id]):
 		return
 

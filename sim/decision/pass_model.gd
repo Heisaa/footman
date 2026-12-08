@@ -1969,6 +1969,14 @@ static var _point_time := -1.0
 static var _receiver: SimPlayer = null
 static var _receiver_from := Vector3.ZERO
 static var _receiver_to := Vector3.ZERO
+## Experiment switch: a man with a leg's reach already on a station of the
+## ball's road has no run to make to it (`station_reach`). Off, he was
+## charged the run to the spot itself, so a man 0.9 m from it paid for
+## 0.9 m and a man 1.1 m from it for 0.1 m: in the flank drill a presser
+## running up a 16-22 m ball's road at its passer, within a leg of it as it
+## passed him, read 0.99 and took it (`tools/_flank_drill.gd --rows`, the
+## `cut` of a pass priced 0.95 and over). False is the run to the spot.
+static var reach_stands := true
 ## Over this a ball is past a standing man's body (`station_reach`).
 const LANE_BODY_TOP := 1.8
 const LANE_STATIONS := 16
@@ -2151,12 +2159,18 @@ static func station_reach(ctx: SimContext, passer: SimPlayer, o: SimPlayer, at: 
 	var to := SimConsts.horizontal(at - point)
 	var gap := to.length()
 	var meet := point if gap <= SimConsts.CONTROL_RANGE else point + to / gap * SimConsts.CONTROL_RANGE
+	# Within a leg of the spot he has no run to make: his reach is already
+	# on it, and only the turn to it is left (`reach_stands`).
+	var stands := reach_stands and gap <= SimConsts.CONTROL_RANGE and not unseen
 	if SimChase.one_reach and ball_y > (SimAerial.HEADER_FROM if lane_contact_reach else SimChase.LEG_HEIGHT):
 		if ball_y > LANE_BODY_TOP:
 			return INF
 		meet = Vector3(point.x, 0.0, point.z)
+		stands = false
 	var opp_time: float
-	if unseen:
+	if stands:
+		opp_time = drift if lane_drift else reaction
+	elif unseen:
 		opp_time = _arrive_unseen(o, at, meet, drift)
 	elif lane_drift:
 		opp_time = drift + _arrive_on_the_move(o, at, meet)

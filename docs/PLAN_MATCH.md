@@ -328,6 +328,33 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      and what follows it loses it (below). In matches (`branch`, 290 pairs)
      nothing moved, and ground passes are priced 0.86 against 0.93 arrived
      either way (`tools/_calib_probe.gd`, 10 seeds of 10 minutes).
+   - `SimOffBall.drop_off`, with `SimPerception.line_known` (since
+     2026-12-07): the square ball along the back, there to be played. A
+     centre-back, full-back or holding midfielder level with the ball or
+     behind it, a short pass from it, who would be met as a ball to his
+     station arrived, drops off it to the nearest point that leaves him
+     half a second on the ball with the line from it open
+     (`SimOfferPoints.drop_point`, the off-ball kind `drop`). And the back
+     line and its keeper know where each other stand within 38 m without a
+     look. At the centre-back's first decision after the ball back the
+     square ball to his partner was open (priced 0.8 or more) in 16% of
+     trials: the partner unseen in 21%, shut by their far winger running
+     onto him in 36%. Now open in 62% and unseen in none. Paired, 240: out
+     23% -> 25%, lost 42% -> 42%, neither moved: open, it is played 13% of
+     the time (below).
+   - `SimPassModel.reach_stands` (since 2026-12-07). A man with a leg's
+     reach already on a station of the ball's road has no run to make to
+     it. He was charged the run to the spot itself, so 0.9 m off it paid
+     for 0.9 m and 1.1 m off it for 0.1 m. Paired, 240: ground passes'
+     Brier 0.102 -> 0.091 (said 0.87, kept 0.89), passes a trial 3.2 -> 2.9
+     (2.4 standard errors), first picks to carry 10% -> 25% of trials, the
+     endings inside two standard errors (lost 42% -> 46%, 1.2).
+   - The three, elsewhere. In matches (`branch`, 276 pairs) passes
+     completed in six seconds 1.79 -> 1.69 (2.2 standard errors), lost and
+     kept unmoved; `reach_stands` alone 1.75 -> 1.69 (2.8): the chase sends
+     a man into a lane on the same reach (`SimChase._add_lane_legs`).
+     Scenario checks: 1 of 345 rows moved (`cross-loaded` lost 2 of 8 -> 7
+     of 8).
 3. The far side showing for the ball when it is held on a flank, and no
    box run from there with the ball at halfway. Read once, 2026-12-06, and
    it is not what frees the far man. His station is already 23-25 m from

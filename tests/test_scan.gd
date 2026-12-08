@@ -16,7 +16,14 @@ func run() -> void:
 	SimPerception.ensure_storage(ctx)
 	var mates := ctx.teammate_ids(SimConsts.TEAM_HOME)
 	var me := ctx.players[mates[3]]
-	var behind := ctx.players[mates[4]]
+	# A man of another line than his: a back line knows where its own stand
+	# without a look (`SimPerception.line_known`, `tests/test_round.gd`).
+	var behind: SimPlayer = null
+	for id in mates:
+		var q := ctx.players[id]
+		if q.id != me.id and not q.is_keeper and SimPerception._back_line(q) != SimPerception._back_line(me):
+			behind = q
+			break
 	me.pos = Vector3(0.0, 0.0, 0.0)
 	me.facing = 0.0
 	behind.pos = Vector3(-15.0, 0.0, 3.0)

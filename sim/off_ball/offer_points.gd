@@ -146,6 +146,79 @@ static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3,
 	return best - base
 
 
+## Dropping off. Who it is for: a defender whose station is level with the
+## ball or behind it (`DROP_LEVEL` ahead at most), a short pass from it
+## (`DROP_MIN` to `DROP_MAX`). When: a ball played to him now would be met at
+## his station -- one of theirs on him within `DROP_MET` seconds of it
+## (`time_on_it`). Where: the least step off his station (`DROP_STEPS`,
+## canonical attacking frame, in order) that leaves him `DROP_TIME` seconds on
+## it with the line from the ball open, or failing that the one that buys
+## most, `DROP_GAIN` at least; never inside `DROP_FLOOR` of his own goal line.
+const DROP_MIN := 9.0
+const DROP_MAX := 24.0
+const DROP_LEVEL := 3.0
+const DROP_MET := 0.15
+const DROP_TIME := 0.5
+const DROP_GAIN := 0.4
+const DROP_FLOOR := 14.0
+const DROP_STEPS: Array[Vector3] = [
+	Vector3(-5.0, 0.0, 0.0),
+	Vector3(-5.0, 0.0, 4.0),
+	Vector3(-5.0, 0.0, -4.0),
+	Vector3(-8.0, 0.0, 0.0),
+]
+## The strike before the ball sets off, in `time_on_it`.
+const DROP_STRIKE := 0.3
+
+
+## The seconds `p` would have on a ball played from `ball` to `point` now: the
+## first of theirs he knows of to the point, less the ball's way there or his
+## own, the later. `SimPassModel.receiver_time`'s question, asked by the man
+## the ball would be for.
+static func time_on_it(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, point: Vector3) -> float:
+	var travel := SimDecision._pass_travel(ctx, SimConsts.horizontal_length(point - ball), team) + DROP_STRIKE
+	var there := maxf(travel, SimValueField.time_to_arrive(p, point, 0.0))
+	var soonest := INF
+	for oid in ctx.opponent_ids(team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		var seen := SimPerception.believed_pos(ctx, p, o)
+		if SimConsts.horizontal_length(seen - point) > SimPassModel.RECEIVER_TIME_RANGE:
+			continue
+		soonest = minf(soonest, SimValueField.time_to_arrive_from(o, seen, point, o.reaction))
+	return soonest - there
+
+
+static func drop_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, base: Vector3) -> Vector3:
+	if p.role != SimRole.CB and p.role != SimRole.FB and p.role != SimRole.DM:
+		return Vector3.INF
+	var dir := ctx.pitch.attack_dir(team)
+	if (base.x - ball.x) * dir > DROP_LEVEL:
+		return Vector3.INF
+	var d := SimConsts.horizontal_length(base - ball)
+	if d < DROP_MIN or d > DROP_MAX:
+		return Vector3.INF
+	var now := time_on_it(ctx, p, team, ball, base)
+	if now >= DROP_MET:
+		return Vector3.INF
+	var best := Vector3.INF
+	var best_time := now + DROP_GAIN
+	for step in DROP_STEPS:
+		var point := ctx.pitch.clamp_to_pitch(base + ctx.pitch.orient(team, step), 1.5)
+		if point.x * dir < -(ctx.pitch.half_length - DROP_FLOOR):
+			continue
+		if SimOffBall.lane_open(ctx, ball, point, team) < 0.7:
+			continue
+		var t := time_on_it(ctx, p, team, ball, point)
+		if t >= DROP_TIME:
+			return point
+		if t > best_time:
+			best_time = t
+			best = point
+	return best
+
+
 ## How much of a break is on for this side, read off the man who won the ball.
 ##
 ## `SimPossessionValue.break_on` is the one measurement, so the pass and the run cannot

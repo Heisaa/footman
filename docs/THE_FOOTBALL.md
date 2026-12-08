@@ -61,6 +61,7 @@ defensive pass ends with a re-watch of the attack.
 | Come and meet it, move into space, run in behind | built | `SimOffBall` SHOW / SPACE / BEHIND |
 | Check away and come back | built | `SimOffBall._commit` |
 | Drop into the pocket between the lines | built | `SimOfferPoints.pocket_point` |
+| Drop off the back to be free for the ball back | built | `SimOfferPoints.drop_point` |
 | Decoy run | built | `SimOfferPoints.decoy_point` |
 | Anticipate the second ball | built | `SimOfferPoints.second_ball_point` |
 | Stay onside | built | `SimReferee.believed_offside_line` |

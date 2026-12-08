@@ -289,12 +289,29 @@ static func saw_recently(ctx: SimContext, observer: SimPlayer, target: SimPlayer
 	return since <= lerpf(SEEN_MEMORY_POOR, SEEN_MEMORY_GOOD, observer.attrs.awareness)
 
 
+## Experiment switch: a defender knows where the men of his own back line
+## stand without a look, out to `LINE_KNOWN`: the line moves as one and talks,
+## and the keeper is in his goal. Off, a centre-half taking the ball from his
+## full-back had not seen his partner 15 m behind his shoulder at 21% of his
+## first decisions with it (`tools/_flank_drill.gd --rows`), and the ball
+## square was not on his list. False is the look alone.
+static var line_known := true
+const LINE_KNOWN := 38.0
+
+
+static func _back_line(p: SimPlayer) -> bool:
+	return p.is_keeper or p.role == SimRole.CB or p.role == SimRole.FB
+
+
 static func can_see(ctx: SimContext, observer: SimPlayer, target: SimPlayer, scan: float = 0.5) -> bool:
 	if not ENABLED:
 		return true
 	var to := SimConsts.horizontal(target.pos - observer.pos)
 	var d := to.length()
 	if d <= NEAR_ALWAYS:
+		return true
+	if line_known and d <= LINE_KNOWN and observer.team == target.team \
+			and _back_line(observer) and _back_line(target):
 		return true
 	var facing := SimConsts.horizontal(observer.heading_dir())
 	var f := facing.length()

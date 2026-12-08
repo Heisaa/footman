@@ -294,6 +294,9 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   press term read where the touch leaves him (`SimDecision.carry_pressed`).
   The marker of the man a ball to feet is for goes with his man, and pays no
   reaction in its lane (`SimPassModel.marker_follows`).
+  And a man with a leg already on the ball's road has no run to make to it
+  (`SimPassModel.station_reach`, `reach_stands`): the price of getting there
+  never falls as he stands further off.
 
 - **One strike, one reach and one error, in the option and in the act.** An
   option is gated on `SimStrikeModel.strike_range` of the longest ball of its
