@@ -105,8 +105,9 @@ static var still_on_strike := true
 ## Whether a shot at him is struck and he has not yet reacted to it.
 static func _reacting(ctx: SimContext, k: SimPlayer) -> bool:
 	var state: Dictionary = ctx.keeper_state.get(k.id, {})
-	return not state.is_empty() and not state["resolved"] and int(state["react_ticks"]) > 0 \
-		and state.get("shot", -1) == ctx.ball.last_touch_tick
+	# His state while he holds the ball (`_hold_and_distribute`) is not a shot's.
+	return state.has("shot") and state["shot"] == ctx.ball.last_touch_tick and not state["resolved"] \
+		and int(state["react_ticks"]) > 0
 
 
 ## True while either goalkeeper has the ball in his hands.
