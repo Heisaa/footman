@@ -16,11 +16,11 @@ Read `docs/INVARIANTS.md` before changing `sim/`.
 - Ask before anything that takes minutes (suite, `match`, batches). `gate` and
   `accept` are the owner's. `.claude/hooks/guard-slow-runs.sh` enforces this.
 - After a behaviour change, run `./run.sh record-golden` and say so.
-- Behaviour regressions: `./run.sh scenario --checks` (~4 min); `--save FILE`
-  before a change and `--against FILE` after it, or `tools/switch_checks.sh
-  "Class.var=v"` for a switch (both runs side by side, ~4 min). Pose changes:
-  `./run.sh pose-audit` (~25 s). Acts against the body: `./run.sh act-audit`
-  (~17 s). All need no eye.
+- Behaviour regressions: `./run.sh scenario --checks` (~2.5 min serial, ~50 s
+  sharded); `--save FILE` before a change and `--against FILE` after it, or
+  `tools/switch_checks.sh "Class.var=v"` for a switch (both runs side by side,
+  ~4 min). Pose changes: `./run.sh pose-audit` (~25 s). Acts against the body:
+  `./run.sh act-audit` (~17 s). All need no eye.
 - Debugging: a value knob cannot create an option that was never generated.
   Check where the chain broke first (`docs/DIAGNOSTICS.md`).
 - How well a side plays is worked on in drills, not matches: name the
@@ -30,13 +30,16 @@ Read `docs/INVARIANTS.md` before changing `sim/`.
   the change against the engine before it (a switch, `--exp Class.var=value`;
   paired by trial, `tools/drill_pair.sh`, ~45 s),
   and confirm in matches last. A mechanic that makes sense goes in on, in the
-  same piece of work; it does not wait off behind its switch.
-  `docs/DIAGNOSTICS.md`, *The drill lab*.
+  same piece of work; it does not wait off behind its switch. Retire settled ON
+  switches (bake in, delete the `else` branch, verify golden bit-identical) once
+  confirmed or at stage close, and delete OFF switches that did not earn their
+  place. `docs/DIAGNOSTICS.md`, *The drill lab*.
 - A switch's effect on the moments matches reach: `./run.sh branch --b
   Class.var=value` (paired, ~3 min), or `--at SEED:TICK` for one bookmark
   (seconds). Late ticks are cheap: `replay` and bookmarks start from saved
   states (`docs/DIAGNOSTICS.md`). A bookmark's `.json` carries its match and
   the owner's note; `./run.sh sheet --from-bookmark X` shows it as one image.
 - Tests assert the mechanism, not a number downstream of it.
-- Docs describe the current state in plain words. History goes in commit
-  messages.
+- Docs describe the current state in plain words. History and lab tables go in
+  commit messages; summarize and trim finished stage logs in `PLAN_MATCH.md` and
+  `STATUS.md` when a stage closes.

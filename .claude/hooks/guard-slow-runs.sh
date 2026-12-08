@@ -23,22 +23,15 @@
 # A deny is not a wall either: asking for one in your last message allows it, and
 # that is how the owner overrides any of this.
 #
-# Per-case timings measured on this machine, 2026-08-12, before the suite was
-# shortened. The figures they replaced were stale by a factor of two to three,
-# and these will go the same way -- re-measure before trusting them:
-#   test_rng 85ms  test_ball 96ms  test_locomotion 41ms  test_value_field 276ms
-#   test_touch 26s  test_match 42s  test_golden 62s  test_determinism 64s
-# `test_tactics` and `test_patterns` were not reached in that run. Tactics alone
-# simulated 112 match-minutes, more than every other case combined, so the whole
-# suite was around nine minutes rather than the 195s those eight sum to.
-#
-# It has since been cut to roughly two minutes, with the statistical half behind
-# `--bands` (tests/run_tests.gd). That figure is an estimate from match-minutes
-# simulated, not a measurement.
-#
-# So the five fast cases stay in `allow` through `--only`; the rest sit in
-# `ask`. (`test_clock` and `test_distances` joined it: no match simulated,
-# sub-second both.)
+# Per-case timings measured in `runs/test_times/` (2026-12-07):
+#   fast (<= 2 s, allowed via --only): rng, clock, ball, bend, forecast_price,
+#     strike_closing, carry_lottery, goal_side_bodies, distances, locomotion,
+#     value_field, tempo, step_in, clearing_header, harvest, body_contact,
+#     keeper_release, burst, height, scan, back_pass, run_on, receive, beat,
+#     windup, pressed, round, knock, carried, world.
+#   slow (11-150 s, stay in `ask`): touch (11 s), golden (15 s), tactics (67 s),
+#     clone (72 s), match (76 s), determinism (100-133 s), patterns (118 s),
+#     scenarios (149 s).
 #
 # stdin is the PreToolUse JSON. Allowing is silence (exit 0); anything else is a
 # JSON permissionDecision on stdout.
@@ -54,16 +47,16 @@ cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null)
 slow=""    # what to call it in the message
 tier=""    # ask | deny
 
-# The suite. `--only` with one of the five sub-second cases is allowed through;
+# The suite. `--only` with a fast (<= 2 s) case is allowed through;
 # `--only` with a slow case asks; the whole suite is the owner's.
 if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(\./)?run\.sh[[:space:]]+test\b'; then
-	if printf '%s' "$cmd" | grep -qE '\-\-only[[:space:]]+(rng|clock|ball|locomotion|value_field|distances)\b'; then
+	if printf '%s' "$cmd" | grep -qE -e '--only[[:space:]]+(rng|clock|ball|bend|forecast_price|strike_closing|carry_lottery|goal_side_bodies|distances|locomotion|value_field|tempo|step_in|clearing_header|harvest|body_contact|keeper_release|burst|height|scan|back_pass|run_on|receive|beat|windup|pressed|round|knock|carried|world)\b'; then
 		:
-	elif printf '%s' "$cmd" | grep -qE '\-\-only[[:space:]]+[a-z_]+'; then
-		slow="a slow test case (20-70 s)"
+	elif printf '%s' "$cmd" | grep -qE -e '--only[[:space:]]+[a-z_]+'; then
+		slow="a slow test case (11-150 s)"
 		tier="ask"
 	else
-		slow="the whole test suite (about 195 s)"
+		slow="the whole test suite (about 2-3 min sharded)"
 		tier="ask"
 	fi
 fi

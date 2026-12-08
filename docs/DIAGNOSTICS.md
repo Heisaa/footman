@@ -177,8 +177,11 @@ The method, in order:
    whole matches as well (`tools/_goal_chain_probe.gd --seeds 1-10`, its
    `live` by seed, ~1 min over five workers). Flip it from the command line with `--exp Class.var=value,...`
    (`tools/experiments.gd`), which `diagnose`, `replay`, `view3d` and the
-   probes take. Record each switch's numbers in `docs/BACKLOG.md`, worked or
-   not.
+   probes take. Record each switch's reading in the active plan
+   (`docs/PLAN_MATCH.md`, or `docs/BACKLOG.md` when unpaused), worked or not.
+   Once a stage closes or a switch is settled, bake it in (verifying
+   `test_golden` stays bit-identical) and delete failed OFF switches rather than
+   leaving dead branches in `sim/`.
 6. **Confirm in matches last**, at the default clock: `tools/_quality_probe.gd`
    (passes a *controlled* spell, completion by kind, how spells end) over eight
    seeds of 30 minutes, then a clip for the owner's eye. A reel of the
@@ -213,7 +216,7 @@ has so far unbalanced it against the others.
   splits into pieces (`SimTestCase.pieces`: the scenarios four ways,
   determinism two). `--only NAME` or `--serial` runs in one process.
 
-- **`./run.sh scenario --checks`** (~50 s): every scenario and drill, 8 fixed
+- **`./run.sh scenario --checks`** (~50 s sharded, ~2.5 min serial): every scenario and drill, 8 fixed
   trials, and the mechanism each should contain (`sim/scenario_checks.gd`). A
   held check fails only when its mechanism never happened in any trial; exit 1
   if one did. `wanted` checks are football the engine does not reliably do yet:

@@ -9,7 +9,7 @@ matters.
 | Phase | State |
 |---|---|
 | 0-4 Physics, decisions, perception, off-ball, keeper, referee, set pieces | done |
-| 5 Tactics, named patterns | built. Against a balanced side the presets separate only on distance run (`./run.sh tactics`); against each other (`tools/_plan_fingerprint_probe.gd`, twelve matches) they separate on line height, length, where the ball is won, passes forward, territory and shots, and not on pass length, passes a spell or shot distance. `test_tactics`' `_plans_change_the_ball_played` fails just under its bar. The exit is the owner's call |
+| 5 Tactics, named patterns | built. Against a balanced side the presets separate only on distance run (`./run.sh tactics`); against each other (`tools/_plan_fingerprint_probe.gd`, twelve matches) they separate on line height, length, where the ball is won, passes forward, territory and shots, and not on pass length, passes a spell or shot distance. The exit is the owner's call |
 | 6 The look | in progress — figure, 3D view, one panning camera, crowd, animation pass. Not yet judged against its exit, "watchable and charming at 1x", which is the owner's call |
 | 7 Whiteboard and attribution | not started |
 | 8 Accessibility systems | not started |
@@ -169,11 +169,10 @@ Direction, not measurements to quote; re-measure if a quantity matters.
 
 - `2v1`'s "draws the defender" holds 12% at the default 8 trials: the
   carrier shoots or plays the through ball first.
-- **Four tests fail on their own**: `test_tactics`' `_plans_change_the_ball_played` (21% against 25%, since the press fix of 2026-10-18), `test_value_field` (peak threat 0.13
-  against a floor of 0.15) and `test_distances` (lofted passes finish 27.3 m
-  and 46.0 m out against ceilings of 26 and 46) since 2026-09-02, and
-  `test_match`'s "never anything like the whole pitch" (19 against 15), seen
-  2026-09-27.
+- **One fast test fails on its own**: `test_value_field` (peak threat 0.13
+  against a floor of 0.15, since 2026-09-02). `test_distances` passes;
+  `test_match`'s crowd bound now checks open play (`c017c7f`), and
+  `test_tactics`' `_plans_change_the_ball_played` now pools two seeds (`0a7f627`).
 - **Passes are few** against the owner's 132-154 a team a match (98 a team
   over four matches, 2026-09-26).
 - **Corners** about 1.0-1.6 a team a match.
