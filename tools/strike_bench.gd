@@ -30,6 +30,10 @@ const ROLLS := 300
 ## come from: a ground pass is 11 m, a lofted ball 33 m, a cross 31 m.
 const GROUND_AT := [8.0, 14.0, 22.0, 30.0]
 const AIR_AT := [20.0, 30.0, 40.0]
+## The long ball out of pressure, hung or met first time.
+const LONG_AT := [30.0, 40.0, 50.0]
+## The ball a first-time row meets: a firm pass square across the striker.
+const FIRST_TIME_BALL := Vector3(0.0, 0.0, 14.0)
 
 ## Where the striker stands, and where he is aiming. Along the pitch, away from
 ## every line, so nothing is clamped and no row is measuring the touchline.
@@ -52,12 +56,22 @@ static func run(flags: Dictionary) -> void:
 		_row(ctx, SimTelemetry.Touch.LOFTED_PASS, d)
 	for d in AIR_AT:
 		_row(ctx, SimTelemetry.Touch.CROSS, d)
+	# The long ball as matches strike it: hung onto its man
+	# (`SimTouch.loft_onto`), and met first time off a firm pass across him.
+	for d in LONG_AT:
+		_row(ctx, SimTelemetry.Touch.LOFTED_PASS, d, true)
+	for d in LONG_AT:
+		_row(ctx, SimTelemetry.Touch.LOFTED_PASS, d, false, FIRST_TIME_BALL)
+	for d in LONG_AT:
+		_row(ctx, SimTelemetry.Touch.LOFTED_PASS, d, true, FIRST_TIME_BALL)
+	for d in LONG_AT:
+		_row(ctx, SimTelemetry.Touch.CROSS, d, false, FIRST_TIME_BALL)
 	print("  `said` is what `SimStrikeModel.execution_accuracy` hands the decision layer for that")
 	print("  same ball; `rolled` is where the ball went. A gap on one axis only is the two")
 	print("  models disagreeing about the physics, not the player being bad at football")
 
 
-static func _row(ctx: SimContext, kind: int, distance: float) -> void:
+static func _row(ctx: SimContext, kind: int, distance: float, onto := false, incoming := Vector3.ZERO) -> void:
 	var player := ctx.players[_striker(ctx)]
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS \
 		else player.attrs.passing
@@ -71,6 +85,9 @@ static func _row(ctx: SimContext, kind: int, distance: float) -> void:
 	player.vel = Vector3.ZERO
 	player.facing = atan2(aim.z - from.z, aim.x - from.x)
 	player.touch_cooldown = 0.0
+	# Fresh for every strike: a strike costs stamina and `aim_sigma` reads it,
+	# so three hundred of them were the scatter of a man out on his feet.
+	player.stamina = 1.0
 
 	var lateral := 0.0
 	var longitudinal := 0.0
@@ -83,12 +100,13 @@ static func _row(ctx: SimContext, kind: int, distance: float) -> void:
 	var in_air := kind != SimTelemetry.Touch.GROUND_PASS
 	for i in ROLLS:
 		ctx.ball.pos = from
-		ctx.ball.vel = Vector3.ZERO
+		ctx.ball.vel = incoming
 		ctx.ball.spin = Vector3.ZERO
 		ctx.ball.grounded = kind == SimTelemetry.Touch.GROUND_PASS
 		player.touch_cooldown = 0.0
-		_strike(ctx, player, kind, aim, distance)
-		var landed := _land(ctx, kind, from, distance)
+		player.stamina = 1.0
+		_strike(ctx, player, kind, aim, distance, onto, incoming != Vector3.ZERO)
+		var landed := _land(ctx, kind, from, distance, onto)
 		var dz := landed.z - aim.z
 		var dx := landed.x - aim.x
 		lateral += dz * dz
@@ -108,6 +126,11 @@ static func _row(ctx: SimContext, kind: int, distance: float) -> void:
 	# makes -- never off a second copy of the formula, which is the fault being
 	# measured.
 	var base: float = SimStrikeModel.AIR_MODEL_AIM_BASE if in_air else SimStrikeModel.GROUND_AIM_BASE
+	ctx.ball.pos = from
+	ctx.ball.vel = incoming
+	player.stamina = 1.0
+	if incoming != Vector3.ZERO:
+		base *= SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), aim - from)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, base, aim - from)
 	var said_lat := sigma * distance
 	# The cross has its own long law since `LOFT_RUNON_SHARE`: the lofted pass
@@ -117,17 +140,31 @@ static func _row(ctx: SimContext, kind: int, distance: float) -> void:
 	if kind == SimTelemetry.Touch.CROSS:
 		axis = SimStrikeModel.LONG_AIR_CROSS
 	elif in_air:
-		axis = SimStrikeModel.LONG_AIR
+		axis = SimStrikeModel.LONG_AIR_ONTO if onto else SimStrikeModel.LONG_AIR
 	# The floor's long claim is the space ball's (`LONG_GROUND`); asked with
 	# `LONG_NONE` the row printed a knee'd reach no caller hears. `axis` stays
 	# NONE for `said_in`, whose inside count is sideways-only for the floor,
 	# like the model's own charge to feet.
 	var said_long := SimStrikeModel.long_sigma(player, skill, distance,
 		SimStrikeModel.LONG_GROUND if not in_air else axis)
+	if in_air and SimStrikeModel.long_reads_aim:
+		# As `SimPassModel.lofted_success` asks it.
+		var down := distance
+		var flight: float = SimStrikeModel.cross_flight(distance)
+		if kind == SimTelemetry.Touch.LOFTED_PASS:
+			down = SimConsts.horizontal_length(SimTouch.loft_down(from, aim, onto) - from)
+			flight = SimTouch.loft_hang(distance, onto)
+		said_long = SimStrikeModel.with_aim_length(said_long, sigma,
+			SimStrikeModel.calm_sigma(player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE), distance, down, flight,
+			SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0)
 	var said_in := SimStrikeModel.execution_accuracy(
 		ctx, player, skill, distance, base, tolerance, aim - from, axis)
+	var label := SimTelemetry.touch_name(kind)
+	if onto or incoming != Vector3.ZERO:
+		label = ("cross" if kind == SimTelemetry.Touch.CROSS else "hung" if onto else "low") \
+			+ (" 1st" if incoming != Vector3.ZERO else "")
 	print("  %-8s %5.0f m %8.2f   %6.2fm %6.2fm   %6.2fm %6.2fm %+6.2fm   %5.0f%% %5.0f%%" % [
-		SimTelemetry.touch_name(kind), distance, skill,
+		label, distance, skill,
 		said_lat, lateral, said_long, longitudinal, bias,
 		100.0 * said_in, 100.0 * float(inside) / float(ROLLS)])
 
@@ -142,14 +179,15 @@ static func _tolerance(kind: int, distance: float) -> float:
 
 ## The real strike, through the real entry point. A bench that reimplemented the
 ## perturbation would agree with itself forever.
-static func _strike(ctx: SimContext, player: SimPlayer, kind: int, aim: Vector3, distance: float) -> void:
+static func _strike(ctx: SimContext, player: SimPlayer, kind: int, aim: Vector3, distance: float,
+		onto := false, first_time := false) -> void:
 	if kind == SimTelemetry.Touch.GROUND_PASS:
 		var pace := SimPassModel.arrival_pace(ctx, distance, player.team)
 		SimTouch.ground_pass(ctx, player, aim, pace, -1, kind)
 		return
 	var flight: float = SimStrikeModel.cross_flight(distance) if kind == SimTelemetry.Touch.CROSS \
 		else SimStrikeModel.lofted_flight(distance)
-	SimTouch.lofted_pass(ctx, player, aim, flight, -1, kind)
+	SimTouch.lofted_pass(ctx, player, aim, flight, -1, kind, 0.0, 0.0, first_time, onto)
 
 
 ## Where the ball gets to the man it was struck for, which is a different point
@@ -161,6 +199,9 @@ static func _strike(ctx: SimContext, player: SimPlayer, kind: int, aim: Vector3,
 ## A **lofted pass** finishes where it stops, because `LOFT_RUNON_SHARE` prices it
 ## to sit down at its man: it touches down short and the hops carry it the rest.
 ##
+## A lofted pass **hung onto its man** (`SimTouch.loft_onto`) is aimed to come
+## down on him, and finishes where it first touches down.
+##
 ## A **cross** is neither, and reading it like a lofted pass is what this had
 ## wrong. It is attacked in the air, so the point that matters is where it first
 ## drops through heading height -- and that is not where it lands, still less
@@ -170,7 +211,7 @@ static func _strike(ctx: SimContext, player: SimPlayer, kind: int, aim: Vector3,
 const HEADABLE := 1.9
 
 
-static func _land(ctx: SimContext, kind: int, from: Vector3, distance: float) -> Vector3:
+static func _land(ctx: SimContext, kind: int, from: Vector3, distance: float, onto := false) -> Vector3:
 	var ball := ctx.ball
 	var pace := SimPassModel.arrival_pace(ctx, distance, SimConsts.TEAM_HOME)
 	var falling := false
@@ -179,6 +220,9 @@ static func _land(ctx: SimContext, kind: int, from: Vector3, distance: float) ->
 		var previous := ball.pos
 		ball.integrate(SimConsts.FORECAST_DT, ctx.env)
 		t += SimConsts.FORECAST_DT
+		# A ball hung onto its man is his where it first comes down.
+		if onto and falling and (ball.vel.y > 0.0 or ball.pos.y <= SimConsts.BALL_RADIUS + 0.01):
+			return previous
 		if ball.vel.y <= 0.0:
 			falling = true
 		if kind == SimTelemetry.Touch.GROUND_PASS:

@@ -647,12 +647,29 @@ static func settle(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead: floa
 ## How far a footballer can play the ball with his body behind it: along the
 ## grass, and through the air. These are what `strike_scale` is a fraction of.
 ##
-## Both sit a little above the longest ball `SimDecision` will offer -- 32 m and
-## 45 m -- so a pass played out in front of the body is never shortened by them.
-## The clamp exists for the ball played across or behind a man, and bites only
-## there.
-const GROUND_RANGE := 34.0
-const AIR_RANGE := 48.0
+## Each is the longest ball `SimDecision` offers of its kind -- the through
+## ball's 38 m (`SimDecision.MAX_GROUND_PASS` and six) and the lofted pass's
+## 55 (`SimPassOptions.MAX_LOFTED_PASS`) -- so the act reaches what its option
+## was gated on, at every angle of the body: both read `strike_range`, and
+## the clamp bites only on a body that has turned since or a lead past the man.
+const GROUND_RANGE := 38.0
+const AIR_RANGE := 55.0
+## Experiment switch: the act reaches as far as its option was offered. Off,
+## the act's ranges were 34 and 48 m under options gated on 38 and 55, so a
+## ball over seven eighths of what the decision thought his body could reach
+## was priced where it was asked and struck short of it: in the flank drill
+## the lofted balls asked over 48 m came down a mean 16 m short, and 11 with
+## it (what is left is the strike's own error, most of them met first time).
+## On since 2026-12-07; false is 34 and 48 m.
+static var reach_as_offered := true
+
+
+static func ground_range() -> float:
+	return GROUND_RANGE if reach_as_offered else 34.0
+
+
+static func air_range() -> float:
+	return AIR_RANGE if reach_as_offered else 48.0
 
 
 ## Whether this kind leaves the hands rather than the boot. A throw is made with
@@ -667,7 +684,7 @@ static func is_thrown(kind: int) -> bool:
 ## has to be redirected -- see `FIRST_TIME_EASY`.
 static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arrive_pace: float, target_id: int, kind: int = SimTelemetry.Touch.GROUND_PASS, expected_value: float = 0.0, first_time: bool = false, curl_mean: float = NAN, trivela: bool = false) -> void:
 	if not is_thrown(kind):
-		target = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, target, GROUND_RANGE)
+		target = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, target, ground_range())
 	var delta := SimConsts.horizontal(target - ctx.ball.pos)
 	var distance: float = maxf(delta.length(), 0.6)
 	var dir := delta / distance
@@ -866,7 +883,7 @@ static var _in_play_scratch := SimBall.new()
 static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false, onto: bool = false) -> void:
 	var aim := target
 	if not is_thrown(kind):
-		aim = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, aim, AIR_RANGE)
+		aim = SimStrikeModel.clamp_to_reach(player, ctx.ball.pos, aim, air_range())
 	aim.y = maxf(aim.y, SimConsts.BALL_RADIUS)
 	# The touchdown is short of the aim and the run-on covers the rest; see
 	# `LOFT_RUNON_SHARE`. The flight time shortens with the flight.

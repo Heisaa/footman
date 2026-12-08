@@ -15,6 +15,8 @@ func run() -> void:
 	_first_touch_leaves_residual_pace()
 	_pass_solver_lands_near_the_target()
 	_execution_accuracy_falls_off_with_distance()
+	_the_aim_a_moment_costs_is_length_in_the_air()
+	_the_act_reaches_what_its_option_was_offered()
 	_the_ball_is_on_a_foot()
 	_the_curl_comes_off_the_striking_foot()
 	_momentum_reads_the_body()
@@ -175,6 +177,89 @@ func _execution_accuracy_falls_off_with_distance() -> void:
 	check_less(far, near - 0.15, "a forty-five-metre pass is not")
 
 
+## `SimTouch.reach_as_offered`: the option is gated on `strike_range` of the
+## decision's longest ball and the act clamps on `strike_range` of its own
+## range, so the two are one number or the ball is struck short of its price.
+func _the_act_reaches_what_its_option_was_offered() -> void:
+	check(SimTouch.air_range() >= SimPassOptions.MAX_LOFTED_PASS,
+		"the act's range in the air is the longest lofted ball offered")
+	check(SimTouch.ground_range() >= SimDecision.MAX_GROUND_PASS + 6.0,
+		"and on the grass the longest through ball")
+	var ctx := _drill_context(61)
+	var p := ctx.players[9]
+	p.pos = Vector3(-25.0, 0.0, 0.0)
+	p.vel = Vector3.ZERO
+	p.facing = 0.0
+	p.rushed = 0.0
+	var from := p.pos + Vector3(0.3, SimConsts.BALL_RADIUS, 0.0)
+	# Across his hips by degrees: wherever the gate lets the ball on the
+	# list, the act strikes it where it was asked.
+	for degrees in [0.0, 25.0, 50.0, 70.0]:
+		var dir := Vector3(cos(deg_to_rad(degrees)), 0.0, sin(deg_to_rad(degrees)))
+		var gate := SimStrikeModel.strike_range(p, dir, SimPassOptions.MAX_LOFTED_PASS)
+		var asked := from + dir * (gate - 0.1)
+		var struck := SimStrikeModel.clamp_to_reach(p, from, asked, SimTouch.air_range())
+		check_near(SimConsts.horizontal_length(struck - from), gate - 0.1, 1e-3,
+			"a lofted ball %d degrees across him, inside the gate's reach, is not pulled short" % int(degrees))
+
+
+## `SimStrikeModel.long_reads_aim`: the launch angle is off by a share of the
+## aim error, so what a moment adds to his aim the ball in the air pays in
+## length, past the calm strike the bench's long sigmas are.
+func _the_aim_a_moment_costs_is_length_in_the_air() -> void:
+	var ctx := _drill_context(61)
+	var p := ctx.players[9]
+	var line := Vector3(35.0, 0.0, 0.0)
+	p.pos = Vector3(-20.0, 0.0, 0.0)
+	p.vel = Vector3.ZERO
+	p.facing = 0.0
+	p.stamina = 1.0
+	p.rushed = 0.0
+	ctx.ball.reset(p.pos + Vector3(0.3, SimConsts.BALL_RADIUS, 0.0))
+	for q in ctx.players:
+		if q.team != p.team:
+			q.pos = p.pos + Vector3(-40.0, 0.0, 30.0)
+	ctx.update_pressure()
+	var base := SimStrikeModel.AIR_MODEL_AIM_BASE
+	var calm := SimStrikeModel.calm_sigma(p, p.attrs.passing, 35.0, base)
+	var set_strike := SimStrikeModel.aim_sigma(ctx, p, p.attrs.passing, 35.0, base, line)
+	# On his foot or across it, the foot's cost is the moment's.
+	check_near(set_strike / SimStrikeModel.body_penalty(p, line), calm, 1e-5,
+		"a man set, fresh, standing and nobody on him strikes at the calm error")
+
+	var flight := SimStrikeModel.onto_flight(35.0)
+	var said := 8.0
+	check_equal(SimStrikeModel.with_aim_length(said, calm, calm, 35.0, 35.0, flight), said,
+		"and his ball is as long as the bench rolled it")
+	var met := SimStrikeModel.with_aim_length(said, calm * 2.0, calm, 35.0, 35.0, flight)
+	check_greater(met, said + 0.5, "the same ball met first time off a firm pass scatters longer")
+	check_greater(SimStrikeModel.with_aim_length(said, calm * 2.0, calm, 35.0, 35.0, flight * 0.75), met,
+		"a flatter one by more: its length is all in the angle")
+	check_less(SimStrikeModel.with_aim_length(said, calm * 2.0, calm, 35.0, 35.0, flight, SimStrikeModel.CROSS_ELEVATION_SCALE), met,
+		"a cross, struck with less of the error in its angle, by less")
+
+	# The price hears it: the scatter the lofted ball is averaged over.
+	var mate := ctx.players[10]
+	mate.pos = p.pos + line
+	mate.vel = Vector3.ZERO
+	# One of theirs short of him and one beyond, where a ball the wrong
+	# length comes down.
+	var theirs := 0
+	for q in ctx.players:
+		if q.team != p.team and not q.is_keeper and theirs < 2:
+			q.pos = mate.pos + Vector3(-10.0 if theirs == 0 else 10.0, 0.0, 0.0)
+			q.vel = Vector3.ZERO
+			theirs += 1
+	ctx.update_pressure()
+	var keep := SimStrikeModel.long_reads_aim
+	var prices := []
+	for on in [true, false]:
+		SimStrikeModel.long_reads_aim = on
+		prices.append(SimPassModel.lofted_success(ctx, p, mate.pos, flight, mate, SimDecision.Action.LOFTED_PASS, 0.0, 2.0, true))
+	SimStrikeModel.long_reads_aim = keep
+	check_greater(absf(prices[0] - prices[1]), 1e-4, "and the lofted ball's price is averaged over that length")
+
+
 ## `docs/THE_FOOTBALL.md` 35. The mechanism, not an outcome: the geometry of
 ## which side the ball is on, and that the side changes what a strike costs.
 ## Nothing here asserts that footedness makes the football better, because
@@ -201,7 +286,10 @@ func _the_ball_is_on_a_foot() -> void:
 	check_greater(SimStrikeModel.aim_sigma(ctx, p, 0.6, 20.0, 0.05, right),
 		SimStrikeModel.aim_sigma(ctx, p, 0.6, 20.0, 0.05, left),
 		"so the ball on his wrong side is struck worse")
-	check_less(SimStrikeModel.strike_range(p, right, 40.0), SimStrikeModel.strike_range(p, left, 40.0),
+	# Inside the swing's arc: square across him either side is the push's
+	# reach, whichever foot (`SimStrikeModel.swing_reach`).
+	var ahead := Vector3(1, 0, 0)
+	check_less(SimStrikeModel.strike_range(p, ahead + right, 40.0), SimStrikeModel.strike_range(p, ahead + left, 40.0),
 		"and struck shorter")
 
 	# Mirrored, or the model has a handedness of its own.
@@ -341,9 +429,16 @@ func _taking_it_down_defers_to_the_controlled_ball() -> void:
 	SimDecision.candidates.clear()
 	SimDecision.candidates.append(ball)
 	SimDecision.candidates.append(hold)
-	var first_time_only := SimDecision.hold_score(ctx, p, hold, 0)
+	# Scored as the pick scores it: the hold reads what `_score_all` lists
+	# for after the touch (`hold_expected`).
+	SimDecision._after_touch.clear()
+	var scores := PackedFloat32Array()
+	SimDecision._score_all(ctx, p, scores, -1)
+	var first_time_only := scores[1]
 	ball["set_success"] = 0.8
-	var controlled := SimDecision.hold_score(ctx, p, hold, 0)
+	SimDecision._score_all(ctx, p, scores, -1)
+	var controlled := scores[1]
+	SimDecision.candidates.clear()
 	check_greater(controlled, first_time_only, "a cleaner ball after the touch makes the touch worth more")
 	check_near(float(SimDecision.as_controlled(ball)["success"]), 0.8, 1e-6,
 		"the deferred ball is the controlled one")

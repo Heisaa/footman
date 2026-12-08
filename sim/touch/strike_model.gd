@@ -442,6 +442,46 @@ static func strike_range(player: SimPlayer, dir: Vector3, full_range: float, sec
 		lerpf(minf(PUSH_REACH, full_range), full_range, swing_share(player, line)))
 
 
+## Experiment switch: the aim error a moment adds is length as well as line.
+## `perturb` tilts the launch by `ELEVATION_SHARE` of the aim error, and a ball
+## in the air comes down where its launch angle sends it. `long_sigma` is the
+## bench's strike -- a man set, standing, facing it, nobody on him -- so the
+## length it has is his weight and that calm angle; what the moment adds to
+## his aim (a ball met first time, the press, his body across it) was priced
+## across the line only. On the bench (`./run.sh strike`) a long ball met
+## first time off a firm pass square across him rolled 10.8 and 12.1 m long of
+## 30 and 40 m, hung onto its man 9.4 and 10.1, and came up 3 to 6 m short of
+## its aim, against 8.0 and 9.2 said, hung 7.0 and 8.0. On since 2026-12-07;
+## false is the calm length.
+static var long_reads_aim := true
+
+
+## The aim error of a strike by a man set and unhurried: standing, fresh,
+## facing it on his foot, nobody on him. `aim_sigma` less everything the
+## moment adds, and what the bench's long sigmas were struck at.
+static func calm_sigma(player: SimPlayer, skill: float, distance: float, base: float) -> float:
+	return base * lerpf(1.9, 0.38, clampf(skill, 0.0, 1.0)) * (1.0 + 0.012 * maxf(distance - 12.0, 0.0)) \
+		* lerpf(1.25, 0.9, player.attrs.composure) * noise_scale
+
+
+## `sig_long` with the length the aim error past `calm` adds
+## (`long_reads_aim`): a ball of `distance` to its aim that touches down
+## `down` metres out after `flight` seconds, struck with `sigma` of aim error.
+## The launch angle is off by `ELEVATION_SHARE` of it (`elevation`, the
+## cross's share of that), and the touchdown moves with the angle as the
+## range of a thrown ball does: by its slope, and short either way near
+## forty-five degrees. A run-on carries the touchdown's miss to the aim.
+static func with_aim_length(sig_long: float, sigma: float, calm: float, distance: float, down: float,
+		flight: float, elevation := 1.0) -> float:
+	var s := sqrt(maxf(sigma * sigma - calm * calm, 0.0)) * ELEVATION_SHARE * elevation
+	if s <= 0.0:
+		return sig_long
+	var rise := 9.81 * flight * flight / (2.0 * maxf(down, 1.0))
+	var slope := 1.0 / maxf(rise, 1e-3) - rise
+	var added := distance * sqrt(slope * slope * s * s + 12.0 * s * s * s * s)
+	return sqrt(sig_long * sig_long + added * added)
+
+
 ## Pulls an aim point back to a distance the striker can actually reach. What
 ## comes out is the ball falling short, which is what a hooked clearance off the
 ## back foot does.
@@ -702,8 +742,11 @@ static func long_sigma(player: SimPlayer, skill: float, distance: float, axis: i
 ## Where the air's range error stops growing with the length of the ball, in
 ## metres. See `long_sigma`: the three scales below are all measured against it,
 ## so moving it means re-reading the bench.
+##
+## The scales are the strike of a fresh man, set and facing it
+## (`calm_sigma`); what a moment adds to his aim is `with_aim_length`'s.
 const AIR_RANGE_KNEE := 30.0
-const AIR_RANGE_SPREAD := 4.8
+const AIR_RANGE_SPREAD := 4.3
 ## The floor's own, fitted to the same bench. See the note in `long_sigma`.
 const GROUND_RANGE_SPREAD := 2.5
 ## **And the cross's own went 2.3 to 3.2 when the ball was whipped rather than

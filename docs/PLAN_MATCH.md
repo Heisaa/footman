@@ -275,8 +275,32 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      and the price reads the way up 0.10 where 58% get up: priced 0.04,
      kept 0.39. A ball cut out at the boot is ours again about half the
      time, and the price counts it lost.
-   - Picked balls in the middle of the price are still dear (0.67, kept
-     0.33), the first-time ones most (0.69, kept 0.42).
+   - Picked long balls are still dear: 0.70 said and 0.55 kept struck set,
+     0.62 and 0.52 met first time (30 of each). The strike is priced as it
+     plays now (below), so what is left is at the drop.
+
+   *The strike, priced as it plays* (both on since 2026-12-07):
+   - `SimStrikeModel.long_reads_aim`. The aim error a moment adds (a ball
+     met first time, the press, his body across it) tilts the launch as well
+     as turning it, and a ball in the air comes down where its angle sends
+     it. The price read that error across the line only; its length was the
+     calm strike's. On the bench (`./run.sh strike`, which now strikes the
+     long ball hung and first time, with a fresh man) a first-time ball of
+     30, 40 and 50 m rolled 8.3, 10.5 and 10.7 m long against 7.2, 8.2 and
+     9.0 said; now 8.8, 9.9 and 10.6 (hung onto its man 7.5, 8.9 and 10.4
+     against 7.0, 8.0, 8.8; now 7.8, 8.7, 9.6). It comes up 2 to 5 m short
+     on average, which no sigma says. Paired, 240: first-time long balls priced 0.68 ->
+     0.62, long balls picked in 28% -> 25% of trials (2.5 standard errors),
+     endings unmoved.
+   - `SimTouch.reach_as_offered`. The option was gated on a 55 m reach and
+     the act clamped on 48 (through balls: 38 and 34), so a ball over seven
+     eighths of what his body could reach was struck short of its price:
+     balls asked over 48 m came down a mean 16 m short, 11 with it. One
+     number now. Paired, 240: the play differs in 7% of trials, endings
+     unmoved.
+   - In matches (`branch`, 288 pairs, both): parted 18%, nothing past two
+     standard errors (kept 0.549 -> 0.524 at 2.0, lost unmoved).
+
 
    *Why the drill has not moved.* The long ball is now priced about what
    it keeps, 0.6-0.7 for the switch, and a ball at 0.6 does not win the

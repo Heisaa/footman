@@ -1053,8 +1053,20 @@ static func lofted_success(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 	var axis := SimStrikeModel.LONG_AIR_CROSS if kind == SimDecision.Action.CROSS else SimStrikeModel.LONG_AIR
 	if onto:
 		axis = SimStrikeModel.LONG_AIR_ONTO
-	var sig_lat: float = SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced) * distance
+	var aim_error: float = SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE * aim_scale, faced)
+	var sig_lat: float = aim_error * distance
 	var sig_long := SimStrikeModel.long_sigma(player, skill, distance, axis, whip)
+	if SimStrikeModel.long_reads_aim:
+		# What the moment adds to his aim it adds to the launch angle, and
+		# that is length: to where this flight touches down.
+		var down := distance
+		var down_flight := flight
+		if kind == SimDecision.Action.LOFTED_PASS and not onto:
+			down = distance * (1.0 - SimTouch.LOFT_RUNON_SHARE)
+			down_flight = SimStrikeModel.lofted_flight(down)
+		sig_long = SimStrikeModel.with_aim_length(sig_long, aim_error,
+			SimStrikeModel.calm_sigma(player, skill, distance, SimStrikeModel.AIR_MODEL_AIM_BASE), distance, down, down_flight,
+			SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimDecision.Action.CROSS else 1.0)
 	# A hung ball's way down is asked where it comes down (`drop_where_lands`).
 	var hung_down := onto and drop_where_lands and rising_scatter and lofted_drop
 	var lands := 0.0

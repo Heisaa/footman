@@ -283,6 +283,18 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   one without the other is the drift below, and it was measured the day the
   facing charge went in alone: 0.44 said against 82% cut out.
 
+- **One strike, one reach and one error, in the option and in the act.** An
+  option is gated on `SimStrikeModel.strike_range` of the longest ball of its
+  kind and the act clamps on `strike_range` of `SimTouch.GROUND_RANGE` and
+  `AIR_RANGE`: those are the same numbers (38 and 55 m), or a ball is struck
+  short of its price (`SimTouch.reach_as_offered`). And the aim error is
+  length as well as line in the air: the launch angle takes
+  `ELEVATION_SHARE` of it, so whatever a moment adds to `aim_sigma` past the
+  calm strike (`calm_sigma`, what the bench's long sigmas are struck at) the
+  price adds to the ball's length (`with_aim_length`,
+  `SimStrikeModel.long_reads_aim`). `./run.sh strike` reads both, with a
+  fresh striker: a strike costs stamina and `aim_sigma` reads it.
+
 - **The local control shortcut counts as the full rule counts.**
   `SimValueField.control_at_local` is `_control` over the men gathered by
   `begin_local`, for speed: each side's men within `PRUNE_SLACK` of its
