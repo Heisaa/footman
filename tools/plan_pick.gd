@@ -99,13 +99,15 @@ func report() -> String:
 
 
 ## Plays a match between two balanced sides and prices every on-ball decision,
-## at most one per `spacing` ticks, under both plans.
-static func sample(seed_value: int, minutes: float, plans: Array[SimTactics], spacing: int = 10) -> SimPlanPick:
+## at most one per `spacing` ticks, under both plans. `into` is a sample to add
+## this match's moments to, for a pool over several matches.
+static func sample(seed_value: int, minutes: float, plans: Array[SimTactics], spacing: int = 10,
+		into: SimPlanPick = null) -> SimPlanPick:
 	var opts := SimRunner.Options.new()
 	opts.seed_value = seed_value
 	opts.minutes = minutes
 	var m := SimRunner.build(opts)
-	var out := SimPlanPick.new()
+	var out := into if into != null else SimPlanPick.new()
 	var last := [-100000]
 	SimDecision.probe = func(ctx: SimContext, p: SimPlayer) -> void:
 		if ctx.tick_index - int(last[0]) < spacing:

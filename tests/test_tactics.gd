@@ -76,6 +76,11 @@ func _modifiers_move_in_the_right_direction() -> void:
 ##
 ## Direct here is the football meaning: the ball forward sooner, and in the air
 ## or in behind more often.
+##
+## Two matches pooled, about 320 moments. One match is 140-190 of them, where
+## a share of a quarter carries 3.5 points of standard error: four matches
+## read alone gave 24%, 32%, 29% and 31% of best balls differing.
+const PICK_SEEDS := [11, 12]
 const PICK_MINUTES := 30.0
 const PICK_DIFFERS := 0.25
 const PICK_LONG_RATIO := 1.5
@@ -84,7 +89,9 @@ const PICK_FORWARD_GAP := 2.0
 
 func _plans_change_the_ball_played() -> void:
 	var plans: Array[SimTactics] = [SimTactics.high_press_direct(), SimTactics.deep_block_patient()]
-	var r := SimPlanPick.sample(11, PICK_MINUTES, plans)
+	var r := SimPlanPick.new()
+	for seed_value: int in PICK_SEEDS:
+		SimPlanPick.sample(seed_value, PICK_MINUTES, plans, 10, r)
 	check_greater(float(r.moments), 60.0, "enough moments on the ball to judge (%s)" % r.report())
 	check_greater(r.differs(), PICK_DIFFERS, "the plan changes the ball played (%s)" % r.report())
 	check_greater(r.long_of(0), r.long_of(1) * PICK_LONG_RATIO,
