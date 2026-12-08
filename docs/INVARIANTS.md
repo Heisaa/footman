@@ -386,7 +386,8 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   quick pass went as well as the set one and was almost never chosen. And
   taking a damp off *some* kinds moves the choice between kinds: off the ball
   to feet alone, the midfielder in `through-ball` played the through ball
-  48% against 98%. `DAMP_PASSES`.
+  48% against 98%. Passes are undamped; only shots keep the beat
+  (`SimDecision._apply_set_damp`).
 
 - **Price the ball that is struck, not the ball that is aimed.** Every strike
   carries an error the decision layer knows (`aim_sigma`, `long_sigma`), and a

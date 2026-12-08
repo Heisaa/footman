@@ -35,49 +35,35 @@ and goals are mostly scrambles.
    (`docs/PROPOSAL_HONEST_PRICES.md`, step 2).
 3. **Keeping the ball and getting through.** Worked in drills since
    2026-10-19 (`docs/DIAGNOSTICS.md`, *The drill lab*). Every entry with its
-   measurements is `git show 3e8f992:docs/BACKLOG.md`. Each change below is a
-   switch: `--exp Class.var=value` turns it back.
+   measurements is `git show 3e8f992:docs/BACKLOG.md`. Settled mechanics
+   below have been baked in; switches that remain (`--exp Class.var=value`)
+   are named in parentheses.
 
-   **On**, each after the owner watched a reel of it:
+   **Baked in / on**, each after the owner watched a reel of it:
    - The receive (`SimReceiving`, `docs/PROPOSAL_RECEIVE.md`): the pass is
-     agreed before it is struck, the receiver meets it and is set
-     (`errand_on`, `no_through`, `through_met`, `behind_met`,
-     `early_to_feet`; `SimReceive.touch_with_run`).
+     agreed before it is struck (`errand_on`), the receiver meets it and is
+     set.
    - The pass's price, part by part against what the act does: the lane's
-     body, drift and intercept (`lane_body`, `lane_drift`,
-     `lane_intercept`), the presser in the wind-up (`press_windup`) and the
-     contest he wins there (`press_contest`), the long ball's second ball
-     (`SimPassOptions.second_ball`), the
-     strike's reach and the race at the meeting (`struck_reach`,
-     `feet_time_at_meet`, `feet_time_either`), the through ball to feet and
-     its strike (`feet_priced`, `through_struck`), the lofted ball's lane
-     (`lofted_body`, `lofted_drop`), and one function for whether a man gets
-     to the ball, lane and chase alike (`SimChase.one_reach`).
+     body, drift and intercept, the presser in the wind-up (`press_windup`)
+     and the contest he wins there, the long ball's second ball
+     (`SimPassOptions.second_ball`), the strike's reach and the race at the
+     meeting, the through ball to feet and its strike, the lofted ball's
+     lane, and one reach rule for lane and chase alike.
    - The ball's worth: `value_scale` 4, the next holder's loss
      (`SimDecision.onward_scale`), the attack given up going back, measured
-     (`SimPossessionValue.given_back`), own bodies not deflecting our balls
-     (`SimTouch.own_body_controls`), and the beat no longer damping passes
-     (`SimDecision.DAMP_PASSES` false).
-   - The carry priced as the contact rule takes it (`carry_contest`,
-     `carry_race`), the touch on a moving ball worth the carries after it
-     (`SimDecision.touch_then_carry`), the planted turn
-     (`SimPlayer.planted_turn`), and coming round the ball before striking
-     it (`SimExecution.plant_first`).
-   - The shot priced off this engine's strike and keeper
-     (`SimShotOptions.shot_from_act`), the bend priced on the bodies alone
-     (`bend_bodies_only`), the format's fit paid by range
-     (`SimMatchConfig.fit_by_range`).
-   - The run in behind worth the ball there (`SimOffBall.behind_kept`) and
-     the one-two (`SimPassOptions.return_into_run`, `SimPatterns.run_past_wall`,
-     `run_into_gap`, `gap_follows`, `SimDecision.one_two_outlet`). The owner
-     on the one-two: looks great.
+     (`SimPossessionValue.given_back`), own bodies not deflecting our balls,
+     and the beat damping shots only (passes undamped).
+   - The carry priced as the contact rule takes it, the touch on a moving
+     ball worth the carries after it, the planted turn, and coming round the
+     ball before striking it.
+   - The shot priced off this engine's strike and keeper, the bend priced on
+     the bodies alone, and the format's fit paid by range.
+   - The run in behind worth the ball there and the one-two. The owner on
+     the one-two: looks great.
 
    **Off, kept with their reading:**
    - `SimDecision.hold_keeps`: the hold floored at the ball's own worth;
      keep-ball 3v2 19% to 30%, the rest flat.
-   - `SimDecision.carry_onward`: orders the next loss, reads about 0.07
-     under, moved no row. `SimDecision.carry_pressed` is what the carry is
-     charged for what follows it (`docs/PLAN_MATCH.md`, gap 1, fix 4).
    - `SimPassModel.one_contest`, `lane_unseen`: the through ball's lane as
      one contest per defender, and the lane's reaction as the legs run it.
      Honest in `block`, but through balls played fell 21 to 6 and goals with
@@ -88,13 +74,14 @@ and goals are mostly scrambles.
    - `SimLegs.enabled`: two legs and the nutmeg; nothing reads them yet.
      The figure's walk cycle off `SimPlayer.gait` first (`pose-audit`'s
      kicks that miss the ball).
-   - `SimKeeper.patient`: changed nothing in the drill.
    - `SimDuel.RECEIVE_STRETCH` 0, and `SimReceiving.DEFENCE_READ` 1, the
      owner's: whether the defence reads the plant.
-   - `keeper_moves`, `shot_restart`, `shot_when_met`:
-     *Penetration*, below, and `docs/PROPOSAL_HONEST_PRICES.md`.
+   - `shot_when_met`: *Penetration*, below, and `docs/PROPOSAL_HONEST_PRICES.md`.
 
-   **Removed**, measured no better: `follow_scale`, `follow_relative`,
+   **Removed**, measured no better or superseded: `carry_onward` (replaced by
+   `carry_pressed`), `SimKeeper.patient`, `SimShotOptions.strike_closing`,
+   `aim_by_price`, `blockers_run`, `SimDuel.position_read`,
+   `SimMovement.position_station`, `SimTouch.loft_onto_error`, `follow_scale`, `follow_relative`,
    `turnover_scale`, `value_skill`, `pace_skill`, `ground_fail_scale`,
    `prepare_skill`, `through_scale`, `space_meeting`, `struck_meeting`,
    `driven_lane_scale`, `lane_tau_scale`, `late_look`, `through_on_road`,
@@ -138,16 +125,16 @@ and goals are mostly scrambles.
      across the box, priced 0.15-0.40 to arrive at a gain of 3.17 (the
      receiver's shot at the cap, 0.92, x `SQUARE_CONVERT` x the appetite's
      5.7), takes the whole softmax.
-   - The appetite was standing in for three faults in the shot's price,
-     each now a switch, off and bit-identical off:
-     - `SimShotOptions.keeper_moves`: a shot struck later meets the keeper
-       where he will be (`SimKeeper.priced_stand`), not where he stood at
-       the decision. Off, a 1.7 m carry from a 0.37 shot read the cap (beat
-       1.00) and won.
-     - `SimDecision.shot_restart`: a missed shot is their ball at the
+   - The appetite was standing in for three faults in the shot's price, the
+     first two baked in and the third a switch:
+     - Keeper movement on a delayed shot: a shot struck later meets the
+       keeper where he will be (`SimKeeper.priced_stand`), not where he
+       stood at the decision. Without it, a 1.7 m carry from a 0.37 shot
+       read the cap (beat 1.00) and won.
+     - Missed-shot restart cost: a missed shot is their ball at the
        restart, not a counter charged with our exposure (to 2.5) and the
-       stretch (to 2.0). Off, a 29 m shot priced 0.17 was charged 0.155 for
-       missing, three times their ball at a goal kick.
+       stretch (to 2.0). Without it, a 29 m shot priced 0.17 was charged
+       0.155 for missing, three times their ball at a goal kick.
      - `SimPassOptions.shot_when_met`: the ball into the box is worth the
        receiver's shot after its flight and wind-up.
    - Near their box the kept ball's price is the engine's own (about 0.18,

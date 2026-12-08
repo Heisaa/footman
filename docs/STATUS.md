@@ -32,20 +32,18 @@ matters.
   `docs/BACKLOG.md`, Management 3; the method is `docs/DIAGNOSTICS.md`,
   *The drill lab*). The receive, the pass's price part by part, the carry,
   the shot priced off this engine's strike and keeper, and the one-two are
-  on, each a switch (`--exp Class.var=value` turns one back); Management 3
-  lists them. Next is penetration, which became the honest-prices mission.
+  baked in (a few switches remain for active or tool-checked knobs;
+  Management 3 lists them). Next is penetration, which became the honest-prices mission.
 - **The quick, risky ball** (from 2026-10-26, the receive drill
-  `tools/_receive_drill.gd`). On, judged by eye: the ball after taking one
-  down priced as struck off a stopped ball (`SimPassOptions.set_after_touch`),
-  the take-down priced as the touch (`SimHoldOptions.touch_only`), a lofted
-  ball's flight over its strike's scatter (`SimPassModel.rising_scatter`),
-  its second ball raced only where it comes down
-  (`SimPassOptions.second_ball_at_drop`), the leg at the ball off the boot
-  priced as a contest, not the ball (`SimPassModel.foot_contest`), a short
-  ground ball laid off across the body out to 150 degrees, swivelling where
-  he stands rather than walking round it (`SimExecution.lay_off_arc`), and
-  a ball across the hips given only the push: full range within 60 degrees
-  of them, 14 m by 95, 0.45 of a shot's pace (`SimStrikeModel.swing_reach`).
+  `tools/_receive_drill.gd`). Baked in, judged by eye: the ball after taking one
+  down priced as struck off a stopped ball, the take-down priced as the touch,
+  a lofted ball's flight over its strike's scatter, its second ball raced only
+  where it comes down, the leg at the ball off the boot priced as a contest,
+  not the ball; still behind switches: a short ground ball laid off across the
+  body out to 150 degrees, swivelling where he stands rather than walking round
+  it (`SimExecution.lay_off_arc`), and a ball across the hips given only the
+  push: full range within 60 degrees of them, 14 m by 95, 0.45 of a shot's pace
+  (`SimStrikeModel.swing_reach`).
   With the last, a long ball past the first-time reach is credited to taking
   the arriving ball down (`SimPassOptions._after_touch_only`), with the
   wind-up's turn and none for the touch, which goes where the receive sends
@@ -81,9 +79,8 @@ matters.
   8.9 m against 10.7) and close about as real football does in the flight.
   Near the ball the engine marked tighter than real football: `mark_full`
   is off and inside 30 m it now reads as real. A man plays the role of the
-  slot he is picked for (`SimMatch.slot_roles`; a quarter were out of
-  position), and in possession full-backs stand with their midfield
-  (`SimShape.fullback_push`). Open: far from the ball forwards and wingers
+  slot he is picked for (a quarter were out of position), and in possession
+  full-backs stand with their midfield. Open: far from the ball forwards and wingers
   are left looser than real; a free receiver lets the ball go in 1-2 s where
   a real one keeps it 2-3 (*How long the receiver keeps it*), waiting priced
   on the options as they stand.
@@ -98,41 +95,41 @@ matters.
   length or passes a spell. Open: the lane prices a quicker defender about
   four times as steeply as the act, so his read stays off
   (`SimDuel.read_windup`), and a carry's shot reads high on landing.
-- **Set pieces**, from 2026-10-24: corners stood for by role, the goal kick's
-  shape and a priced kick, free kicks out of delivering range priced with
-  men coming for them (`SimSetPiece`'s switches). `tools/_restart_sheet.gd`
+- **Set pieces**, from 2026-10-24 (baked into `SimSetPiece`): corners stood for
+  by role, the goal kick's shape and a priced kick, free kicks out of delivering
+  range priced with men coming for them. `tools/_restart_sheet.gd`
   reads and draws each restart at the strike. Every restart but a kick-off
   or a penalty waits a beat, puts everyone on his spot at once (a cut) and
-  is taken from there (`SimSetPiece.cut`); the side taking it stands in
+  is taken from there; the side taking it stands in
   its possession shape around the ball and the other in its defending one,
-  both defending at a kick-off (`SimSetPiece.restart_phase`). A goal kick
-  is pressed from the other side's line of engagement (`gk_press_front`),
-  nobody is left on halfway at a corner (`corner_rest`), and a free kick
-  within delivering range is defended in the box (`fk_box_defence`).
-  Throw-ins are as before. A long lofted ball is priced as his side's after
+  both defending at a kick-off. A goal kick
+  is pressed from the other side's line of engagement,
+  nobody is left on halfway at a corner, and a free kick
+  within delivering range is defended in the box.
+  Throw-ins are priced. A long lofted ball is priced as his side's after
   the drop (`SimPassOptions.second_ball`): sides go long, about half of those
   balls are ours at the next touch, and a lost one gives ground back
   (`docs/PROPOSAL_HONEST_PRICES.md`). The keeper with the ball at his feet
-  or in his hands chooses from the priced list (`SimKeeper.priced_feet`,
-  `priced_hands`), and a short goal kick's back four stands where a real
-  one does (`gk_shape_fit`). At a dead ball the price sees the press that
+  (`SimKeeper.priced_feet`) or in his hands chooses from the priced list,
+  and a short goal kick's back four stands where a real
+  one does. At a dead ball the price sees the press that
   follows the first pass (`SimDecision.restart_press`): against a high
   press a goal kick goes short about two times in three, and is lost before
   the middle third about 45% of the time (`./run.sh scenario --only goal-kick
   --away-plan press`; `tools/_buildout_probe.gd` reads the first receiver's
   options, `tools/_goal_kick_price_probe.gd` the keeper's price against
   what became of it). A free kick's taker and the men who come short are
-  the nearest by where the shape stands them (`fk_by_station`); a corner is
-  taken by the side's best crosser (`corner_taker_best`) and bent only as
-  much as keeps it in on his ordinary miss (`SimTouch.curl_margin`;
-  `tools/_corner_out_probe.gd`). Outside the boxes one man a side goes up
+  the nearest by where the shape stands them; a corner is
+  taken by the side's best crosser and bent only as
+  much as keeps it in on his ordinary miss
+  (`tools/_corner_out_probe.gd`). Outside the boxes one man a side goes up
   for a dropping ball and the second waits goal-side for the knockdown
   (`SimChase.second_ball_off`; `tools/_clump_probe.gd` counts the piles),
   and a ball a teammate has just sent up is left to go over
-  (`SimAerial.mates_ball_goes_over`; `tools/_touch_trace.gd` lists the
+  (`tools/_touch_trace.gd` lists the
   touches). Perception does not run over a dead ball, so at the cut everyone
   looks round and the taker prices his kick off where men now stand
-  (`SimSetPiece.cut_looks`; `tools/_fk_price_probe.gd` prints a free kick's
+  (`tools/_fk_price_probe.gd` prints a free kick's
   priced list).
 - **Reference shapes**: how real sides stand at restarts and in open play,
   from open tracking data, beside the engine's numbers
@@ -142,19 +139,19 @@ matters.
   `tools/_real_moments.gd` and `_real_shots.gd`, restarts, the picture at a
   moment, styles and rhythm, the world). From it the lofted solver lands a
   ball where it was solved to (`SimBallistics.bounce_lands`) and a throw-in
-  is priced (`SimSetPiece.priced_throws`), and a squad's left-footed
+  is priced, and a squad's left-footed
   full-back plays on the left (`WorldGen.flanks_by_foot`); the short clipped
   ball (`SimPassOptions.short_loft`) is off. What each reading changed, and
   that none set a number to a real one, is in `docs/REFERENCE_SHAPES.md`.
   Out of possession a side stands as a block fitted on that data
   (`SimShape.block`), and in possession its depth is fitted the same way
-  (`SimShape.possession_depth`), both from 2026-10-24; each man changes
-  between the two at a running pace (`man_transition`), holding it moves with
-  it (`SimMovement.shape_pace`), and out of possession
-  the plan's line moves the whole block (`block_unit`). A man the play has
+  (baked in), both from 2026-10-24; each man changes
+  between the two at a running pace, holding it moves with
+  it, and out of possession
+  the plan's line moves the whole block. A man the play has
   passed runs back, the back line marks no further than a step out of it,
   and a centre-half on the ball goes no further than ten metres into their
-  half (`SimMovement.recover_goal_side`, `mark_holds_line`, `rest_defence`). `tools/shape_pool.sh`
+  half (`SimMovement.rest_defence`). `tools/shape_pool.sh`
   reads the shape beside the real numbers. Left: the side on the ball is
   narrower through the middle than a real one (39 m against 47), and a side
   defending its own third holds its line a few metres higher.
