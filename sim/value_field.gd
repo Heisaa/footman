@@ -704,6 +704,16 @@ func begin_local(ctx: SimContext, centre: Vector3, radius: float = 30.0) -> void
 			_local_count += 1
 
 
+## Experiment switch: the local shortcut counts as `_control` counts. It had
+## fallen behind the full rule twice: it summed every man within the radius
+## where `_control` keeps each side's men within `PRUNE_SLACK` of its nearest,
+## and it ran a man to the point where `_control` runs him to within reach of
+## it (`time_to_reach`). With an opponent standing on a point and ten of ours
+## within 30 m it said 0.23 for a point the full rule gives 0.07. On since
+## 2026-12-07; false is the shortcut before it.
+static var local_as_full := true
+
+
 ## Pitch control at a point, using only the local set gathered by begin_local.
 ## Counts the crowd the same way `_control` does, or an off-ball player would
 ## judge space by a different rule from the one the passer judges it by.
@@ -718,12 +728,34 @@ func control_at_local(ctx: SimContext, point: Vector3, team: int, at_time: float
 		return 0.5
 	if _local_time.size() < _local_count:
 		_local_time.resize(_local_count)
+	# Who counts, as `_control` counts them: each side's men within
+	# `PRUNE_SLACK` of its nearest.
+	var cut_own := INF
+	var cut_opp := INF
+	if local_as_full:
+		for i in _local_count:
+			var p := ctx.players[_local[i]]
+			var d := SimConsts.horizontal_length(p.pos - point)
+			_local_time[i] = d
+			if p.team == team:
+				cut_own = minf(cut_own, d)
+			else:
+				cut_opp = minf(cut_opp, d)
+		cut_own += PRUNE_SLACK
+		cut_opp += PRUNE_SLACK
 	var best := INF
 	var any_own := false
 	var any_opp := false
 	for i in _local_count:
 		var p := ctx.players[_local[i]]
-		var t := time_to_arrive(p, point, reaction_of(p))
+		var t := INF
+		if local_as_full:
+			if _local_time[i] > (cut_own if p.team == team else cut_opp):
+				_local_time[i] = INF
+				continue
+			t = time_to_reach(p, point, reaction_of(p))
+		else:
+			t = time_to_arrive(p, point, reaction_of(p))
 		if at_time >= 0.0:
 			t = maxf(t, at_time)
 		_local_time[i] = t
@@ -739,6 +771,8 @@ func control_at_local(ctx: SimContext, point: Vector3, team: int, at_time: float
 	var w_own := 0.0
 	var w_opp := 0.0
 	for i in _local_count:
+		if is_inf(_local_time[i]):
+			continue
 		var w := _weigh(_local_time[i], best)
 		if ctx.players[_local[i]].team == team:
 			w_own += w

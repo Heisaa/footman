@@ -283,6 +283,14 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   one without the other is the drift below, and it was measured the day the
   facing charge went in alone: 0.44 said against 82% cut out.
 
+- **The local control shortcut counts as the full rule counts.**
+  `SimValueField.control_at_local` is `_control` over the men gathered by
+  `begin_local`, for speed: each side's men within `PRUNE_SLACK` of its
+  nearest, each run to within reach of the point (`time_to_reach`). A rule
+  added to one goes into the other (`SimValueField.local_as_full`), or the
+  men off the ball judge space by another rule than the passer does;
+  `tests/test_value_field.gd` holds the two together on a played match.
+
 - **The strike has a tick, and the readers read it.** A shot, a lofted
   ball, a cross, a pass to feet and every kicked restart are two-phase since
   2026-09-02: the decision plants him (`SimExecution.wind_up`) and the ball
