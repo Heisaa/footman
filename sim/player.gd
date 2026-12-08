@@ -177,6 +177,10 @@ var move_target := Vector3.ZERO
 var move_target_vel := Vector3.ZERO
 var move_target_tick := 0
 var move_speed_cap := INF
+## The pace he should still have when he gets there, m/s along his way to
+## it: a man running onto a ball rolling away from him meets it at its pace
+## (`SimMovement.run_onto`). Zero is a spot he settles on.
+var move_arrive := 0.0
 ## How close counts as "there". Wider for shape-holding than for chasing.
 var move_deadband := 0.4
 ## Set when the movement layer has this player timing a run in behind. Such a
@@ -492,14 +496,21 @@ func steer_with(target: Vector3, with: Vector3, speed_cap: float = INF, deadband
 		desired_vel = desired_vel.normalized() * top
 
 
-func steer_to(target: Vector3, speed_cap: float = INF, deadband: float = 0.4) -> void:
+## `arrive` is the pace he should still have at the target, along his way
+## to it (`move_arrive`): he eases to that and not to a stop, and inside the
+## deadband he keeps it.
+func steer_to(target: Vector3, speed_cap: float = INF, deadband: float = 0.4, arrive: float = 0.0) -> void:
 	var dx := target.x - pos.x
 	var dz := target.z - pos.z
 	var dist := sqrt(dx * dx + dz * dz)
+	var cap: float = minf(speed_cap, max_speed())
+	arrive = clampf(arrive, 0.0, cap)
 	if dist < deadband:
 		desired_vel = Vector3.ZERO
+		var going := Vector3(vel.x, 0.0, vel.z)
+		if arrive > 0.0 and going.length_squared() > 0.01:
+			desired_vel = going.normalized() * arrive
 		return
-	var cap: float = minf(speed_cap, max_speed())
 	# Approach at the pace he can still stop from, `sqrt(2 a d)` for the ground
 	# left, so he settles onto a spot instead of overrunning it and coming
 	# back. It was a fixed ease-off over the last 1.6 m, which the old brakes
@@ -508,7 +519,7 @@ func steer_to(target: Vector3, speed_cap: float = INF, deadband: float = 0.4) ->
 	# to 2.63 m/s, all of it men running past their spots. The floor keeps him
 	# walking the last stride rather than creeping.
 	var room: float = maxf(dist - deadband, 0.0)
-	var wanted: float = clampf(sqrt(2.0 * max_decel() * room), cap * 0.15, cap)
+	var wanted: float = clampf(sqrt(arrive * arrive + 2.0 * max_decel() * room), maxf(cap * 0.15, arrive), cap)
 	var scale := wanted / dist
 	desired_vel = Vector3(dx * scale, 0.0, dz * scale)
 

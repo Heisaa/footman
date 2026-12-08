@@ -212,6 +212,16 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   window and the release window must differ — enter on the dead heat, release
   only when the race is decided — which is the same medicine as `_press_side`.
 
+- **A man running onto a ball rolling away arrives at its pace, not at a
+  stop.** `SimPlayer.steer_to` eases a man to a stand on his spot, and a
+  chaser's spot is where he meets the ball: eased to a stop there he slows,
+  the meeting moves on, and he trails a ball he had caught (7.3 m/s braked to
+  4.6 behind a ball rolling at 4). The chaser carries the ball's pace along
+  his way as the pace to arrive at (`SimMovement.run_onto`,
+  `SimPlayer.move_arrive`); zero for a ball coming to him or across him, one
+  he is settling, and one at one of theirs' feet, where he is closing a man
+  and arrives set.
+
 - **"Fast enough to arrive" is the wrong rule when somebody else wants the ball
   too.** Right for a loose ball nobody contests, wrong for a fifty-fifty: two men
   who each pace themselves to turn up jog alongside each other and neither wins
@@ -290,7 +300,9 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   adds his challenge by `SimDuel.take_chance` (`SimPassModel.press_carried`);
   a carry's touch is his to contest when his path over his reaction brings
   the ball into his reach (`SimCarryOptions.met_at_touch`, on the contest's
-  own weights); and what a carry is charged for what follows is that same
+  own weights), and for a moment past it he has his leg for a ball going by
+  him (`met_after`: a knock from 2.5 m passes its man just as he has
+  reacted); and what a carry is charged for what follows is that same
   press term read where the touch leaves him (`SimDecision.carry_pressed`).
   The marker of the man a ball to feet is for goes with his man, and pays no
   reaction in its lane (`SimPassModel.marker_follows`).

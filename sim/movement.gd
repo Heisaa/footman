@@ -239,7 +239,7 @@ static func update(ctx: SimContext) -> void:
 			p.move_target_vel = _shape_velocity(ctx, p) if shape_pace and _held_off_shape(p) else Vector3.ZERO
 			p.move_target_tick = ctx.tick_index
 		if p.move_target_vel == Vector3.ZERO:
-			p.steer_to(p.move_target, p.move_speed_cap, p.move_deadband)
+			p.steer_to(p.move_target, p.move_speed_cap, p.move_deadband, p.move_arrive)
 		else:
 			var ahead := p.move_target + p.move_target_vel * (float(ctx.tick_index - p.move_target_tick) * SimConsts.DT)
 			p.steer_with(ctx.pitch.clamp_to_pitch(ahead, 0.5), p.move_target_vel, p.move_speed_cap, p.move_deadband)
@@ -340,6 +340,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# An arm that wants the body held sets a look; every other arm faces the run.
 	p.look_target = Vector3.INF
 	p.escorting = false
+	p.move_arrive = 0.0
 	var role: int = ctx.chase_role[p.id]
 	var is_primary := role == CHASE_PRIMARY
 	var is_support := role == CHASE_SUPPORT
@@ -376,7 +377,8 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 
 	if is_primary:
 		p.errand = Errand.CHASE
-		var point := _intercept_point(ctx, p)
+		var meets := intercept_at(ctx, p)
+		var point := Vector3(meets.x, 0.0, meets.z)
 		# The struck ball makes its man the designated chaser, which converts a
 		# runner in behind into a man running *at* the ball: he arrives at the
 		# intercept, stops, and `orient_receiver` turns him back toward the
@@ -565,6 +567,10 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 			if meet_kind == SimOffBall.SHOW or meet_kind == SimOffBall.SPACE:
 				ctx.tallies.off_ball.meet_ease[1] += 1
 		p.move_deadband = 0.25
+		# Running onto a ball that is rolling away from him, he meets it at
+		# its pace: he does not pull up where it will be.
+		if run_onto and p.errand == Errand.CHASE and recovery <= 0.0:
+			p.move_arrive = _pace_at_meeting(ctx, p, point, meets.w)
 		return
 	if ctx.cover.size() == 2 and ctx.cover[p.team] == p.id:
 		p.errand = Errand.COVER
@@ -629,6 +635,42 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		# time and the whole team spent the match a few metres too deep.
 		p.move_deadband = minf(p.move_deadband, 2.0)
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * 0.8)
+
+
+## Experiment switch: a man running onto a ball that is rolling away from
+## him gets to it at its pace (`SimPlayer.move_arrive`). Off, he eased to a
+## stop at the point he would meet it, as a man settling on a spot does
+## (`SimPlayer.steer_to`), and the point moved on as he slowed: in the flank
+## drill a full-back who knocked the ball 8 m past his man reached 7.3 m/s
+## and braked to 4.6 over the last 2 m behind a ball rolling at 4, and one of
+## theirs covering from 7 m got to it with him (`tools/_flank_drill.gd
+## --trace`, the knock every tenth of a second). Not for a ball he is
+## settling or one at one of theirs' feet, nor for a man coming round a
+## carrier. False is the stop.
+static var run_onto := true
+
+
+## The ball's pace along his way to `point` when he meets it there, `when`
+## seconds on; zero for a ball coming to him or across him, one he is
+## settling, or one at one of theirs' feet (he is closing a man, and arrives
+## set).
+static func _pace_at_meeting(ctx: SimContext, p: SimPlayer, point: Vector3, when: float) -> float:
+	if p.settling and ctx.ball.last_touch_player == p.id:
+		return 0.0
+	var holder_id := ctx.ball.last_touch_player
+	if holder_id >= 0 and ctx.players[holder_id].team != p.team and at_his_feet(ctx, ctx.players[holder_id]):
+		return 0.0
+	var traj := ctx.trajectory_now()
+	if traj.count < 2:
+		return 0.0
+	var read := SimTrajectory.bend_read(p)
+	var roll := SimConsts.horizontal(traj.position_at(when + 0.1, read) - traj.position_at(when, read)) / 0.1
+	var way := SimConsts.horizontal(point - p.pos)
+	if way.length() < 0.3:
+		way = SimConsts.horizontal(p.vel)
+	if way.length() < 0.3:
+		return 0.0
+	return maxf(roll.dot(way.normalized()), 0.0)
 
 
 ## Where the primary presser goes: the earliest point on the shared forecast

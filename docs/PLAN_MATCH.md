@@ -411,6 +411,36 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      standard errors (lost -0.034, 1.4). Keep-ball 4v2 32% -> 42% (60
      trials), 3v2 unmoved. Scenario checks: none of 345 moved; the take-on's
      knock past his man went 5% -> 2% of 40 trials.
+   - `SimMovement.run_onto` (since 2026-12-07). A man running onto a ball
+     rolling away from him gets to it at its pace (`SimPlayer.move_arrive`).
+     He eased to a stop at the point he would meet it, as a man settling on
+     a spot does, and the point moved on as he slowed: a full-back who
+     knocked the ball 8 m past his man reached 7.3 m/s and braked to 4.6
+     over the last 2 m behind a ball rolling at 4, and one of theirs
+     covering from 7 m got to it with him. Not for a ball coming to him, one
+     he is settling, or one at one of theirs' feet. Paired, 240: knocks kept
+     0.58 -> 0.66, a first pick to carry lost 70% -> 57%, the drill out 27%
+     -> 30% (1.2 standard errors), lost 46% -> 43% (0.9). The act audit over
+     nine matches: 50 touches past their reach against 51.
+   - `SimCarryOptions.met_after` (since 2026-12-07). The man a knock is
+     played past has his leg for it for 0.3 s after his reaction
+     (`met_at_touch`). He was read to the end of his reaction and then only
+     as the race to where the ball ends, and the lane does not count him: a
+     knock past a man 2.2-2.6 m off and closing at 6 m/s goes by him just as
+     his reaction ends, read 0.02 met and was taken as it passed him 26% of
+     the time (105 knocks). Now, in 480 trials: 137 knocks say 0.78 and are
+     kept 0.81, taken as they pass him 12%; with the man 2.2-2.6 m off 0.79
+     said and 0.79 kept (0.80 and 0.65).
+   - The two, paired, 240: out 27% -> 31% (1.6 standard errors), lost 46% ->
+     42% (1.4), passes a trial 2.9 -> 3.2 (3.3); knocks kept 0.58 -> 0.76 at
+     0.78 said; a first pick to carry lost 70% -> 52%, out 5% -> 15%.
+     Elsewhere: in matches (`branch`, 282 pairs) nothing past two standard
+     errors (shots 0.085 -> 0.099, 1.2). Scenario checks: 2 of 345 rows
+     moved, both `1v1-onrushing` at 8 trials (shoots 75% -> 25%). It is
+     `run_onto`: a carrier gets to his own touch a tenth of a second sooner
+     and a third faster, and every ball after it is another draw. At 40
+     trials that row's shots read 61% -> 44% (1.5 standard errors), `race`
+     lost 35% -> 28%, `take-on` lost 38% -> 30%, `through-ball` level.
 5. The keeper as the way round (`SimKeeper.priced_feet`), read in the
    drill once 1-2 are in.
 

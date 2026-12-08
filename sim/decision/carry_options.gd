@@ -573,6 +573,16 @@ static var carry_race := true
 static var touch_met := true
 ## How many moments of the touch's way out `met_at_touch` reads.
 const MET_STEPS := 6
+## Experiment switch: `met_at_touch` reads on for `MET_AFTER` seconds past
+## his reaction, with the leg the rules give him once he has reacted
+## (`SimDuel._ready_for`). It stopped at his reaction and left him to the
+## race for where the ball ends (`_escape_value`), and the lane does not
+## count the man a knock is played past: a knock past a man 2.2-2.6 m off
+## and closing at 6 m/s goes by him just as his reaction ends, read 0.02 met
+## and was taken as it passed him 26% of the time (105 of them,
+## `tools/_flank_drill.gd --rows`). False is his reaction alone.
+static var met_after := true
+const MET_AFTER := 0.3
 ## `met_at_touch`'s edge, fitted to the contests the contact rules gave the
 ## same touches (480 carries on the flank, by how far inside his reach the
 ## ball came at the pace he came at): he has it half the time when it comes
@@ -589,8 +599,8 @@ const MET_TAU := 0.035
 ## played, running on as he is: the contact rules ask no reaction of a man for
 ## a ball still within its carrier's reach, or one at his own feet
 ## (`SimDuel._ready_for`), and a touch takes the ball away at a few metres a
-## second. Read over his reaction -- after that he is the race to the
-## landing's (`_escape_value`) -- and as far
+## second. Read over his reaction and `MET_AFTER` past it (`met_after`) --
+## after that he is the race to the landing's (`_escape_value`) -- and as far
 ## as where he is going (a man coming to stand
 ## off him pulls up there), with the reach the rules give him: the leg he can
 ## get to it (`SimLegs.reach`), inside the arc he can reach without turning
@@ -600,11 +610,12 @@ static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlay
 		ahead: float, when: float) -> float:
 	if challenger == null:
 		return 0.0
-	var window := minf(SimValueField.reaction_of(challenger), when)
+	var reaction := SimValueField.reaction_of(challenger)
+	var window := minf(reaction + MET_AFTER, when) if met_after else minf(reaction, when)
 	var busy := float(challenger.recovery_ticks) * SimConsts.DT
 	if window <= busy:
 		return 0.0
-	var steps := MET_STEPS
+	var steps := MET_STEPS * 2 if met_after else MET_STEPS
 	var decel: float = maxf(ctx.env.roll_decel, 0.1)
 	var pace: float = maxf(player.vel.dot(dir), 0.0) \
 		+ sqrt(2.0 * decel * SimTouch.dribble_opening(ctx, player, dir, ahead))
@@ -625,8 +636,10 @@ static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlay
 		if gap.length() > 0.2 and gap.normalized().dot(challenger.heading_dir()) < cos(SimDuel.REACH_ARC):
 			continue
 		# His reach for it while it is still in its carrier's, his feet after.
+		# And his leg again once he has reacted (`met_after`).
 		var reach := SimDuel.AT_FEET
-		if SimConsts.horizontal_length(at - (player.pos + his * t)) <= SimConsts.CONTROL_RANGE:
+		if SimConsts.horizontal_length(at - (player.pos + his * t)) <= SimConsts.CONTROL_RANGE \
+				or (met_after and t >= reaction):
 			reach = SimConsts.CONTROL_RANGE * SimLegs.reach(challenger, at, t)
 		short = minf(short, (gap.length() - reach) / comes)
 	return 1.0 / (1.0 + exp((short + MET_INSIDE) / MET_TAU))
