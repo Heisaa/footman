@@ -749,6 +749,8 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
 	loss *= exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate)
+	if SimKeeper.way_round:
+		loss = minf(loss, 1.0)
 	if debug_score:
 		score_read = {"success": success, "gain": gain, "loss": risk * loss,
 			"free": SimPassModel.receiver_time(ctx, player, settles, float(c.get("seconds", DISCOUNT_SECONDS)))}
@@ -1111,9 +1113,15 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 					SimAblation.T_EXPOSURE: exposure = 1.0
 					SimAblation.T_RISK: risk = 1.0
 					SimAblation.T_RISK_HALF: risk = 0.0
-	var loss: float = (float(c["loss"]) + SimPossessionValue.possession_value(
-		ctx, SimConsts.other_team(player.team), c["end"], ablate)) * exposure \
+	var theirs_h := SimPossessionValue.possession_value(
+		ctx, SimConsts.other_team(player.team), c["end"], ablate)
+	var base_loss: float = maxf(float(c["loss"]), theirs_h) \
+		if (SimKeeper.way_round and player.is_keeper and SimPossessionValue.measured) \
+		else (float(c["loss"]) + theirs_h)
+	var loss: float = base_loss * exposure \
 		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
+	if SimKeeper.way_round and player.is_keeper:
+		loss = minf(loss, 1.0)
 	var continuation := 0.0
 	if hold_expected and not _hold_list.is_empty():
 		var discount := _wait_discount(ctx, player, ablate)

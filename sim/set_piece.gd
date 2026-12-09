@@ -1346,6 +1346,12 @@ static func _priced_kick(ctx: SimContext, taker: SimPlayer, acts: Array, reach :
 			kept.append(c)
 	if kept.is_empty():
 		return {}
+	if SimKeeper.way_round and not SimDecision._after_touch.is_empty():
+		var kept_after: Array[Dictionary] = []
+		for d in SimDecision._after_touch:
+			if acts.has(int(d["action"])):
+				kept_after.append(d)
+		SimDecision._after_touch = kept_after
 	SimDecision.candidates.clear()
 	SimDecision.candidates.append_array(kept)
 	var chosen := SimDecision._softmax_pick(ctx, taker)

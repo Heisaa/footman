@@ -313,7 +313,7 @@ static func turnover_stretch(ctx: SimContext, team: int, point: Vector3) -> floa
 	var best := INF
 	for pid in ctx.team_players[team]:
 		var p := ctx.players[pid]
-		if not p.on_pitch or p.is_keeper:
+		if not p.on_pitch or (p.is_keeper and not (SimKeeper.way_round and ctx.pitch.in_own_penalty_area(team, point))):
 			continue
 		var t := SimValueField.time_to_arrive(p, point, SimValueField.reaction_of(p))
 		if t < best:

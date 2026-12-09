@@ -565,8 +565,59 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      time 0.74 and 0.68 (37).
    - *The through ball first time* says 0.89 and is kept 0.71 (17 of them);
      struck set 0.59 and 0.56 (16).
-5. The keeper as the way round (`SimKeeper.priced_feet`), read in the
-   drill once 1-2 are in.
+5. The keeper as the way round (`SimKeeper.way_round`, 2026-12-09, ON;
+   bit-identical to `7c81ff3` golden when OFF). Built on top of
+   `SimKeeper.priced_feet`, fixing four stacked causes that kept keepers out
+   of open-play recycling and trapped them on first-time kicks when they did
+   get the ball:
+   - *Support station* (`sim/keeper.gd`): in possession (`defend = false`),
+     `_support_station` steps out by ball depth (`4.5 + 0.24 * ball_up`, cap
+     `24 m`, matching DFL tracking ~10 / ~18 / ~26 m by third, always
+     goal-side of the ball and deepest opponent), angles outside the near
+     post (`ball.z * 0.22`, clamped `±6.5 m`), and steps laterally (`±4 m`,
+     hysteresis `+0.15`) out of a pressing cover shadow when `lane_open < 0.75`.
+     Defending `priced_stand` keeps `defend = true`.
+   - *Pricing & listing* (`sim/decision.gd`, `sim/decision/possession_value.gd`,
+     `sim/decision/pass_options.gd`): counts the keeper in `turnover_stretch`
+     inside his own penalty area (dropping own-box back-pass stretch `1.75 ->
+     1.07`), bounds `score_of` turnover loss to `<= 1.0` goal (fixing
+     `worth_of * exposure * stretch` up to `3.76` goals inside the box),
+     uses measured `maxf` + `<= 1.0` cap in `hold_score` for keepers,
+     guarantees a visible own-half keeper a `shortlist` slot (`shortlist_cap`
+     drops `4/33 -> 0`), and omits `LOFTED_PASS` to own keeper (Law 12 forbids
+     catching them, and keeper lofts were priced at `0.99` while losing nearly
+     half and inflating `patient`'s long-ball share in `test_tactics`).
+   - *Receiving & feet control* (`sim/keeper.gd`, `sim/movement/receiving.gd`,
+     `sim/set_piece.gd`): enables `SimReceiving.announce` for keepers so they
+     meet incoming ground back-passes on the upfield half-turn, expands
+     `decide_with_ball` to `FEET_ACTS` (adding `HOLD` / `SET` and filtering
+     `SimDecision._after_touch` in `_priced_kick`) through `SimExecution.execute`
+     (proper `first_touch`, `settle`, planted wind-up, and `SimReceiving.announce`),
+     handles aerial back-passes at chest/head height (`SimReceive.chest` /
+     `SimAerial.play`) rather than letting them pass through, and preserves
+     Law 12 `back_pass` state in `ctx.keeper_state` across multi-touch control
+     until passed/cleared or touched by an opponent.
+   - *Drill & match readings*:
+     - Back-pass drill (40 trials, pressed FB at `x = -20`): reached GK
+       `36/40 -> 40/40`, far-side outlet listed `31% -> 70%`, far-side picked
+       `8% -> 45%`, outcomes `out 20% -> 62%`, `lost 42% -> 20%`, `dead 25% -> 10%`.
+     - `tools/_flank_drill.gd` at `x = -25` (60 trials): `out 10% -> 43%`,
+       forward `20%`, round `1 -> 19`, back-pass softmax share
+       `0.002 -> 0.384` (played `0 -> 39`; back ground passes 0.95 said /
+       0.88 kept), carries `65% -> 37%`, `lost 20% -> 17%`; at `x = 0` (120
+       trials): `out 38%, forward 5%, kept 13%` (up from 8%), `lost 40%`,
+       `dead 5%` (down from 7%; round `23`, long `22`; back ground passes
+       0.92 / 0.95, far ground passes 0.86 / 0.85, zero blown back lofts).
+     - `build-up` scenario (40 trials): `lost 8% -> 2%`, reaches middle third
+       `92% -> 98%`, ground passes `0.6 -> 1.1`/trial, dribbles `0.5 -> 0.3`/trial.
+     - Matches: across 14x10 min (0.6 v 0.6, both teams, ~750 decisions),
+       zero `>= 0.85` exits `35.0% -> 33.7%` (own third `22.9% -> 18.2%`,
+       fresh 6 seeds `37.5% -> 27.2%`); `tools/_quality_probe.gd` (4x15 min,
+       1.0 v 0.6): GK passes `16/16 (100%)` (11/11 ground, 5/5 loft),
+       controlled spells `q 1.0`: `3.62 -> 3.82` passes (`7.8 -> 8.5 s`),
+       `q 0.6`: `2.74 -> 6.00` passes (`5.3 -> 11.9 s`, 5+ passes
+       `22.2% -> 52.9%`); 0 illegal direct or multi-touch handled back-passes,
+       0 own goals, and 0 `act-audit` reach/turn-rate/speed violations.
 6. *Foundation & structural match audit* (2026-12-08).
    - *Foundation fixes* (all ON, bit-identical to prior golden when OFF):
      - `SimReceive.turn_at_rate` (`sim/touch/receive.gd`): `first_touch` aims

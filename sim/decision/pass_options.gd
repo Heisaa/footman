@@ -722,10 +722,14 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 
 		# --- Lofted pass or cross ------------------------------------------
 		# A ball in the air is a choice, not a default: only over a distance
-		# that a ground pass cannot cover, or into the box.
+		# that a ground pass cannot cover, or into the box. Not to our own
+		# keeper: he cannot handle a kicked back-pass (Law 12), and lofting an
+		# aerial ball back toward our own goal was priced at 0.99 while losing
+		# nearly half of them over the byline or off his head/chest.
 		var box_target := ctx.pitch.in_opponent_penalty_area(player.team, believed)
 		listed = SimDecision.candidates.size()
-		if raw_distance <= air_after and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)
+		if not (SimKeeper.way_round and mate.is_keeper) and raw_distance <= air_after \
+				and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)
 				or (short_loft and raw_distance > SHORT_LOFT_FROM)):
 			# Flight time, which is the whole character of a ball in the air: ask
 			# for a long one and the solver lobs it, ask for a short one and it
@@ -1470,6 +1474,11 @@ static func shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pack
 			switch_z = across
 		if switch_id >= 0:
 			kept.append(switch_id)
+		if SimKeeper.way_round:
+			for mate_id in _short_ids:
+				if ctx.players[mate_id].is_keeper and not kept.has(mate_id):
+					kept.append(mate_id)
+					break
 	ctx.tallies.decision.dropped += _short_ids.size() - kept.size()
 	return kept
 

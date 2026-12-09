@@ -15,6 +15,7 @@ func run() -> void:
 	_a_back_line_knows_where_its_own_stand()
 	_a_man_within_reach_of_the_road_has_no_run_to_make()
 	_pressure_support_cone_drop_and_flip_wake()
+	_keeper_as_way_round()
 
 
 func _of_role(ctx: SimContext, team: int, role: int, skip := -1) -> SimPlayer:
@@ -210,3 +211,109 @@ func _pressure_support_cone_drop_and_flip_wake() -> void:
 	SimMovement.update(ctx)
 	check(cb.errand != SimMovement.Errand.MARK, "possession flip wakes a teammate out of defensive MARK immediately")
 	SimOffBall.pressure_support = keep
+
+
+func _keeper_as_way_round() -> void:
+	var m := TestWindup._settled_match()
+	var ctx := m.ctx
+	var k := ctx.teams[0].keeper()
+	var cb := _of_role(ctx, 0, SimRole.CB)
+	if k == null or cb == null:
+		return
+	var dir := ctx.pitch.attack_dir(k.team)
+	var goal := ctx.pitch.own_goal(k.team)
+	_clear(ctx, cb)
+	var keep_wr := SimKeeper.way_round
+
+	# In possession, support station steps further off the line than defending
+	# station and angles outside the near post when the ball is wide.
+	ctx.in_play = true
+	ctx.possession_team = k.team
+	var wide_ball := Vector3(goal.x + dir * 28.0, 0.0, -24.0)
+	k.pos = goal + Vector3(dir * 6.0, 0.0, 0.0)
+	SimKeeper.way_round = true
+	var sup := SimKeeper.station(ctx, k, wide_ball)
+	var def_st := SimKeeper.station(ctx, k, wide_ball, true)
+	check_greater((sup.x - goal.x) * dir, (def_st.x - goal.x) * dir + 1.5,
+		"in possession the keeper steps further off his line than when defending")
+	check_less(sup.z, -ctx.pitch.goal_half_width,
+		"and angles outside the near post when the ball is wide")
+
+	# Cover-shadow step-out: an opponent standing on the direct lane to `sup`
+	# shifts the support station laterally into an open lane.
+	var opp: SimPlayer = null
+	for oid in ctx.opponent_ids(k.team):
+		if not ctx.players[oid].is_keeper:
+			opp = ctx.players[oid]
+			break
+	opp.pos = wide_ball.lerp(sup, 0.5)
+	opp.vel = Vector3.ZERO
+	var shifted := SimKeeper.station(ctx, k, wide_ball)
+	check_greater(absf(shifted.z - sup.z), 1.0,
+		"when a presser shadows the lane, the keeper's support station steps laterally")
+	check_greater(SimOffBall.lane_open(ctx, wide_ball, shifted, k.team),
+		SimOffBall.lane_open(ctx, wide_ball, sup, k.team) + 0.15,
+		"and the stepped-out station has a cleaner passing lane")
+	_clear(ctx, cb)
+
+	# Own-area `turnover_stretch` includes the keeper and `score_of` caps
+	# turnover loss to <= 1.0 goal.
+	var box_pt := goal + Vector3(dir * 8.0, 0.0, -4.0)
+	k.pos = box_pt
+	k.vel = Vector3.ZERO
+	for pid in ctx.teammate_ids(k.team):
+		if pid != k.id:
+			ctx.players[pid].pos = Vector3(dir * 10.0, 0.0, 20.0)
+			ctx.players[pid].vel = Vector3.ZERO
+	SimKeeper.way_round = false
+	var stretch_off := SimPossessionValue.turnover_stretch(ctx, k.team, box_pt)
+	SimKeeper.way_round = true
+	var stretch_on := SimPossessionValue.turnover_stretch(ctx, k.team, box_pt)
+	check_greater(stretch_off, 1.8, "without way_round, own-box turnover_stretch ignores the keeper")
+	check_near(stretch_on, 1.0, 0.05, "with way_round, own-box turnover_stretch counts the keeper at the spot")
+	k.pos = goal + Vector3(dir * 2.0, 0.0, 12.0)
+	var bp_cand := {"action": SimDecision.Action.GROUND_PASS, "target": k.id,
+		"point": box_pt, "end": box_pt, "success": 0.9, "seconds": 0.6,
+		"gain": 0.01, "loss": 0.85, "bias": 1.0}
+	var keep_dbg := SimDecision.debug_score
+	SimDecision.debug_score = true
+	SimKeeper.way_round = false
+	SimDecision.score_of(ctx, cb, bp_cand, 1.0, SimAblation.T_RISK)
+	var uncapped_loss: float = float(SimDecision.score_read.get("loss", 0.0))
+	SimKeeper.way_round = true
+	SimDecision.score_of(ctx, cb, bp_cand, 1.0, SimAblation.T_RISK)
+	var capped_loss: float = float(SimDecision.score_read.get("loss", 0.0))
+	SimDecision.debug_score = keep_dbg
+	check_greater(uncapped_loss, 1.05, "without way_round, own-box turnover loss exceeds one goal")
+	check(capped_loss <= 1.0 + 1e-4, "with way_round, own-box turnover loss is capped at <= 1.0 goal")
+
+	# Own-half `shortlist` guarantees a visible keeper a slot even when all
+	# ten teammates are visible and ranked above him by xT/proximity.
+	cb.pos = Vector3(goal.x + dir * 24.0, 0.0, -18.0)
+	cb.facing = PI if dir > 0.0 else 0.0
+	k.pos = goal + Vector3(dir * 7.0, 0.0, -5.0)
+	var n := ctx.players.size()
+	var idx := 0
+	for pid in ctx.teammate_ids(k.team):
+		var mate := ctx.players[pid]
+		ctx.seen_ticks[cb.id * n + pid] = ctx.tick_index
+		if pid != cb.id and pid != k.id:
+			mate.pos = Vector3(goal.x + dir * (36.0 + float(idx) * 2.5), 0.0, -10.0 + float(idx) * 2.5)
+			idx += 1
+	SimKeeper.way_round = true
+	var list := SimPassOptions.shortlist(ctx, cb, cb.pos)
+	check(list.has(k.id), "own-half shortlist retains the visible keeper despite MAX_PASS_TARGETS")
+
+	# Own keeper is offered a ground pass, not a lofted back-pass (Law 12).
+	cb.pos = Vector3(0.0, 0.0, -10.0)
+	cb.facing = PI if dir > 0.0 else 0.0
+	k.pos = goal + Vector3(dir * 16.0, 0.0, -3.0)
+	ctx.ball.reset(cb.pos + Vector3(0.0, SimConsts.BALL_RADIUS, 0.0))
+	ctx.seen_ticks[cb.id * n + k.id] = ctx.tick_index
+	SimDecision.options_for(ctx, cb)
+	var gk_loft := false
+	for c in SimDecision.candidates:
+		if int(c.get("target", -1)) == k.id and int(c["action"]) == SimDecision.Action.LOFTED_PASS:
+			gk_loft = true
+	check(not gk_loft, "with way_round on, no lofted back-pass is offered to own keeper")
+	SimKeeper.way_round = keep_wr

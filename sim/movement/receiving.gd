@@ -98,7 +98,7 @@ static func announce(ctx: SimContext, passer: SimPlayer, c: Dictionary, seconds:
 	# The run in behind keeps its own timing and offside handling: he meets the
 	# through ball too, from the strike.
 	var in_behind := SimOffBall.is_running_in_behind(ctx, mate)
-	if mate.is_keeper or mate.team != passer.team or (in_behind and not through_ball):
+	if (mate.is_keeper and not SimKeeper.way_round) or mate.team != passer.team or (in_behind and not through_ball):
 		return
 	var from := passer.anim_contact if seconds > 0.0 and not is_inf(passer.anim_contact.x) else ctx.ball.pos
 	var point: Vector3 = c["point"]
