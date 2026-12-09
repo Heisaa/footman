@@ -9,8 +9,8 @@ extends RefCounted
 
 var points := PackedVector3Array()
 var count := 0
-## Index of the first sample at or below ball radius, or -1 if the ball never
-## reaches the ground inside the horizon.
+## Index of the first sample on the turf, or -1 if the ball never reaches the
+## ground inside the horizon.
 var ground_index := -1
 ## Index of the first sample outside the field of play, or -1.
 var out_index := -1
@@ -46,7 +46,11 @@ func recompute(ball: SimBall, env: SimEnv, pitch: SimPitch) -> void:
 	for i in SimConsts.FORECAST_STEPS:
 		_scratch.integrate(SimConsts.FORECAST_DT, env)
 		points[i] = _scratch.pos
-		if ground_index < 0 and was_airborne and _scratch.pos.y <= SimConsts.BALL_RADIUS + 1e-3:
+		# Against the turf where it lands, as the ball itself is
+		# (`SimBall.integrate`): the surface is not flat, and against y = 0 a
+		# ball on the crown never landed and one near a touchline landed early.
+		if ground_index < 0 and was_airborne and _scratch.pos.y <= SimConsts.BALL_RADIUS \
+				+ env.surface_height(_scratch.pos.x, _scratch.pos.z) + 1e-3:
 			ground_index = i
 		if out_index < 0 and not pitch.in_bounds(_scratch.pos):
 			out_index = i

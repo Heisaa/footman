@@ -19,10 +19,12 @@ matters.
 ## Current work
 
 - **The match plan** (`docs/PLAN_MATCH.md`, from 2026-12-06): Gap 1 (*No way
-  out of pressure*) closed 2026-12-09 and baked in; active stage is now Gap 2
-  (*Two ways into the box*), followed by set pieces, the chance in doubt, and
-  sides that differ. It is the one thing being worked. Everything below is
-  paused where it stands until the owner closes it.
+  out of pressure*) closed 2026-12-09 and baked in. Gap 2 (*Two ways into
+  the box*) is three steps in and paused since 2026-12-09 while faults found
+  under it are fixed (*Before gap 2 goes on*: batch 1 of four is done, its
+  eleven switches on); then set pieces, the chance in doubt, and sides that
+  differ. It is the one thing being worked. Everything below is paused where
+  it stands until the owner closes it.
 
 - **Does management matter?** From the critique of 2026-10-17: make the plan
   show on the pitch, give the man on the ball someone to pass to, and play the

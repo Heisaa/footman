@@ -55,6 +55,67 @@ switch and judged by the owner's eye (*How a stage is worked*, below).
 - Matches: zero `>= 0.85` exits `38% -> 24%` (`tools/_support_probe.gd`), controlled spells `q 1.0` `3.62 -> 3.82` passes / `q 0.6` `2.74 -> 6.00` passes (`tools/_quality_probe.gd`); 4x30 min Match Tape smoke run: `0.0%` trapped flank spells, `0.70/90` teammate self-interference (0 on kickoffs), `0.00/90` flock snaps; `act-audit` 0 reach/turn-rate/speed violations; 15 s `pose-audit` 0 categories over limit (`0.00%` anim flicker).
 - Left behind a switch for Gap 2: `SimOffBall.box_by_delivery` (`false`). Closed by the owner's call (2026-12-09) to move to Gap 2.
 
+### Before gap 2 goes on: faults under it *(opened 2026-12-09)*
+
+Gap 2 is paused, the owner's call, while faults found under it are fixed: a
+value tuned on top of one is fitted to the fault. They were found by reading
+`sim/` slice by slice and confirming each with a probe over a few minutes of
+football, so the counts are direction. Gap 2's readings below were taken
+before these and are taken again when this closes.
+
+**Batch 1, plain bugs: done.** Eleven switches, all on, bit-identical to
+`3988c55` with all off (the three golden seeds and five 12-minute matches);
+`tests/golden.json` re-recorded with them on. Mechanism tests:
+`tests/test_errands.gd`, `tests/test_restarts.gd`, and cases added to
+`test_windup`, `test_box_handshake` and `test_ball`.
+
+| Switch | What it fixes | Off, then on |
+|---|---|---|
+| `SimOfferPoints.windup_seen` | A lofted switch's wind-up never started the box runs: the reader looked for the act on `strike_act`, and it is under `strike_act["c"]` | never seen, then seen at the plant |
+| `SimOfferPoints.claim_by_arrival` | Men worth the same at a box point were ranked by squad number | a free man 3 m or more nearer on 5% of claims, then none |
+| `SimOfferPoints.second_at_drop` | The second-ball man ran to the forecast's last sample, 7-13 m from the drop (`SimTrajectory.ground_index` now reads the turf, not y = 0) | the landing read 1.5-7 m off at the median, then 0.1-0.2 m |
+| `SimMovement.run_ends_with_ball` | `making_run` was never cleared out of possession: forwards defended at 0.8 of top speed on a 2 m deadband | 5-9% of defending samples, then none |
+| `SimMovement.recover_inside` | From square behind, the chaser went inside for a carrier running +x and outside for one running -x | |
+| `SimReferee.restart_exempt` | Offside was given from throw-ins and goal kicks | |
+| `SimDuel.held_cancels` | A man planted to strike stood frozen while the keeper held the ball | 2.8 s, then freed the next tick |
+| `SimDefending.press_lane_holds` | The second and third pressers left their lanes when the first arrived | off the lanes 19-33% of the time with their man on the ball, then 0-2% |
+| `SimDefending.press_sides_apart` | Two support pressers were sent to one spot | 38% of the time there were two, then 4% |
+| `SimChase.down_waits` | A man on the floor could be his side's only chaser | longest 82 ticks, then 13 |
+| `SimSetPiece.cut_stands_up` | The restart cut moved a fouled man while he lay on the floor | |
+
+Read with all eleven off against all on: `scenario --checks`, 2 of 345 rows
+moved two standard errors (`pocket` lost 88% to 38%, `take-on` ends in
+nothing 12% to 62%) and no held check dropped; `diagnose`'s moments over 18
+seeds of ten minutes, a station outrunning a sprinter 399 to 250 and two
+teammates on one spot 6 to 2; dithers near the ball over 24 seeds of thirty
+minutes, 60 and 67; `act-audit --seed 3`, no speed or turn-rate breaks.
+Not read in matches by the owner's eye.
+
+Left by batch 1, for batch 4: a support presser's target still jumps 4 m or
+more when the ball is passed (6-30 times a minute by plan), because the
+fallback point is set off the ball.
+
+**Batch 2, the body against the ball.** A wound-up strike fires on distance
+alone, on a ball behind the hips or through his own body
+(`SimExecution.tick_windups`); a pass rolls through the man it is for
+(`SimDuel.resolve_contacts`, `SimTouch.body_contact`); a teammate takes the
+ball off a mate's carry; the shot's pace is priced on the hips he has and
+struck on the hips after the turn (`SimShotOptions.expected_goals`);
+throw-ins leave at a shot's pace and are priced as kicks.
+
+**Batch 3, the ball.** Solvers and the forecast step at 1/30 s and the ball
+at 1/60; a ball on the grass has no air drag; there is no goal frame.
+
+**Batch 4, one at a time, by the owner's eye.** A header is almost never a
+contest (the first man in reach takes it); nothing points an off-ball body
+at the play; the box run's cooldown bars the box as the cross comes; the
+one show slot goes stale; a stray opposing touch cancels every run; hard
+gates still step stations 4-9 m (`SimShape.link_station`,
+`SimMovement._run_in_behind`, `_support_adjust`); a marker's zone is
+centred on his last target; the offside trap's line is not flat.
+
+**Done when.** The owner closes it; then gap 2's drills are read again.
+
 ### 2. Two ways into the box
 
 **Seen.**

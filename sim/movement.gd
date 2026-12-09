@@ -310,6 +310,11 @@ const READ_RANGE := 4.5
 const PRESS_PACE := 0.7
 
 
+## Experiment switch: `SimPlayer.making_run` is cleared when his side is not
+## on the ball.
+static var run_ends_with_ball := true
+
+
 static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	# An arm that wants the body held sets a look; every other arm faces the run.
 	p.look_target = Vector3.INF
@@ -577,6 +582,12 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		if rest_defence and p.role == SimRole.CB:
 			shape = _rest_defence(ctx, p, shape)
 	else:
+		# The run he was making went with the ball. `_run_in_behind` clears it
+		# on the other branch only, so a forward kept the run's pace floor and
+		# its two-metre deadband on his defending station until his side had
+		# the ball again.
+		if run_ends_with_ball:
+			p.making_run = false
 		shape = _defensive_adjust(ctx, p, shape)
 	p.move_target = ctx.pitch.clamp_to_pitch(shape, 0.5)
 	# Holding shape is a jog; recovering a long way out of position is not.
@@ -745,6 +756,11 @@ static func _recovery_weight(ctx: SimContext, p: SimPlayer) -> float:
 	return clampf(1.0 - frontness / RECOVERY_LEVEL, 0.0, 1.0)
 
 
+## Experiment switch: from square behind, the chaser goes round on the side
+## his own goal is on, whichever way the carrier runs.
+static var recover_inside := true
+
+
 ## The same interception point, approached from beside the carrier instead of
 ## through him: the ball's line, stepped sideways by enough to run past a body.
 ##
@@ -767,7 +783,13 @@ static func _recovery_point(ctx: SimContext, p: SimPlayer, intercept: Vector3) -
 	# choosing is the inside: it shepherds the carrier toward the touchline
 	# instead of following him toward goal.
 	var offset := lateral.dot(to)
-	var side: float = signf(offset) if absf(offset) > 0.8 else signf(-carrier.pos.z)
+	# The inside is the side his own goal is on. It was `signf(-carrier.pos.z)`
+	# applied to a `lateral` that turns with the carrier, which is the inside
+	# for a carrier running toward +x and the touchline for one running the
+	# other way: one side's chasers went outside, and they swapped at half-time.
+	var inside: float = signf(lateral.dot(SimConsts.horizontal(ctx.pitch.own_goal(p.team) - carrier.pos))) \
+		if recover_inside else signf(-carrier.pos.z)
+	var side: float = signf(offset) if absf(offset) > 0.8 else inside
 	if is_zero_approx(side):
 		side = 1.0
 	var closing: float = clampf(SimConsts.horizontal_length(intercept - p.pos) / RECOVERY_CLOSE, 0.0, 1.0)

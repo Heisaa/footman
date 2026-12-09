@@ -620,6 +620,21 @@ static func box_carrier_weight(ctx: SimContext, team: int) -> float:
 	return box_lane_weight(ctx, team, at)
 
 
+## Experiment switch: two support pressers do not latch the same side of the
+## ball while the other is free.
+static var press_sides_apart := true
+
+
+## Whether another support presser of his side has latched `side`.
+static func _press_side_taken(ctx: SimContext, p: SimPlayer, side: float) -> bool:
+	for sid in ctx.team_players[p.team]:
+		if sid == p.id or sid >= ctx.press_side.size():
+			continue
+		if ctx.chase_role[sid] == SimMovement.CHASE_SUPPORT and ctx.press_side[sid] == side:
+			return true
+	return false
+
+
 static func support_press_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 	var ball := ctx.ball.ground_pos()
 	# With a man of theirs on the ball, the second and third men do not stand
@@ -651,6 +666,11 @@ static func support_press_point(ctx: SimContext, p: SimPlayer) -> Vector3:
 		side = signf(lateral.dot(p.pos - ball))
 		if is_zero_approx(side):
 			side = 1.0
+		# One a side. Two men who came from the same side of the ball were
+		# given the same point; the second to arrive takes the side nobody has.
+		if press_sides_apart and _press_side_taken(ctx, p, side) \
+				and not _press_side_taken(ctx, p, -side):
+			side = -side
 		if p.id < ctx.press_side.size():
 			ctx.press_side[p.id] = side
 	var fan: float = lerpf(PRESS_FAN_FAR, PRESS_FAN_NEAR, box_lane_weight(ctx, p.team, ball))
@@ -664,8 +684,35 @@ const PRESS_LANE_RANGE := 25.0
 const PRESS_LANE_SHARE := 0.4
 
 
+## Experiment switch: the press's lanes are cut round the man on the ball for
+## as long as he has it, the first presser on him or not.
+static var press_lane_holds := true
+## How near the ball its last toucher has to be for it to be his: the three
+## metres `SimContext.update_possession` calls the ball leaving him.
+const PRESS_CARRIER_REACH := 3.0
+
+
+## Their man on the ball, for the lanes round him, or -1.
+##
+## Not `ctx.possession_player`: that is -1 the moment an opponent is within
+## 2.2 m of the ball, which is the first presser arriving. Read off it, the
+## second and third men left their lanes for the spot behind the ball as the
+## press landed, and went back when he stepped off.
+static func _pressed_carrier(ctx: SimContext, team: int) -> int:
+	if not press_lane_holds:
+		return ctx.possession_player
+	var holder := ctx.ball.last_touch_player
+	if holder < 0 or holder >= ctx.players.size():
+		return -1
+	var c := ctx.players[holder]
+	if c.team == team or not c.on_pitch or ctx.ball.pos.y > c.head_reach() \
+			or c.dist_to(ctx.ball.ground_pos()) > PRESS_CARRIER_REACH:
+		return -1
+	return holder
+
+
 static func _press_lane_point(ctx: SimContext, p: SimPlayer, ball: Vector3) -> Vector3:
-	var carrier := ctx.possession_player
+	var carrier := _pressed_carrier(ctx, p.team)
 	if carrier < 0 or ctx.players[carrier].team == p.team or p.id >= ctx.press_lane.size():
 		return Vector3.INF
 	var them := SimConsts.other_team(p.team)

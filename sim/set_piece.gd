@@ -896,6 +896,11 @@ static func _corner_spots(ctx: SimContext, team: int, spot: Vector3) -> void:
 	_snap_nobody(ctx)
 
 
+## Experiment switch: the snap to a restart spot puts a man who is down back
+## on his feet.
+static var cut_stands_up := true
+
+
 ## Teleports everyone to their restart spot: at the whistle for kickoffs and
 ## penalties, where play has genuinely stopped, and at the cut for the rest
 ## (`cut`), facing the ball rather than the goal they attack.
@@ -911,6 +916,10 @@ static func _snap_everyone(ctx: SimContext, face_ball := false) -> void:
 			p.facing = atan2(goal.z - p.pos.z, goal.x - p.pos.x)
 			p.look_target = Vector3.INF
 			p.body_slaved = true
+			# A man put on his spot is on his feet there: the cut comes before
+			# a fouled man's floor time is up, and he was moved lying down.
+			if cut_stands_up:
+				p.stand_up()
 	if not ctx.beliefs.is_empty():
 		SimPerception.look_round(ctx)
 

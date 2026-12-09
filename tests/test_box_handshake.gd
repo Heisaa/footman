@@ -28,7 +28,64 @@ func run() -> void:
 	_law_11_behind_byline_ball_is_onside_for_box_runs()
 	_shortlist_guarantees_visible_box_runner_when_capped()
 	_wide_wake_skips_when_already_coming_at_full_box_quota()
+	_a_tied_box_point_goes_to_the_man_who_arrives_first()
 	SimOffBall.box_handshake = keep
+
+
+## Two men inside `BOX_WINDOW` of a box point are worth the same there
+## (`SimOfferPoints.box_reach` is 1.0 for both), so the claim is a tie, and it
+## goes to the one who gets there first, not to the lower squad number
+## (`SimOfferPoints.claim_by_arrival`).
+func _a_tied_box_point_goes_to_the_man_who_arrives_first() -> void:
+	var ctx := _settled_match().ctx
+	var team := SimConsts.TEAM_HOME
+	var dir := ctx.pitch.attack_dir(team)
+	var winger := _find_mate(ctx, team, [SimRole.WIDE], [])
+	var one := _find_mate(ctx, team, [SimRole.ST, SimRole.AM, SimRole.WIDE], [winger.id])
+	var two := _find_mate(ctx, team, [SimRole.ST, SimRole.AM, SimRole.WIDE, SimRole.CM], [winger.id, one.id])
+	# The lower squad number stands further from the box.
+	var far := one if one.id < two.id else two
+	var near := two if one.id < two.id else one
+	var cb := ctx.players[ctx.opponent_ids(team)[1]]
+	_clear_pitch(ctx, team, [winger.id, far.id, near.id, cb.id])
+	_reset_offers(ctx)
+	var hl := ctx.pitch.half_length
+	winger.pos = Vector3((hl - 14.0) * dir, 0.0, 27.0)
+	winger.vel = Vector3.ZERO
+	ctx.ball.reset(Vector3(winger.pos.x, SimConsts.BALL_RADIUS, winger.pos.z - 0.5))
+	ctx.ball.last_touch_player = winger.id
+	ctx.ball.last_touch_team = team
+	ctx.possession_team = team
+	ctx.possession_player = winger.id
+	cb.pos = Vector3((hl - 3.0) * dir, 0.0, 0.0)
+	cb.vel = Vector3.ZERO
+	near.pos = Vector3((hl - 15.0) * dir, 0.0, 2.0)
+	near.vel = Vector3.ZERO
+	far.pos = Vector3((hl - 18.5) * dir, 0.0, -2.0)
+	far.vel = Vector3.ZERO
+	SimPerception.look_round(ctx)
+	var ball := ctx.ball.ground_pos()
+	var targets := SimOfferPoints.box_targets(ctx, team, ball)
+	# The point worth most, which the ranking settles first.
+	var best := 0
+	for i in targets.size():
+		if ctx.value.xt_at(team, targets[i], ctx.pitch) > ctx.value.xt_at(team, targets[best], ctx.pitch):
+			best = i
+	check_near(SimOfferPoints.box_reach(near, targets[best]), 1.0, 1e-6, "the nearer man is inside the window of the best point")
+	check_near(SimOfferPoints.box_reach(far, targets[best]), 1.0, 1e-6, "and so is the further one: a tie on worth")
+	check_less(SimValueField.time_to_arrive(near, targets[best], 0.0),
+		SimValueField.time_to_arrive(far, targets[best], 0.0) - 0.3, "the nearer man arrives clearly first")
+	var keep := SimOfferPoints.claim_by_arrival
+	for on in [true, false]:
+		SimOfferPoints.claim_by_arrival = on
+		ctx.box_claim_tick = [-1, -1]
+		var holder := SimOfferPoints.box_claimant(ctx, team, ball, best)
+		if on:
+			check_equal(holder, near.id, "the tied point goes to the man who arrives first")
+		else:
+			check_equal(holder, far.id, "with claim_by_arrival off, it goes to the lower squad number")
+	SimOfferPoints.claim_by_arrival = keep
+	ctx.box_claim_tick = [-1, -1]
 
 
 static func _settled_match() -> SimMatch:
@@ -150,19 +207,31 @@ func _wide_pass_target_and_cross_coming_fire_on_agreed_wide_pass() -> void:
 			"central or own-half pass does not trigger cross_coming")
 
 	# 3. Lofted switch wound up by a teammate and in flight both trigger wide_pass_target.
+	# Wound up by the engine's own writer (`SimExecution.wind_up`): the act
+	# sits under `strike_act["c"]`, and a `strike_act` set by hand in another
+	# shape is how a branch that never fired in a match passed here.
 	_reset_offers(ctx)
 	winger.pos = wide_pt
-	passer.strike_at = ctx.tick_index + 12
-	passer.strike_act = {
+	passer.strike_at = -1
+	passer.strike_act = {}
+	var c_loft := {
 		"action": SimDecision.Action.LOFTED_PASS,
 		"point": wide_pt,
+		"flight": 1.6,
 		"target": winger.id,
+		"first_time": false,
 	}
+	SimExecution.wind_up(ctx, passer, c_loft, 0.4)
+	check(passer.strike_at >= 0 and passer.strike_act.has("c"), "the wind-up queues the act under strike_act[\"c\"]")
 	var wt_loft := SimOfferPoints.wide_pass_target(ctx, team)
 	check(not is_inf((wt_loft[0] as Vector3).x), "lofted switch in wind-up triggers wide_pass_target")
 	check_equal(int(wt_loft[1]), winger.id, "lofted switch wind-up reports target id")
-	passer.strike_at = -1
-	passer.strike_act = {}
+	var keep_seen := SimOfferPoints.windup_seen
+	SimOfferPoints.windup_seen = false
+	check(is_inf((SimOfferPoints.wide_pass_target(ctx, team)[0] as Vector3).x),
+		"with windup_seen off, the wind-up is read off strike_act itself and missed")
+	SimOfferPoints.windup_seen = keep_seen
+	SimExecution.cancel_windup(ctx, passer)
 	ctx.ball.last_touch_kind = SimTelemetry.Touch.LOFTED_PASS
 	ctx.ball.intended_target = winger.id
 	var wt_air := SimOfferPoints.wide_pass_target(ctx, team)

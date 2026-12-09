@@ -17,6 +17,49 @@ func run() -> void:
 	_touch_facts_survive_replay_copy()
 	_receive_forecast_is_an_intent()
 	_a_set_pass_behind_pays_turn_time_and_stays_offered()
+	_a_keepers_catch_ends_the_wind_up()
+
+
+## The ball taken into a keeper's hands inside a striker's backlift: his
+## strike is over. `SimDuel.resolve_contacts` returns on a held ball before
+## `tick_windups`, and he stood planted until the release
+## (`SimDuel.held_cancels`).
+func _a_keepers_catch_ends_the_wind_up() -> void:
+	for on in [true, false]:
+		SimDuel.held_cancels = on
+		var ctx := _settled_match().ctx
+		var st: SimPlayer = null
+		for pid in ctx.team_players[SimConsts.TEAM_HOME]:
+			if not ctx.players[pid].is_keeper and ctx.players[pid].on_pitch:
+				st = ctx.players[pid]
+		var k: SimPlayer = ctx.teams[SimConsts.TEAM_AWAY].keeper()
+		var goal := ctx.pitch.target_goal(st.team)
+		var out := -signf(goal.x)
+		st.pos = Vector3(goal.x + out * 9.0, 0.0, 0.0)
+		st.facing = atan2(0.0, goal.x - st.pos.x)
+		st.vel = Vector3.ZERO
+		st.touch_cooldown = 0.0
+		st.recovery_ticks = 0
+		st.commit_ticks = 0
+		ctx.ball.reset(st.pos + st.heading_dir() * 0.5 + Vector3(0.0, SimConsts.BALL_RADIUS, 0.0))
+		ctx.ball.last_touch_player = st.id
+		ctx.ball.last_touch_team = st.team
+		ctx.ball.last_touch_tick = ctx.tick_index - 30
+		ctx.invalidate_trajectory()
+		k.pos = st.pos + st.heading_dir() * 1.2
+		k.vel = Vector3.ZERO
+		SimExecution.wind_up(ctx, st, {"action": SimDecision.Action.SHOOT,
+			"aim": Vector3(goal.x, 0.5, 2.5), "power": 0.8, "first_time": false, "success": 0.3}, 0.45)
+		check(st.strike_at >= 0 and st.commit_planted, "the striker is planted for his shot")
+		ctx.tick_index += 3
+		SimTouch.apply(ctx, k, SimTelemetry.Touch.KEEPER_CATCH, Vector3.ZERO, Vector3.ZERO)
+		check(SimKeeper.ball_in_hands(ctx), "the keeper has it in his hands")
+		SimDuel.resolve_contacts(ctx)
+		if on:
+			check(st.strike_at < 0 and not st.commit_planted, "the catch ends the wind-up and frees the body")
+		else:
+			check(st.strike_at >= 0, "with held_cancels off, the wind-up stays queued under a held ball")
+	SimDuel.held_cancels = true
 
 
 ## The view must distinguish successive touches even when the pose name is

@@ -88,7 +88,7 @@ static func assign_chasers(ctx: SimContext) -> void:
 			# a midfielder behind him, who was sent while the centre-back
 			# goal-side of him was not (`volley`). Faded by the box ramp.
 			if in_box > 0.0:
-				t = lerpf(t, SimValueField.time_to_arrive(p, ball_ground, p.reaction), in_box)
+				t = lerpf(t, SimValueField.time_to_arrive(p, ball_ground, maxf(p.reaction, off_his_feet(p))), in_box)
 			# Kept before the adjustments below, which are preferences about who
 			# ought to go rather than statements about who can get there. Only
 			# the physical time means anything to a race.
@@ -474,6 +474,20 @@ static func leg_point(p: SimPlayer, sample: Vector3, passing: bool) -> Vector3:
 ## the ball 10 m off, and walked back to his man while it rolled past 2 m from
 ## him (seed 117, tick 14860). A ball at a carrier's feet is not news on that
 ## clock, and is charged in full as before.
+## Experiment switch: a man off his feet is ranked for the chase from when he
+## is back on them.
+static var down_waits := true
+
+
+## Seconds until `p` can be steered again: the rest of a slide, a fall or a
+## stumble (`SimPlayer.recovery_ticks`, which `locomote` and the contact rule
+## both wait out). The chase ranked him as if he could set off now, and a man
+## on the floor beside a loose ball was his side's only chaser while the
+## nearest man standing held his station.
+static func off_his_feet(p: SimPlayer) -> float:
+	return float(p.recovery_ticks) * SimConsts.DT if down_waits else 0.0
+
+
 static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 	var traj := ctx.trajectory_now()
 	var read := SimTrajectory.bend_read(p)
@@ -482,6 +496,7 @@ static func intercept_time(ctx: SimContext, p: SimPlayer) -> float:
 	var news := SimDuel.ball_news_age(ctx, p)
 	if news >= 0.0 and not is_inf(news):
 		reaction = maxf(reaction - news, 0.0)
+	reaction = maxf(reaction, off_his_feet(p))
 	for i in INTERCEPT_SAMPLES:
 		if i >= traj.count:
 			break

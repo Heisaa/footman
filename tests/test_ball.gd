@@ -20,6 +20,7 @@ func run() -> void:
 	_bow_prediction_matches_a_simulated_flight()
 	_ball_never_sinks()
 	_forecast_agrees_with_the_integrator()
+	_the_forecast_names_the_landing_on_the_turf_it_lands_on()
 	_a_bend_is_misread_and_corrects_as_it_comes()
 	_a_dip_clears_a_wall_and_is_misread()
 	_ground_predictors_are_the_integrator()
@@ -307,6 +308,39 @@ func _forecast_agrees_with_the_integrator() -> void:
 	var predicted := traj.position_at(1.0)
 	advance(b, env, 1.0)
 	check_less(predicted.distance_to(b.pos), 0.9, "the shared forecast must track the real integrator")
+
+
+func _the_forecast_names_the_landing_on_the_turf_it_lands_on() -> void:
+	# `SimTrajectory.ground_index`: the first sample on the grass, and the
+	# grass is cambered. Tested against y = 0 it named no landing on the crown
+	# of the pitch and an early one out by a touchline.
+	var env := dry_env()
+	var pitch := SimPitch.regulation()
+	var traj := SimTrajectory.new()
+	var missed := 0
+	var worst := 0.0
+	var balls := 0
+	for z in [0.0, 14.0, 28.0]:
+		# Along the pitch, so the landings fall on rises and dips alike.
+		for k in 16:
+			var x := -34.0 + 3.0 * float(k)
+			var from := Vector3(x, SimConsts.BALL_RADIUS + env.surface_height(x, z), z)
+			var b := launch_ball(Vector3(13.0, 9.0, 0.0), Vector3.ZERO, from)
+			traj.recompute(b, env, pitch)
+			balls += 1
+			if traj.ground_index < 0:
+				missed += 1
+				continue
+			# The ball itself, stepped until it first touches the turf.
+			var landed := Vector3.INF
+			for i in SimConsts.TICK_HZ * 3:
+				b.integrate(SimConsts.DT, env)
+				if b.pos.y <= SimConsts.BALL_RADIUS + env.surface_height(b.pos.x, b.pos.z) + 1e-3:
+					landed = b.pos
+					break
+			worst = maxf(worst, SimConsts.horizontal_length(traj.points[traj.ground_index] - landed))
+	check_equal(missed, 0, "every ball that comes down inside the horizon has a landing (of %d)" % balls)
+	check_less(worst, 0.6, "and it is where the ball first lands")
 
 
 func _a_bend_is_misread_and_corrects_as_it_comes() -> void:

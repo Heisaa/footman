@@ -253,6 +253,25 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   passes under the press completed 74% against 82% with the errand off. Read
   the threat along the road, not at the end of it.
 
+- **`ctx.possession_player` is nobody the moment the press arrives.** It is
+  -1 whenever an opponent is within 2.2 m of the ball, so a rule that reads it
+  to find "their man on the ball" loses him exactly when he is pressed. The
+  press's lanes dropped as the first presser landed
+  (`SimDefending._pressed_carrier`), and the cross latch had the same hole
+  (`SimOfferPoints._wide_on_the_ball`). Ask the ball who touched it last and
+  whether he still has it.
+
+- **A latch set on one branch is cleared on the other too.**
+  `SimPlayer.making_run` was reset only on the in-possession path, so a
+  forward kept the run's pace floor and deadband on his defending station
+  until his side had the ball again. When a flag is written inside a branch
+  on possession, read what the other branch leaves in it.
+
+- **A man off his feet is ranked from when he is back on them.**
+  `SimChase.intercept_time` asks when a man can be at the ball, and a man in
+  `recovery_ticks` can neither be steered nor touch it: the time left on the
+  floor is his reaction (`SimChase.off_his_feet`).
+
 - **A press is not a race, and telling them apart is the whole difficulty.**
   Both sides always designate a chase-primary, so a carrier and the man closing
   him are that pair by construction and every press scored as a dead heat. The
@@ -700,6 +719,12 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   since the catch headed the throw on the tick it left the hand, 7% of all
   goals. Anything new that lets a man touch the ball asks it too.
 
+- **A restart is in play before it is struck.** `SimSetPiece.release` sets
+  `in_play` and then strikes, so nothing at the strike can tell a restart
+  from open play by `in_play`; `ctx.restart_kind` is still set and can. The
+  offside exemption for a throw-in, a goal kick and a corner reads it
+  (`SimReferee.on_pass`).
+
 - **A keeper carrying the ball needs a limit on the destination, not the step.**
   The target is recomputed every tick from where he now is, so `pos + forward * 6`
   walks him upfield for as long as he holds it.
@@ -726,6 +751,16 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
 - **A pose has to read in the plane the camera watches from.** Play is seen
   roughly in profile, so a celebration spread sideways foreshortens to a stub, and
   it has to clear a head wider than the arms are long.
+
+## Tests
+
+- **A test that builds the engine's state by hand tests the hand.**
+  `test_box_handshake` set `strike_act` to the candidate itself, the reader
+  it tested read it that way, and the engine writes the candidate under
+  `strike_act["c"]`: the branch passed its test and never fired in a match.
+  Build state through the function the engine builds it with
+  (`SimExecution.wind_up`), and count the arm in a match once (link 0,
+  `docs/DIAGNOSTICS.md`).
 
 ## Four traps that are the same shape
 

@@ -455,6 +455,18 @@ static func cancel_all(ctx: SimContext) -> void:
 		cancel_windup(ctx, p)
 
 
+## Cancels every open-play wind-up whose ball somebody else has touched since
+## the plant: `tick_windups`' own `taken`, for the ticks it does not run (the
+## ball in a keeper's hands, `SimDuel.resolve_contacts`).
+static func cancel_taken(ctx: SimContext) -> void:
+	for p in ctx.players:
+		if p.strike_at < 0 or bool(p.strike_act.get("restart", false)):
+			continue
+		if ctx.ball.last_touch_tick >= int(p.strike_act.get("planted", 0)) \
+				and ctx.ball.last_touch_player != p.id:
+			cancel_windup(ctx, p)
+
+
 ## The strike goes: at the end of the wind-up, or rushed by a challenge that
 ## landed inside it, `rushed` being the share of the swing left unswung.
 ## `strike_at` and the act stay set through the strike so `SimTouch.apply`

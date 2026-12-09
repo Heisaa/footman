@@ -558,6 +558,11 @@ static func _resolve_blocks(ctx: SimContext) -> void:
 const RECEIVE_STRETCH := 0.0
 
 
+## Experiment switch: a keeper taking the ball into his hands ends the
+## wind-up of anyone planted to strike it.
+static var held_cancels := true
+
+
 static func resolve_contacts(ctx: SimContext) -> void:
 	_contenders.clear()
 	_challenge_win.clear()
@@ -567,6 +572,11 @@ static func resolve_contacts(ctx: SimContext) -> void:
 	# A ball in a goalkeeper's hands is not a loose ball, and this is the only
 	# place that could have said so. See `SimKeeper.ball_in_hands`.
 	if SimKeeper.ball_in_hands(ctx):
+		# `tick_windups` is below this return, so a man who planted for the
+		# ball the keeper has since taken stood on his plant foot until the
+		# release. His strike is over the moment it is in the hands.
+		if held_cancels:
+			SimExecution.cancel_taken(ctx)
 		return
 	_resolve_blocks(ctx)
 	# The planted foot: a queued strike goes on its tick, and the ball it

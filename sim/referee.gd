@@ -205,12 +205,23 @@ static func would_be_offside(ctx: SimContext, team: int, point: Vector3) -> bool
 	return depth > offside_line(ctx, team) * dir + 0.15
 
 
+## Experiment switch: no offside from a throw-in, a goal kick or a corner.
+static var restart_exempt := true
+
+
 ## Called by the touch module the moment a pass is struck.
 static func on_pass(ctx: SimContext, passer: SimPlayer, target_id: int) -> void:
 	ctx.offside_pending = -1
 	if target_id < 0 or target_id >= ctx.players.size():
 		return
 	if not ctx.in_play:
+		return
+	# Law 11: nobody is offside from a throw-in, a goal kick or a corner. The
+	# ball is in play by the time a restart is struck (`SimSetPiece.release`),
+	# so `in_play` cannot say it; the restart's kind is still set and does.
+	if restart_exempt and (ctx.restart_kind == SimSetPiece.Kind.THROW_IN
+			or ctx.restart_kind == SimSetPiece.Kind.GOAL_KICK
+			or ctx.restart_kind == SimSetPiece.Kind.CORNER):
 		return
 	var receiver := ctx.players[target_id]
 	if receiver.team != passer.team:

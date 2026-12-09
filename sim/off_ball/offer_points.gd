@@ -635,6 +635,11 @@ static func cross_coming(ctx: SimContext, team: int) -> bool:
 	return ctx.tick_index <= int(ctx.cross_until[team])
 
 
+## Experiment switch: a lofted switch's wind-up is read off the candidate he
+## is winding up, so the box runs start at the plant.
+static var windup_seen := true
+
+
 ## Whether a pass of `team` is agreed or in flight to a wide final-third
 ## crossing point: returns `[point, receiver_id]` or `[Vector3.INF, -1]`.
 ## Fires at the plant (`SimReceiving`) or lofted switch strike/wind-up so box
@@ -651,13 +656,21 @@ static func wide_pass_target(ctx: SimContext, team: int) -> Array:
 			var pt := ctx.receive_point
 			if pt.x * dir > min_x and absf(pt.z) > min_z:
 				return [pt, rec.id]
-	# 2. Lofted switch being wound up by a teammate.
+	# 2. Lofted switch being wound up by a teammate. The act he is winding up
+	# is the candidate under `strike_act["c"]` (`SimExecution.wind_up`); read
+	# off `strike_act` itself, this arm never fired.
 	for pid in ctx.team_players[team]:
 		var passer := ctx.players[pid]
-		if passer.strike_at >= 0 and passer.on_pitch \
-				and int(passer.strike_act.get("action", -1)) == SimDecision.Action.LOFTED_PASS:
-			var pt: Vector3 = passer.strike_act.get("point", Vector3.INF)
-			var tid := int(passer.strike_act.get("target", -1))
+		if passer.strike_at < 0 or not passer.on_pitch:
+			continue
+		var act: Dictionary = passer.strike_act
+		if windup_seen:
+			if bool(act.get("restart", false)):
+				continue
+			act = act.get("c", {})
+		if int(act.get("action", -1)) == SimDecision.Action.LOFTED_PASS:
+			var pt: Vector3 = act.get("point", Vector3.INF)
+			var tid := int(act.get("target", -1))
 			if not is_inf(pt.x) and pt.x * dir > min_x and absf(pt.z) > min_z:
 				return [pt, tid]
 	# 3. Lofted switch already in flight to a wide teammate in the final third.
@@ -750,6 +763,11 @@ static func box_claimant(ctx: SimContext, team: int, ball: Vector3, index: int) 
 	return -1
 
 
+## Experiment switch: men worth the same at a box point are ranked by who
+## arrives first, not by squad number.
+static var claim_by_arrival := true
+
+
 static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary:
 	if ctx.box_claim_tick[team] == ctx.tick_index:
 		return ctx.box_claims[team]
@@ -794,12 +812,19 @@ static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary
 			var worth := ctx.value.xt_at(team, point, ctx.pitch) * box_reach(m, point)
 			if worth <= 0.0:
 				continue
-			pairs.append([worth, i, pid, point])
-	# Best pair first, and ties broken on the point and then the man so that the
-	# order is a fact about the positions rather than about the array.
+			pairs.append([worth, i, pid, point,
+				SimValueField.time_to_arrive(m, point, 0.0) if claim_by_arrival else 0.0])
+	# Best pair first. Everyone inside `BOX_WINDOW` of a point is worth the
+	# same there, so a tie is the rule and not the exception: it goes to the
+	# man who gets there first, and only then to the point and the man so that
+	# the order is a fact about the positions rather than about the array.
+	# Broken on the id alone, the lower squad number took the point off a man
+	# standing beside it.
 	pairs.sort_custom(func(a, b):
 		if not is_equal_approx(a[0], b[0]):
 			return a[0] > b[0]
+		if not is_equal_approx(a[4], b[4]):
+			return a[4] < b[4]
 		if a[1] != b[1]:
 			return a[1] < b[1]
 		return a[2] < b[2])
@@ -873,6 +898,11 @@ static func decoy_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3)
 	return ctx.pitch.clamp_to_pitch(pt, 2.0)
 
 
+## Experiment switch: the second-ball man reads the drop as the forecast's
+## first landing (`SimTrajectory.ground_index`), not its last sample.
+static var second_at_drop := true
+
+
 ## Where the second-ball man stands: under the drop of our own high ball,
 ## goal-side of the contest, when the drop is actually contested. Nobody's
 ## errand when the ball is on the grass, aimed at nobody's duel, or already
@@ -887,7 +917,10 @@ static func second_ball_point(ctx: SimContext, p: SimPlayer, team: int) -> Vecto
 	var traj := ctx.trajectory_now()
 	if traj.count == 0:
 		return Vector3.INF
-	var land := traj.at(traj.count - 1, SimTrajectory.bend_read(p))
+	# Where it comes down, not where the forecast stops: the last sample is
+	# 2.5 s on, past the first bounce for most balls and metres from the duel.
+	var drop := traj.ground_index if second_at_drop else -1
+	var land := traj.at(drop if drop >= 0 else traj.count - 1, SimTrajectory.bend_read(p))
 	if p.dist_to(land) > SECOND_RANGE:
 		return Vector3.INF
 	# Contested, or the man it is for simply takes it and this run is a body

@@ -575,6 +575,28 @@ func commit_move(v: Vector3, seconds: float, airborne: bool, down_seconds: float
 	recovery_ticks = maxi(recovery_ticks, commit_ticks + int(round(down_seconds * float(SimConsts.TICK_HZ))))
 
 
+## On his feet, whatever he had been thrown into: the slide, the fall and the
+## floor time are over, and so is the pose that went with them. For a cut,
+## where the time he was down has passed off screen (`SimSetPiece`).
+func stand_up() -> void:
+	if commit_ticks <= 0 and recovery_ticks <= 0 and not down:
+		return
+	commit_ticks = 0
+	commit_airborne = false
+	commit_planted = false
+	plant_ticks = 0
+	plant_face = INF
+	plant_turn = 0.0
+	follow_through_ticks = 0
+	recovery_ticks = 0
+	rise_ticks = 0
+	down = false
+	anim = SimConsts.Anim.IDLE
+	anim_hold = 0.0
+	anim_next = -1
+	anim_dwell = 0.0
+
+
 ## Integrates locomotion for one step. Turn-rate limiting comes first, so a
 ## player cannot instantly reverse at speed.
 func locomote(dt: float) -> void:
