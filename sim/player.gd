@@ -68,6 +68,12 @@ const OFF_AXIS_ACCEL := 0.5
 ## Past this angle between the run and the hips, the gait is a shuffle rather
 ## than a stride: forty-five degrees, where a step across becomes a side-step.
 const SHUFFLE_ANGLE := 0.79
+## Hysteresis for locomotion anim states so boundary crossings and 10 Hz target
+## refreshes do not chatter `anim` across adjacent gaits.
+const SHUFFLE_ANGLE_EXIT := 0.65
+const TURN_ANIM_ENTER := 0.35
+const TURN_ANIM_EXIT := 0.18
+const ANIM_MIN_DWELL := 0.15
 ## A turn of more than `PLANT_ANGLE` is planted, not run: he brakes to
 ## `PLANT_SPEED`, under `TURN_PIVOT`, on a planted foot that stops him
 ## `PLANT_BRAKE` times harder than braking in a run, and turns the rest on the
@@ -341,6 +347,9 @@ var next_decision_tick := 0
 var marking_target := -1
 var anim := SimConsts.Anim.IDLE
 var anim_hold := 0.0
+## Minimum time a locomotion anim stays latched before switching to another
+## locomotion state; one-shots (`play_anim`) bypass and reset it.
+var anim_dwell := 0.0
 ## What follows when the hold runs out, or -1 for the gait. A fall is
 ## followed by getting up; without this the man lay flat and stood up in a frame.
 var anim_next := -1
@@ -729,7 +738,6 @@ func locomote(dt: float) -> void:
 	if planted:
 		target_speed = minf(target_speed, PLANT_SPEED)
 
-	var was_speed := cur_speed
 	var run := atan2(new_dir.z, new_dir.x)
 	if target_speed > cur_speed:
 		var push := accel_at(cur_speed)
@@ -761,7 +769,8 @@ func locomote(dt: float) -> void:
 	distance_run += cur_speed * dt
 
 	_update_stamina(dt, cur_speed)
-	_update_anim(cur_speed, absf(applied_turn) > max_turn * 0.9 and absf(was_speed - cur_speed) > 0.0)
+	var turn_thresh := TURN_ANIM_EXIT if anim == SimConsts.Anim.TURN else TURN_ANIM_ENTER
+	_update_anim(cur_speed, absf(applied_turn) > max_turn * 0.9 and absf(turn_needed) > turn_thresh)
 
 	if touch_cooldown > 0.0:
 		touch_cooldown = maxf(0.0, touch_cooldown - dt)
@@ -834,29 +843,53 @@ func _tick_anim_hold() -> bool:
 	if anim_next >= 0:
 		anim = anim_next
 		anim_hold = anim_next_hold
+		anim_dwell = 0.0
 		anim_next = -1
 		return true
 	return false
 
 
+static func _is_locomotion_anim(a: int) -> bool:
+	return a == SimConsts.Anim.IDLE or a == SimConsts.Anim.JOG \
+		or a == SimConsts.Anim.RUN or a == SimConsts.Anim.SPRINT \
+		or a == SimConsts.Anim.TURN or a == SimConsts.Anim.SHUFFLE \
+		or a == SimConsts.Anim.EXHAUSTED
+
+
 func _update_anim(cur_speed: float, turning: bool) -> void:
 	if _tick_anim_hold():
 		return
+	if anim_dwell > 0.0:
+		anim_dwell = maxf(0.0, anim_dwell - SimConsts.DT)
 	var nominal := nominal_max_speed()
-	if stamina < 0.18 and cur_speed < 1.0:
-		anim = SimConsts.Anim.EXHAUSTED
-	elif turning and cur_speed > nominal * 0.4:
-		anim = SimConsts.Anim.TURN
-	elif cur_speed < 0.4:
-		anim = SimConsts.Anim.IDLE
-	elif absf(angle_difference(facing, atan2(vel.z, vel.x))) > SHUFFLE_ANGLE:
-		anim = SimConsts.Anim.SHUFFLE
-	elif cur_speed < nominal * 0.45:
-		anim = SimConsts.Anim.JOG
-	elif cur_speed < nominal * 0.8:
-		anim = SimConsts.Anim.RUN
+	var exhausted_now := (stamina < 0.22 and cur_speed < 1.35) if anim == SimConsts.Anim.EXHAUSTED \
+		else (stamina < 0.18 and cur_speed < 1.0)
+	var turn_speed_cut := nominal * (0.34 if anim == SimConsts.Anim.TURN else 0.4)
+	var idle_cut := 0.55 if anim == SimConsts.Anim.IDLE else 0.4
+	var shuffle_cut := SHUFFLE_ANGLE_EXIT if anim == SimConsts.Anim.SHUFFLE else SHUFFLE_ANGLE
+	var jog_cut := nominal * (0.49 if anim == SimConsts.Anim.JOG else (0.41 if anim == SimConsts.Anim.RUN else 0.45))
+	var run_cut := nominal * (0.84 if anim == SimConsts.Anim.RUN else (0.76 if anim == SimConsts.Anim.SPRINT else 0.8))
+	var wanted: int
+	if exhausted_now:
+		wanted = SimConsts.Anim.EXHAUSTED
+	elif turning and cur_speed > turn_speed_cut:
+		wanted = SimConsts.Anim.TURN
+	elif cur_speed < idle_cut:
+		wanted = SimConsts.Anim.IDLE
+	elif absf(angle_difference(facing, atan2(vel.z, vel.x))) > shuffle_cut:
+		wanted = SimConsts.Anim.SHUFFLE
+	elif cur_speed < jog_cut:
+		wanted = SimConsts.Anim.JOG
+	elif cur_speed < run_cut:
+		wanted = SimConsts.Anim.RUN
 	else:
-		anim = SimConsts.Anim.SPRINT
+		wanted = SimConsts.Anim.SPRINT
+	if wanted == anim:
+		return
+	if _is_locomotion_anim(anim) and anim_dwell > 0.0:
+		return
+	anim = wanted
+	anim_dwell = ANIM_MIN_DWELL
 
 
 ## Plays a one-shot animation for `hold` seconds, then `then` for `then_hold`
@@ -864,6 +897,7 @@ func _update_anim(cur_speed: float, turning: bool) -> void:
 func play_anim(which: int, hold: float = 0.25, then: int = -1, then_hold: float = 0.0) -> void:
 	anim = which
 	anim_hold = hold
+	anim_dwell = 0.0
 	anim_next = then
 	anim_next_hold = then_hold
 

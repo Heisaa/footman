@@ -25,6 +25,7 @@ func run() -> void:
 	_a_close_off_axis_target_is_not_orbited()
 	_a_standing_turn_around_is_in_the_predictor()
 	_touch_cooldown_ticks_down_during_recovery_and_commit()
+	_locomotion_anim_does_not_chatter_on_slight_curves()
 
 
 func _reaches_top_speed() -> void:
@@ -341,3 +342,24 @@ func _touch_cooldown_ticks_down_during_recovery_and_commit() -> void:
 	for i in 12:
 		q.locomote(SimConsts.DT)
 	check_near(q.touch_cooldown, 0.2, 0.01, "and during committed airborne/slide ticks")
+
+
+func _locomotion_anim_does_not_chatter_on_slight_curves() -> void:
+	# A player running at pace whose target nudges +-3 deg every 6 ticks must
+	# stay in RUN/SPRINT rather than flipping into TURN on every minor correction.
+	var p := make_player(0.7, 0.7)
+	p.vel = Vector3(5.5, 0.0, 0.0)
+	p.facing = 0.0
+	p.anim = SimConsts.Anim.RUN
+	p.anim_dwell = 0.0
+	var switches := 0
+	var prev := p.anim
+	for i in 60:
+		var ang := deg_to_rad(3.0 if (i / 6) % 2 == 0 else -3.0)
+		p.desired_vel = Vector3(cos(ang), 0.0, sin(ang)) * 6.0
+		p.locomote(SimConsts.DT)
+		if p.anim != prev:
+			switches += 1
+			prev = p.anim
+	check_less(switches, 2, "minor target nudges at pace must not chatter RUN <-> TURN (%d switches)" % switches)
+	check(p.anim == SimConsts.Anim.RUN or p.anim == SimConsts.Anim.SPRINT, "stays in running gait")

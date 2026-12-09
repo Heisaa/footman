@@ -121,3 +121,23 @@ func run() -> void:
 	check_less(SimConsts.horizontal(ctx.ball.vel).length(), 6.0, "and dies off him rather than glancing on")
 	check_near(SimKeeper._short_of(k, k.pos + Vector3(0.0, 0.0, 2.0), 3.0), 2.0 - SimKeeper.MISS_SHORT, 1e-4,
 		"a dive that does not save it lands short of the ball's line")
+	_kickoff_has_clear_lane()
+
+
+func _kickoff_has_clear_lane() -> void:
+	var opts := SimRunner.Options.new()
+	opts.seed_value = 1
+	opts.minutes = 2.0
+	var m := SimRunner.build(opts)
+	var taker := m.ctx.players[m.ctx.restart_taker]
+	check_equal(taker.role, SimRole.ST, "kickoff picks the central striker from kickoff spots, not pre-snap #2")
+	# Step past the kickoff pass and verify no own teammate deflects it.
+	var deflected := false
+	for i in 120:
+		m.tick()
+	for e in m.ctx.telemetry.events:
+		if int(e["ev"]) == SimTelemetry.Ev.TOUCH and int(e["kind"]) == SimTelemetry.Touch.DEFLECTION \
+				and int(e["team"]) == taker.team:
+			deflected = true
+			break
+	check(not deflected, "kickoff pass reaches its teammate cleanly without hitting an own player")

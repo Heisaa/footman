@@ -103,7 +103,11 @@ static func kickoff(ctx: SimContext, team: int) -> void:
 		if spot.x * dir > -2.0:
 			spot.x = -2.0 * dir
 		ctx.restart_spots[p.id] = spot
-	var taker := _nearest_of(ctx, team, Vector3.ZERO, true)
+	# Pick from the kickoff spots, not pre-snap positions: at match start every
+	# player sits at the origin (and after a goal, wherever celebrations left
+	# them), so `_nearest_of` picked #2 FB / a winger while #10 ST stayed clamped
+	# at (-2, 0) directly in the kickoff pass lane.
+	var taker := _nearest_spot_of(ctx, team, Vector3.ZERO, true)
 	if taker != null:
 		ctx.restart_taker = taker.id
 		ctx.restart_spots[taker.id] = Vector3(-0.6 * ctx.pitch.attack_dir(team), 0.0, 0.0)
@@ -916,6 +920,21 @@ static func _snap_nobody(_ctx: SimContext) -> void:
 	pass
 
 
+static func _nearest_spot_of(ctx: SimContext, team: int, point: Vector3, exclude_keeper: bool) -> SimPlayer:
+	var best: SimPlayer = null
+	var best_d := INF
+	for pid in ctx.team_players[team]:
+		var p := ctx.players[pid]
+		if not p.on_pitch or (exclude_keeper and p.is_keeper):
+			continue
+		var at: Vector3 = ctx.restart_spots.get(pid, p.pos)
+		var d := SimConsts.horizontal_length(at - point)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
 static func _nearest_of(ctx: SimContext, team: int, point: Vector3, exclude_keeper: bool) -> SimPlayer:
 	var best: SimPlayer = null
 	var best_d := INF
@@ -1532,12 +1551,36 @@ static func _plan_free_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 	return {"action": SimDecision.Action.GROUND_PASS, "point": option.pos, "pace": 4.0, "target": option.id}
 
 
+## True if another on-pitch teammate stands directly on the chord from `taker`
+## to `target`, where a grounded restart pass would deflect off his body.
+static func _teammate_on_line(ctx: SimContext, taker: SimPlayer, target: SimPlayer, margin := 1.2) -> bool:
+	var seg := SimConsts.horizontal(target.pos - taker.pos)
+	var len_sq := seg.length_squared()
+	if len_sq < 1e-4:
+		return false
+	for pid in ctx.team_players[taker.team]:
+		if pid == taker.id or pid == target.id:
+			continue
+		var m := ctx.players[pid]
+		if not m.on_pitch:
+			continue
+		var rel := SimConsts.horizontal(m.pos - taker.pos)
+		var u: float = rel.dot(seg) / len_sq
+		if u <= 0.05 or u >= 0.95:
+			continue
+		if SimConsts.horizontal_length(rel - seg * u) < margin:
+			return true
+	return false
+
+
 ## Nearest teammate within range, optionally requiring them to be forward of the
 ## taker (`forwardness` > 0) or behind (`< 0`).
 static func _pass_option(ctx: SimContext, taker: SimPlayer, max_range: float, forwardness: float) -> SimPlayer:
 	var dir := ctx.pitch.attack_dir(taker.team)
-	var best: SimPlayer = null
-	var best_score := -INF
+	var best_clear: SimPlayer = null
+	var best_clear_score := -INF
+	var best_any: SimPlayer = null
+	var best_any_score := -INF
 	for pid in ctx.team_players[taker.team]:
 		var p := ctx.players[pid]
 		if p.id == taker.id or not p.on_pitch:
@@ -1554,10 +1597,13 @@ static func _pass_option(ctx: SimContext, taker: SimPlayer, max_range: float, fo
 		var opponent := ctx.nearest_opponent(p)
 		var space := opponent.dist_to(p.pos) if opponent != null else 20.0
 		var score: float = space - d * 0.2
-		if score > best_score:
-			best_score = score
-			best = p
-	return best
+		if score > best_any_score:
+			best_any_score = score
+			best_any = p
+		if not _teammate_on_line(ctx, taker, p) and score > best_clear_score:
+			best_clear_score = score
+			best_clear = p
+	return best_clear if best_clear != null else best_any
 
 
 static func _long_ball_target(ctx: SimContext, team: int) -> Vector3:
