@@ -64,14 +64,15 @@ static func note_parts(space: float, in_time: float, lane: float, control: float
 
 
 ## Attaches them to the candidate that has just gone on the list.
-static func keep_parts() -> void:
-	var at := (candidates.size() - 1) * PARTS
+static func keep_parts(idx: int = -1) -> void:
+	var slot := idx if idx >= 0 else candidates.size() - 1
+	var at := slot * PARTS
 	if cand_parts.size() < at + PARTS:
 		cand_parts.resize(at + PARTS)
 	for k in PARTS:
 		cand_parts[at + k] = _parts[k] if _parts.size() == PARTS else 1.0
 	if debug_set_parts and SimPassModel.lane_kinds.size() == 4:
-		candidates[-1]["lane_kinds"] = SimPassModel.lane_kinds.duplicate()
+		candidates[slot]["lane_kinds"] = SimPassModel.lane_kinds.duplicate()
 
 ## The named factors that went into the candidate being built, and the same per
 ## candidate, on the pattern `_parts` and `cand_parts` set above.
@@ -102,12 +103,13 @@ static func note_factor(slot: int, v: float) -> void:
 ## Attaches them to the candidate that has just gone on the list, and blanks the
 ## scratch so the next candidate starts from a term it does not have rather than
 ## from the last one's.
-static func keep_factors() -> void:
+static func keep_factors(idx: int = -1) -> void:
 	if not SimAblation.enabled:
 		return
 	if _factors.size() != SimAblation.FACTORS:
 		_clear_factors()
-	var at := (candidates.size() - 1) * SimAblation.FACTORS
+	var slot := idx if idx >= 0 else candidates.size() - 1
+	var at := slot * SimAblation.FACTORS
 	if _cand_factors.size() < at + SimAblation.FACTORS:
 		_cand_factors.resize(at + SimAblation.FACTORS)
 	for k in SimAblation.FACTORS:

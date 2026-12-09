@@ -326,6 +326,8 @@ static func _carry_delivery_gain(ctx: SimContext, player: SimPlayer, target: Vec
 	if target.x * attack <= ctx.pitch.half_length / 3.0 \
 			or absf(target.z) <= ctx.pitch.half_width * SimPassOptions.CROSS_WIDE:
 		return 0.0
+	if SimPassOptions.byline_priced:
+		return _carry_delivery_gain_priced(ctx, player, target)
 	var points := SimOfferPoints.box_targets(ctx, player.team, target)
 	if points.size() == 0:
 		return 0.0
@@ -341,6 +343,95 @@ static func _carry_delivery_gain(ctx: SimContext, player: SimPlayer, target: Vec
 	# probes say a few metres of direction cannot carry a gradient that beats
 	# the facing tax anyway. Which direction he goes stays with `success`.
 	return worth * CARRY_DELIVERY_CONVERT
+
+
+## Wide delivery value from `target` under `SimPassOptions.byline_priced`:
+## prices both the cross header opportunity into the box and, when `target`
+## reaches byline cut-back ground (`PULLBACK_DEEP`), the best open pull-back
+## shot it unlocks.
+static func _carry_delivery_gain_priced(ctx: SimContext, player: SimPlayer, target: Vector3) -> float:
+	var attack := ctx.pitch.attack_dir(player.team)
+	var goal := ctx.pitch.target_goal(player.team)
+	# Only credit a carry that advances toward the byline or drives along it
+	# toward the box, never a retreat away from the opponent goal line.
+	if (target.x - player.pos.x) * attack < -0.5:
+		return 0.0
+	var arrive_t := SimValueField.time_to_arrive(player, target, 0.0) + CARRY_SHOT_BEAT
+	var best_val := 0.0
+	# 1. Crossing opportunity from `target` to the best box claimant / runner.
+	var points := SimOfferPoints.box_targets(ctx, player.team, target)
+	if points.size() > 0:
+		var spot: Vector3 = points[mini(1, points.size() - 1)]
+		var mate_id := SimOfferPoints.box_claimant(ctx, player.team, target, mini(1, points.size() - 1))
+		if mate_id < 0:
+			for i in points.size():
+				var cid := SimOfferPoints.box_claimant(ctx, player.team, target, i)
+				if cid >= 0 and cid != player.id:
+					mate_id = cid
+					spot = points[i]
+					break
+		var reach := SimConsts.horizontal_length(spot - target)
+		var flight: float = SimStrikeModel.cross_flight(reach)
+		var ctrl := ctx.value.control_at_time(ctx, spot, player.team, arrive_t + flight, player.id)
+		var spot_val := ctx.value.xt_at(player.team, spot, ctx.pitch)
+		if mate_id >= 0 and mate_id != player.id:
+			var mate_p := ctx.players[mate_id]
+			if SimValueField.time_to_arrive(mate_p, spot, SimValueField.reaction_of(mate_p)) \
+					<= arrive_t + flight + SimPassOptions.CROSS_LATE:
+				var hdr := SimAerial.header_xg_best(ctx, mate_p,
+					Vector3(spot.x, SimStrikeModel.CROSS_ARRIVE, spot.z),
+					reach / maxf(flight, 0.5), arrive_t + flight, flight)
+				spot_val = maxf(spot_val, hdr)
+		best_val = maxf(best_val, spot_val * ctrl)
+	# 2. Byline pull-back opportunity when carrying into `PULLBACK_DEEP`.
+	if absf(goal.x - target.x) <= SimPassOptions.PULLBACK_DEEP:
+		var side: float = signf(target.z)
+		if side == 0.0:
+			side = 1.0
+		var pb_pts: Array[Vector3] = [
+			Vector3(goal.x - attack * 11.5, 0.0, 0.0),
+			Vector3(goal.x - attack * 11.5, 0.0, side * ctx.pitch.penalty_half_width * 0.35),
+			Vector3(goal.x - attack * SimPassOptions.PULLBACK_BACK, 0.0, side * ctx.pitch.penalty_half_width * 0.45),
+		]
+		var best_prob := 0.0
+		var best_pb_pt := Vector3.ZERO
+		var best_pb_mate: SimPlayer = null
+		var best_pb_travel := 0.0
+		for pt in pb_pts:
+			var dist := SimConsts.horizontal_length(pt - target)
+			if dist < 6.0 or dist > SimDecision.MAX_GROUND_PASS:
+				continue
+			var pace := SimPassModel.arrival_pace(ctx, dist, player.team)
+			var travel := ctx.ballistics.ground_travel_time(
+				dist, ctx.ballistics.ground_pass_speed(dist, pace, ctx.env), ctx.env)
+			var mate: SimPlayer = null
+			var soonest := INF
+			for mid in ctx.teammate_ids(player.team):
+				if mid == player.id:
+					continue
+				var m := ctx.players[mid]
+				if not m.on_pitch or m.is_keeper:
+					continue
+				var t_arr := SimValueField.time_to_arrive(m, pt, SimValueField.reaction_of(m))
+				if t_arr <= arrive_t + travel + SimPassOptions.PULLBACK_LATE and t_arr < soonest:
+					soonest = t_arr
+					mate = m
+			if mate == null:
+				continue
+			var lane := SimPassModel.lane_survival(ctx, player, target, pt, travel, 0.0)
+			var ctrl := ctx.value.control_at_time(ctx, pt, player.team, arrive_t + travel, player.id)
+			var prob := lane * ctrl
+			if prob > best_prob:
+				best_prob = prob
+				best_pb_pt = pt
+				best_pb_mate = mate
+				best_pb_travel = travel
+		if best_pb_mate != null and best_prob > 0.05:
+			var shot := SimShotOptions.goals_at_best(ctx, best_pb_mate, best_pb_pt, true,
+				arrive_t + best_pb_travel, best_pb_travel)
+			var pb_gain := maxf(ctx.value.xt_at(player.team, best_pb_pt, ctx.pitch), shot)
+			best_val = maxf(best_val, pb_gain * best_prob)
+	return best_val * CARRY_DELIVERY_CONVERT
 
 
 ## The beat between arriving with the ball and striking it.
@@ -767,7 +858,9 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# Asked of the full-sized carry he would like to play, the direction beside
 		# the line is priced as the riskier act it is even though the touch he gets
 		# is short, and the softmax turns him infield on its own.
-		success *= SimCarryModel.in_play_odds(ctx, player, dir, wanted)
+		var play_ahead := minf(wanted, SimCarryModel.stride_room(player, dir)) \
+			if SimPassOptions.byline_priced else wanted
+		success *= SimCarryModel.in_play_odds(ctx, player, dir, play_ahead)
 		# And whether it survives the journey, which is the term a carry never had.
 		#
 		# A ball knocked past a man rolls through everything between here and
@@ -834,7 +927,7 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 				"share": SimDuel.ball_share(ctx, player, challenger),
 				"met_share": met_share(ctx, player, challenger),
 				"face": SimExecution.carry_facing(player, dir),
-				"in_play": SimCarryModel.in_play_odds(ctx, player, dir, wanted),
+				"in_play": SimCarryModel.in_play_odds(ctx, player, dir, play_ahead),
 				"lane": SimPassModel.lane_survival(ctx, player, ctx.ball.ground_pos(), landing, when, 0.0, chal_id),
 			}
 		SimDecision.keep_factors()

@@ -1004,7 +1004,24 @@ const PULLBACK_LATE := 1.1
 ## understates it badly — the same blindness the square ball in `add_passes`
 ## already corrects with `SQUARE_CONVERT`, and it is corrected the same way here.
 ## And the man it is for has longer to arrive, because a ball on the grass waits.
+## Experiment switch (Gap 2 Step 2): honest pull-back & byline approach.
+## - `add_pullback` evaluates cut-back spots (11 m and 14.5 m, central and near
+##   channel, plus open box teammates behind the ball) with wrap-around plant
+##   arc (`SimExecution.pullback_plant_arc`), `into_space` by arrival order,
+##   `xt` floor on gain, and picks the best scored cut-back instead of dropping
+##   open options when an earlier blocked spot claimed the same teammate.
+## - `SimShotOptions.expected_goals` charges only `windup` (not pass `delay`)
+##   for thrown lunge blocks on first-time future strikes.
+## - `SimCarryOptions` passes stride-capped touch length to `in_play_odds` and
+##   prices real cross/byline-cutback delivery value in `_carry_delivery_gain`.
+## False is bit-identical to `e2337ed`.
+static var byline_priced := true
+
+
 static func add_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+	if byline_priced:
+		_add_pullback_priced(ctx, player, uncontrolled)
+		return
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	var goal := ctx.pitch.target_goal(player.team)
@@ -1149,6 +1166,220 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		SimDecision.candidates[-1]["set_success"] = set_success
 	SimDecision.keep_parts()
 	SimDecision.keep_factors()
+
+
+static func _add_pullback_priced(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+	var from := ctx.ball.pos
+	var attack_dir := ctx.pitch.attack_dir(player.team)
+	var goal := ctx.pitch.target_goal(player.team)
+	if absf(goal.x - from.x) > PULLBACK_DEEP:
+		return
+	if absf(from.z) <= ctx.pitch.half_width * CROSS_WIDE:
+		return
+	var tactics := ctx.tactics(player.team)
+	var side: float = signf(from.z)
+	if side == 0.0:
+		side = 1.0
+	var targets: Array[Vector3] = [
+		Vector3(goal.x - attack_dir * 11.0, 0.0, 0.0),
+		Vector3(goal.x - attack_dir * 11.0, 0.0, side * ctx.pitch.penalty_half_width * 0.35),
+		Vector3(goal.x - attack_dir * PULLBACK_BACK, 0.0, 0.0),
+		Vector3(goal.x - attack_dir * PULLBACK_BACK, 0.0, side * ctx.pitch.penalty_half_width * 0.45),
+	]
+	# Also include arriving/open teammates already in the shooting pocket behind
+	# the ball (within the central/half-space shooting corridor, not out wide
+	# near the touchline) so a free man at the edge of the box is never missed.
+	var pb_half_z := ctx.pitch.penalty_half_width * 0.65
+	for mid in ctx.teammate_ids(player.team):
+		if mid == player.id:
+			continue
+		var m := ctx.players[mid]
+		if not m.on_pitch or m.is_keeper:
+			continue
+		var depth := (goal.x - m.pos.x) * attack_dir
+		if depth < 6.5 or depth > 20.5 or absf(m.pos.z) > pb_half_z:
+			continue
+		if (from.x - m.pos.x) * attack_dir < 2.0:
+			continue
+		var p_dist := SimConsts.horizontal_length(m.pos - from)
+		var p_pace := SimPassModel.arrival_pace(ctx, p_dist, player.team)
+		var p_travel := ctx.ballistics.ground_travel_time(
+			p_dist, ctx.ballistics.ground_pass_speed(p_dist, p_pace, ctx.env), ctx.env)
+		var led := SimPassModel.keep_in_play(ctx, SimPassModel.lead_point(ctx, m, m.pos, p_travel))
+		if (from.x - led.x) * attack_dir >= 1.5 and absf(led.z) <= pb_half_z:
+			targets.append(Vector3(led.x, 0.0, led.z))
+
+	var best_score := -INF
+	var best_point := Vector3.ZERO
+	var best_mate := -1
+	var best_worth := 0.0
+	var best_travel := 0.0
+	var best_pace := 0.0
+	var best_into := true
+	var best_driven := false
+	var keep_dbg := SimDecision.debug_score
+	var keep_s_sum := ctx.tallies.decision.stretch_sum
+	var keep_s_n := ctx.tallies.decision.stretch_n
+	var keep_s_hi := ctx.tallies.decision.stretch_hi
+	SimDecision.debug_score = false
+
+	for point in targets:
+		var distance := SimConsts.horizontal_length(point - from)
+		if distance < 6.0:
+			continue
+		var base_pace := SimPassModel.arrival_pace(ctx, distance, player.team)
+		var try_driven := [false]
+		if distance >= SimBallistics.DRIVE_FROM:
+			try_driven.append(true)
+		for is_driven in try_driven:
+			var pace: float = minf(base_pace * SimDecision.DRIVEN_PACE, 12.0) if is_driven else base_pace
+			var base_wu := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance,
+				1.0 if is_driven else 0.0, uncontrolled)
+			var wu := SimExecution.plant_wait(ctx, player, from, point, base_wu,
+				SimExecution.pullback_plant_arc(player, point - from))
+			if distance > SimStrikeModel.strike_range(player, point - from,
+					SimDecision.MAX_GROUND_PASS, wu):
+				continue
+			if is_driven and SimStrikeModel.swing_share(player,
+					SimStrikeModel.faced_line(player, point - from, wu)) <= 0.0:
+				continue
+			var travel := ctx.ballistics.ground_travel_time(
+				distance, ctx.ballistics.ground_pass_speed(distance, pace, ctx.env), ctx.env)
+			var mate := -1
+			var soonest := INF
+			for mid in ctx.teammate_ids(player.team):
+				if mid == player.id:
+					continue
+				var m := ctx.players[mid]
+				if not m.on_pitch or m.is_keeper:
+					continue
+				var t_arrive := SimValueField.time_to_arrive(m, point, SimValueField.reaction_of(m))
+				if t_arrive > travel + wu + PULLBACK_LATE:
+					continue
+				if t_arrive < soonest:
+					soonest = t_arrive
+					mate = mid
+			if mate < 0:
+				continue
+			var mate_p: SimPlayer = ctx.players[mate]
+			var run_gap := SimConsts.horizontal_length(point - mate_p.pos)
+			var there_first: bool = SimValueField.time_to_arrive(mate_p, point, mate_p.reaction) \
+				+ THERE_FIRST_MARGIN < travel + wu
+			var into_space := run_gap > 2.0 and not there_first
+			var flagged := SimReferee.would_be_offside(ctx, player.team, mate_p.pos)
+			var aim_scale := SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), point - from) if uncontrolled else 1.0
+			var succ := SimPassModel.pass_success(ctx, player, from, point, travel, mate_p, into_space,
+				is_driven, 0.0, wu, true, aim_scale)
+			if flagged:
+				succ *= OFFSIDE_DISCOUNT
+			var shot_worth := _shot_on_arrival(ctx, player, mate_p, from, point, travel, wu, true)
+			var xt := ctx.value.xt_at(player.team, point, ctx.pitch) * tactics.focus_at(point.z, ctx.pitch)
+			var gain: float = maxf(xt, shot_worth)
+			var call := SimPassModel.call_bias(ctx, mate_p)
+			var pattern := SimPatterns.pass_bias(ctx, player, mate, point)
+			var probe := {
+				"action": SimDecision.Action.GROUND_PASS,
+				"target": mate,
+				"point": point,
+				"end": point,
+				"into_space": into_space,
+				"first_time": uncontrolled,
+				"success": succ,
+				"gain": gain,
+				"loss": ctx.value.xt_at(SimConsts.other_team(player.team), point, ctx.pitch),
+				"pace": pace,
+				"bias": call * pattern,
+				"pullback": true,
+			}
+			if is_driven:
+				probe["driven"] = true
+			var sc := SimDecision.score_of(ctx, player, probe)
+			if sc > best_score:
+				best_score = sc
+				best_point = point
+				best_mate = mate
+				best_worth = gain
+				best_travel = travel
+				best_pace = pace
+				best_into = into_space
+				best_driven = is_driven
+
+	SimDecision.debug_score = keep_dbg
+	ctx.tallies.decision.stretch_sum = keep_s_sum
+	ctx.tallies.decision.stretch_n = keep_s_n
+	ctx.tallies.decision.stretch_hi = keep_s_hi
+
+	if best_mate < 0:
+		return
+	# Upgrade an identical regular ground pass (matching drivenness) to the
+	# same teammate within 2.5 m in place so the softmax does not double-count
+	# the same cut-back ball and parallel `cand_parts` / `_cand_factors` stay aligned.
+	var replace_idx := -1
+	for i in range(SimDecision.candidates.size() - 1, -1, -1):
+		var prev: Dictionary = SimDecision.candidates[i]
+		if int(prev["action"]) == SimDecision.Action.GROUND_PASS \
+				and bool(prev.get("driven", false)) == best_driven \
+				and not bool(prev.get("pullback", false)) \
+				and int(prev.get("target", -1)) == best_mate \
+				and SimConsts.horizontal_length((prev["point"] as Vector3) - best_point) < 2.5:
+			replace_idx = i
+			break
+	_emit_pullback_priced(ctx, player, uncontrolled, from, best_point, best_mate,
+		best_worth, best_travel, best_pace, best_into, best_driven, replace_idx)
+	ctx.tallies.decision.note_rare(SimDecisionTally.RARE_PULLBACK, false)
+
+
+static func _emit_pullback_priced(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
+		from: Vector3, point: Vector3, best_mate: int, gain: float,
+		best_travel: float, pace: float, into_space: bool, is_driven: bool = false,
+		replace_idx: int = -1) -> void:
+	var mate: SimPlayer = ctx.players[best_mate]
+	var distance := SimConsts.horizontal_length(point - from)
+	var flagged := SimReferee.would_be_offside(ctx, player.team, mate.pos)
+	var power := 1.0 if is_driven else 0.0
+	var set_success := 0.0
+	if uncontrolled:
+		set_success = SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, into_space, is_driven, 0.0,
+			_set_wait(player, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, power, false)), true)
+	var wu := SimExecution.plant_wait(ctx, player, from, point,
+		SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, distance, power, uncontrolled),
+		SimExecution.pullback_plant_arc(player, point - from))
+	var success := SimPassModel.pass_success(ctx, player, from, point, best_travel, mate, into_space, is_driven, 0.0,
+		wu, true,
+		SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), point - from) if uncontrolled else 1.0)
+	if flagged:
+		success *= OFFSIDE_DISCOUNT
+		set_success *= OFFSIDE_DISCOUNT
+	var call := SimPassModel.call_bias(ctx, mate)
+	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, point)
+	SimDecision.note_factor(SimAblation.F_CALL, call)
+	SimDecision.note_factor(SimAblation.F_PATTERN, pattern)
+	var cand := {
+		"action": SimDecision.Action.GROUND_PASS,
+		"target": best_mate,
+		"point": point,
+		"end": point,
+		"into_space": into_space,
+		"first_time": uncontrolled,
+		"success": success,
+		"gain": gain,
+		"loss": ctx.value.xt_at(SimConsts.other_team(player.team), point, ctx.pitch),
+		"pace": pace,
+		"bias": call * pattern,
+		"pullback": true,
+	}
+	if is_driven:
+		cand["driven"] = true
+	if uncontrolled:
+		cand["set_success"] = set_success
+	if replace_idx >= 0:
+		SimDecision.candidates[replace_idx] = cand
+		SimDecision.keep_parts(replace_idx)
+		SimDecision.keep_factors(replace_idx)
+	else:
+		SimDecision.candidates.append(cand)
+		SimDecision.keep_parts()
+		SimDecision.keep_factors()
 
 
 ## Experiment switch (Gap 2): honest cross delivery and pricing.

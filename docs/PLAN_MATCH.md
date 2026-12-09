@@ -117,6 +117,17 @@ goals shows more than through balls and scrambles. Read, not held:
     - `cross-open`: met in one touch `100%`, scores `75% -> 62%` (12% refused past 120° facing-away arc), drop `1.3 -> 1.1 m`.
     - `overlap`: overlaps `62%`, ball round outside `31%`, crosses `0% -> 12%`, shots `0% -> 6%`, lost `44% -> 31%`.
   - *Matches* (`tools/_goal_chain_probe.gd`, 4x15 min, `q = 0.60`): `box_spells` `2 -> 5` (4.5% -> 10.6% of spells), `headers` `0 -> 2`, `header_goals` `0 -> 1`, total shot price `0.854 -> 0.908`, `shots` `4 -> 2` (`box_shots` `2 -> 2`). `act-audit --seed 1 --minutes 10`: 0 reach/turn-rate/speed violations.
+- `SimPassOptions.byline_priced` (`true`, bit-identical to `e2337ed` golden when `false`; `tests/golden.json` re-recorded for seeds 202 and 303 when `true`; unit tests in `tests/test_byline.gd`):
+  - *What changed*: `_add_pullback_priced` evaluates cut-back spots (`11.0 m` and `13.5 m`, central and near-channel) plus open shooting-pocket teammates behind the ball (`depth 6.5–20.5 m`, `|z| <= 0.65 * penalty_half_width`), tries regular and driven pace, uses wrap-around `SimExecution.pullback_plant_arc` (`150°` when hips face inside, also wired into `_lays_off`), floors `gain` at `xt * focus`, ranks by actual `SimDecision.score_of`, and upgrades an identical ground pass in place (`keep_parts(idx)` / `keep_factors(idx)`); `SimShotOptions.expected_goals` passes `windup` (not `windup + delay`) to `SimDuel.block_chance` on first-time future strikes while keeping `standing_block` carried over `delay`; `SimCarryOptions` passes stride-capped `minf(wanted, stride_room)` to `in_play_odds` (removing the phantom out-of-bounds tax 14 m from the byline) and prices forward cross/byline-cutback delivery value in `_carry_delivery_gain_priced` (zero on retreats).
+  - *Drills* (`q = 0.60`, n = 16, vs Step 1 `e2337ed`):
+    - `cross-pullback`: pulls back `56% -> 75%`, struck first time `12% -> 44%`, total shots `12% -> 44%` (12% goal, 6% saved, 25% off), lost `50% -> 44%`, `cut back` rare act `3/50 -> 9/46`, `box s` `1.92 -> 2.36`.
+    - `cross-byline`: reaches byline `100%`, cuts back `69% -> 62%` (`cut back` rare act `0/27 -> 2/37`), total shots `6% -> 25%` (`12%` goal, `6%` saved, `6%` blocked; `shot m 9.3 m`), lost `69% -> 50%` (`pass lost ground_pass` `8 -> 3`), `box s` `2.26 -> 2.41`.
+    - `tools/_byline_probe.gd`: at 44 m (8.5 m from byline) diagonal drive into the box rises from `#6 (0.0216)` to `#1 (0.1390, play 1.00)`; at 48 m (4.5 m from byline) byline drives lead `#1/#2` with pull-back `#6 (0.0677)`.
+    - `take-on`: knocks past `25% -> 19%`, lost `50% -> 44%`.
+    - `cross-loaded`: crosses `50% -> 38%`, met `31% -> 25%`, shots `18% -> 12%`, lost `31% -> 38%` (more carries toward the byline).
+    - `cross-right`: crosses `62% -> 38%`, met `25% -> 12%`, goal `0% -> 6%` (5.0 m), lost `44% -> 44%`.
+    - `overlap`: overlaps `62%`, round outside `31%`, crosses `12% -> 19%`, shots `6% -> 6%`, lost `31% -> 38%`.
+  - *Matches* (`tools/_goal_chain_probe.gd`, 4x15 min, `q = 0.60`, vs `byline_priced = false`): `spells` `51 -> 69`, `box_spells` `3 -> 4`, `box_shots` `1 -> 2`, total shot price `0.541 -> 0.775`, `goals` `1 -> 0`. `act-audit --seed 1 --minutes 10`: 0 reach, 0 footed direction, 0 turn-rate, 0 speed violations.
 
 ### 3. Set pieces barely score
 

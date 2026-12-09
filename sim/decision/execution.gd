@@ -144,9 +144,11 @@ static func windup_of(ctx: SimContext, player: SimPlayer, c: Dictionary) -> floa
 		return seconds
 	var target := strike_target(c)
 	var arc := PLANT_ARC
-	if int(c["action"]) == SimDecision.Action.GROUND_PASS and not bool(c.get("driven", false)) \
-			and not bool(c.get("pullback", false)):
-		arc = lay_off_arc_for(SimConsts.horizontal_length(target - ctx.ball.pos))
+	if int(c["action"]) == SimDecision.Action.GROUND_PASS:
+		if bool(c.get("pullback", false)):
+			arc = pullback_plant_arc(player, target - ctx.ball.pos)
+		elif not bool(c.get("driven", false)):
+			arc = lay_off_arc_for(SimConsts.horizontal_length(target - ctx.ball.pos))
 	elif int(c["action"]) == SimDecision.Action.CROSS:
 		arc = cross_plant_arc(player, target - ctx.ball.pos)
 	return plant_wait(ctx, player, ctx.ball.pos, target, seconds, arc)
@@ -198,6 +200,11 @@ const LAY_OFF_LENGTH := 12.0
 ## ahead of the line to the far post (`~100-125 deg`), which is wrapped on the
 ## run rather than walked round for 0.8 s.
 const CROSS_PLANT_ARC := deg_to_rad(130.0)
+## Wrap-around arc for a byline pull-back when the passer's hips are already
+## turned inside toward the box: running down the flank leaves the ball ahead
+## of the cut-back line (~125-150 deg), which is hooked/cut back on the stride
+## rather than walked round for 0.8 s.
+const PULLBACK_PLANT_ARC := deg_to_rad(150.0)
 
 
 static func cross_plant_arc(player: SimPlayer, line: Vector3) -> float:
@@ -210,11 +217,31 @@ static func cross_plant_arc(player: SimPlayer, line: Vector3) -> float:
 	return CROSS_PLANT_ARC if owed <= SimStrikeModel.SWING_ARC else PLANT_ARC
 
 
+static func pullback_plant_arc(player: SimPlayer, line: Vector3) -> float:
+	if not SimPassOptions.byline_priced:
+		return PLANT_ARC
+	var flat := SimConsts.horizontal(line)
+	if flat.length_squared() < 1e-6:
+		return PLANT_ARC
+	var owed := absf(angle_difference(player.facing, atan2(flat.z, flat.x)))
+	return PULLBACK_PLANT_ARC if owed <= SimStrikeModel.SWING_ARC else PLANT_ARC
+
+
 ## Whether this strike is a ball laid off across the body: past `PLANT_ARC`
 ## off his way to the ball and inside the lay-off's. `lay_off_arc`.
 static func _lays_off(ctx: SimContext, player: SimPlayer, c: Dictionary, at: Vector3, line_dir: Vector3) -> bool:
-	if not lay_off_arc or int(c["action"]) != SimDecision.Action.GROUND_PASS \
-			or bool(c.get("driven", false)) or bool(c.get("pullback", false)):
+	if int(c["action"]) != SimDecision.Action.GROUND_PASS:
+		return false
+	if bool(c.get("pullback", false)):
+		if not SimPassOptions.byline_priced:
+			return false
+		var pb_arc := pullback_plant_arc(player, strike_target(c) - at)
+		if pb_arc <= PLANT_ARC:
+			return false
+		var pb_to := SimConsts.horizontal(at - player.pos)
+		var pb_off := pb_to.dot(line_dir)
+		return pb_off < cos(PLANT_ARC) * pb_to.length() and pb_off >= cos(pb_arc) * pb_to.length()
+	if not lay_off_arc or bool(c.get("driven", false)):
 		return false
 	if SimConsts.horizontal_length(strike_target(c) - at) > LAY_OFF_LENGTH:
 		return false

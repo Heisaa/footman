@@ -312,9 +312,13 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	var length := dir.length()
 	dir /= maxf(length, 1e-3)
 	var lunge := 1.0
+	# A first-time future strike (pull-back / cut-back) has no backlift to read
+	# during the pass's flight; bodies already in the corridor are priced by
+	# `standing_block` carried over `delay`.
+	var block_wu := windup if (SimPassOptions.byline_priced and first_time) else windup + delay
 	for oid in ctx.opponent_ids(player.team):
 		var o := ctx.players[oid]
-		var thrown := SimDuel.block_chance(ctx, o, player, from, dir, speed, 0.0, 0.0, windup + delay)
+		var thrown := SimDuel.block_chance(ctx, o, player, from, dir, speed, 0.0, 0.0, block_wu)
 		var standing := SimDuel.standing_block(o, from, dir, length, speed, sigma, delay, aim.y, windup,
 			ctx.ball.last_touch_player == player.id)
 		lunge *= 1.0 - maxf(thrown, standing)
