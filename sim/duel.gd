@@ -214,6 +214,20 @@ static func _ready_for(ctx: SimContext, p: SimPlayer) -> bool:
 	return ball_news_age(ctx, p) >= p.reaction
 
 
+## Experiment switch: a defender's `ball_seen_tick` resets for each new touch
+## (`< maxi(ball.last_touch_tick, 0)` instead of `< 0`). Off, `ball_seen_tick`
+## stamped on an earlier unseen touch survived into later unseen opponent
+## strikes (27% of them in matches), giving 0 s reaction instead of `p.reaction`.
+## On since 2026-12-08; false is the unreset tick.
+static var fresh_ball_seen := true
+## Experiment switch: enforce `in_reach_arc` on a player's own overrun ball
+## outside `AT_FEET` (0.35 m > `move_deadband` 0.25 m). Off, `last_touch_player`
+## skipped `in_reach_arc` completely, letting a player strike or dribble a ball
+## 0.5-0.85 m behind his hips without turning. On since 2026-12-08; false skips
+## the arc for `last_touch_player`.
+static var own_reach_arc := true
+
+
 ## Experiment switch: a head is asked the reaction a leg is. A ball over head
 ## height was any man's within a leap of it the tick it got there, seen or
 ## not: the man closing a passer headed his long ball 1.85 m up a tenth of a
@@ -262,7 +276,8 @@ static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 		if not sees_ball(p, ball.pos):
 			p.ball_seen_tick = -1
 			return -1.0
-		if p.ball_seen_tick < 0:
+		var min_seen: int = maxi(ball.last_touch_tick, 0) if fresh_ball_seen else 0
+		if p.ball_seen_tick < min_seen:
 			p.ball_seen_tick = ctx.tick_index
 		news = p.ball_seen_tick
 	return float(ctx.tick_index - news) * SimConsts.DT
@@ -621,10 +636,12 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		# from now. He is not a contender for it, which is the whole of the
 		# mechanic: nobody touches it, and it comes down.
 		# A ball behind him is not his to play until he has turned. His own
-		# ball is left out: a carrier's knock is in front of him by construction
-		# and the touch model owns how he gets to it.
-		if not overhead and ball.last_touch_player != p.id and not in_reach_arc(p, ball.pos):
-			continue
+		# ball right underfoot (`AT_FEET`) stays playable so he can drag it
+		# without deadlocking on `move_deadband`; an overrun ball further behind
+		# his hips waits for his turn (`own_reach_arc`).
+		if not overhead and not in_reach_arc(p, ball.pos):
+			if ball.last_touch_player != p.id or (own_reach_arc and p.dist_sq_to(ball.pos) > AT_FEET * AT_FEET):
+				continue
 		if (not overhead or head_reacts) and not _ready_for(ctx, p):
 			continue
 		if overhead and SimAerial.lets_it_drop(ctx, p):

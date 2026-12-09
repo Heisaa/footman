@@ -907,6 +907,8 @@ static func _snap_everyone(ctx: SimContext, face_ball := false) -> void:
 			p.facing = atan2(goal.z - p.pos.z, goal.x - p.pos.x)
 			p.look_target = Vector3.INF
 			p.body_slaved = true
+	if SimPerception.far_beliefs and not ctx.beliefs.is_empty():
+		SimPerception.look_round(ctx)
 
 
 ## For restarts where players jog into position rather than appearing there.

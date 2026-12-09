@@ -231,13 +231,23 @@ static func plant_wait(ctx: SimContext, player: SimPlayer, from: Vector3, target
 		var line := SimConsts.horizontal(target - at)
 		if line.length_squared() < 1e-6:
 			return out
+		var line_dir := line.normalized()
+		var want := out
 		# Turned onto the line, the ball is in front of his hips or beside them:
 		# the run-up strikes it as it is, across the body if need be.
 		var to_ball := SimConsts.horizontal(at - player.pos)
-		if to_ball.dot(line.normalized()) >= cos(arc) * to_ball.length():
+		if to_ball.dot(line_dir) < cos(arc) * to_ball.length():
+			var stand := SimConsts.horizontal(at) - line_dir * PLANT_BEHIND
+			want = maxf(want, clampf(SimValueField.time_to_arrive(player, stand) + PLANT_HOLD, seconds, PLANT_WAIT))
+		if SimStrikeModel.turn_to_strike:
+			var allow := SimStrikeModel.PUSH_ARC if arc > PLANT_ARC else SimStrikeModel.SWING_ARC
+			var owed := absf(angle_difference(player.facing, atan2(line_dir.z, line_dir.x)))
+			if owed > allow:
+				var turn_need := (owed - allow) / maxf(player.turn_rate(player.speed()), 0.5)
+				want = maxf(want, clampf(turn_need, seconds, PLANT_WAIT))
+		if want <= out + 1e-4:
 			return out
-		var stand := SimConsts.horizontal(at) - line.normalized() * PLANT_BEHIND
-		out = clampf(SimValueField.time_to_arrive(player, stand) + PLANT_HOLD, seconds, PLANT_WAIT)
+		out = want
 	return out
 
 

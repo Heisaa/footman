@@ -178,10 +178,14 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# candidate on the same number is what stops the engine scoring a
 		# forty-metre diagonal off a man's back foot, choosing it, and then playing
 		# a fifteen-metre one. The way to the long ball is to turn and hit it.
-		var ground_reach := SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS,
-			SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled))
-		var air_reach := SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS,
-			SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, uncontrolled))
+		var ground_wind := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled)
+		var air_wind := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, uncontrolled)
+		if SimStrikeModel.turn_to_strike and not uncontrolled:
+			ground_wind = SimExecution.plant_wait(ctx, player, from, believed, ground_wind,
+				SimExecution.lay_off_arc_for(raw_distance))
+			air_wind = SimExecution.plant_wait(ctx, player, from, believed, air_wind)
+		var ground_reach := SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS, ground_wind)
+		var air_reach := SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS, air_wind)
 		# On a ball still arriving, the reach once he has taken it down and
 		# wound up (`SimStrikeModel.swing_reach`): a ball inside it and past the
 		# first-time reach is what taking it down buys, and only the take-down
@@ -191,10 +195,14 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		var ground_after := ground_reach
 		var air_after := air_reach
 		if uncontrolled and SimStrikeModel.swing_reach:
-			ground_after = SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS,
-				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false))
-			air_after = SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS,
-				SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false))
+			var g_set_w := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false)
+			var a_set_w := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false)
+			if SimStrikeModel.turn_to_strike:
+				g_set_w = SimExecution.plant_wait(ctx, player, from, believed, g_set_w,
+					SimExecution.lay_off_arc_for(raw_distance))
+				a_set_w = SimExecution.plant_wait(ctx, player, from, believed, a_set_w)
+			ground_after = SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS, g_set_w)
+			air_after = SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS, a_set_w)
 
 		# A ball he cannot hit only because of where his body points is not
 		# refused, it is deferred: the setting touch is the act that buys it.
@@ -220,6 +228,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 
 		# --- Ground pass to feet -------------------------------------------
 		var listed := SimDecision.candidates.size()
+		var ground_out_of_reach := raw_distance > ground_reach
 		if raw_distance <= ground_after:
 			var pace := SimPassModel.arrival_pace(ctx, raw_distance, player.team)
 			var travel := ctx.ballistics.ground_travel_time(
@@ -254,6 +263,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# journey than it makes -- which makes the runner look late for a ball
 			# that would have reached him.
 			var lead_distance := SimConsts.horizontal_length(lead - from)
+			if SimStrikeModel.turn_to_strike:
+				var lead_reach := SimStrikeModel.strike_range(player, lead - from, SimDecision.MAX_GROUND_PASS, windup)
+				if lead_distance > lead_reach:
+					ground_out_of_reach = true
 			travel = ctx.ballistics.ground_travel_time(
 				lead_distance, ctx.ballistics.ground_pass_speed(lead_distance, pace, ctx.env), ctx.env)
 			# A ball put where a man is going is a ball into space, and arrival
@@ -410,100 +423,100 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# (`SimBallistics.DRIVE_FROM`), because below that they are the same
 			# strike and the engine would be offering one act twice.
 			if raw_distance >= SimBallistics.DRIVE_FROM:
-				# Capped at `arrival_pace`'s own ceiling, in the m/s the whole
-				# expression is in. It was `minf(..., 1.0)` from the day the
-				# driven ball landed -- a normalized cap typed into a
-				# real-units field -- so every driven ball arrived at one
-				# metre a second, softer than the roller beside it, the 1.9
-				# was dead code, and under ~24 m the launch never reached
-				# `DRIVE_FROM`: the ball this block priced as airborne
-				# (`DRIVEN_LANE`) and taxed as hot (`receiver_touch`) was a
-				# roller arriving dead. Found by the bent lane, which needed
-				# the hops that were not there (`tools/_curl_probe.gd`).
 				var d_pace: float = minf(pace * SimDecision.DRIVEN_PACE, 12.0)
 				var d_speed := ctx.ballistics.ground_pass_speed(lead_distance, d_pace, ctx.env)
 				var d_travel := ctx.ballistics.ground_travel_time(lead_distance, d_speed, ctx.env)
 				var d_windup := SimExecution.plant_wait(ctx, player, from, lead,
 					SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, uncontrolled))
-				# The bend. Every driven ball carries its foot's bend as shape
-				# (`SimTouch.pass_shape_curl`), so the plain driven candidate is
-				# priced on that bowed path and not on the chord -- the ball the
-				# model sees is the ball that is struck. The *meant* bend is a
-				# variant *inside* the same candidate, never a third one beside
-				# it -- the cross's whipped-and-fitted precedent; a
-				# near-duplicate reads to the softmax as evidence for the act.
-				# The foot picks the side (`curl_for`'s sign, off the same
-				# comparison the strike is charged by), so what is chosen here
-				# is whether, never which way. Offered only when the lifted,
-				# whipped ball's lane is a real improvement on the shape's,
-				# priced against the path the ball actually takes.
-				var lane_tail: float = SimPassModel.LANE_TAIL if into_space else SimPassModel.FEET_TAIL
-				var bend := _bend(ctx, player, from, lead, d_speed, d_travel, lane_tail)
-				var curl: float = bend["curl"]
-				var bow: float = bend["bow"]
-				var trivela: bool = bend["trivela"]
-				var d_set := 0.0
-				if uncontrolled:
-					d_set = SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
-						into_space, true, bow, _set_wait(player,
-							SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, false)))
-				var d_parts := _set_parts(uncontrolled)
-				var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
-					into_space, true, bow, d_windup, true, aim)
-				if trivela:
-					d_success *= SimDecision.TRIVELA_CONTROL
-					d_set *= SimDecision.TRIVELA_CONTROL
-				if flagged:
-					d_success *= OFFSIDE_DISCOUNT
-					d_set *= OFFSIDE_DISCOUNT
-				var d_arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
-				var d_gain: float = xt * focus + d_arrival
-				if ctx.pitch.in_opponent_penalty_area(player.team, lead):
-					var d_xg := _shot_on_arrival(ctx, player, mate, from, lead, d_travel, d_windup, false)
-					d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT)
-				d_gain = maxf(d_gain, one_two)
-				SimDecision.note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
-				SimDecision.note_factor(SimAblation.F_ARRIVAL, d_arrival)
-				SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
-				SimDecision.note_factor(SimAblation.F_LENGTH, length_bias)
-				SimDecision.note_factor(SimAblation.F_SECURE, secure)
-				SimDecision.note_factor(SimAblation.F_CALL, call)
-				var d_touch := SimPassModel.receiver_touch(ctx, player, mate, lead, d_travel + d_windup,
-					SimPassModel.meeting_pace(mate, d_pace, into_space))
-				SimDecision.note_factor(SimAblation.F_TOUCH, d_touch)
-				var driven_ball := {
-					"action": SimDecision.Action.GROUND_PASS,
-					"target": mate_id,
-					"point": lead,
-					"end": lead,
-					"into_space": into_space,
-					"first_time": uncontrolled,
-					"success": d_success,
-					"gain": d_gain,
-					"loss": ctx.value.xt_at(SimConsts.other_team(player.team), lead, ctx.pitch),
-					"pace": d_pace,
-					"driven": true,
-					# The receiver pays for it: a ball arriving at that pace is a
-					# harder first touch, and `receiver_touch` prices it at the
-					# pace it arrives.
-					"bias": tactics.retention_bias() * length_bias * secure * call
-						* give_go * d_touch * layoff * pattern,
-				}
-				if curl != 0.0:
-					driven_ball["curl"] = curl
+				var can_drive := not SimStrikeModel.turn_to_strike \
+					or (SimStrikeModel.swing_share(player, SimStrikeModel.faced_line(player, lead - from, d_windup)) > 0.0 \
+					and lead_distance <= SimStrikeModel.strike_range(player, lead - from, SimDecision.MAX_GROUND_PASS, d_windup))
+				if not can_drive:
+					pass
+				else:
+					# The bend. Every driven ball carries its foot's bend as shape
+					# (`SimTouch.pass_shape_curl`), so the plain driven candidate is
+					# priced on that bowed path and not on the chord -- the ball the
+					# model sees is the ball that is struck. The *meant* bend is a
+					# variant *inside* the same candidate, never a third one beside
+					# it -- the cross's whipped-and-fitted precedent; a
+					# near-duplicate reads to the softmax as evidence for the act.
+					# The foot picks the side (`curl_for`'s sign, off the same
+					# comparison the strike is charged by), so what is chosen here
+					# is whether, never which way. Offered only when the lifted,
+					# whipped ball's lane is a real improvement on the shape's,
+					# priced against the path the ball actually takes.
+					var lane_tail: float = SimPassModel.LANE_TAIL if into_space else SimPassModel.FEET_TAIL
+					var bend := _bend(ctx, player, from, lead, d_speed, d_travel, lane_tail)
+					var curl: float = bend["curl"]
+					var bow: float = bend["bow"]
+					var trivela: bool = bend["trivela"]
+					var d_set := 0.0
+					if uncontrolled:
+						d_set = SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
+							into_space, true, bow, _set_wait(player,
+								SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, false)))
+					var d_parts := _set_parts(uncontrolled)
+					var d_success := SimPassModel.pass_success(ctx, player, from, lead, d_travel, mate,
+						into_space, true, bow, d_windup, true, aim)
 					if trivela:
-						driven_ball["trivela"] = true
-				if uncontrolled:
-					driven_ball["set_success"] = d_set
-					_keep_set_parts(driven_ball, d_parts)
-					driven_ball["set_bias"] = float(driven_ball["bias"]) / layoff
-				if one_two > 0.0 and d_gain <= one_two:
-					driven_ball["return_to"] = SimExecution.one_two_to
-				SimDecision.candidates.append(driven_ball)
-				SimDecision.keep_parts()
-				SimDecision.keep_factors()
+						d_success *= SimDecision.TRIVELA_CONTROL
+						d_set *= SimDecision.TRIVELA_CONTROL
+					if flagged:
+						d_success *= OFFSIDE_DISCOUNT
+						d_set *= OFFSIDE_DISCOUNT
+					var d_arrival := SimPassModel.arrival_gain(ctx, player.team, lead, believed, mate, d_travel)
+					var d_gain: float = xt * focus + d_arrival
+					if ctx.pitch.in_opponent_penalty_area(player.team, lead):
+						var d_xg := _shot_on_arrival(ctx, player, mate, from, lead, d_travel, d_windup, false)
+						d_gain = maxf(d_gain, d_xg * SQUARE_CONVERT)
+					d_gain = maxf(d_gain, one_two)
+					SimDecision.note_factor(SimAblation.F_FOCUS, d_gain - d_arrival - xt)
+					SimDecision.note_factor(SimAblation.F_ARRIVAL, d_arrival)
+					SimDecision.note_factor(SimAblation.F_RETENTION, tactics.retention_bias())
+					SimDecision.note_factor(SimAblation.F_LENGTH, length_bias)
+					SimDecision.note_factor(SimAblation.F_SECURE, secure)
+					SimDecision.note_factor(SimAblation.F_CALL, call)
+					var d_touch := SimPassModel.receiver_touch(ctx, player, mate, lead, d_travel + d_windup,
+						SimPassModel.meeting_pace(mate, d_pace, into_space))
+					SimDecision.note_factor(SimAblation.F_TOUCH, d_touch)
+					var driven_ball := {
+						"action": SimDecision.Action.GROUND_PASS,
+						"target": mate_id,
+						"point": lead,
+						"end": lead,
+						"into_space": into_space,
+						"first_time": uncontrolled,
+						"success": d_success,
+						"gain": d_gain,
+						"loss": ctx.value.xt_at(SimConsts.other_team(player.team), lead, ctx.pitch),
+						"pace": d_pace,
+						"driven": true,
+						# The receiver pays for it: a ball arriving at that pace is a
+						# harder first touch, and `receiver_touch` prices it at the
+						# pace it arrives.
+						"bias": tactics.retention_bias() * length_bias * secure * call
+							* give_go * d_touch * layoff * pattern,
+					}
+					if curl != 0.0:
+						driven_ball["curl"] = curl
+						if trivela:
+							driven_ball["trivela"] = true
+					if uncontrolled:
+						driven_ball["set_success"] = d_set
+						_keep_set_parts(driven_ball, d_parts)
+						driven_ball["set_bias"] = float(driven_ball["bias"]) / layoff
+					if one_two > 0.0 and d_gain <= one_two:
+						driven_ball["return_to"] = SimExecution.one_two_to
+					SimDecision.candidates.append(driven_ball)
+					SimDecision.keep_parts()
+					SimDecision.keep_factors()
 
-		_after_touch_only(listed, raw_distance > ground_reach)
+		if ground_out_of_reach:
+			if uncontrolled:
+				_after_touch_only(listed, true)
+			else:
+				SimDecision.candidates.resize(listed)
 
 		# --- Through ball in behind ----------------------------------------
 		# Only worth considering for someone actually running in behind. A
@@ -591,10 +604,12 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				line = maxf(SimPerception.believed_pos(ctx, player, one_two_marker).x * attack_dir,
 					from.x * attack_dir + BEHIND_BREAK)
 			var t_distance := SimConsts.horizontal_length(target - from)
+			var t_reach_w := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, uncontrolled)
+			if SimStrikeModel.turn_to_strike and not uncontrolled:
+				t_reach_w = SimExecution.plant_wait(ctx, player, from, target, t_reach_w)
 			if target.x * attack_dir < line - BEHIND_BREAK:
 				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)
-			elif t_distance <= 4.0 or t_distance > SimStrikeModel.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0,
-					SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, uncontrolled)):
+			elif t_distance <= 4.0 or t_distance > SimStrikeModel.strike_range(player, target - from, SimDecision.MAX_GROUND_PASS + 6.0, t_reach_w):
 				# Refused on range, and the distance is filed: the lofted ball
 				# over the top serves 24-55 m, so a refusal inside that band is
 				# a man another act can still reach.

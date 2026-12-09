@@ -73,7 +73,7 @@ func _turn(pace: float, angle_deg: float, through := false) -> Dictionary:
 	var trace := is_equal_approx(_trace.x, pace) and is_equal_approx(_trace.y, angle_deg) and not through
 	for i in 300:
 		if through:
-			p.desired_vel = SimConsts.horizontal(spot - p.pos).normalized() * p.max_speed()
+			p.steer_to(spot, INF, 0.25, p.max_speed())
 		else:
 			p.steer_to(spot, INF, 0.25)
 		p.locomote(SimConsts.DT)

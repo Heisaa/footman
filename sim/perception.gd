@@ -22,6 +22,19 @@ const NOISE_BEHIND := 1.5
 ## scans rather than jumping fresh every look, kept in units of the noise so a
 ## man coming into view is seen sharply at once.
 const ERROR_SECONDS := 1.0
+## Longest age, in seconds, over which `believed_pos` extrapolates a stale
+## belief along `target.vel`. Beyond this, linear drift throws players off the
+## pitch.
+const EXTRAP_MAX := 1.5
+## Experiment switch: refresh beliefs past 38 m in `update` and `_look`, cap
+## velocity extrapolation in `believed_pos` at `EXTRAP_MAX`, and clamp believed
+## positions to the pitch. Off, `dist > 38.0` froze beliefs while `believed_pos`
+## extrapolated without bound: 53.7% of visible 38-55 m teammates had > 5 m
+## error (max 103 m), 94% of `SimDecision.scan_gain` saturations came from
+## unrefreshable > 38 m teammates, 11.8% of `believed_offside_line` reads were
+## off by > 5 m, and > 38 m opponents appeared as ghosts inside `TIME_FREE_RANGE`.
+## On since 2026-12-08; false is the 38 m cutoff and uncapped drift.
+static var far_beliefs := true
 
 
 static func ensure_storage(ctx: SimContext) -> void:
@@ -75,7 +88,7 @@ static func update(ctx: SimContext) -> void:
 				continue
 			var to_target := target.pos - observer.pos
 			var dist: float = maxf(to_target.length(), 0.1)
-			if dist > 38.0:
+			if not far_beliefs and dist > 38.0:
 				# What the far side of the pitch is doing does not change any
 				# decision this player is about to make, and refreshing it is
 				# the single most expensive thing in this loop.
@@ -135,6 +148,9 @@ static func believed_pos(ctx: SimContext, observer: SimPlayer, target: SimPlayer
 	if idx >= ctx.beliefs.size() or ctx.belief_ticks[idx] < 0:
 		return target.pos
 	var age := float(ctx.tick_index - ctx.belief_ticks[idx]) * SimConsts.DT
+	if far_beliefs:
+		var pos := ctx.beliefs[idx] + target.vel * minf(age, EXTRAP_MAX) * 0.6
+		return ctx.pitch.clamp_to_pitch(pos) if ctx.pitch != null else pos
 	return ctx.beliefs[idx] + target.vel * age * 0.6
 
 
@@ -251,7 +267,7 @@ static func _look(ctx: SimContext, observer: SimPlayer, dir: Vector3) -> void:
 			continue
 		var to_target := target.pos - observer.pos
 		var dist: float = maxf(to_target.length(), 0.1)
-		if dist > 38.0 or (to_target / dist).dot(dir) < cos_half:
+		if (not far_beliefs and dist > 38.0) or (to_target / dist).dot(dir) < cos_half:
 			continue
 		var noise: float = NOISE_IN_VIEW * lerpf(1.6, 0.6, observer.attrs.awareness) * (1.0 + dist * 0.012)
 		ctx.beliefs[observer.id * n + j] = target.pos + Vector3(

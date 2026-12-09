@@ -11,6 +11,8 @@ extends SimTestCase
 func run() -> void:
 	_late_ball_is_priced_where_it_runs_to()
 	_the_runner_is_met_where_he_will_be()
+	_one_contest_prices_defender_in_tail_of_through_ball()
+	_behind_aim_uses_turned_reach_on_set_through_ball()
 
 
 static func _settled_match() -> SimMatch:
@@ -125,3 +127,82 @@ func _the_runner_is_met_where_he_will_be() -> void:
 	var runs_on := SimPassModel.lead_point(ctx, runner, runner.pos, 2.5, true)
 	check_near((capped.x - going.x) * dir, 0.0, 0.05, "a ball to feet stops where his run does")
 	check_greater((runs_on.x - going.x) * dir, 2.0, "a ball over the top leads him past it")
+
+
+## With `SimPassModel.one_contest`, a defender sitting in the last 6 m of a
+## through ball's road (inside `LANE_TAIL`) is priced instead of falling into a
+## blind spot between `lane_survival` and `control_at_pass`.
+func _one_contest_prices_defender_in_tail_of_through_ball() -> void:
+	var m := _settled_match()
+	var ctx := m.ctx
+	if ctx.possession_player < 0:
+		return
+	var passer := ctx.players[ctx.possession_player]
+	var runner: SimPlayer = null
+	for id in ctx.teammate_ids(passer.team):
+		var q := ctx.players[id]
+		if q.id != passer.id and not q.is_keeper and q.on_pitch:
+			runner = q
+			break
+	var defender: SimPlayer = null
+	for id in ctx.opponent_ids(passer.team):
+		var q := ctx.players[id]
+		if not q.is_keeper and q.on_pitch:
+			defender = q
+			break
+	var dir := ctx.pitch.attack_dir(passer.team)
+	var from := Vector3.ZERO
+	var to := Vector3(12.0 * dir, 0.0, 0.0)
+	_place(ctx, passer, runner, defender, 8.0, -1.0)
+	passer.facing = 0.0 if dir > 0.0 else PI
+	runner.pos = Vector3(12.0 * dir, 0.0, -8.5)
+	runner.vel = Vector3(0.0, 0.0, 3.5)
+	# Defender sits 8.5 m along the 12 m road (inside LANE_TAIL = 6 m), 1.5 m off it.
+	defender.pos = Vector3(8.5 * dir, 0.0, 1.5)
+	defender.vel = Vector3.ZERO
+	var pace := SimPassModel.behind_pace(ctx, 12.0, runner)
+	var speed := ctx.ballistics.ground_pass_speed(12.0, pace, ctx.env)
+	var travel := ctx.ballistics.ground_travel_time(12.0, speed, ctx.env)
+	var keep := SimPassModel.one_contest
+	SimPassModel.one_contest = false
+	var blind := SimPassModel.pass_success(ctx, passer, from, to, travel, runner, true, false, 0.0, 0.0, false)
+	SimPassModel.one_contest = true
+	var priced := SimPassModel.pass_success(ctx, passer, from, to, travel, runner, true, false, 0.0, 0.0, false)
+	# Clear road: one_contest still prices an open through ball high.
+	defender.pos = Vector3(-30.0 * dir, 0.0, 25.0)
+	var clear := SimPassModel.pass_success(ctx, passer, from, to, travel, runner, true, false, 0.0, 0.0, false)
+	SimPassModel.one_contest = keep
+	check_greater(blind, 0.8, "without one_contest a defender inside LANE_TAIL goes unpriced")
+	check_less(priced, 0.35, "with one_contest a defender in the tail of the road cuts the through ball")
+	check_greater(clear, 0.85, "and an open through ball stays priced high")
+
+
+## A set through ball off the passer's hips uses the turned reach from
+## `plant_wait` in `behind_aim` instead of clamping to the unturned push reach.
+func _behind_aim_uses_turned_reach_on_set_through_ball() -> void:
+	var m := _settled_match()
+	var ctx := m.ctx
+	if ctx.possession_player < 0:
+		return
+	var passer := ctx.players[ctx.possession_player]
+	var runner: SimPlayer = null
+	for id in ctx.teammate_ids(passer.team):
+		var q := ctx.players[id]
+		if q.id != passer.id and not q.is_keeper and q.on_pitch:
+			runner = q
+			break
+	var dir := ctx.pitch.attack_dir(passer.team)
+	var from := Vector3.ZERO
+	_place(ctx, passer, runner, runner, 18.0, -1.0)
+	# Passer faces 110 deg away from the forward run 20 m ahead.
+	passer.facing = (0.0 if dir > 0.0 else PI) + deg_to_rad(110.0)
+	runner.pos = Vector3(18.0 * dir, 0.0, 0.0)
+	runner.vel = Vector3(6.0 * dir, 0.0, 0.0)
+	var going := runner.pos + Vector3(10.0 * dir, 0.0, 0.0)
+	var tac := ctx.tactics(passer.team)
+	var set_aim := SimPassModel.behind_aim(ctx, passer, runner, from, runner.pos, going, tac, false)
+	var ft_aim := SimPassModel.behind_aim(ctx, passer, runner, from, runner.pos, going, tac, true)
+	check_greater(SimConsts.horizontal_length(set_aim - from), SimStrikeModel.PUSH_REACH + 4.0,
+		"a set through ball off the hips uses turned reach rather than clamping to PUSH_REACH")
+	check_less(SimConsts.horizontal_length(ft_aim - from), SimStrikeModel.PUSH_REACH + 0.5,
+		"a first-time through ball off the hips stays within unturned push reach")

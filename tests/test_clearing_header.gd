@@ -58,6 +58,8 @@ func _heads_it_where_he_faces() -> void:
 	var p := _defender(ctx)
 	var dir := ctx.pitch.attack_dir(p.team)
 	var spot := ctx.pitch.penalty_spot(p.team) + Vector3(0.0, 0.0, 3.0)
+	var keep_noise := SimStrikeModel.noise_scale
+	SimStrikeModel.noise_scale = 0.0
 	for facing_own in [true, false]:
 		p.pos = spot
 		p.vel = Vector3.ZERO
@@ -76,6 +78,7 @@ func _heads_it_where_he_faces() -> void:
 				"and wide of the post: behind for the corner")
 		else:
 			check_greater(v.x * dir, 0.0, "facing upfield, it is headed upfield")
+	SimStrikeModel.noise_scale = keep_noise
 
 
 ## The foot clearance reads the same line with a swung leg's reach

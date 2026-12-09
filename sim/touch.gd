@@ -1169,6 +1169,13 @@ const BODY_GRACE := 0.25
 const BODY_MIN_SPEED := 1.0
 
 
+## Experiment switch: `body_contact` uses `p.down` rather than `recovery_ticks`
+## to pick `DOWN_HEIGHT`. Off, a standing player stumbling from a lost duel
+## (`recovery_ticks > 0`, `down == false`) shrank to 0.4 m tall for 0.1-0.35 s.
+## On since 2026-12-08; false uses `recovery_ticks <= 0`.
+static var standing_stumble_height := true
+
+
 static func body_contact(ctx: SimContext) -> void:
 	var ball := ctx.ball
 	if ball.last_touch_tick == ctx.tick_index or SimKeeper.ball_in_hands(ctx):
@@ -1183,7 +1190,8 @@ static func body_contact(ctx: SimContext) -> void:
 			continue
 		# On the floor he is still a body, a low one (`DOWN_HEIGHT`): a keeper
 		# down from a dive let a ball along the ground run through him.
-		var tall := p.body_height() if p.recovery_ticks <= 0 else DOWN_HEIGHT
+		var standing: bool = not p.down if standing_stumble_height else p.recovery_ticks <= 0
+		var tall := p.body_height() if standing else DOWN_HEIGHT
 		# The keeper's body is his save model's while a save is pending or he
 		# is in the air (`SimKeeper`). Outside that -- a ball at him before he
 		# has reacted, or one the model never took for a shot -- it hits him,

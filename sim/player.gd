@@ -490,6 +490,29 @@ func steer_with(target: Vector3, with: Vector3, speed_cap: float = INF, deadband
 		desired_vel = desired_vel.normalized() * top
 
 
+## Experiment switch: `steer_to` caps speed when a close off-axis target sits
+## inside the minimum turning circle `R = v^2 / TURN_GRIP` (`turn_arc_speed`).
+## Without it, high-speed unbraked steering (`arrive > 0`, e.g. `run_onto`) can
+## orbit a target 5 m off at 45-90 deg instead of braking tightly through it.
+## Shared with `SimPassModel._steer`. On since 2026-12-08; false is angle-only.
+static var turn_arc_cap := true
+
+
+## Speed ceiling whose minimum turning circle `v^2 / TURN_GRIP` passes through
+## a target `(dx, dz)` at distance `dist` from current velocity `v`. Returns INF
+## when stationary, slow, or nearly straight ahead.
+static func turn_arc_speed(v: Vector3, dx: float, dz: float, dist: float) -> float:
+	var cur_sq := v.x * v.x + v.z * v.z
+	if cur_sq <= TURN_PIVOT * TURN_PIVOT or dist <= 1e-4:
+		return INF
+	var cur_s := sqrt(cur_sq)
+	var dot := clampf((v.x * dx + v.z * dz) / (cur_s * dist), -1.0, 1.0)
+	var sin_eff := 1.0 if dot <= 0.0 else sqrt(maxf(1.0 - dot * dot, 0.0))
+	if sin_eff <= 0.05:
+		return INF
+	return sqrt(TURN_GRIP * dist / (2.0 * sin_eff))
+
+
 ## `arrive` is the pace he should still have at the target, along his way
 ## to it (`move_arrive`): he eases to that and not to a stop, and inside the
 ## deadband he keeps it.
@@ -514,6 +537,10 @@ func steer_to(target: Vector3, speed_cap: float = INF, deadband: float = 0.4, ar
 	# walking the last stride rather than creeping.
 	var room: float = maxf(dist - deadband, 0.0)
 	var wanted: float = clampf(sqrt(arrive * arrive + 2.0 * max_decel() * room), maxf(cap * 0.15, arrive), cap)
+	if turn_arc_cap:
+		var arc_cap := turn_arc_speed(vel, dx, dz, dist)
+		if arc_cap < wanted:
+			wanted = maxf(arc_cap, cap * 0.15)
 	var scale := wanted / dist
 	desired_vel = Vector3(dx * scale, 0.0, dz * scale)
 
@@ -546,6 +573,13 @@ func commit_move(v: Vector3, seconds: float, airborne: bool, down_seconds: float
 	if not airborne and vel.length_squared() > 1e-4:
 		facing = atan2(vel.z, vel.x)
 	recovery_ticks = maxi(recovery_ticks, commit_ticks + int(round(down_seconds * float(SimConsts.TICK_HZ))))
+
+
+## Experiment switch: `touch_cooldown` counts down during committed and
+## recovery ticks (`commit_ticks > 0` or `recovery_ticks > 0`) rather than
+## pausing until the commit/recovery ends. `can_touch()` still blocks touches
+## while `recovery_ticks > 0`. On since 2026-12-08; false freezes cooldown.
+static var cooldown_in_recovery := true
 
 
 ## Integrates locomotion for one step. Turn-rate limiting comes first, so a
@@ -585,6 +619,8 @@ func locomote(dt: float) -> void:
 			plant_turn = 0.0
 			# Landed on the floor if there is floor time left, on his feet if not.
 			down = recovery_ticks > 0
+		if cooldown_in_recovery and touch_cooldown > 0.0:
+			touch_cooldown = maxf(0.0, touch_cooldown - dt)
 		return
 	if follow_through_ticks > 0:
 		follow_through_ticks -= 1
@@ -600,6 +636,8 @@ func locomote(dt: float) -> void:
 		if recovery_ticks == 0:
 			down = false
 		_tick_anim_hold()
+		if cooldown_in_recovery and touch_cooldown > 0.0:
+			touch_cooldown = maxf(0.0, touch_cooldown - dt)
 		return
 
 	# Hand-rolled 2D rotation. Vector3.rotated() builds a Basis, which is far

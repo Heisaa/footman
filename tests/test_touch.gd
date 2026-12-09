@@ -28,6 +28,8 @@ func run() -> void:
 	_the_pass_prices_the_receivers_touch()
 	_a_harder_strike_finds_less_of_the_frame()
 	_the_lookahead_puts_the_defence_back()
+	_first_touch_drift_carries_player_velocity()
+	_ball_seen_tick_resets_and_own_behind_arc_waits()
 
 
 static func _drill_context(seed_value: int = 5) -> SimContext:
@@ -364,7 +366,8 @@ func _momentum_reads_the_body() -> void:
 
 func _the_first_touch_turns_the_body() -> void:
 	# A ball running up the pitch, taken across into +X by a man facing along
-	# its line: the hips turn with the ball, by no more than the ball turned.
+	# its line: with `turn_at_rate` he sets the look onto the ball and turns at
+	# his physical turn rate rather than snapping his hips in a single tick.
 	var ctx := _drill_context()
 	var p := ctx.players[9]
 	p.pos = Vector3.ZERO
@@ -375,8 +378,18 @@ func _the_first_touch_turns_the_body() -> void:
 	ctx.ball.reset(Vector3(0.0, SimConsts.BALL_RADIUS, -0.3))
 	ctx.ball.vel = Vector3(0.0, 0.0, 6.0)
 	SimReceive.first_touch(ctx, p, Vector3(1, 0, 0))
-	check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "the first touch turns the body onto the ball it set")
-	check_greater(p.look_target.x - p.pos.x, 1.0, "and holds the look there")
+	check_greater(p.look_target.x - p.pos.x, 1.0, "the first touch holds the look onto the ball it set")
+	if SimReceive.turn_at_rate:
+		check_near(angle_difference(p.facing, PI * 0.5), 0.0, 1e-5, "the first touch does not snap facing in one tick")
+		var max_step := p.turn_rate(0.0) * SimConsts.DT + 1e-4
+		for _i in 20:
+			var before := p.facing
+			p.desired_vel = Vector3.ZERO
+			p.locomote(SimConsts.DT)
+			check_less(absf(angle_difference(before, p.facing)), max_step, "each tick stays within physical turn rate")
+		check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "and the hips finish turning onto the ball over the touch")
+	else:
+		check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "off, the first touch snaps facing onto the ball it set")
 
 
 func _the_shield_is_the_body() -> void:
@@ -524,3 +537,73 @@ func _the_lookahead_puts_the_defence_back() -> void:
 	for i in ctx.opponent_ids(team).size():
 		same = same and ctx.players[ctx.opponent_ids(team)[i]].pos == before[i]
 	check(same, "and every one is put back where he stood")
+
+
+func _first_touch_drift_carries_player_velocity() -> void:
+	var ctx := _drill_context(41)
+	var p := ctx.players[9]
+	for oid in ctx.opponent_ids(p.team):
+		ctx.players[oid].pos = Vector3(-40.0, 0.0, 30.0)
+	p.pos = Vector3.ZERO
+	p.facing = 0.0
+	ctx.ball.reset(Vector3.ZERO)
+	ctx.ball.vel = Vector3(-6.0, 0.0, 0.0)
+	ctx.update_pressure()
+	p.vel = Vector3.ZERO
+	var still := SimReceive.first_touch_drift(ctx, p, Vector3(0.0, 0.0, 1.0))
+	p.vel = Vector3(0.0, 0.0, 6.0)
+	var moving := SimReceive.first_touch_drift(ctx, p, Vector3(0.0, 0.0, 1.0))
+	check_greater(moving.z, still.z + 1.5,
+		"first_touch_drift carries the running receiver's velocity like first_touch does")
+
+
+func _ball_seen_tick_resets_and_own_behind_arc_waits() -> void:
+	var ctx := _drill_context(41)
+	var passer := ctx.players[8]
+	var def := ctx.players[ctx.opponent_ids(passer.team)[3]]
+	for p in ctx.players:
+		p.pos = Vector3(-40.0, 0.0, -30.0)
+		p.vel = Vector3.ZERO
+		p.recovery_ticks = 0
+		p.touch_cooldown = 0.0
+		p.strike_at = -1
+	passer.pos = Vector3(-12.0, 0.0, 0.0)
+	passer.facing = 0.0
+	def.pos = Vector3(0.0, 0.0, 0.0)
+	def.facing = 0.0  # passer at (-12, 0, 0) is dead behind def; ball ahead is inside view
+	SimPerception.ensure_storage(ctx)
+	ctx.seen_ticks.fill(-100000)
+	# Simulate a stale ball_seen_tick left over from an earlier touch.
+	def.ball_seen_tick = 10
+	ctx.tick_index = 200
+	ctx.ball.reset(Vector3(4.0, SimConsts.BALL_RADIUS, 0.0))
+	ctx.ball.vel = Vector3(12.0, 0.0, 0.0)
+	ctx.ball.last_touch_player = passer.id
+	ctx.ball.last_touch_team = passer.team
+	ctx.ball.last_touch_tick = 200
+	ctx.ball.last_touch_kind = SimTelemetry.Touch.GROUND_PASS
+	var age := SimDuel.ball_news_age(ctx, def)
+	check_near(age, 0.0, 1e-6, "stale ball_seen_tick resets on a new unseen opponent strike")
+	check_equal(def.ball_seen_tick, 200, "and stamps the tick the new ball was seen")
+
+	# Own overrun ball > AT_FEET behind the hips is not played until he turns;
+	# right underfoot (<= AT_FEET) stays playable.
+	def.pos = Vector3(-40.0, 0.0, -30.0)
+	passer.pos = Vector3.ZERO
+	passer.facing = 0.0
+	ctx.ball.reset(Vector3(-0.6, SimConsts.BALL_RADIUS, 0.0))
+	ctx.ball.vel = Vector3.ZERO
+	ctx.ball.last_touch_player = passer.id
+	ctx.ball.last_touch_team = passer.team
+	ctx.ball.last_touch_tick = 180
+	ctx.tick_index = 210
+	SimDuel.resolve_contacts(ctx)
+	check_equal(ctx.ball.last_touch_tick, 180, "an own overrun ball 0.6 m behind hips waits for a turn")
+	ctx.ball.reset(Vector3(-0.25, SimConsts.BALL_RADIUS, 0.0))
+	ctx.ball.last_touch_player = passer.id
+	ctx.ball.last_touch_team = passer.team
+	ctx.ball.last_touch_tick = 180
+	ctx.tick_index = 211
+	SimDuel.resolve_contacts(ctx)
+	check(ctx.ball.last_touch_tick == 211 or passer.strike_at >= 0,
+		"an own ball right underfoot (<= AT_FEET) stays playable")

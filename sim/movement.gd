@@ -199,7 +199,9 @@ static func update(ctx: SimContext) -> void:
 	for p in ctx.players:
 		if not p.on_pitch or p.is_keeper:
 			continue
-		if first or ctx.tick_index >= p.next_decision_tick:
+		var wake := SimOffBall.pressure_support and ctx.possession_team == p.team \
+			and p.errand in [Errand.MARK, Errand.PRESS, Errand.COVER, Errand.JOCKEY, Errand.STEP_IN, Errand.CLOSE]
+		if first or wake or ctx.tick_index >= p.next_decision_tick:
 			p.next_decision_tick = ctx.tick_index + SimConsts.OFF_BALL_DECISION_TICKS * stride
 			recompute_target(ctx, p)
 			p.move_target_vel = _shape_velocity(ctx, p) if _held_off_shape(p) else Vector3.ZERO

@@ -73,6 +73,7 @@ func run() -> void:
 	# A man on the floor is a low body: a ball along the ground hits him, one
 	# at knee height goes over.
 	man.recovery_ticks = 20
+	man.down = true
 	for y in [0.2, 0.7]:
 		ctx.ball.reset(Vector3(9.7, y, 0.05))
 		ctx.ball.vel = Vector3(12.0, 0.0, 0.0)
@@ -86,6 +87,17 @@ func run() -> void:
 			check_equal(ctx.ball.last_touch_player, man.id, "a ball along the ground hits a man lying on it")
 		else:
 			check_equal(ctx.ball.last_touch_player, other.id, "one at knee height goes over him")
+	# A standing man stumbling (`recovery_ticks > 0`, not `down`) keeps standing height.
+	man.down = false
+	ctx.ball.reset(Vector3(9.7, 0.7, 0.05))
+	ctx.ball.vel = Vector3(12.0, 0.0, 0.0)
+	ctx.ball.last_touch_player = other.id
+	ctx.ball.last_touch_team = other.team
+	ctx.ball.last_touch_tick = ctx.tick_index - 60
+	ctx.ball.intended_target = -1
+	ctx.tick_index += 1
+	SimTouch.body_contact(ctx)
+	check_equal(ctx.ball.last_touch_player, man.id, "a standing stumbling player keeps standing deflection height")
 	man.recovery_ticks = 0
 
 	# A keeper is a body too when no save is pending, and square to it: the

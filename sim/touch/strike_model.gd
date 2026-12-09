@@ -415,10 +415,20 @@ static func _body_scale(player: SimPlayer, dir: Vector3) -> float:
 ## (`SimPassOptions._after_touch_only`). On since 2026-10-27; false is the
 ## curve alone.
 static var swing_reach := true
+## Experiment switch: a set ball pays real hip-turn time in `SimExecution.plant_wait`
+## and gates candidate reach on that turned body, while an unturned push behind
+## `PUSH_ARC` tapers from `PUSH_REACH` down to `BACK_REACH` by `BACK_ARC` (and
+## cannot be driven). Off, set passes > 14 m behind the hips were deleted before
+## `plant_wait` ran (15.5% of nearby teammates on pressed decisions), while
+## first-time balls up to 14 m were blasted 150-175 deg off facing at 15+ m/s.
+## On since 2026-12-08; false is the un-tapered push and raw wind-up gate.
+static var turn_to_strike := true
 const SWING_ARC := deg_to_rad(60.0)
 const PUSH_ARC := deg_to_rad(95.0)
 const PUSH_REACH := 14.0
 const PUSH_SHARE := 0.45
+const BACK_ARC := deg_to_rad(135.0)
+const BACK_REACH := 5.0
 
 
 ## The share of the leg's swing a ball along `dir` gets: 1 within
@@ -438,8 +448,17 @@ static func strike_range(player: SimPlayer, dir: Vector3, full_range: float, sec
 	if not swing_reach:
 		return full_range * strike_scale(player, dir)
 	var line := faced_line(player, dir, seconds)
-	return minf(full_range * _body_scale(player, line),
-		lerpf(minf(PUSH_REACH, full_range), full_range, swing_share(player, line)))
+	var arc_cap: float
+	if turn_to_strike:
+		var flat := SimConsts.horizontal(line)
+		var ang := player.heading_dir().angle_to(flat) if flat.length_squared() >= 1e-6 else 0.0
+		if ang <= PUSH_ARC:
+			arc_cap = lerpf(minf(PUSH_REACH, full_range), full_range, 1.0 - smoothstep(SWING_ARC, PUSH_ARC, ang))
+		else:
+			arc_cap = lerpf(minf(PUSH_REACH, full_range), minf(BACK_REACH, full_range), smoothstep(PUSH_ARC, BACK_ARC, ang))
+	else:
+		arc_cap = lerpf(minf(PUSH_REACH, full_range), full_range, swing_share(player, line))
+	return minf(full_range * _body_scale(player, line), arc_cap)
 
 
 ## Experiment switch: the aim error a moment adds is length as well as line.
@@ -485,10 +504,10 @@ static func with_aim_length(sig_long: float, sigma: float, calm: float, distance
 ## Pulls an aim point back to a distance the striker can actually reach. What
 ## comes out is the ball falling short, which is what a hooked clearance off the
 ## back foot does.
-static func clamp_to_reach(player: SimPlayer, from: Vector3, target: Vector3, full_range: float) -> Vector3:
+static func clamp_to_reach(player: SimPlayer, from: Vector3, target: Vector3, full_range: float, seconds := 0.0) -> Vector3:
 	var line := SimConsts.horizontal(target - from)
 	var distance := line.length()
-	var reach := strike_range(player, line, full_range)
+	var reach := strike_range(player, line, full_range, seconds)
 	if distance <= reach or distance < 1e-3:
 		return target
 	var pulled := from + line / distance * reach

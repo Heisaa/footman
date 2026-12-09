@@ -139,7 +139,7 @@ func _the_ball_on_the_floor_carries_the_nudge() -> void:
 	var pattern := SimPattern.new(SimPattern.Kind.THIRD_MAN_RUN, 0.8)
 	ctx.pattern_runs.append({
 		"kind": pattern.kind, "team": man.team, "runner": wall.id, "with": man.id,
-		"target": wall.pos, "fired": ctx.tick_index,
+		"target": plain["point"], "fired": ctx.tick_index,
 		"expires": ctx.tick_index + 240, "pattern": pattern,
 	})
 	var nudged: Dictionary = into_wall.call()

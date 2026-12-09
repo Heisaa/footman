@@ -16,6 +16,7 @@ func run() -> void:
 	_the_plant_keeps_momentum_and_brakes_within_the_body_limit()
 	_touch_facts_survive_replay_copy()
 	_receive_forecast_is_an_intent()
+	_a_set_pass_behind_pays_turn_time_and_stays_offered()
 
 
 ## The view must distinguish successive touches even when the pose name is
@@ -452,3 +453,49 @@ func _receive_forecast_is_an_intent() -> void:
 	ctx.ball.vel = Vector3(-6.0, 0.0, 0.0)
 	m.write_snapshot(snap)
 	check_equal(snap.player_receive_tick[p.id], -1, "a receding ball cancels preparation")
+
+
+func _a_set_pass_behind_pays_turn_time_and_stays_offered() -> void:
+	# Teammate 18 m behind the carrier (160 deg off his hips): on a set ball,
+	# `turn_to_strike` pays hip-turn time in `plant_wait` so the pass stays on
+	# the candidate list; on a first-time ball, backward reach tapers to
+	# `BACK_REACH` and no driven pass is offered behind `PUSH_ARC`.
+	var m := _settled_match()
+	var ctx := m.ctx
+	if ctx.possession_player < 0:
+		return
+	var holder := ctx.players[ctx.possession_player]
+	var mate: SimPlayer = null
+	for id in ctx.teammate_ids(holder.team):
+		var q := ctx.players[id]
+		if q.id != holder.id and not q.is_keeper and q.on_pitch:
+			mate = q
+			break
+	_place(ctx, holder, mate, 0.0)
+	var dir := ctx.pitch.attack_dir(holder.team)
+	var behind := Vector3(-dir * cos(deg_to_rad(20.0)), 0.0, sin(deg_to_rad(20.0)))
+	mate.pos = ctx.ball.ground_pos() + behind * 18.0
+	SimPerception.look_round(ctx)
+	var set_opts := SimDecision.options_for(ctx, holder)
+	var set_found := false
+	for c in set_opts:
+		if int(c["action"]) == SimDecision.Action.GROUND_PASS and int(c.get("target", -1)) == mate.id:
+			set_found = true
+			var w := SimExecution.windup_of(ctx, holder, c)
+			check_greater(w, SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, 18.0, 0.0, false) + 0.05,
+				"a set pass 160 deg behind pays extra hip-turn time in wind-up")
+			break
+	check(set_found, "an 18 m set pass behind the hips stays on the candidate list")
+	# First-time ball moving at 8 m/s toward him: backward reach tapers to BACK_REACH.
+	ctx.ball.last_touch_player = mate.id
+	ctx.ball.vel = -behind * 8.0
+	var ft_reach := SimStrikeModel.strike_range(holder, behind, SimDecision.MAX_GROUND_PASS, 0.0)
+	check_less(ft_reach, SimStrikeModel.BACK_REACH + 0.1,
+		"without wind-up, reach 160 deg behind the hips tapers to BACK_REACH")
+	var ft_opts := SimDecision.options_for(ctx, holder)
+	var ft_driven := false
+	for c in ft_opts:
+		if int(c["action"]) == SimDecision.Action.GROUND_PASS and int(c.get("target", -1)) == mate.id \
+				and bool(c.get("driven", false)):
+			ft_driven = true
+	check(not ft_driven, "and no first-time driven pass is offered 160 deg behind the hips")

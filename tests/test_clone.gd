@@ -71,6 +71,9 @@ func _play_to(m: SimMatch, at: int, dead_ball: bool) -> void:
 	if dead_ball:
 		while m.ctx.in_play and not m.finished:
 			m.tick()
+	else:
+		while not m.ctx.in_play and not m.finished:
+			m.tick()
 
 
 ## Every tick's bodies and ball, exactly, and the generator's state at the end.

@@ -352,6 +352,15 @@ static func time_to_arrive(p: SimPlayer, point: Vector3, reaction: float = 0.0) 
 	return time_to_arrive_from(p, p.pos, point, reaction)
 
 
+## Experiment switch: `time_to_arrive_from` adds the standing hip-turn cost
+## when a player is slow (`cur_speed < SimPlayer.TURN_PIVOT`) and the target
+## lies behind his hips (`> 90 deg` off `facing`). Off, `v_perp` vanishes at
+## rest so a stationary man facing 180 deg away is priced identically to one
+## facing the target (~0.17-0.20 s too fast against `SimPlayer.locomote`).
+## On since 2026-12-08; false is velocity-only.
+static var turn_from_stand := true
+
+
 ## The same, for a man starting somewhere other than where he stands -- his
 ## legs and his momentum, another start. `SimCarryOptions.add_opening` asks it
 ## about a challenger the carrier has moved.
@@ -370,6 +379,15 @@ static func time_to_arrive_from(p: SimPlayer, at: Vector3, point: Vector3, react
 	var vmax: float = maxf(p.max_speed(), 1.0)
 	# Momentum across the line of travel has to be shed before it helps.
 	var turn_cost := v_perp / (a * 2.0)
+	if turn_from_stand:
+		var cur_sq := p.vel.x * p.vel.x + p.vel.z * p.vel.z
+		if cur_sq < SimPlayer.TURN_PIVOT * SimPlayer.TURN_PIVOT:
+			var face_dot := clampf(cos(p.facing) * dir_x + sin(p.facing) * dir_z, -1.0, 1.0)
+			if face_dot < 0.0:
+				var cur_s := sqrt(cur_sq)
+				var behind := acos(face_dot) - PI * 0.5
+				var stand_w := 1.0 - cur_s / SimPlayer.TURN_PIVOT
+				turn_cost += behind / maxf(p.turn_rate(cur_s), 1.0) * stand_w
 	v_along = clampf(v_along, -vmax, vmax)
 	return arrive_time(d, v_along, vmax, a) + reaction + turn_cost
 

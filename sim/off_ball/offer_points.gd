@@ -56,12 +56,27 @@ static func show_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 	# man showing into a blocked line takes one more lateral step, to whichever
 	# side opens it. The quota is untouched: this is effort from the men
 	# already coming, not more men coming.
-	if SimOffBall.lane_open(ctx, ball, point, team) < 0.7:
-		var across := Vector3(-dir.z, 0.0, dir.x) * SHOW_STEP
-		var left := point + across
-		var right := point - across
-		point = left if SimOffBall.lane_open(ctx, ball, left, team) >= SimOffBall.lane_open(ctx, ball, right, team) \
-			else right
+	if SimOffBall.lane_open(ctx, ball, point, team) < (0.75 if SimOffBall.pressure_support else 0.7):
+		var lat := Vector3(-dir.z, 0.0, dir.x)
+		if SimOffBall.pressure_support:
+			var best_pt := point
+			var best_open := SimOffBall.lane_open(ctx, ball, point, team)
+			for step in [SHOW_STEP, SHOW_STEP * 1.6]:
+				for sgn in [1.0, -1.0]:
+					var cand := ctx.pitch.clamp_to_pitch(point + lat * (sgn * step), 1.5)
+					var o := SimOffBall.lane_open(ctx, ball, cand, team)
+					if o > best_open + 0.05:
+						best_open = o
+						best_pt = cand
+				if best_open >= 0.85:
+					break
+			point = best_pt
+		else:
+			var across := lat * SHOW_STEP
+			var left := point + across
+			var right := point - across
+			point = left if SimOffBall.lane_open(ctx, ball, left, team) >= SimOffBall.lane_open(ctx, ball, right, team) \
+				else right
 	return ctx.pitch.clamp_to_pitch(Vector3(point.x, 0.0, point.z), 1.5)
 
 
@@ -101,17 +116,35 @@ const SPACE_PROBES := [
 ##
 ## Probed around the station, so the pocket he finds is an offset from the shape
 ## and travels with it rather than a place he wanders off to and stays.
-static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, base: Vector3) -> Vector3:
+static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, base: Vector3, lp: float = -1.0) -> Vector3:
+	var lane_w := SimOffBall.lane_power(p) if lp < 0.0 else lp
 	var best := Vector3.INF
 	var best_value := -INF
 	for i in SPACE_PROBES.size():
 		var probe := ctx.pitch.clamp_to_pitch(base + ctx.pitch.orient(team, SPACE_PROBES[i]), 1.5)
 		if SimConsts.horizontal_length(probe - ball) > SimOffBall.RANGE:
 			continue
-		var v := SimOffBall.value_of(ctx, p, team, ball, probe, 0.5, SimOffBall.lane_power(p))
+		var v := SimOffBall.value_of(ctx, p, team, ball, probe, 0.5, lane_w)
 		if v > best_value:
 			best_value = v
 			best = probe
+	# Under `pressure_support`, if the station's passing lane is shadowed,
+	# also probe stepping perpendicular to the ball line so `SPACE` can open a
+	# clean passing angle without drifting away from his band.
+	if SimOffBall.pressure_support:
+		var to_base := SimConsts.horizontal(base - ball)
+		var bd := to_base.length()
+		if bd >= 5.5 and bd <= 26.0 and SimOffBall.lane_open(ctx, ball, base, team) < 0.72:
+			var lat := Vector3(-to_base.z / bd, 0.0, to_base.x / bd)
+			for step in [3.5, 5.5]:
+				for sgn in [1.0, -1.0]:
+					var cand := ctx.pitch.clamp_to_pitch(base + lat * (sgn * step), 1.5)
+					if SimConsts.horizontal_length(cand - ball) > SimOffBall.RANGE:
+						continue
+					var cv := SimOffBall.value_of(ctx, p, team, ball, cand, 0.5, lane_w)
+					if cv > best_value:
+						best_value = cv
+						best = cand
 	# Drop into the pocket between the lines: the one probe that is aimed at
 	# the opponents' shape rather than at fixed offsets from his own.
 	var pocket := pocket_point(ctx, p, team, base)
@@ -136,7 +169,7 @@ static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3,
 		var lift := POCKET_LIFT
 		if not _anyone_between_the_lines(ctx, team, p.id, pocket):
 			lift = POCKET_LIFT_FIRST
-		var pv := SimOffBall.value_of(ctx, p, team, ball, pocket, 0.5, SimOffBall.lane_power(p)) * lift
+		var pv := SimOffBall.value_of(ctx, p, team, ball, pocket, 0.5, lane_w) * lift
 		if pv > best_value:
 			best_value = pv
 			best = pocket
@@ -200,21 +233,28 @@ static func drop_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, 
 	if d < DROP_MIN or d > DROP_MAX:
 		return Vector3.INF
 	var now := time_on_it(ctx, p, team, ball, base)
-	if now >= DROP_MET:
+	var lane_shut := SimOffBall.pressure_support and SimOffBall.lane_open(ctx, ball, base, team) < 0.65
+	if now >= DROP_MET and not lane_shut:
 		return Vector3.INF
 	var best := Vector3.INF
 	var best_time := now + DROP_GAIN
+	var best_open := SimOffBall.lane_open(ctx, ball, base, team) if lane_shut else 1.0
 	for step in DROP_STEPS:
 		var point := ctx.pitch.clamp_to_pitch(base + ctx.pitch.orient(team, step), 1.5)
 		if point.x * dir < -(ctx.pitch.half_length - DROP_FLOOR):
 			continue
-		if SimOffBall.lane_open(ctx, ball, point, team) < 0.7:
+		var lo := SimOffBall.lane_open(ctx, ball, point, team)
+		if lo < 0.7:
 			continue
 		var t := time_on_it(ctx, p, team, ball, point)
-		if t >= DROP_TIME:
-			return point
-		if t > best_time:
-			best_time = t
+		if now < DROP_MET:
+			if t >= DROP_TIME:
+				return point
+			if t > best_time:
+				best_time = t
+				best = point
+		elif t >= DROP_MET and lo > best_open + 0.15:
+			best_open = lo
 			best = point
 	return best
 

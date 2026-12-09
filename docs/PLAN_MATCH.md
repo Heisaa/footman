@@ -567,6 +567,91 @@ too (`--exp SimDecision.debug_explore_pass=0.35 --rows`, 300 trials):
      struck set 0.59 and 0.56 (16).
 5. The keeper as the way round (`SimKeeper.priced_feet`), read in the
    drill once 1-2 are in.
+6. *Foundation & structural match audit* (2026-12-08).
+   - *Foundation fixes* (all ON, bit-identical to prior golden when OFF):
+     - `SimReceive.turn_at_rate` (`sim/touch/receive.gd`): `first_touch` aims
+       `look_target` instead of snapping `facing` in one tick. `act-audit`
+       (seed 1, 10 min) turn-rate violations: 15 ticks (14 `first_touch`,
+       p50 10.8x / max 23.0x) -> 0.
+     - `SimPlayer.turn_arc_cap` (`sim/player.gd`, mirrored in
+       `SimPassModel._steer`): caps speed by the turning-circle radius
+       (`sqrt(TURN_GRIP * dist / (2 * sin))`) in `steer_to`. Fixes unbraked
+       orbiting in `tools/_turn_bench.gd` (`7 m/s, 45 deg` through: never
+       reached -> 0.93 s vs 0.96 s predicted; `7 m/s, 90 deg`: 3.55 s ->
+       1.57 s vs 1.48 s).
+     - `SimValueField.turn_from_stand` (`sim/value_field.gd`): adds the
+       standing/slow hip-turn time (`< TURN_PIVOT`, target > 90 deg behind)
+       to `time_to_arrive_from`. Standing 180 deg error drops from +0.20 /
+       +0.17 s (3 m / 8 m) to +0.03 / 0.00 s.
+     - `SimStrikeModel.turn_to_strike` (`sim/touch/strike_model.gd`,
+       `sim/decision/execution.gd`, `sim/decision/pass_options.gd`,
+       `sim/decision/pass_model.gd`):
+       unifies facing/reach for set vs first-time strikes. Set balls extend
+       `plant_wait` by hip-turn time into `SWING_ARC`/`PUSH_ARC` and feed
+       that turn time into `strike_range` (and `behind_aim`'s `clamp_to_reach`)
+       so 15-19 m outlets behind the
+       hips stay offered and pay real wind-up; first-time strikes taper
+       reach from `PUSH_REACH` (14 m at 95 deg) to `BACK_REACH` (5 m at
+       135 deg) and disallow driven passes past `PUSH_ARC`. `act-audit`
+       ground passes > 70 deg across hips: 12/35 -> 6/32 (max 9.1 m/s
+       layoffs); > 120 deg: 4/35 -> 1/32; through balls > 70 deg: 1 -> 2
+       (max 9.8 m/s).
+     - `SimPerception.far_beliefs` (`sim/perception.gd`, `sim/set_piece.gd`):
+       removes the 38 m refresh cutoff in `update`/`_look`, caps velocity
+       extrapolation at `EXTRAP_MAX` (1.5 s) and clamps to pitch, and calls
+       `look_round` after mid-match `_snap_everyone` (kickoffs/halftime/
+       penalties). Across 2x10 min matches: visible 38-55 m teammates with
+       > 5 m error 53.7% -> 2.7% (> 15 m: 18.4% -> 0.0%, max 103.1 ->
+       10.3 m); `scan_gain` saturation 18.3% -> 0.4% (`with_far` 708 -> 0);
+       ghost > 38 m opponents inside `TIME_FREE_RANGE` 645 -> 0;
+       `believed_offside_line` > 5 m error 11.8% -> 0.39%.
+     - `SimReceive.drift_with_vel` (`sim/touch/receive.gd`): includes
+       `player.vel * lerpf(0.3, 0.85, quality)` in `first_touch_drift` to
+       match `first_touch`.
+     - `SimDuel.fresh_ball_seen` & `SimDuel.own_reach_arc` (`sim/duel.gd`):
+       resets `ball_seen_tick` on each new touch (stale unseen-strike hits
+       27.1% -> 0.0%), and enforces `in_reach_arc` on own overrun balls
+       outside `AT_FEET` (0.35 m; `act-audit` behind-hip dribbles -> 0).
+     - `SimTouch.standing_stumble_height` (`sim/touch.gd`) &
+       `SimPlayer.cooldown_in_recovery` (`sim/player.gd`): uses `p.down`
+       rather than `recovery_ticks` for `DOWN_HEIGHT` in `body_contact`,
+       and counts down `touch_cooldown` during committed/recovery ticks.
+   - *Match & drill readings after foundation fixes* (four 10 min matches
+     at 0.6 v 0.6, 224 decisions): ground passes 0.87 said / 0.85 kept
+     (94), holds 0.95 / 0.98 (49, down from 71 once `scan_gain` stopped
+     saturating), carries 0.89 / 0.96 (45), lofts 0.59 / 0.53 (19),
+     through balls 0.87 / 0.60 (5).
+   - *Structural fixes* (2026-12-09, ON, bit-identical to `f5eec2e` golden when
+     all switches OFF):
+     - `SimOffBall.pressure_support` (`sim/off_ball.gd`,
+       `sim/off_ball/offer_points.gd`, `sim/movement.gd`): drives `SHOW`
+       urgency off `ctx.closed_on(carrier)` (lifting `lane_power` under closing
+       and skipping check-away when heavily closed), switches `lane_open` to a
+       velocity-led widening cone (`1.4 + 0.16 * along`, cap `5.0 m`), wakes
+       off-ball assignment and clears stale defensive errands on possession
+       flip, lets blocked `SPACE` re-point or switch to `SHOW`/`WIDE`, adds
+       lateral probes in `space_point`/`show_point`, and triggers `drop_point`
+       on a shadowed lane. Across 6x10 min matches (0.6 v 0.6): pressed
+       decisions with a `>= 0.85` exit 48% -> 57%, losses 49 -> 35 (no-exit
+       31 -> 21, regain `<= 2.5 s` 10 -> 5), team width held (43.7 -> 42.8 m,
+       nearby mates 5.29 -> 5.20). A separate `STATION` cover-shadow step-out
+       (`open_passing_lane`) collapsed width (44.6 -> 39.9 m) and raised losses
+       (30 -> 34), so it was dropped.
+     - `SimPassModel.one_contest` (`sim/decision/pass_model.gd`, on): prices
+       through balls as one contest per defender across the whole road and
+       target point (`tail = 0`), closing the 6 m `LANE_TAIL` blind spot left
+       once `control_at_pass` moved to `lane_tau` (0.06 s) with `AIMED_STEP_IN`
+       (0.55 s). Across 8x10 min matches (0.6 v 0.6): through balls 0.84 said /
+       0.54 kept (Brier 0.340, 11 lost) -> 0.73 / 0.62 (Brier 0.235, 6 lost;
+       first-time 0.73 / 0.67, Brier 0.191); `through-ball` scenario (40
+       trials) runner found 25% -> 32%, played 48% -> 52%.
+   - *Combined readings* (all 12 foundation + structural switches ON):
+     `tools/_support_probe.gd` (4x10 min, 0.6 v 0.6): decisions with zero
+     `>= 0.85` exits 38% -> 24%, zero `>= 0.70` exits 26% -> 13%;
+     `tools/_flank_drill.gd` (120 trials): out 39%, forward 6%, kept 8%, lost
+     40%, dead 7% (back ground passes 0.93 / 0.95, far ground passes 0.86 /
+     0.82, through balls 0.62 / 0.54, dribbles 0.91 / 0.96, holds 0.94 / 0.94);
+     `act-audit` (seed 1, 10 min): 0 reach, 0 turn-rate, 0 speed violations.
 
 **Done when.** In the drill the ball gets out more often than it is lost,
 and the owner's reel of switches and recycled spells reads right. Read in

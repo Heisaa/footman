@@ -179,7 +179,12 @@ static func behind_aim(ctx: SimContext, player: SimPlayer, mate: SimPlayer, from
 	# ball arrives first and rolls on ahead of the runner, which is a ball into
 	# the channel and not one into his back. Under the range gate's own cap so
 	# the clamped ball is still offered.
-	aim = SimStrikeModel.clamp_to_reach(player, from, aim, (SimDecision.MAX_GROUND_PASS + 6.0) * 0.97)
+	var reach_w := 0.0
+	if SimStrikeModel.turn_to_strike and not first_time:
+		var ad := SimConsts.horizontal_length(aim - from)
+		reach_w = SimExecution.plant_wait(ctx, player, from, aim,
+			SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, ad, 0.0, false))
+	aim = SimStrikeModel.clamp_to_reach(player, from, aim, (SimDecision.MAX_GROUND_PASS + 6.0) * 0.97, reach_w)
 	return keep_in_play(ctx, aim)
 
 
@@ -1662,6 +1667,10 @@ static func _steer(o: SimPlayer, at: Vector3, v: Vector3) -> Vector3:
 		return Vector3.ZERO
 	var wanted: float = clampf(sqrt(arrive * arrive + 2.0 * o.max_decel() * maxf(dist - o.move_deadband, 0.0)),
 		maxf(cap * 0.15, arrive), cap)
+	if SimPlayer.turn_arc_cap:
+		var arc_cap := SimPlayer.turn_arc_speed(v, d.x, d.z, dist)
+		if arc_cap < wanted:
+			wanted = maxf(arc_cap, cap * 0.15)
 	return d / dist * wanted
 
 
@@ -1808,11 +1817,13 @@ static func body_block(ctx: SimContext, o: SimPlayer, from: Vector3, dir: Vector
 ## (`pass_success`): his best chance on the whole road and at its point,
 ## with no `space` term beside it. A station is his only if he is there before
 ## the ball and before the receiver; the point, before the receiver. Off,
-## `lane` charged the centre-backs on the road and `space` again at the point:
-## in the through-ball drill each alone scored Brier 0.23 and their product
-## 0.29, and in `block` a through ball on the list read 0.19-0.21 and was
-## played one time in twenty. False is the two terms.
-static var one_contest := false
+## `lane_survival` dropped the last `LANE_TAIL` (6 m) assuming `control_at_pass`
+## covered it on `CONTROL_TAU`; once `control_at_pass` moved to `lane_tau`
+## (0.06 s) with `AIMED_STEP_IN` (0.55 s), defenders 3-6 m short of the target
+## sat in a blind spot where both terms returned ~1.0 (8x10 min matches: 0.84
+## said / 0.54 kept, Brier 0.340 -> 0.75 / 0.71, Brier 0.266; `through-ball`
+## scenario runner found 25% -> 32%). On since 2026-12-09; false is the two terms.
+static var one_contest := true
 ## A ball into space met on its road more than this short of its point is
 ## priced as the ball to feet he meets there (`pass_success`).
 const SPACE_MET_SHORT := 2.0

@@ -22,6 +22,9 @@ func run() -> void:
 	_a_side_on_start_costs_the_hips()
 	_slaving_is_latched()
 	_a_committed_move_does_not_steer()
+	_a_close_off_axis_target_is_not_orbited()
+	_a_standing_turn_around_is_in_the_predictor()
+	_touch_cooldown_ticks_down_during_recovery_and_commit()
 
 
 func _reaches_top_speed() -> void:
@@ -275,3 +278,66 @@ func _a_committed_move_does_not_steer() -> void:
 	check_near(q.speed(), 3.0, 1e-6, "in the air the body keeps its velocity")
 	q.locomote(SimConsts.DT)
 	check_less(q.speed(), 3.0, "and loses most of it on landing")
+
+
+func _a_close_off_axis_target_is_not_orbited() -> void:
+	# Running at 7 m/s steered through a target 5 m away at 45 and 90 deg
+	# (`arrive = max_speed()`): `turn_arc_cap` keeps the turning circle inside
+	# the chord to the target so he hits it cleanly instead of orbiting past it.
+	for deg in [45.0, 90.0]:
+		var p := make_player(0.7, 0.7)
+		p.attrs.agility = 0.6
+		p.refresh_caps()
+		p.pos = Vector3.ZERO
+		p.vel = Vector3(7.0, 0.0, 0.0)
+		p.facing = 0.0
+		var ang := deg_to_rad(deg)
+		var spot := Vector3(cos(ang), 0.0, sin(ang)) * 5.0
+		var reached := -1.0
+		for i in 180:
+			p.steer_to(spot, INF, 0.25, p.max_speed())
+			p.locomote(SimConsts.DT)
+			if p.dist_to(spot) < 0.4:
+				reached = float(i + 1) * SimConsts.DT
+				break
+		check_greater(reached, 0.0, "steered through a %.0f deg target at 7 m/s, he reaches it" % deg)
+		check_less(reached, 1.8, "and does not orbit past it (%.2f s)" % reached)
+
+
+func _a_standing_turn_around_is_in_the_predictor() -> void:
+	# A stationary player facing 180 deg away from a point takes a hip turn
+	# longer than one facing it; `time_to_arrive` (`turn_from_stand`) predicts
+	# the real running-through time to within a tenth of a second.
+	for distance in [3.0, 8.0]:
+		var p := make_player(0.6, 0.6)
+		p.pos = Vector3.ZERO
+		p.vel = Vector3.ZERO
+		p.facing = PI
+		var said := SimValueField.time_to_arrive(p, Vector3(distance, 0.0, 0.0))
+		var t := 0.0
+		while p.pos.x < distance and t < 10.0:
+			p.desired_vel = Vector3(30.0, 0.0, 0.0)
+			p.locomote(SimConsts.DT)
+			t += SimConsts.DT
+		check_near(said, t, 0.08, "standing 180 deg turn matches body over %.0f m" % distance)
+		p.vel = Vector3.ZERO
+		p.pos = Vector3.ZERO
+		p.facing = 0.0
+		check_greater(said, SimValueField.time_to_arrive(p, Vector3(distance, 0.0, 0.0)) + 0.1,
+			"and costs more than facing the target over %.0f m" % distance)
+
+
+func _touch_cooldown_ticks_down_during_recovery_and_commit() -> void:
+	var p := make_player(0.6, 0.6)
+	p.touch_cooldown = 0.5
+	p.recovery_ticks = 12
+	for i in 12:
+		check(not p.can_touch(), "cannot touch while recovering")
+		p.locomote(SimConsts.DT)
+	check_near(p.touch_cooldown, 0.3, 0.01, "touch_cooldown counts down during recovery_ticks")
+	var q := make_player(0.6, 0.6)
+	q.touch_cooldown = 0.4
+	q.commit_move(Vector3(2.0, 0.0, 0.0), 0.2, true, 0.0)
+	for i in 12:
+		q.locomote(SimConsts.DT)
+	check_near(q.touch_cooldown, 0.2, 0.01, "and during committed airborne/slide ticks")
