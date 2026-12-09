@@ -102,6 +102,22 @@ goals shows more than through balls and scrambles. Read, not held:
 `tools/_goal_story_probe.gd`, spells reaching their box
 (`tools/_goal_chain_probe.gd`).
 
+**Readings.**
+
+- `SimPassOptions.cross_priced` (`true`, bit-identical to golden `ddbd5a6` when `false`, and all 3 golden seeds unchanged when `true`; unit tests in `tests/test_cross.gd`):
+  - *What changed*: `_add_crosses_priced` keeps `whipped`, `fitted`, and `hung` flights alive (skipping teammates already claiming another box post, leading `_meet_point` through wind-up, ranking `(aim, mate, flight)` by actual `SimDecision.score_of`, and pricing header xG on arrival via `SimAerial.header_xg_best`); `SimPassModel.lofted_success` routes crosses through `onto = true`, 9-point `_landed_down` + `_keeper_claims`, and real climb at `CROSS_ARRIVE = 1.9 m` (`_rising_survival` adds `SimDuel.block_chance` and leaping `AERIAL_RANGE`, `_drop_survival` models simultaneous arrival as one multi-body aerial contest instead of a waiting-early auto-loss); `SimAerial._head` uses `header_xg` (zero foot wind-up, `HEADER_GOAL_ARC = 120°`); `SimMovement.orient_receiver` opens box/primary attackers toward goal under our own aerial balls; `SimExecution` adds wrap-around `CROSS_PLANT_ARC` (130°) when facing the box and passes real cross `(vx, vy)` to `commit_blocks`; `SimPossessionValue.turnover_stretch` evaluates cross counterpress recovery at `t = flight`.
+  - *Drills* (`q = 0.60`, n = 16, vs Gap 1 close `ddbd5a6`):
+    - `cross-early`: crosses `4% -> 75%`, runner meets `0% -> 31%`, shots `0% -> 12%` (6% goal), drop `3.2 m`, lost `46% -> 50%`.
+    - `cross-right`: crosses `12% -> 62%`, runner meets `0% -> 25%`, shots `0% -> 6%`, drop `5.9 -> 2.7 m`, lost `42% -> 44%`.
+    - `cross-left`: crosses `6% -> 62%`, runner meets `0% -> 31%`, drop `7.8 -> 4.4 m`, lost `25% -> 44%`.
+    - `cross-loaded`: crosses `0% -> 50%`, arriving man meets `0% -> 31%`, shots `0% -> 18%` (12% saved, 6% off), drop `3.1 m`, lost `31% -> 31%`; forced cross matrix (n = 24): picked delivery `fl = 1.39 s`, priced `0.291` vs actual `ours 46%`, `gk 0%`, `shot 21%`, `goal 12.5%` (3/24).
+    - `cross-deep`: crosses `12% -> 38%`, runner meets `6% -> 19%`, shots `6% -> 12%` (6% goal), blocked crosses `3 -> 1`, lost `50% -> 69%`.
+    - `cross-byline`: crosses `0% -> 31%`, reaches byline `100%`, cuts back `69%`, goal `0% -> 6%`, lost `81% -> 69%`.
+    - `cross-pullback`: pulls back `56% -> 56%`, struck first time `6% -> 12%`, shots `6% -> 12%` (6% goal), lost `62% -> 62%`.
+    - `cross-open`: met in one touch `100%`, scores `75% -> 62%` (12% refused past 120° facing-away arc), drop `1.3 -> 1.1 m`.
+    - `overlap`: overlaps `62%`, ball round outside `31%`, crosses `0% -> 12%`, shots `0% -> 6%`, lost `44% -> 31%`.
+  - *Matches* (`tools/_goal_chain_probe.gd`, 4x15 min, `q = 0.60`): `box_spells` `2 -> 5` (4.5% -> 10.6% of spells), `headers` `0 -> 2`, `header_goals` `0 -> 1`, total shot price `0.854 -> 0.908`, `shots` `4 -> 2` (`box_shots` `2 -> 2`). `act-audit --seed 1 --minutes 10`: 0 reach/turn-rate/speed violations.
+
 ### 3. Set pieces barely score
 
 **Seen.** About 9% of goals against a sketch of 25-30%

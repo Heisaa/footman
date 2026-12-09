@@ -1149,7 +1149,27 @@ static func _emit_pullback(ctx: SimContext, player: SimPlayer, uncontrolled: boo
 		SimDecision.candidates[-1]["set_success"] = set_success
 	SimDecision.keep_parts()
 	SimDecision.keep_factors()
+
+
+## Experiment switch (Gap 2): honest cross delivery and pricing.
+## - `SimPassModel.lofted_success` prices crosses at `CROSS_ARRIVE` (1.9 m) over
+##   the 9-point drop scatter + keeper claim without `AIMED_STEP_IN` double-counting
+##   or waiting-early auto-losses in `_drop_survival`.
+## - `add_crosses` keeps whipped crosses alive (leading through wind-up), ranks
+##   (target, flight) by scored value, and prices header xG on arrival.
+## - `SimAerial._head` evaluates headers with `header_xg` (zero wind-up, real
+##   header speed/arc), and `SimExecution` allows wrap-around deep cross plants.
+## False is bit-identical to pre-Gap-2 golden (`ddbd5a6`).
+static var cross_priced := true
+## Furthest from goal a whipped cross meeting point may sit to count as a box
+## delivery rather than an open-field lofted pass.
+const CROSS_BOX_REACH := 20.0
+
+
 static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+	if cross_priced:
+		_add_crosses_priced(ctx, player, uncontrolled)
+		return
 	var from := ctx.ball.pos
 	var attack_dir := ctx.pitch.attack_dir(player.team)
 	# In the final third, and wide. Both are about the man on the ball rather
@@ -1311,6 +1331,170 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 		"gain": best_xt * focus * CROSS_BIAS,
 		"loss": ctx.value.xt_at(SimConsts.other_team(player.team), best_point, ctx.pitch),
 		"flight": best_flight,
+		"bias": tactics.direct_bias() * pattern * call,
+	})
+	if uncontrolled:
+		SimDecision.candidates[-1]["set_success"] = set_success
+	SimDecision.keep_parts()
+	SimDecision.keep_factors()
+
+
+static func _add_crosses_priced(ctx: SimContext, player: SimPlayer, uncontrolled: bool) -> void:
+	var from := ctx.ball.pos
+	var attack_dir := ctx.pitch.attack_dir(player.team)
+	if from.x * attack_dir <= ctx.pitch.half_length / 3.0 \
+			or absf(from.z) <= ctx.pitch.half_width * CROSS_WIDE:
+		return
+	var tactics := ctx.tactics(player.team)
+	var goal := ctx.pitch.target_goal(player.team)
+	var targets := SimOfferPoints.box_targets(ctx, player.team, from)
+
+	# Rank each reachable (target, flight) by its actual scored value (real
+	# rising/drop/keeper odds and header xG on arrival), emitting only the single
+	# best cross candidate so the softmax sees one cross act.
+	var best_point := Vector3.ZERO
+	var best_mate := -1
+	var best_flight := 0.0
+	var best_score := -INF
+	var keep_dbg := SimDecision.debug_score
+	var keep_s_sum := ctx.tallies.decision.stretch_sum
+	var keep_s_n := ctx.tallies.decision.stretch_n
+	var keep_s_hi := ctx.tallies.decision.stretch_hi
+	SimDecision.debug_score = false
+
+	var claims := SimOfferPoints._box_claims(ctx, player.team, from)
+	for i in targets.size():
+		var point: Vector3 = targets[i]
+		var raw_dist := SimConsts.horizontal_length(point - from)
+		var whipped: float = SimStrikeModel.cross_flight(raw_dist)
+		var hung: float = SimStrikeModel.cross_hang(raw_dist)
+		var mate := SimOfferPoints.box_claimant(ctx, player.team, from, i)
+		var arrive := INF
+		if mate >= 0 and mate != player.id:
+			arrive = SimValueField.time_to_arrive(ctx.players[mate], point,
+				SimValueField.reaction_of(ctx.players[mate]))
+		var base_wu := SimTouch.windup_for(SimTelemetry.Touch.CROSS, raw_dist, 0.0, uncontrolled)
+		if mate == player.id or arrive > hung + base_wu + CROSS_LATE:
+			mate = -1
+			arrive = INF
+		if mate < 0:
+			for mid in ctx.teammate_ids(player.team):
+				if mid == player.id:
+					continue
+				# A teammate already claiming a different box post is running
+				# there, not to this unclaimed post.
+				if claims.has(mid) and int(claims[mid][1]) != i:
+					continue
+				var m := ctx.players[mid]
+				if not m.on_pitch or m.is_keeper:
+					continue
+				var t_arrive := SimValueField.time_to_arrive(m, point, SimValueField.reaction_of(m))
+				if t_arrive > hung + base_wu + CROSS_LATE:
+					continue
+				if t_arrive < arrive:
+					arrive = t_arrive
+					mate = mid
+		if mate < 0:
+			continue
+		var mate_p: SimPlayer = ctx.players[mate]
+		var fitted: float = clampf(maxf(arrive - base_wu, whipped), whipped, hung)
+		var flights: Array[float] = [whipped]
+		if absf(fitted - whipped) > 0.15:
+			flights.append(fitted)
+		if absf(hung - whipped) > 0.15 and absf(hung - fitted) > 0.15:
+			flights.append(hung)
+		for flight in flights:
+			var est_wu := SimExecution.plant_wait(ctx, player, from, point,
+				SimTouch.windup_for(SimTelemetry.Touch.CROSS, raw_dist, 0.0, uncontrolled),
+				SimExecution.cross_plant_arc(player, point - from))
+			var aim_point := _meet_point(ctx, mate_p, point, flight + est_wu)
+			var distance := SimConsts.horizontal_length(aim_point - from)
+			if distance < CROSS_FROM:
+				continue
+			if not ctx.pitch.in_opponent_penalty_area(player.team, aim_point) \
+					and SimConsts.horizontal_length(goal - aim_point) > CROSS_BOX_REACH:
+				continue
+			var wu := SimExecution.plant_wait(ctx, player, from, aim_point,
+				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled),
+				SimExecution.cross_plant_arc(player, aim_point - from))
+			if distance > SimStrikeModel.strike_range(player, aim_point - from, MAX_LOFTED_PASS, wu):
+				continue
+			var aim_scale := SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), aim_point - from) if uncontrolled else 1.0
+			var succ := SimPassModel.lofted_success(ctx, player, aim_point, flight, mate_p,
+				SimDecision.Action.CROSS, wu, aim_scale)
+			var xt := ctx.value.xt_at(player.team, aim_point, ctx.pitch)
+			var focus := tactics.focus_at(aim_point.z, ctx.pitch)
+			var cross_speed := distance / maxf(flight, 0.5)
+			var hdr_xg := SimAerial.header_xg_best(ctx, mate_p,
+				Vector3(aim_point.x, SimStrikeModel.CROSS_ARRIVE, aim_point.z),
+				cross_speed, flight + wu, flight)
+			var gain: float = maxf(xt * focus, hdr_xg) * CROSS_BIAS
+			var pattern := SimPatterns.pass_bias(ctx, player, mate, aim_point)
+			var call := SimPassModel.call_bias(ctx, mate_p)
+			var probe := {
+				"action": SimDecision.Action.CROSS,
+				"target": mate,
+				"point": aim_point,
+				"end": aim_point,
+				"first_time": uncontrolled,
+				"success": succ,
+				"gain": gain,
+				"loss": ctx.value.xt_at(SimConsts.other_team(player.team), aim_point, ctx.pitch),
+				"flight": flight,
+				"seconds": flight,
+				"bias": tactics.direct_bias() * pattern * call,
+			}
+			var sc := SimDecision.score_of(ctx, player, probe)
+			if sc > best_score:
+				best_score = sc
+				best_point = aim_point
+				best_mate = mate
+				best_flight = flight
+
+	SimDecision.debug_score = keep_dbg
+	ctx.tallies.decision.stretch_sum = keep_s_sum
+	ctx.tallies.decision.stretch_n = keep_s_n
+	ctx.tallies.decision.stretch_hi = keep_s_hi
+
+	if best_mate < 0:
+		return
+
+	var mate: SimPlayer = ctx.players[best_mate]
+	var distance := SimConsts.horizontal_length(best_point - from)
+	var set_success := 0.0
+	if uncontrolled:
+		set_success = SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
+			_set_wait(player,
+				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, false)))
+	var wu := SimExecution.plant_wait(ctx, player, from, best_point,
+		SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled),
+		SimExecution.cross_plant_arc(player, best_point - from))
+	var success := SimPassModel.lofted_success(ctx, player, best_point, best_flight, mate, SimDecision.Action.CROSS,
+		wu, SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), best_point - from) if uncontrolled else 1.0)
+	var best_xt := ctx.value.xt_at(player.team, best_point, ctx.pitch)
+	var focus := tactics.focus_at(best_point.z, ctx.pitch)
+	var cross_speed := distance / maxf(best_flight, 0.5)
+	var hdr_xg := SimAerial.header_xg_best(ctx, mate,
+		Vector3(best_point.x, SimStrikeModel.CROSS_ARRIVE, best_point.z),
+		cross_speed, best_flight + wu, best_flight)
+	var gain: float = maxf(best_xt * focus, hdr_xg) * CROSS_BIAS
+	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, best_point)
+	var call := SimPassModel.call_bias(ctx, mate)
+	SimDecision.note_factor(SimAblation.F_FOCUS, (best_xt * focus - best_xt) * CROSS_BIAS)
+	SimDecision.note_factor(SimAblation.F_DIRECT, tactics.direct_bias())
+	SimDecision.note_factor(SimAblation.F_PATTERN, pattern)
+	SimDecision.note_factor(SimAblation.F_CALL, call)
+	SimDecision.candidates.append({
+		"action": SimDecision.Action.CROSS,
+		"target": best_mate,
+		"point": best_point,
+		"end": best_point,
+		"first_time": uncontrolled,
+		"success": success,
+		"gain": gain,
+		"loss": ctx.value.xt_at(SimConsts.other_team(player.team), best_point, ctx.pitch),
+		"flight": best_flight,
+		"seconds": best_flight,
 		"bias": tactics.direct_bias() * pattern * call,
 	})
 	if uncontrolled:

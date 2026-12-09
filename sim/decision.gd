@@ -733,7 +733,8 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		return success * gain - (1.0 - success) * risk * loss
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
-	loss = minf(loss * exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate), 1.0)
+	var stretch_after := float(c.get("flight", 0.0)) if SimPassOptions.cross_priced and int(c["action"]) == Action.CROSS else 0.0
+	loss = minf(loss * exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate, stretch_after), 1.0)
 	if debug_score:
 		score_read = {"success": success, "gain": gain, "loss": risk * loss,
 			"free": SimPassModel.receiver_time(ctx, player, settles, float(c.get("seconds", DISCOUNT_SECONDS)))}

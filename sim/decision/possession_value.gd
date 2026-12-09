@@ -309,7 +309,7 @@ const RECOVER_FREE := 1.0
 const RECOVER_GONE := 3.0
 
 
-static func turnover_stretch(ctx: SimContext, team: int, point: Vector3) -> float:
+static func turnover_stretch(ctx: SimContext, team: int, point: Vector3, after: float = 0.0) -> float:
 	var best := INF
 	for pid in ctx.team_players[team]:
 		var p := ctx.players[pid]
@@ -320,16 +320,17 @@ static func turnover_stretch(ctx: SimContext, team: int, point: Vector3) -> floa
 			best = t
 	if is_inf(best):
 		return 1.0
-	var t: float = clampf((best - RECOVER_FREE) / maxf(RECOVER_GONE - RECOVER_FREE, 0.01), 0.0, 1.0)
+	var wait: float = maxf(best - after, 0.0)
+	var t: float = clampf((wait - RECOVER_FREE) / maxf(RECOVER_GONE - RECOVER_FREE, 0.01), 0.0, 1.0)
 	return lerpf(1.0, STRETCH_MAX, t)
 
 
 ## The applied value goes through here so the instrument counts the football and
 ## not the ablation pass's re-scores.
-static func stretch_applied(ctx: SimContext, team: int, point: Vector3, ablate: int) -> float:
+static func stretch_applied(ctx: SimContext, team: int, point: Vector3, ablate: int, after: float = 0.0) -> float:
 	if ablate == SimAblation.T_STRETCH:
 		return 1.0
-	var out := turnover_stretch(ctx, team, point)
+	var out := turnover_stretch(ctx, team, point, after)
 	if ablate < 0:
 		ctx.tallies.decision.stretch_sum += out
 		ctx.tallies.decision.stretch_n += 1.0

@@ -300,16 +300,93 @@ static func _leap(ctx: SimContext, player: SimPlayer, ball_y: float) -> void:
 	player.commit_move(player.vel, sqrt(2.0 * rise / SimConsts.GRAVITY), true, 0.0)
 
 
+## How far off his facing a man can glance or flick a header at goal. Matches
+## `ActAudit`'s 120-degree direction flag: a runner meeting a cross across the
+## face of goal can glance or flick it on past square, while refusing true
+## backwards headers out of the back of the head.
+const HEADER_GOAL_ARC := deg_to_rad(120.0)
+
+
+## Expected goals of a header struck immediately from `from` toward `aim`,
+## reading `SimTouch.header`'s own speed and aim error (no foot wind-up and no
+## footed `strike_scale`). Used by both `SimAerial._head` and `SimPassOptions.add_crosses`.
+static func header_xg(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
+		incoming_speed: float, delay := 0.0, keeper_run := NAN) -> float:
+	var kr := delay if is_nan(keeper_run) else keeper_run
+	var line := SimConsts.horizontal(aim - from)
+	var d: float = maxf(line.length(), 1.0)
+	var speed: float = (lerpf(8.0, 18.0, player.attrs.heading) \
+		+ minf(incoming_speed * 0.35, SimTouch.HEADER_PACE_BONUS_MAX)) \
+		* lerpf(0.8, 1.1, player.attrs.jumping) * player.fatigue_factor()
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.heading, 10.0, 0.13)
+	if delay > 0.0:
+		var later := SimShotOptions._pressure_after(ctx, player, from, delay)
+		sigma *= (1.0 + 0.16 * maxf(later, ctx.pressure_on(player))) / (1.0 + 0.16 * ctx.pressure_on(player))
+	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
+	var stand := Vector3.INF
+	if delay > 0.0 and keeper != null and keeper.on_pitch:
+		stand = SimKeeper.priced_stand(ctx, keeper, from, kr, kr == delay)
+	elif keeper != null and keeper.on_pitch:
+		stand = keeper.pos
+	var on := SimStrikeModel.on_target(ctx, from, aim, sigma, 1.0, speed)
+	var beat := SimKeeper.beaten_chance(ctx, keeper, from, aim, speed, 0.0, 0.0, sigma * d, stand,
+		0.16, sigma * SimStrikeModel.ELEVATION_SHARE * d)
+	var dir := line / d
+	var lunge := 1.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		var standing := SimDuel.standing_block(o, from, dir, d, speed, sigma, delay, aim.y, 0.0, false)
+		lunge *= 1.0 - standing
+	return clampf(on * beat * lunge, 0.002, 0.92)
+
+
+## Expected header xG from `from` matching `_goal_aim`'s actual mean placement
+## (away from the keeper's station, 67.5% toward the post, 0.65 m high).
+static func header_xg_best(ctx: SimContext, player: SimPlayer, from: Vector3,
+		incoming_speed: float, delay := 0.0, keeper_run := NAN) -> float:
+	var goal := ctx.pitch.target_goal(player.team)
+	if SimConsts.horizontal_length(goal - from) > HEADER_SHOT_RANGE:
+		return 0.0
+	var kr := delay if is_nan(keeper_run) else keeper_run
+	var keeper := ctx.teams[SimConsts.other_team(player.team)].keeper()
+	var kz := 0.0
+	if keeper != null and keeper.on_pitch:
+		var stand := SimKeeper.priced_stand(ctx, keeper, from, kr, kr == delay) if delay > 0.0 else keeper.pos
+		kz = stand.z
+	var offset: float = (ctx.pitch.goal_half_width - 0.6) * 0.675
+	if absf(kz) > 0.3:
+		var side: float = -signf(kz)
+		return header_xg(ctx, player, from, Vector3(goal.x, 0.65, goal.z + side * offset),
+			incoming_speed, delay, keeper_run)
+	var left := header_xg(ctx, player, from, Vector3(goal.x, 0.65, goal.z - offset),
+		incoming_speed, delay, keeper_run)
+	var right := header_xg(ctx, player, from, Vector3(goal.x, 0.65, goal.z + offset),
+		incoming_speed, delay, keeper_run)
+	return (left + right) * 0.5
+
+
 static func _head(ctx: SimContext, player: SimPlayer) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	if player.dist_to(goal) <= HEADER_SHOT_RANGE:
 		var aim := _goal_aim(ctx, player, goal)
-		var quality := SimShotOptions.expected_goals(ctx, player, ctx.ball.pos, aim) \
-			* lerpf(HEADER_XG_WORST, HEADER_XG_BEST, player.attrs.heading)
-		if quality >= HEADER_SHOT_FLOOR:
-			_note(ctx, player, "header at goal, xG %.2f" % quality)
-			_head_at_goal(ctx, player, aim, quality)
-			return
+		if SimPassOptions.cross_priced:
+			var to_goal := SimConsts.horizontal(aim - ctx.ball.pos)
+			var face := SimConsts.horizontal(player.heading_dir())
+			var angle_ok := to_goal.length_squared() < 1e-6 or face.length_squared() < 1e-6 \
+				or face.normalized().dot(to_goal.normalized()) >= cos(HEADER_GOAL_ARC)
+			if angle_ok:
+				var quality := header_xg(ctx, player, ctx.ball.pos, aim, ctx.ball.vel.length())
+				if quality >= HEADER_SHOT_FLOOR:
+					_note(ctx, player, "header at goal, xG %.2f" % quality)
+					_head_at_goal(ctx, player, aim, quality)
+					return
+		else:
+			var quality := SimShotOptions.expected_goals(ctx, player, ctx.ball.pos, aim) \
+				* lerpf(HEADER_XG_WORST, HEADER_XG_BEST, player.attrs.heading)
+			if quality >= HEADER_SHOT_FLOOR:
+				_note(ctx, player, "header at goal, xG %.2f" % quality)
+				_head_at_goal(ctx, player, aim, quality)
+				return
 	if _in_danger(ctx, player):
 		_note(ctx, player, "header clear")
 		head_clear(ctx, player)

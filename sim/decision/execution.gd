@@ -147,6 +147,8 @@ static func windup_of(ctx: SimContext, player: SimPlayer, c: Dictionary) -> floa
 	if int(c["action"]) == SimDecision.Action.GROUND_PASS and not bool(c.get("driven", false)) \
 			and not bool(c.get("pullback", false)):
 		arc = lay_off_arc_for(SimConsts.horizontal_length(target - ctx.ball.pos))
+	elif int(c["action"]) == SimDecision.Action.CROSS:
+		arc = cross_plant_arc(player, target - ctx.ball.pos)
 	return plant_wait(ctx, player, ctx.ball.pos, target, seconds, arc)
 
 
@@ -191,6 +193,21 @@ const PLANT_ARC := deg_to_rad(100.0)
 static var lay_off_arc := true
 const LAY_OFF_ARC := deg_to_rad(150.0)
 const LAY_OFF_LENGTH := 12.0
+## Wrap-around arc for a cross from deep when the crosser's hips are already
+## turned toward the box: running down the touchline leaves the ball slightly
+## ahead of the line to the far post (`~100-125 deg`), which is wrapped on the
+## run rather than walked round for 0.8 s.
+const CROSS_PLANT_ARC := deg_to_rad(130.0)
+
+
+static func cross_plant_arc(player: SimPlayer, line: Vector3) -> float:
+	if not SimPassOptions.cross_priced:
+		return PLANT_ARC
+	var flat := SimConsts.horizontal(line)
+	if flat.length_squared() < 1e-6:
+		return PLANT_ARC
+	var owed := absf(angle_difference(player.facing, atan2(flat.z, flat.x)))
+	return CROSS_PLANT_ARC if owed <= SimStrikeModel.SWING_ARC else PLANT_ARC
 
 
 ## Whether this strike is a ball laid off across the body: past `PLANT_ARC`
@@ -350,11 +367,17 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 			SimTouch.shot_speed(player, float(c.get("power", 0.5)), strike_target(c) - at),
 			at.y, 0.0, seconds)
 	elif kind == SimTelemetry.Touch.CROSS:
-		# And the man closing a crosser reads his backlift the same way. The
-		# ball leaves at a cross's pace and climbing, so only a body close in
-		# front of it gets there under it.
-		SimDuel.commit_blocks(ctx, player, at, line.normalized(), CROSS_BLOCK_SPEED,
-			at.y, CROSS_BLOCK_CLIMB, seconds)
+		# And the man closing a crosser reads his backlift the same way. With
+		# `cross_priced`, read the cross's actual horizontal speed and climb so
+		# a chipped/hung cross clears a nearby full-back as the struck ball does.
+		var cx_speed := CROSS_BLOCK_SPEED
+		var cx_climb := CROSS_BLOCK_CLIMB
+		if SimPassOptions.cross_priced:
+			var fl: float = maxf(float(c.get("flight", 1.2)), 0.35)
+			cx_speed = distance / fl
+			cx_climb = (SimStrikeModel.CROSS_ARRIVE - at.y + 0.5 * SimConsts.GRAVITY * fl * fl) / fl
+		SimDuel.commit_blocks(ctx, player, at, line.normalized(), cx_speed,
+			at.y, cx_climb, seconds)
 	var power := float(c.get("power", 1.0 if bool(c.get("driven", false)) else 0.0))
 	player.strike_act["anim"] = SimTouch.windup_anim(kind, distance, power)
 	if run_ticks == 0:

@@ -230,7 +230,11 @@ static func update(ctx: SimContext) -> void:
 ## your back is how the ball is nicked off it, so the tight receiver keeps his
 ## body closed and shields instead.
 static func orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
-	if not SimReceiving.announced(ctx, p) or ctx.ball.last_touch_team != p.team:
+	if ctx.ball.last_touch_team != p.team:
+		return
+	var aerial_box := SimPassOptions.cross_priced and ctx.ball.pos.y >= SimAerial.CHEST_FROM \
+		and (ctx.chase_role[p.id] == CHASE_PRIMARY or ctx.pitch.in_opponent_penalty_area(p.team, p.pos))
+	if not SimReceiving.announced(ctx, p) and not aerial_box:
 		return
 	# The look is for receiving, and ends at the touch: `intended_target`
 	# outlives it, and a carrier still held on his receiving look was capped
@@ -238,7 +242,7 @@ static func orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
 	if ctx.ball.last_touch_player == p.id:
 		return
 	var to_ball := SimConsts.horizontal(ctx.ball.pos - p.pos)
-	if ctx.challenge_on(p) > 0.5:
+	if not aerial_box and ctx.challenge_on(p) > 0.5:
 		# Closed: facing the ball, marker behind, the ball on the far foot.
 		if to_ball.length() > 0.5:
 			p.look_target = p.pos + to_ball.normalized() * 4.0
