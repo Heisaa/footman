@@ -79,6 +79,8 @@ func _initialize() -> void:
 			var opts := _options(flags)
 			var replay := "--clock-rate %s" % opts.clock_rate
 			ActAudit.run(SimRunner.build(opts), opts.seed_value, replay, flags.has("bookmarks"))
+		"record":
+			_cmd_record(flags)
 		"chains":
 			_cmd_chains(flags)
 		"aggregate":
@@ -202,6 +204,42 @@ func _cmd_match(flags: Dictionary) -> void:
 	print("  distance per player  %.1f km / %.1f km" % [s.km_per_player(0, squad), s.km_per_player(1, squad)])
 	print("  final mean stamina   %.2f / %.2f" % [s.final_stamina[0], s.final_stamina[1]])
 	print("  events logged        %d" % m.ctx.telemetry.events.size())
+
+
+func _cmd_record(flags: Dictionary) -> void:
+	var seeds: Array[int] = []
+	if flags.has("seeds"):
+		var spec := String(flags["seeds"])
+		for part in spec.split(",", false):
+			if part.contains("-"):
+				var r := part.split("-")
+				for sd in range(int(r[0]), int(r[r.size() - 1]) + 1):
+					seeds.append(sd)
+			else:
+				seeds.append(int(part))
+	else:
+		seeds.append(int(flags.get("seed", "1")))
+	var out_arg := String(flags.get("out", "runs/tapes/default"))
+	var hz := int(flags.get("hz", "5"))
+	var with_decisions := not flags.has("no-decisions")
+	var home_plan := String(flags.get("plan", ""))
+	var away_plan := String(flags.get("away-plan", ""))
+	var single_file := out_arg.ends_with(".json") and seeds.size() == 1
+	for sd in seeds:
+		var opts := _options(flags)
+		opts.seed_value = sd
+		opts.trace = false
+		var m := SimRunner.build(opts)
+		var out_path := out_arg if single_file else out_arg.path_join("seed%d.tape.json" % sd)
+		var started := Time.get_ticks_usec()
+		var tape := ToolTape.record(m, opts, home_plan, away_plan, out_path, hz, with_decisions)
+		var elapsed := float(Time.get_ticks_usec() - started) / 1000.0
+		var meta: Dictionary = tape["meta"]
+		print("recorded seed %d  %d-%d  %d frames  %d events  %d decs  (%.0f ms) -> %s" % [
+			sd, int(meta["score"][0]), int(meta["score"][1]),
+			(tape["frames"] as Array).size(), (tape["events"] as Array).size(),
+			(tape["decisions"] as Array).size(), elapsed, out_path,
+		])
 
 
 func _cmd_diagnose(flags: Dictionary) -> void:

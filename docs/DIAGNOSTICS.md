@@ -269,7 +269,10 @@ has so far unbalanced it against the others.
   through the grass, a planted foot that moves, floating, upside down, non-finite
   joints, and a footed strike with no boot near the ball. Measured off the drawn
   meshes, not the pose code's own numbers. Writes a bookmark for the worst moment
-  of each failing category.
+  of each failing category. Also prints an advisory **Readability & camera**
+  block: ball off-screen or near edge, camera whip-pan (`> 60 deg/s`), intended
+  pass receiver off-screen at the strike, and discrete pose-state flicker (`4+`
+  switches in `0.5 s`).
 - **`./run.sh harvest [--seeds 1,2,3]`** (~17 s a match), then
   **`./run.sh scenario --harvest runs/harvest.json`**: the moments 1.5 s
   before each cross and shot the matches played, saved with everyone where
@@ -308,8 +311,35 @@ has so far unbalanced it against the others.
   does this.
 - **`diagnose` ends with "Moments to watch"** (`tools/clip_finder.gd`): a loose
   ball nobody goes for, the pitch crowded round the ball, a ball running away
-  from its carrier, a station outrunning a sprinter, two teammates on one spot.
-  `--bookmarks` writes the worst of each for `view3d --from-bookmark`.
+  from its carrier, a station outrunning a sprinter, two teammates on one spot,
+  a player dithering near the ball, a side snapping together like a flock, an
+  off-ball statue near play, a teammate blocking his own side's ball, and
+  keeper uncanny moments (frozen in the 6-yard box or parrying straight back
+  into the danger zone). `--bookmarks` writes the worst of each for
+  `view3d --from-bookmark`.
+- **Match Tapes (`./run.sh record`, `tape-report`, `tape-view`)**: simulate
+  once and query many ways without writing extra GDScript probes or touching
+  golden hashes (`tools/tape.gd`).
+  - `./run.sh record --seeds 1-8 --out runs/tapes/NAME [--minutes M] [--workers K]`
+    writes one self-contained `.tape.json` per match carrying enriched events
+    (`attack_dir`, canonical `spell_id`, `decision_id`, dual `quality` and
+    urgency-0 `xg_base`, goal-plane `frame_miss_m`), on-ball decision lists,
+    5 Hz tracking frames (positions, velocities, facings, anims, errands,
+    off-ball intents, stations, move targets, belief errors), and lightweight
+    act/belief audits.
+  - `./run.sh tape-report DIR [--save FILE] [--against FILE] [--dfl-export DIR] [--top-plays N]`
+    (`tools/tape_report.py`) pools tapes into a 5-pillar Match Health Scorecard
+    (normalised per 90): physical/belief/uncanny sanity, flow/progression/shape
+    vs DFL (corridor width, trapped-flank share, switches, line-breaking passes
+    and carries, exit triangles, pinball streaks, inter-line gaps, speed bands),
+    chances/variety/run-pass timing handshake, entertainment/rhythm (dead
+    stretches, tempo contrast, near-misses), and per-act calibration (Brier/ECE)
+    plus plan/role identity. `--dfl-export` writes DFL-compatible `.pkl` caches
+    so `tools/reference/dfl_*.py` scripts run directly on sim tapes.
+  - `./run.sh tape-view TAPE.JSON [-o OUT.HTML]` (`tools/tape_viewer.py`) builds
+    a single-file HTML5 2D tactical scrubber across the whole 105x68 pitch with
+    7 toggleable layers (closing the live 3D overlay's off-ball blind spot) and
+    clickable pins for goals, shots, switches, and uncanny moments.
 
 A flagged moment is a place to look, not a verdict. Check a new detector's
 worst case in the picture before trusting its count: the first cut of the

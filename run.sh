@@ -96,6 +96,19 @@ usage: ./run.sh <command> [args]
       [--bookmarks]         speed. Counts, distributions and the worst case of
                             each; --bookmarks writes those for view3d.
                             --scenario NAME audits one set situation.
+  record [--seeds 1-8]      record canonical Match Tapes (.tape.json) without
+      [--out DIR] [--hz 5]  changing sim behaviour or golden hashes: enriched
+      [--no-decisions]      events (attack_dir, canonical spell_id, decision_id,
+      [--workers K]         urgency-0 xG, goal-plane miss), 5 Hz tracking,
+                            decisions, and act/belief audits. Shards across cores.
+  tape-report <DIR|FILES>   5-pillar Match Health Scorecard over Match Tapes:
+      [--save FILE]         sanity/uncanny, flow/progression/shape vs DFL,
+      [--against FILE]      attack variety & run-pass sync, entertainment/rhythm,
+      [--dfl-export DIR]    price calibration, attribution & plan/player identity.
+      [--top-plays N]
+  tape-view <TAPE.JSON>     build a self-contained HTML5 2D tactical scrubber
+      [-o OUT.HTML]         showing all 22 players, off-ball intents, shape/targets,
+                            marking, options, belief errors & clickable anomalies.
   harvest [--seeds 1,2,3]   the moments 1.5 s before each cross and shot of
       [--out FILE]          those matches, saved (default runs/harvest.json)
                             for `scenario --harvest FILE`, which replays each
@@ -394,6 +407,69 @@ test_parallel() {
 	echo "FAIL"; return 1
 }
 
+record_parallel() {
+	local workers="$WORKERS_DEFAULT"
+	local seeds_spec=""
+	local rest=()
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--workers) workers="$2"; shift 2 ;;
+			--seeds) seeds_spec="$2"; shift 2 ;;
+			*) rest+=("$1"); shift ;;
+		esac
+	done
+	# Single seed (or no --seeds range): run directly in one process.
+	if [ -z "$seeds_spec" ]; then
+		exec "$GODOT" --headless --script res://tools/headless_main.gd -- record ${rest+"${rest[@]}"}
+	fi
+	# Expand comma/range spec (e.g. 1-8 or 1,3,5-8) into a seed list.
+	local seeds=()
+	local IFS=','
+	for part in $seeds_spec; do
+		if [[ "$part" == *-* ]]; then
+			local a="${part%-*}" b="${part#*-}" s
+			for (( s = a; s <= b; s++ )); do seeds+=("$s"); done
+		elif [ -n "$part" ]; then
+			seeds+=("$part")
+		fi
+	done
+	unset IFS
+	local total="${#seeds[@]}"
+	if (( total <= 1 || workers <= 1 )); then
+		exec "$GODOT" --headless --script res://tools/headless_main.gd -- record --seeds "$seeds_spec" ${rest+"${rest[@]}"}
+	fi
+	if (( workers > total )); then workers=$total; fi
+	echo "Recording $total match tapes over $workers workers"
+	local started=$SECONDS
+	local out
+	out="$(mktemp -d "${TMPDIR:-/tmp}/footman-record-XXXXXX")"
+	local pids=() w
+	for (( w = 0; w < workers; w++ )); do
+		local mine=() idx
+		for (( idx = w; idx < total; idx += workers )); do
+			mine+=("${seeds[$idx]}")
+		done
+		local joined
+		joined="$(IFS=,; echo "${mine[*]}")"
+		"$GODOT" --headless --script res://tools/headless_main.gd -- \
+			record --seeds "$joined" ${rest+"${rest[@]}"} > "$out/$w.log" 2>&1 &
+		pids+=($!)
+	done
+	local failed=0 pid
+	for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+	for (( w = 0; w < workers; w++ )); do
+		grep -E '^recorded ' "$out/$w.log" || true
+	done
+	if [ "$failed" = 1 ]; then
+		echo "a record worker failed; logs:" >&2
+		cat "$out"/*.log >&2
+		rm -rf "$out"
+		return 1
+	fi
+	rm -rf "$out"
+	echo "Recorded $total tapes in $((SECONDS - started)) s"
+}
+
 branch_parallel() {
 	local workers="$WORKERS_DEFAULT"
 	local args=()
@@ -687,6 +763,9 @@ $("$GODOT" --headless --check-only --script "res://$tool" 2>&1 || true)"
 	accept)        drive_parallel 200 --strict --home 0.62 --away 0.55 "$@" ;;
 	pbatch)        drive_parallel 8 "$@" ;;
 	branch)        branch_parallel "$@" ;;
+	record)        record_parallel "$@" ;;
+	tape-report)   exec python3 tools/tape_report.py "$@" ;;
+	tape-view)     exec python3 tools/tape_viewer.py "$@" ;;
 	tactics)
 		per_arm=12
 		workers="$WORKERS_DEFAULT"

@@ -54,6 +54,19 @@ const CATEGORIES := {
 	"kick missed the ball": ["no boot within 25 cm of the ball around a footed strike", 0.10],
 	"snap": ["a hand, a boot or the head 35 cm from where it was a frame before: a pose that jumped", 0.001],
 }
+## Advisory readability & camera legibility checks (PLAN.md §9.2, §9.5):
+## reported alongside pose faults, never altering the pose pass/fail exit code.
+const READABILITY := {
+	"ball off-screen": "live-play frames with the ball outside the viewport",
+	"ball near edge": "live-play frames with the ball in the outer 6% viewport margin",
+	"camera whip-pan": "live-play frames where camera pan rate exceeds 60 deg/s",
+	"receiver off-screen": "passes whose intended receiver is off-screen at the strike",
+	"anim flicker": "figure-frames with 4+ discrete pose switches inside 0.5 s",
+}
+const EDGE_MARGIN := 0.06
+const WHIP_PAN_DEG_S := 60.0
+const FLICKER_WINDOW := 30
+const FLICKER_MIN := 4
 
 var seconds := 60.0
 var frames := 0
@@ -61,11 +74,18 @@ var samples := 0
 var counts := {}
 var denominators := {}
 var worst := {}
+var read_counts := {}
+var read_denoms := {}
+var read_worst := {}
 var _last_sole := {}
 var _strikes := {}
 var _recent_gap := {}
 var _last_root := {}
 var _last_reach := {}
+var _last_cam_fwd := Vector3.ZERO
+var _last_anim := {}
+var _anim_flips := {}
+var _seen_pass_tick := -1
 
 
 func _init(audit_seconds: float) -> void:
@@ -74,6 +94,10 @@ func _init(audit_seconds: float) -> void:
 		counts[c] = 0
 		denominators[c] = 0
 		worst[c] = []
+	for c in READABILITY:
+		read_counts[c] = 0
+		read_denoms[c] = 0
+		read_worst[c] = []
 
 
 ## Checks the frame just drawn. Returns true once the audit has run its length.
@@ -98,7 +122,82 @@ func observe(view: SimMatchView3D) -> bool:
 		_snap(view, node, i, root)
 		_feet(view, node, i)
 		_strike(view, node, i, ball)
+		_anim_flicker(view, i)
+	_readability(view, ball)
 	return float(frames) / float(SimConsts.TICK_HZ) >= seconds or view._match.finished
+
+
+func _count_read(category: String, hit: bool, value: float, view: SimMatchView3D, index: int) -> void:
+	read_denoms[category] += 1
+	if not hit:
+		return
+	read_counts[category] += 1
+	var list: Array = read_worst[category]
+	list.append([value, view._curr.tick, index])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	if list.size() > 3:
+		list.resize(3)
+
+
+func _anim_flicker(view: SimMatchView3D, index: int) -> void:
+	var raw: int = view._curr.player_anim[index]
+	# Continuous locomotion gaits (`UPRIGHT`) all flow through `_pose_run`
+	# without visual pops; collapse them into one mode so flicker reports
+	# discrete pose transitions (one-shots / `EXHAUSTED` / etc.).
+	var state: int = -1 if UPRIGHT.has(raw) else raw
+	var tick: int = view._curr.tick
+	var flips: Array = _anim_flips.get(index, [])
+	if _last_anim.has(index) and int(_last_anim[index]) != state:
+		flips.append(tick)
+	_last_anim[index] = state
+	while not flips.is_empty() and tick - int(flips[0]) > FLICKER_WINDOW:
+		flips.pop_front()
+	_anim_flips[index] = flips
+	_count_read("anim flicker", flips.size() >= FLICKER_MIN, float(flips.size()), view, index)
+
+
+func _readability(view: SimMatchView3D, ball: Vector3) -> void:
+	var snap := view._curr
+	if not snap.in_play or view._camera == null:
+		_last_cam_fwd = Vector3.ZERO
+		return
+	var vp := view.get_viewport()
+	if vp == null:
+		return
+	var sz := vp.get_visible_rect().size
+	if sz.x <= 1.0 or sz.y <= 1.0:
+		return
+	var cam: Camera3D = view._camera
+	# 1. Ball framing
+	var behind := cam.is_position_behind(ball)
+	var uv := cam.unproject_position(ball) / sz if not behind else Vector2(-1.0, -1.0)
+	var off := behind or uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0
+	var edge := (not off) and (uv.x < EDGE_MARGIN or uv.x > 1.0 - EDGE_MARGIN \
+		or uv.y < EDGE_MARGIN or uv.y > 1.0 - EDGE_MARGIN)
+	var edge_pen := 0.0 if not edge else maxf(
+		maxf(EDGE_MARGIN - uv.x, uv.x - (1.0 - EDGE_MARGIN)),
+		maxf(EDGE_MARGIN - uv.y, uv.y - (1.0 - EDGE_MARGIN)))
+	_count_read("ball off-screen", off, 1.0, view, -1)
+	_count_read("ball near edge", edge, edge_pen, view, -1)
+	# 2. Camera whip-pan angular velocity
+	var fwd := -cam.global_transform.basis.z.normalized()
+	if _last_cam_fwd.length_squared() > 0.5:
+		var deg_s := rad_to_deg(fwd.angle_to(_last_cam_fwd)) * float(SimConsts.TICK_HZ)
+		_count_read("camera whip-pan", deg_s > WHIP_PAN_DEG_S, deg_s, view, -1)
+	_last_cam_fwd = fwd
+	# 3. Intended pass receiver visible at strike
+	var ctx: SimContext = view._match.ctx
+	var lt := ctx.ball.last_touch_tick
+	if lt != _seen_pass_tick and lt >= 0 and snap.tick - lt <= 2 \
+			and SimTelemetry.is_pass_kind(ctx.ball.last_touch_kind) \
+			and ctx.ball.intended_target >= 0 and ctx.ball.intended_target < view._players.size():
+		_seen_pass_tick = lt
+		var tid := ctx.ball.intended_target
+		var tpos: Vector3 = view._players[tid].global_position
+		var tbehind := cam.is_position_behind(tpos)
+		var tuv := cam.unproject_position(tpos) / sz if not tbehind else Vector2(-1.0, -1.0)
+		var toff := tbehind or tuv.x < 0.0 or tuv.x > 1.0 or tuv.y < 0.0 or tuv.y > 1.0
+		_count_read("receiver off-screen", toff, 1.0, view, tid)
 
 
 func _count(category: String, hit: bool, value: float, view: SimMatchView3D, index: int) -> void:
@@ -318,4 +417,17 @@ func finish(view: SimMatchView3D) -> int:
 				"pose: %s (%.2f), player %d" % [c, top[0], int(top[2])], flags)
 			print("  %-22s   watch: ./run.sh view3d --from-bookmark %s" % ["", stem])
 	print("%d categories over their limit" % failed)
+	print("\nReadability & camera  (advisory; does not fail pose-audit)")
+	print("  %-22s %8s %8s %8s" % ["", "count", "of", "share"])
+	for c in READABILITY:
+		var rn: int = read_denoms[c]
+		var rshare := float(read_counts[c]) / float(maxi(rn, 1))
+		print("  %-22s %8d %8d %7.2f%%   %s" % [c, read_counts[c], rn, 100.0 * rshare, READABILITY[c]])
+		for w in read_worst[c]:
+			var pid := int(w[2])
+			var who := ""
+			if pid >= 0 and pid < view._match.ctx.players.size():
+				var p: SimPlayer = view._match.ctx.players[pid]
+				who = "  #%d %s" % [p.shirt, SimRole.name_of(p.role)]
+			print("  %-22s   %.2f  tick %d%s" % ["", w[0], w[1], who])
 	return 1 if failed > 0 else 0
