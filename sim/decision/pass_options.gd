@@ -1846,7 +1846,8 @@ static func shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pack
 	# spending a slot on because the alternative is the best ball in football
 	# being invisible. Bounded by the quota in `SimOffBall`, which allows two.
 	for mate_id in _short_ids:
-		if SimOffBall.intent_of(ctx, ctx.players[mate_id]) == SimOffBall.BEHIND \
+		var intent := SimOffBall.intent_of(ctx, ctx.players[mate_id])
+		if (intent == SimOffBall.BEHIND or (SimOffBall.box_handshake and intent == SimOffBall.BOX)) \
 				and not kept.has(mate_id):
 			kept.append(mate_id)
 	var nearest := PackedInt32Array()

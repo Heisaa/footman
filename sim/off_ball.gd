@@ -71,6 +71,16 @@ const BEHIND_RETAIN := 0.5
 ## run is held six metres short until the ball is his (`BOX_EASE`): on the line
 ## (`tools/_attack.gd`, `block`). False is the header's price.
 static var box_by_delivery := false
+## Experiment switch (Gap 2 Step 3): timed BOX runs and wide-ball handshake.
+## - Gates central non-wide BOX runs with `box_by_delivery` so attackers do not
+##   burn 7 s rest cooldowns before the ball goes wide.
+## - Fires `SimOfferPoints.cross_coming` the instant a pass or switch is agreed
+##   wide into the final third, wakes `SimOffBall.update` & `SimMovement.update`
+##   on that tick, and lets the far winger abandon `WIDE` to attack the far post.
+## - Applies Law 11 (behind the ball is onside) to deep BOX runs and guarantees
+##   BOX runners a slot in `SimPassOptions.shortlist`.
+## False is bit-identical to `05a6b65`.
+static var box_handshake := true
 
 ## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
 ## (where a fast ball passes before a wide defender can react), widens per metre
@@ -256,7 +266,27 @@ static func update(ctx: SimContext) -> void:
 		_resize(ctx, n)
 	var stride := ctx.config.decision_stride()
 	var flipped := ctx.possession_team >= 0 and ctx.possession_ticks == 0
-	if not flipped and ctx.tick_index % (ASSIGN_TICKS * stride) != 0:
+	var wide_wake := false
+	if box_handshake and ctx.possession_team >= 0:
+		var tm := ctx.possession_team
+		var was_coming := ctx.tick_index <= int(ctx.cross_until[tm])
+		var now_coming := SimOfferPoints.cross_coming(ctx, tm)
+		if now_coming:
+			if not was_coming:
+				wide_wake = true
+			else:
+				var fresh_wide := ctx.receive_planted == ctx.tick_index - 1 \
+					or (ctx.ball.last_touch_tick == ctx.tick_index - 1 \
+						and ctx.ball.last_touch_kind == SimTelemetry.Touch.LOFTED_PASS)
+				if fresh_wide and not is_inf((SimOfferPoints.wide_pass_target(ctx, tm)[0] as Vector3).x):
+					var box_live := 0
+					for pid in ctx.team_players[tm]:
+						if int(ctx.offer_intent[pid]) == BOX:
+							box_live += 1
+					var q_arr: Array = SETTLE_QUOTA if SimTempo.phase_of(ctx, tm) == SimTempo.SETTLE else QUOTA
+					if box_live < int(q_arr[BOX]) + SimGameState.extra_runners(ctx, tm, BOX):
+						wide_wake = true
+	if not flipped and not wide_wake and ctx.tick_index % (ASSIGN_TICKS * stride) != 0:
 		return
 	expire(ctx)
 
@@ -355,6 +385,8 @@ static func point_for(ctx: SimContext, p: SimPlayer) -> Vector3:
 	if (kind == BEHIND or kind == BOX or kind == WIDE) and not SimReceiving.announced(ctx, p):
 		var dir := ctx.pitch.attack_dir(p.team)
 		var line: float = SimReferee.believed_offside_line(ctx, p) * dir
+		if box_handshake and kind == BOX:
+			line = maxf(line, ctx.ball.pos.x * dir)
 		if p.pos.x * dir > line - SimOfferPoints.ONSIDE_MARGIN:
 			return Vector3((line - SimOfferPoints.ONSIDE_MARGIN) * dir, 0.0, point.z)
 	return point
@@ -523,9 +555,11 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 	_pick_kinds.clear()
 	_pick_gains.clear()
 	_pick_points.clear()
+	var wide_tid := int(SimOfferPoints.wide_pass_target(ctx, team)[1]) if box_handshake else -1
+	var wide_coming := SimOfferPoints.cross_coming(ctx, team) if box_handshake else false
 	for pid in ctx.team_players[team]:
 		var p := ctx.players[pid]
-		if pid == carrier or p.is_keeper or not p.on_pitch:
+		if pid == carrier or pid == wide_tid or p.is_keeper or not p.on_pitch:
 			continue
 		# **A commitment is not a blindfold, and it was.** A man already offering
 		# something was never reconsidered until his window ran out, so a drift
@@ -541,9 +575,13 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# off a station he is still holding, and the two things worth abandoning
 		# it for are the two runs that are about a moment rather than a position.
 		# `_consider` enforces which, and the rest below is untouched -- a man
-		# recovering from a sprint stays recovering.
+		# recovering from a sprint stays recovering. Under `box_handshake`, the
+		# far winger holding `WIDE` can also abandon width to attack the box
+		# when `cross_coming` fires on the opposite flank.
 		var live: int = ctx.offer_intent[pid]
-		if live != NONE and live != SPACE:
+		var wide_to_box := wide_coming and live == WIDE \
+			and (SimRole.is_attacking(p.role) or p.role == SimRole.CM)
+		if live != NONE and live != SPACE and not wide_to_box:
 			continue
 		if ctx.tick_index < ctx.offer_ready[pid]:
 			continue
@@ -578,9 +616,10 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# rest a finished run earns: he is not stopping, he is going somewhere
 		# better.
 		if ctx.offer_intent[pid] != NONE:
-			ctx.tallies.off_ball.switched[ctx.offer_intent[pid]] += 1
+			var old_live: int = ctx.offer_intent[pid]
+			ctx.tallies.off_ball.switched[old_live] += 1
 			_retire(ctx, pid, false)
-			used[SPACE] = maxi(used[SPACE] - 1, 0)
+			used[old_live] = maxi(used[old_live] - 1, 0)
 		used[kind] += 1
 		_commit(ctx, pid, kind, _pick_points[i], in_window)
 
@@ -719,7 +758,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		var aerial: float = lerpf(0.35, 0.85, (p.attrs.heading + p.attrs.jumping) * 0.5)
 		_scores[BOX] = ctx.value.xt_at(team, box, ctx.pitch) * SimOfferPoints.box_reach(p, box) * aerial \
 			* ctx.tactics(team).direct_bias() * ctx.tactics(team).focus_at(box.z, ctx.pitch)
-		if box_by_delivery and not SimOfferPoints.cross_coming(ctx, team):
+		if (box_by_delivery or box_handshake) and not SimOfferPoints.cross_coming(ctx, team):
 			# Nobody wide to cross it: the ball that finds him there is one
 			# played in behind, and it is priced as the run in behind is.
 			var box_worth := ctx.value.xt_at(team, box, ctx.pitch) \
@@ -861,6 +900,8 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		and lane_open(ctx, ball, base + ctx.offer_point[p.id], team) < 0.65
 	var urgent_switch := live == SPACE and closed >= 0.45 \
 		and (kind == SHOW or kind == WIDE)
+	if live == WIDE and kind != BOX:
+		return
 	if live != NONE and kind != BOX and kind != BEHIND and kind != DROP \
 			and not urgent_switch and not space_blocked \
 			and not (live == SPACE and ctx.last_pass_tick > ctx.offer_since[p.id]):

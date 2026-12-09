@@ -566,11 +566,18 @@ static func box_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) -
 	# started too late, which is `docs/THE_FOOTBALL.md` 29 and the 13 m median a
 	# headed attempt is struck from.
 	if ball.x * dir <= 0.0:
-		ctx.tallies.off_ball.box_why[2] += 1
-		return Vector3.INF
+		var wp_ok := false
+		if SimOffBall.box_handshake:
+			var wp: Vector3 = wide_pass_target(ctx, team)[0]
+			wp_ok = not is_inf(wp.x) and wp.x * dir > 0.0
+		if not wp_ok:
+			ctx.tallies.off_ball.box_why[2] += 1
+			return Vector3.INF
 	# Not from a standing start beyond the last man: that is not attacking a
-	# cross, it is waiting offside for one.
+	# cross, it is waiting offside for one. Behind the ball is always onside (Law 11).
 	var line := SimReferee.believed_offside_line(ctx, p) * dir
+	if SimOffBall.box_handshake:
+		line = maxf(line, ctx.ball.pos.x * dir)
 	if p.pos.x * dir > line + BEHIND_ONSIDE_SLACK:
 		ctx.tallies.off_ball.box_why[3] += 1
 		return Vector3.INF
@@ -619,10 +626,51 @@ const CROSS_COMING_HOLD := 1.0
 static func cross_coming(ctx: SimContext, team: int) -> bool:
 	if ctx.cross_tick[team] != ctx.tick_index:
 		ctx.cross_tick[team] = ctx.tick_index
-		if _wide_on_the_ball(ctx, team):
+		var wide_now := _wide_on_the_ball(ctx, team)
+		if not wide_now and SimOffBall.box_handshake:
+			wide_now = not is_inf((wide_pass_target(ctx, team)[0] as Vector3).x)
+		if wide_now:
 			ctx.cross_until[team] = ctx.tick_index \
 				+ int(CROSS_COMING_HOLD * float(SimConsts.TICK_HZ))
 	return ctx.tick_index <= int(ctx.cross_until[team])
+
+
+## Whether a pass of `team` is agreed or in flight to a wide final-third
+## crossing point: returns `[point, receiver_id]` or `[Vector3.INF, -1]`.
+## Fires at the plant (`SimReceiving`) or lofted switch strike/wind-up so box
+## runs start while the ball is travelling wide rather than after the winger
+## traps it.
+static func wide_pass_target(ctx: SimContext, team: int) -> Array:
+	var dir := ctx.pitch.attack_dir(team)
+	var min_x := ctx.pitch.half_length / 3.0
+	var min_z := ctx.pitch.half_width * SimPassOptions.CROSS_WIDE
+	# 1. Ground or through pass agreed via `SimReceiving` (plant through flight).
+	if SimReceiving.active(ctx) and ctx.receive_for >= 0 and ctx.receive_for < ctx.players.size():
+		var rec := ctx.players[ctx.receive_for]
+		if rec.team == team and not rec.is_keeper and rec.on_pitch:
+			var pt := ctx.receive_point
+			if pt.x * dir > min_x and absf(pt.z) > min_z:
+				return [pt, rec.id]
+	# 2. Lofted switch being wound up by a teammate.
+	for pid in ctx.team_players[team]:
+		var passer := ctx.players[pid]
+		if passer.strike_at >= 0 and passer.on_pitch \
+				and int(passer.strike_act.get("action", -1)) == SimDecision.Action.LOFTED_PASS:
+			var pt: Vector3 = passer.strike_act.get("point", Vector3.INF)
+			var tid := int(passer.strike_act.get("target", -1))
+			if not is_inf(pt.x) and pt.x * dir > min_x and absf(pt.z) > min_z:
+				return [pt, tid]
+	# 3. Lofted switch already in flight to a wide teammate in the final third.
+	if ctx.ball.last_touch_team == team \
+			and ctx.ball.last_touch_kind == SimTelemetry.Touch.LOFTED_PASS \
+			and ctx.ball.intended_target >= 0 and ctx.ball.intended_target < ctx.players.size():
+		var mate := ctx.players[ctx.ball.intended_target]
+		if mate.team == team and not mate.is_keeper and mate.on_pitch:
+			var dest := SimOffBall.destination_for(ctx, mate)
+			var pt := dest if not is_inf(dest.x) else mate.pos
+			if pt.x * dir > min_x and absf(pt.z) > min_z:
+				return [pt, mate.id]
+	return [Vector3.INF, -1]
 
 
 ## How near the ball a man has to be for it to be his, for the release below.
@@ -705,7 +753,14 @@ static func box_claimant(ctx: SimContext, team: int, ball: Vector3, index: int) 
 static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary:
 	if ctx.box_claim_tick[team] == ctx.tick_index:
 		return ctx.box_claims[team]
-	var targets := box_targets(ctx, team, ball)
+	var claim_ball := ball
+	var wide_tid := -1
+	if SimOffBall.box_handshake:
+		var wt := wide_pass_target(ctx, team)
+		if not is_inf((wt[0] as Vector3).x):
+			claim_ball = wt[0]
+			wide_tid = int(wt[1])
+	var targets := box_targets(ctx, team, claim_ball)
 	# Every pair of a man who could go and a point he could take, worth first.
 	# The worth is the point's, the race is his, and both belong in the ranking:
 	# a man who can only just reach the far post still takes it if nobody better
@@ -717,7 +772,7 @@ static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary
 	var carrier := ctx.ball.last_touch_player
 	for pid in ctx.team_players[team]:
 		var m: SimPlayer = ctx.players[pid]
-		if m.is_keeper or not m.on_pitch or pid == carrier:
+		if m.is_keeper or not m.on_pitch or pid == carrier or pid == wide_tid:
 			continue
 		if not SimRole.is_attacking(m.role) and m.role != SimRole.CM:
 			continue
@@ -725,6 +780,8 @@ static func _box_claims(ctx: SimContext, team: int, ball: Vector3) -> Dictionary
 		# be refused it cannot stand on a point and keep somebody else off it.
 		var dir := ctx.pitch.attack_dir(team)
 		var line := SimReferee.believed_offside_line(ctx, m) * dir
+		if SimOffBall.box_handshake:
+			line = maxf(line, ctx.ball.pos.x * dir)
 		if m.pos.x * dir > line + BEHIND_ONSIDE_SLACK:
 			continue
 		for i in targets.size():
