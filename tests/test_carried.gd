@@ -4,7 +4,7 @@ extends SimTestCase
 ##
 ## Through a wind-up and his reaction a man in a ball's lane goes on with the
 ## run he is making, and the lane reads him where that has him
-## (`SimPassModel.carried`, `lane_steered`): steered at his target as
+## (`SimPassModel.carried`): steered at his target as
 ## `SimMovement.update` steers him, his body following as `SimPlayer.locomote`
 ## has it. A man chasing the ball closes on the lane's own start; a man
 ## settling on his spot stops on it; and the forecast is the body's own.
@@ -41,11 +41,6 @@ func _a_man_on_a_steady_run_is_where_his_velocity_has_him() -> void:
 	check_near(at.z, 0.0, 0.01, "and stays on his line")
 	check_near(SimPassModel._carry_vel.length(), 5.0, 0.05, "at the pace he has")
 	check_equal(SimPassModel.carried(p, 0.0), p.pos, "and no time on he is where he is")
-	var keep := SimPassModel.lane_steered
-	SimPassModel.lane_steered = false
-	var turning := _runner(Vector3.ZERO, along, 5.0, Vector3(0.0, 0.0, 30.0))
-	check_equal(SimPassModel.carried(turning, 0.5), Vector3(2.5, 0.0, 0.0), "off, every man is carried on his velocity")
-	SimPassModel.lane_steered = keep
 
 
 func _a_man_chasing_the_ball_closes_on_it() -> void:
@@ -128,29 +123,20 @@ func _the_presser_up_the_balls_road_is_read_where_his_run_has_him() -> void:
 	man.pos = from + dir * 7.0 + Vector3(2.3, 0.0, 0.0)
 	man.vel = -dir * 6.0
 	man.facing = atan2(-dir.z, -dir.x)
+	# First, the same man running straight by on his own line, wide of the ball.
+	man.move_target = from - dir * 30.0 + Vector3(2.3, 0.0, 0.0)
+	man.move_speed_cap = 6.0
+	man.steer_to(man.move_target, 6.0, man.move_deadband, man.move_arrive)
+	SimPerception.update(ctx)
+	SimPassModel.cut_chance(ctx, holder, man, SimPassModel.carried(man, windup), from, dir, length, length, 1.2,
+		0.0, speed, 0.0, windup)
+	var on_his_line := SimPassModel._cut_margin
+	# Now steered at the ball: when the ball goes by he is a leg from it.
 	man.move_target = from
 	man.move_speed_cap = INF
-	man.move_arrive = 0.0
-	man.move_target_vel = Vector3.ZERO
 	man.steer_to(man.move_target, man.move_speed_cap, man.move_deadband, man.move_arrive)
-	SimPerception.update(ctx)
-	var keep := SimPassModel.lane_steered
-	SimPassModel.lane_steered = false
-	SimPassModel.cut_chance(ctx, holder, man, SimPassModel.carried(man, windup), from, dir, length, length, 1.2,
-		0.0, speed, 0.0, windup)
-	var on_his_velocity := SimPassModel._cut_margin
-	SimPassModel.lane_steered = true
 	var cut := SimPassModel.cut_chance(ctx, holder, man, SimPassModel.carried(man, windup), from, dir, length,
 		length, 1.2, 0.0, speed, 0.0, windup)
-	check_greater(SimPassModel._cut_margin, on_his_velocity + 0.15,
+	check_greater(SimPassModel._cut_margin, on_his_line + 0.15,
 		"a presser running at the ball up its road is nearer it, and going its way, when he can first go for it")
 	check_greater(cut, 0.02, "and is charged for it")
-	# The same man running the same way for a spot beyond the passer and wide
-	# of him is on the run his velocity says, and is read as he was.
-	man.move_target = from - dir * 30.0 + Vector3(2.3, 0.0, 0.0)
-	man.steer_to(man.move_target, 6.0, man.move_deadband, man.move_arrive)
-	man.move_speed_cap = 6.0
-	SimPassModel.cut_chance(ctx, holder, man, SimPassModel.carried(man, windup), from, dir, length, length, 1.2,
-		0.0, speed, 0.0, windup)
-	check_near(SimPassModel._cut_margin, on_his_velocity, 0.03, "a man running by on his own line is read on it")
-	SimPassModel.lane_steered = keep

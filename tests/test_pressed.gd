@@ -5,10 +5,10 @@ extends SimTestCase
 ## A carry's touch with a man running onto the ball is his to contest
 ## (`SimCarryOptions.met_at_touch`), a carry is charged the press its next
 ## ball will meet (`SimDecision._carry_pressed`), a presser comes at the pace
-## he closes at (`SimPassModel.press_carried`), and the marker of the man a
-## ball is for pays no reaction in its lane (`SimPassModel.marker_follows`).
+## he closes at (`SimPassModel.press_cut`), and the marker of the man a
+## ball is for pays no reaction in its lane.
 ## And the pick among what is left: a ball that cannot be drawn does not set
-## the temperature the rest are drawn at (`SimDecision.spread_of_drawn`).
+## the temperature the rest are drawn at (`SimDecision._sharpen_to_drawn`).
 
 
 func run() -> void:
@@ -84,11 +84,11 @@ func _a_man_running_onto_the_ball_meets_the_touch() -> void:
 		"a man getting up meets nothing")
 	man.recovery_ticks = 0
 
-	# The carry's price reads it, with the race to the landing, as one man.
-	var keep := SimCarryOptions.touch_met
+	# The carry's price reads it, with the race to the landing, as one man:
+	# running onto the ball from 1.2 m costs more than standing there.
 	var prices := []
-	for on in [true, false]:
-		SimCarryOptions.touch_met = on
+	for vel in [-from * 5.0, Vector3.ZERO]:
+		man.vel = vel
 		ctx.update_pressure()
 		SimDecision.candidates.clear()
 		SimCarryOptions.add_dribbles(ctx, holder, false, man, 0.0)
@@ -97,7 +97,6 @@ func _a_man_running_onto_the_ball_meets_the_touch() -> void:
 			if c.has("landing"):
 				best = maxf(best, float(c["success"]))
 		prices.append(best)
-	SimCarryOptions.touch_met = keep
 	SimDecision.candidates.clear()
 	check_less(prices[0], prices[1], "the best carry on the list is worth less with him running onto it")
 
@@ -129,11 +128,8 @@ func _a_carry_is_charged_the_press_its_next_ball_meets() -> void:
 	check_less(SimDecision._carry_pressed(ctx, holder, c), 0.02, "from 12 m he is not")
 
 	man.pos = ball + from * 2.5
-	var keep := SimDecision.carry_pressed
-	SimDecision.carry_pressed = true
 	check_near(SimDecision.onward_loss(ctx, holder, c), clampf(closing * SimDecision.onward_scale, 0.0, 0.9), 1e-5,
 		"and that is the carry's onward loss")
-	SimDecision.carry_pressed = keep
 
 
 func _a_presser_comes_at_the_pace_he_closes_at() -> void:
@@ -151,8 +147,6 @@ func _a_presser_comes_at_the_pace_he_closes_at() -> void:
 	man.pos = ball + from * 3.0
 	man.vel = -from * 2.5
 	var windup := 0.3
-	var keep := SimPassModel.press_carried
-	SimPassModel.press_carried = true
 	var there := (3.0 - SimConsts.CONTROL_RANGE) / 2.5
 	check_near(SimPassModel.press_cut(man, ball, windup, 0.9),
 		0.9 / (1.0 + exp(-(windup - there) / SimPassModel.PRESS_WIDTH)), 1e-5,
@@ -161,10 +155,6 @@ func _a_presser_comes_at_the_pace_he_closes_at() -> void:
 	var with_challenge := SimPassModel.press_cut(man, ball, windup, 0.9, ctx, holder)
 	check_near(with_challenge, 1.0 - (1.0 - carried) * (1.0 - SimDuel.take_chance(ctx, holder, man, windup)), 1e-5,
 		"and his challenge on the man while he winds up is the contact rules' own")
-	SimPassModel.press_carried = false
-	check_greater(SimPassModel.press_cut(man, ball, windup, 0.9), carried,
-		"before it he sprinted through the passer from where he was")
-	SimPassModel.press_carried = keep
 
 
 func _the_marker_goes_with_his_man() -> void:
@@ -188,21 +178,15 @@ func _the_marker_goes_with_his_man() -> void:
 	var travel := SimDecision._pass_travel(ctx, length, holder.team)
 	var speed := ctx.ballistics.ground_pass_speed(length, SimPassModel.arrival_pace(ctx, length, holder.team), ctx.env)
 	man.pos = ball + along * (length - 4.0) + side * 6.0
-	var keep := SimPassModel.marker_follows
 	var keep_for := SimPassModel.lane_for
 	var lanes := {}
 	for marks in [mate.id, holder.id]:
 		man.marking_target = marks
-		for on in [true, false]:
-			SimPassModel.marker_follows = on
-			SimPassModel.lane_for = mate.id
-			lanes[[marks, on]] = SimPassModel.lane_survival(ctx, holder, ball, mate.pos, travel, 0.0, -1, 0.0, speed, 0.0, 0.2)
-	SimPassModel.marker_follows = keep
+		SimPassModel.lane_for = mate.id
+		lanes[marks] = SimPassModel.lane_survival(ctx, holder, ball, mate.pos, travel, 0.0, -1, 0.0, speed, 0.0, 0.2)
 	SimPassModel.lane_for = keep_for
-	check_less(lanes[[mate.id, true]], lanes[[mate.id, false]],
+	check_less(lanes[mate.id], lanes[holder.id],
 		"the man marking the man the ball is for is in its lane without a reaction")
-	check_near(lanes[[holder.id, true]], lanes[[holder.id, false]], 1e-6,
-		"a man marking somebody else reads as he did")
 
 
 func _a_ball_never_drawn_does_not_set_the_temperature() -> void:

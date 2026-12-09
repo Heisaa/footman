@@ -204,40 +204,14 @@ static func _ready_for(ctx: SimContext, p: SimPlayer) -> bool:
 	var ball := ctx.ball
 	if ball.last_touch_player == p.id or ball.last_touch_player < 0:
 		return true
-	# A ball over head height is at nobody's feet (`head_reacts`).
-	var high := head_reacts and ball.pos.y > SimAerial.HEADER_FROM
+	# A ball over head height is at nobody's feet.
+	var high := ball.pos.y > SimAerial.HEADER_FROM
 	if not high and p.dist_to(ball.pos) <= AT_FEET:
 		return true
 	var striker := ctx.players[ball.last_touch_player]
 	if not high and striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE:
 		return true
 	return ball_news_age(ctx, p) >= p.reaction
-
-
-## Experiment switch: a defender's `ball_seen_tick` resets for each new touch
-## (`< maxi(ball.last_touch_tick, 0)` instead of `< 0`). Off, `ball_seen_tick`
-## stamped on an earlier unseen touch survived into later unseen opponent
-## strikes (27% of them in matches), giving 0 s reaction instead of `p.reaction`.
-## On since 2026-12-08; false is the unreset tick.
-static var fresh_ball_seen := true
-## Experiment switch: enforce `in_reach_arc` on a player's own overrun ball
-## outside `AT_FEET` (0.35 m > `move_deadband` 0.25 m). Off, `last_touch_player`
-## skipped `in_reach_arc` completely, letting a player strike or dribble a ball
-## 0.5-0.85 m behind his hips without turning. On since 2026-12-08; false skips
-## the arc for `last_touch_player`.
-static var own_reach_arc := true
-
-
-## Experiment switch: a head is asked the reaction a leg is. A ball over head
-## height was any man's within a leap of it the tick it got there, seen or
-## not: the man closing a passer headed his long ball 1.85 m up a tenth of a
-## second after the strike, from a metre in front of the boot and 0.5-1.1 m
-## off the ball's line, a quarter of them from 4 m
-## (`tools/_flank_drill.gd --force far --rows`). A ball into his body still
-## comes off it (`SimTouch.body_contact`), and the price of the way up reads
-## the same two (`SimPassModel._rising_survival`). On since 2026-12-06; false
-## is the engine before it.
-static var head_reacts := true
 
 
 ## Seconds since the ball became news to this player: the strike, if he had the
@@ -260,7 +234,7 @@ static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 	# exemption `_ready_for` applies before asking, made shared.
 	var striker := ctx.players[ball.last_touch_player]
 	if striker.on_pitch and striker.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE \
-			and not (head_reacts and ball.pos.y > SimAerial.HEADER_FROM):
+			and ball.pos.y <= SimAerial.HEADER_FROM:
 		return INF
 	var news := ball.last_touch_tick
 	# A ground pass agreed at the plant is news from the plant to the man it is
@@ -276,8 +250,7 @@ static func ball_news_age(ctx: SimContext, p: SimPlayer) -> float:
 		if not sees_ball(p, ball.pos):
 			p.ball_seen_tick = -1
 			return -1.0
-		var min_seen: int = maxi(ball.last_touch_tick, 0) if fresh_ball_seen else 0
-		if p.ball_seen_tick < min_seen:
+		if p.ball_seen_tick < maxi(ball.last_touch_tick, 0):
 			p.ball_seen_tick = ctx.tick_index
 		news = p.ball_seen_tick
 	return float(ctx.tick_index - news) * SimConsts.DT
@@ -640,15 +613,15 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		# without deadlocking on `move_deadband`; an overrun ball further behind
 		# his hips waits for his turn (`own_reach_arc`).
 		if not overhead and not in_reach_arc(p, ball.pos):
-			if ball.last_touch_player != p.id or (own_reach_arc and p.dist_sq_to(ball.pos) > AT_FEET * AT_FEET):
+			if ball.last_touch_player != p.id or p.dist_sq_to(ball.pos) > AT_FEET * AT_FEET:
 				continue
-		if (not overhead or head_reacts) and not _ready_for(ctx, p):
+		if not _ready_for(ctx, p):
 			continue
 		if overhead and SimAerial.lets_it_drop(ctx, p):
 			continue
 		# Clearly second under their ball as it comes down: he is closing the
 		# man, not going up.
-		if overhead and SimDefending.close_second and ball.vel.y <= 0.0 \
+		if overhead and ball.vel.y <= 0.0 \
 				and SimDefending.second_under(ctx, p).w > 0.5:
 			continue
 		# And the same man a band lower, on his own ball, between the chest-down

@@ -31,13 +31,6 @@ const DIFFICULTY_MAX := 1.6
 
 ## Experiment switch: a first touch sets `look_target` and turns the hips at
 ## `SimPlayer.turn_rate` over the touch cooldown instead of snapping `facing` in
-## a single tick. Off, `first_touch` added up to `TURN_MAX` (146 deg) directly
-## to `facing` in one 1/60 s step (10.8x-23.0x turn rate in `act-audit`, causing
-## hip snaps and instant perception/reach/shield turns). On since 2026-12-08;
-## false is the instant snap.
-static var turn_at_rate := true
-
-
 ## How far round a first touch can turn the ball from the line it arrived on, in
 ## radians, from a player with no touch to speak of to one who can take anything
 ## down facing anywhere. Beyond this he takes what he can now and turns with his
@@ -185,13 +178,8 @@ static func first_touch(ctx: SimContext, player: SimPlayer, intent_dir: Vector3)
 	var incoming := ctx.ball.vel
 	var incoming_speed := incoming.length()
 	var dir := _ft_dir
-	# A touch turns the body. With `turn_at_rate`, `look_target` drives the hips
-	# round at `SimPlayer.turn_rate` over the touch cooldown rather than snapping
-	# `facing` in a single tick.
-	if not turn_at_rate:
-		var run := atan2(dir.z, dir.x)
-		var most := absf(_ft_swing)
-		player.facing += clampf(angle_difference(player.facing, run), -most, most)
+	# A touch turns the body: `look_target` drives the hips round at
+	# `SimPlayer.turn_rate` over the touch cooldown rather than snapping `facing`.
 	player.look_target = player.pos + dir * 4.0
 	var wanted := _ft_wanted
 	var quality := _ft_quality
@@ -343,13 +331,6 @@ static func chest(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> vo
 ## metres of grass. The same frame confusion the settling touch had, a quarter
 ## the size, and with a real model underneath it rather than an accident.
 ## Experiment switch: `first_touch_drift` includes the receiver's own velocity
-## carry (`player.vel * lerpf(0.3, 0.85, quality)`), matching `first_touch`.
-## Off, `SimHoldOptions._receive_worth` scored moving first touches as though
-## the receiver were standing still, under-predicting drift near touchlines and
-## defenders by 3-5 m at sprint speed. On since 2026-12-08; false omits velocity.
-static var drift_with_vel := true
-
-
 static func first_touch_drift(ctx: SimContext, player: SimPlayer, intent_dir: Vector3) -> Vector3:
 	_resolve_first_touch(ctx, player, intent_dir)
 	var dir := _ft_dir
@@ -360,8 +341,7 @@ static func first_touch_drift(ctx: SimContext, player: SimPlayer, intent_dir: Ve
 	if horiz.length() > cushion:
 		horiz *= cushion / horiz.length()
 	var vel := horiz.lerp(dir * horiz.length(), quality) + dir * lerpf(0.4, 1.9, quality)
-	if drift_with_vel:
-		vel += SimConsts.horizontal(player.vel) * lerpf(0.3, 0.85, quality)
+	vel += SimConsts.horizontal(player.vel) * lerpf(0.3, 0.85, quality)
 	var speed := vel.length()
 	if speed < 0.05:
 		return Vector3.ZERO

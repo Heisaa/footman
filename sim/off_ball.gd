@@ -72,29 +72,15 @@ const BEHIND_RETAIN := 0.5
 ## (`tools/_attack.gd`, `block`). False is the header's price.
 static var box_by_delivery := false
 
-## Experiment switch: off-ball support responds to real carrier pressure
-## (`ctx.closed_on` instead of `pressure_on / 1.5`), uses a widening cone for
-## `lane_open`, wakes on possession flip, lets blocked `SPACE` drifts re-point
-## or yield to `SHOW`/`WIDE` under pressure, skips check-away when the carrier
-## is shut down, and triggers `DROP` when a passing lane is blocked. Off is the
-## prior static-tube / `pressure_on` behaviour. On since 2026-12-09.
-static var pressure_support := true
-## Widening cone for `lane_open` (`pressure_support`): starts at `LANE_CONE_BASE`
-## near the passer (where a fast ball passes before a wide defender can react),
-## widens per metre along the lane up to `LANE_CONE_MAX`, and leads opponents
-## along their velocity by `LANE_LEAD` seconds.
+## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
+## (where a fast ball passes before a wide defender can react), widens per metre
+## along the lane up to `LANE_CONE_MAX`, and leads opponents along their velocity
+## by `LANE_LEAD` seconds.
 const LANE_CONE_BASE := 1.4
 const LANE_CONE_GROW := 0.16
 const LANE_CONE_MAX := 5.0
 const LANE_LEAD := 0.25
 
-
-## Experiment switch: the drop (`SimOfferPoints.drop_point`). Without it a
-## centre-half stood on his station with one of theirs running onto him, and
-## on the flank (`tools/_flank_drill.gd`) the ball square to him was priced
-## under 0.8 at 36% of his partner's first decisions with it. False is the
-## engine without the offer.
-static var drop_off := true
 ## What dropping off is wanted by, over the same worth read at his station:
 ## the offer is made only when he is short of time there and the drop buys
 ## some, so given that it mostly wins.
@@ -269,7 +255,7 @@ static func update(ctx: SimContext) -> void:
 	if ctx.offer_intent.size() != n:
 		_resize(ctx, n)
 	var stride := ctx.config.decision_stride()
-	var flipped := pressure_support and ctx.possession_team >= 0 and ctx.possession_ticks == 0
+	var flipped := ctx.possession_team >= 0 and ctx.possession_ticks == 0
 	if not flipped and ctx.tick_index % (ASSIGN_TICKS * stride) != 0:
 		return
 	expire(ctx)
@@ -511,7 +497,7 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 	var ball := ctx.ball.ground_pos()
 	var carrier_p := ctx.players[carrier]
 	var urgency := ctx.pressure_on(carrier_p)
-	var closed := ctx.closed_on(carrier_p) if pressure_support else clampf(urgency / 1.5, 0.0, 1.0)
+	var closed := ctx.closed_on(carrier_p)
 	# The same window the pass half of the counter is priced in, read off the same
 	# function, so the two halves cannot disagree about when it is open.
 	var in_window := SimPossessionValue.regain_urgency(ctx, ctx.players[carrier]) > 0.0
@@ -645,7 +631,7 @@ const WIDE_WANTED_CROWDED := 1.6
 ## who gets to act on it.
 static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ball: Vector3, urgency: float, live: int = NONE, closed: float = -1.0) -> void:
 	if closed < 0.0:
-		closed = ctx.closed_on(ctx.players[carrier]) if pressure_support else clampf(urgency / 1.5, 0.0, 1.0)
+		closed = ctx.closed_on(ctx.players[carrier])
 	if _scores.size() != KIND_NAMES.size():
 		_scores.resize(KIND_NAMES.size())
 		_points.resize(KIND_NAMES.size())
@@ -661,7 +647,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	# a stationary alternative that does not exist.
 	var base := SimShape.shape_position(ctx, p)
 	var lp := lane_power(p)
-	if pressure_support and closed > 0.0:
+	if closed > 0.0:
 		lp = lerpf(lp, maxf(lp, 1.0), closed * 0.6)
 	# Doing nothing in particular is an option, and usually the right one.
 	_scores[NONE] = value_of(ctx, p, team, ball, base, 0.5, lp) * hold_margin(p)
@@ -792,11 +778,10 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 
 	# Dropping off: the way round, for a defender the ball could not reach
 	# with time where he stands. Worth the ball there, as the show's is.
-	if drop_off:
-		var drop := SimOfferPoints.drop_point(ctx, p, team, ball, base)
-		if drop != Vector3.INF:
-			_scores[DROP] = value_of(ctx, p, team, ball, drop, 1.0) * ctx.tactics(team).retention_bias() * DROP_WANTED
-			_points[DROP] = drop
+	var drop := SimOfferPoints.drop_point(ctx, p, team, ball, base)
+	if drop != Vector3.INF:
+		_scores[DROP] = value_of(ctx, p, team, ball, drop, 1.0) * ctx.tactics(team).retention_bias() * DROP_WANTED
+		_points[DROP] = drop
 
 	# The give-and-go, from the side that has to make the run. A man who has
 	# just laid the ball off is the one player on the pitch whose marker is
@@ -872,9 +857,9 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	# against a drift's four and a half. Held through the pass he kept offering
 	# for a carrier who no longer had it, and the next man on the ball got
 	# whatever the shape left him.
-	var space_blocked := pressure_support and live == SPACE \
+	var space_blocked := live == SPACE \
 		and lane_open(ctx, ball, base + ctx.offer_point[p.id], team) < 0.65
-	var urgent_switch := pressure_support and live == SPACE and closed >= 0.45 \
+	var urgent_switch := live == SPACE and closed >= 0.45 \
 		and (kind == SHOW or kind == WIDE)
 	if live != NONE and kind != BOX and kind != BEHIND and kind != DROP \
 			and not urgent_switch and not space_blocked \
@@ -928,7 +913,7 @@ static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_win
 	if kind == SHOW:
 		var mover := ctx.players[pid]
 		var skip_check := false
-		if pressure_support and ctx.ball.last_touch_player >= 0 and ctx.ball.last_touch_player < ctx.players.size():
+		if ctx.ball.last_touch_player >= 0 and ctx.ball.last_touch_player < ctx.players.size():
 			var holder := ctx.players[ctx.ball.last_touch_player]
 			if holder.team == mover.team and ctx.closed_on(holder) >= 0.6:
 				skip_check = true
@@ -1137,19 +1122,19 @@ static func lane_open(ctx: SimContext, from: Vector3, to: Vector3, team: int) ->
 	var length: float = maxf(seg.length(), 0.1)
 	var dir := seg / length
 	var open := 1.0
-	var min_along := 0.5 if pressure_support else 1.0
-	var max_along := length - 0.5 if pressure_support else length
+	var min_along := 0.5
+	var max_along := length - 0.5
 	for oid in ctx.opponent_ids(team):
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.is_keeper:
 			continue
-		var opos := o.pos + SimConsts.horizontal(o.vel) * LANE_LEAD if pressure_support else o.pos
+		var opos := o.pos + SimConsts.horizontal(o.vel) * LANE_LEAD
 		var rel := SimConsts.horizontal(opos - from)
 		var along: float = rel.dot(dir)
 		if along <= min_along or along >= max_along:
 			continue
 		var lateral: float = absf(rel.x * -dir.z + rel.z * dir.x)
-		var width := minf(LANE_CONE_BASE + along * LANE_CONE_GROW, LANE_CONE_MAX) if pressure_support else LANE_WIDTH
+		var width := minf(LANE_CONE_BASE + along * LANE_CONE_GROW, LANE_CONE_MAX)
 		if lateral >= width:
 			continue
 		open *= clampf(lateral / width, 0.15, 1.0)

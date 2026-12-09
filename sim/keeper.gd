@@ -58,14 +58,14 @@ static func update(ctx: SimContext) -> void:
 		if _holding(ctx, k):
 			_hold_and_distribute(ctx, k)
 			continue
-		if way_round and k.strike_at >= 0:
+		if k.strike_at >= 0:
 			var taken: bool = ctx.ball.last_touch_tick >= int(k.strike_act.get("planted", 0)) \
 				and ctx.ball.last_touch_player != k.id
 			if taken or k.down:
 				SimExecution.cancel_windup(ctx, k)
 			else:
 				continue
-		if way_round and _controlling_with_feet(ctx, k):
+		if _controlling_with_feet(ctx, k):
 			_play_at_feet(ctx, k)
 			continue
 		# A back-pass that is his -- meant for him, or rolling at his goal
@@ -73,13 +73,10 @@ static func update(ctx: SimContext) -> void:
 		# his hands may not have it, and diving at one left him on the floor
 		# while it rolled past him into the net.
 		if _back_pass_to(ctx, k):
-			if way_round:
-				_meet_back_pass(ctx, k)
-			else:
-				k.steer_to(ctx.pitch.clamp_to_pitch(SimMovement._intercept_point(ctx, k), 0.3), INF)
+			_meet_back_pass(ctx, k)
 			_try_gather(ctx, k)
 			continue
-		if way_round and _incoming_to_keeper(ctx, k):
+		if _incoming_to_keeper(ctx, k):
 			_meet_back_pass(ctx, k)
 			_try_gather(ctx, k)
 			continue
@@ -283,7 +280,7 @@ static func _release_from_hands(ctx: SimContext, k: SimPlayer, throwing: bool) -
 ## kick it put him nearly thirty metres off his own line and walking further,
 ## which is a shape for a centre-half and not for a goalkeeper.
 static func station(ctx: SimContext, k: SimPlayer, ball: Vector3, defend := false) -> Vector3:
-	if way_round and not defend and ctx.in_play and ctx.possession_team == k.team:
+	if not defend and ctx.in_play and ctx.possession_team == k.team:
 		return _support_station(ctx, k, ball)
 	var goal := angle_point(ctx, k, ball)
 	var to_ball := SimConsts.horizontal(ball - goal)
@@ -1951,7 +1948,7 @@ static func _shot_in_flight(ctx: SimContext, k: SimPlayer) -> bool:
 ## A keeper gathers a slow ball inside their own area, or takes a high one out of
 ## the air above it.
 static func _try_gather(ctx: SimContext, k: SimPlayer) -> void:
-	if not k.can_touch() or (way_round and k.strike_at >= 0):
+	if not k.can_touch() or k.strike_at >= 0:
 		return
 	# A shot belongs to the save model from the moment it is struck until it
 	# resolves, and this function may not have it.
@@ -1980,7 +1977,7 @@ static func _try_gather(ctx: SimContext, k: SimPlayer) -> void:
 	if is_back_pass(ctx, k):
 		if k.dist_to(ctx.ball.pos) <= SimConsts.CONTROL_RANGE and ctx.ball.pos.y < SimConsts.FOOT_REACH_HEIGHT:
 			decide_with_ball(ctx, k)
-		elif way_round and ctx.ball.pos.y >= SimConsts.FOOT_REACH_HEIGHT \
+		elif ctx.ball.pos.y >= SimConsts.FOOT_REACH_HEIGHT \
 				and not SimAerial.settling_a_chest(ctx, k) \
 				and k.dist_to(ctx.ball.pos) <= SimAerial.contact_range(ctx.ball.pos.y) \
 				and SimTouch.playable_height(k, ctx.ball.pos.y):
@@ -2055,7 +2052,7 @@ static func _back_pass_to(ctx: SimContext, k: SimPlayer) -> bool:
 ## by his own side (or still at his feet from his own controlling touch of one).
 static func is_back_pass(ctx: SimContext, k: SimPlayer) -> bool:
 	var ball := ctx.ball
-	if way_round and ball.last_touch_player == k.id \
+	if ball.last_touch_player == k.id \
 			and (ball.last_touch_kind == SimTelemetry.Touch.FIRST_TOUCH \
 				or ball.last_touch_kind == SimTelemetry.Touch.DRIBBLE \
 				or ball.last_touch_kind == SimTelemetry.Touch.CHEST \
@@ -2176,20 +2173,19 @@ const FEET_ACTS := [SimDecision.Action.GROUND_PASS, SimDecision.Action.LOFTED_PA
 ## function with it.
 static func decide_with_ball(ctx: SimContext, k: SimPlayer) -> void:
 	if priced_feet:
-		if way_round:
-			var was_bp := is_back_pass(ctx, k)
-			var act := SimSetPiece._priced_kick(ctx, k, FEET_ACTS)
-			if not act.is_empty():
-				var a := int(act["action"])
-				SimExecution.execute(ctx, k, act, SimDecision._uncontrolled)
-				if a == SimDecision.Action.HOLD or a == SimDecision.Action.SET:
-					ctx.keeper_state[k.id] = {"feet": true, "back_pass": was_bp}
-				elif was_bp and k.strike_at >= 0:
-					ctx.keeper_state[k.id] = {"back_pass": true}
-				else:
-					ctx.keeper_state.erase(k.id)
-				return
-		var act := SimSetPiece._priced_kick(ctx, k, SimSetPiece.GOAL_KICK_ACTS + [SimDecision.Action.CLEAR])
+		var was_bp := is_back_pass(ctx, k)
+		var act := SimSetPiece._priced_kick(ctx, k, FEET_ACTS)
+		if not act.is_empty():
+			var a := int(act["action"])
+			SimExecution.execute(ctx, k, act, SimDecision._uncontrolled)
+			if a == SimDecision.Action.HOLD or a == SimDecision.Action.SET:
+				ctx.keeper_state[k.id] = {"feet": true, "back_pass": was_bp}
+			elif was_bp and k.strike_at >= 0:
+				ctx.keeper_state[k.id] = {"back_pass": true}
+			else:
+				ctx.keeper_state.erase(k.id)
+			return
+		act = SimSetPiece._priced_kick(ctx, k, SimSetPiece.GOAL_KICK_ACTS + [SimDecision.Action.CLEAR])
 		if not act.is_empty():
 			SimReceiving.announce(ctx, k, act, 0.0)
 			if int(act["action"]) == SimDecision.Action.CLEAR:
@@ -2246,16 +2242,6 @@ const THROW_REACH := 30.0
 ## -> 5; against the balanced plan lost 42% -> 37%, a deep block unchanged.
 ## On since 2026-10-25; false is the engine before it.
 static var priced_feet := true
-
-## Experiment switch: the keeper as the way round in open play. Steps out to a
-## support station in possession (matching DFL depth and angled outside the near
-## post), counts as a defender in `turnover_stretch` inside his own area, keeps
-## turnover loss bounded to <= 1.0 goal (and measured `maxf` in `hold_score`),
-## holds a guaranteed own-half `shortlist` slot, receives `SimReceiving`
-## announcements on the half-turn, and can take a controlling first/set touch
-## and proper planted wind-up with his feet (respecting Law 12 back-pass state).
-## On since 2026-12-09; false is the engine before it.
-static var way_round := true
 
 
 ## How open the line to a man has to be before the keeper throws to him

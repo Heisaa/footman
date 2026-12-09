@@ -33,10 +33,6 @@ const EXTRAP_MAX := 1.5
 ## error (max 103 m), 94% of `SimDecision.scan_gain` saturations came from
 ## unrefreshable > 38 m teammates, 11.8% of `believed_offside_line` reads were
 ## off by > 5 m, and > 38 m opponents appeared as ghosts inside `TIME_FREE_RANGE`.
-## On since 2026-12-08; false is the 38 m cutoff and uncapped drift.
-static var far_beliefs := true
-
-
 static func ensure_storage(ctx: SimContext) -> void:
 	var n := ctx.players.size()
 	# A state saved before the drift existed has none: it starts at none.
@@ -88,11 +84,6 @@ static func update(ctx: SimContext) -> void:
 				continue
 			var to_target := target.pos - observer.pos
 			var dist: float = maxf(to_target.length(), 0.1)
-			if not far_beliefs and dist > 38.0:
-				# What the far side of the pitch is doing does not change any
-				# decision this player is about to make, and refreshing it is
-				# the single most expensive thing in this loop.
-				continue
 			var in_view := (to_target / dist).dot(facing)
 			# Behind the shoulder is where information goes stale.
 			var noise: float = lerpf(NOISE_BEHIND, NOISE_IN_VIEW, clampf((in_view + 1.0) * 0.5, 0.0, 1.0))
@@ -148,10 +139,8 @@ static func believed_pos(ctx: SimContext, observer: SimPlayer, target: SimPlayer
 	if idx >= ctx.beliefs.size() or ctx.belief_ticks[idx] < 0:
 		return target.pos
 	var age := float(ctx.tick_index - ctx.belief_ticks[idx]) * SimConsts.DT
-	if far_beliefs:
-		var pos := ctx.beliefs[idx] + target.vel * minf(age, EXTRAP_MAX) * 0.6
-		return ctx.pitch.clamp_to_pitch(pos) if ctx.pitch != null else pos
-	return ctx.beliefs[idx] + target.vel * age * 0.6
+	var pos := ctx.beliefs[idx] + target.vel * minf(age, EXTRAP_MAX) * 0.6
+	return ctx.pitch.clamp_to_pitch(pos) if ctx.pitch != null else pos
 
 
 ## Whether the observer can see the target at all, right now.
@@ -267,7 +256,7 @@ static func _look(ctx: SimContext, observer: SimPlayer, dir: Vector3) -> void:
 			continue
 		var to_target := target.pos - observer.pos
 		var dist: float = maxf(to_target.length(), 0.1)
-		if (not far_beliefs and dist > 38.0) or (to_target / dist).dot(dir) < cos_half:
+		if (to_target / dist).dot(dir) < cos_half:
 			continue
 		var noise: float = NOISE_IN_VIEW * lerpf(1.6, 0.6, observer.attrs.awareness) * (1.0 + dist * 0.012)
 		ctx.beliefs[observer.id * n + j] = target.pos + Vector3(
@@ -303,9 +292,7 @@ static func saw_recently(ctx: SimContext, observer: SimPlayer, target: SimPlayer
 ## stand without a look, out to `LINE_KNOWN`: the line moves as one and talks,
 ## and the keeper is in his goal. Off, a centre-half taking the ball from his
 ## full-back had not seen his partner 15 m behind his shoulder at 21% of his
-## first decisions with it (`tools/_flank_drill.gd --rows`), and the ball
-## square was not on his list. False is the look alone.
-static var line_known := true
+## Back-line teammates and keeper know where each other stand within this range.
 const LINE_KNOWN := 38.0
 
 
@@ -320,7 +307,7 @@ static func can_see(ctx: SimContext, observer: SimPlayer, target: SimPlayer, sca
 	var d := to.length()
 	if d <= NEAR_ALWAYS:
 		return true
-	if line_known and d <= LINE_KNOWN and observer.team == target.team \
+	if d <= LINE_KNOWN and observer.team == target.team \
 			and _back_line(observer) and _back_line(target):
 		return true
 	var facing := SimConsts.horizontal(observer.heading_dir())

@@ -147,7 +147,7 @@ static func _row(ctx: SimContext, kind: int, distance: float, onto := false, inc
 	# like the model's own charge to feet.
 	var said_long := SimStrikeModel.long_sigma(player, skill, distance,
 		SimStrikeModel.LONG_GROUND if not in_air else axis)
-	if in_air and SimStrikeModel.long_reads_aim:
+	if in_air:
 		# As `SimPassModel.lofted_success` asks it.
 		var down := distance
 		var flight: float = SimStrikeModel.cross_flight(distance)

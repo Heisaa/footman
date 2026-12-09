@@ -69,8 +69,8 @@ func _initialize() -> void:
 		for _i in int(3.0 / SimConsts.DT):
 			ctx.ball.integrate(SimConsts.DT, ctx.env)
 		print("asked %4.1f m in %.2f s (lands at %.1f): up %.2f s, came down at %4.1f m, highest %.1f m; left the boot at %.1f m/s, came down at %.1f m/s along and %.1f m/s falling, 3 s on at %.1f m" % [
-			d, SimTouch.loft_hang(d, onto and SimTouch.loft_onto),
-			SimConsts.horizontal_length(SimTouch.loft_down(Vector3.ZERO, Vector3(d, 0, 0), onto and SimTouch.loft_onto)),
+			d, SimTouch.loft_hang(d, onto),
+			SimConsts.horizontal_length(SimTouch.loft_down(Vector3.ZERO, Vector3(d, 0, 0), onto)),
 			t, down_at, apex, launch, down_pace, fall, ctx.ball.pos.x + 19.6])
 	quit()
 
@@ -79,7 +79,7 @@ func _initialize() -> void:
 ## came down against where it was asked to.
 func _scatter(ctx: SimContext, p: SimPlayer, d: float, onto: bool, strikes: int) -> void:
 	var from := Vector3(-19.6, SimConsts.BALL_RADIUS, 0)
-	var asked := SimTouch.loft_down(from, from + Vector3(d, 0, 0), onto and SimTouch.loft_onto)
+	var asked := SimTouch.loft_down(from, from + Vector3(d, 0, 0), onto)
 	var along := []
 	var across := []
 	var off := []

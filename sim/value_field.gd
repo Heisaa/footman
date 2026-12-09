@@ -354,13 +354,6 @@ static func time_to_arrive(p: SimPlayer, point: Vector3, reaction: float = 0.0) 
 
 ## Experiment switch: `time_to_arrive_from` adds the standing hip-turn cost
 ## when a player is slow (`cur_speed < SimPlayer.TURN_PIVOT`) and the target
-## lies behind his hips (`> 90 deg` off `facing`). Off, `v_perp` vanishes at
-## rest so a stationary man facing 180 deg away is priced identically to one
-## facing the target (~0.17-0.20 s too fast against `SimPlayer.locomote`).
-## On since 2026-12-08; false is velocity-only.
-static var turn_from_stand := true
-
-
 ## The same, for a man starting somewhere other than where he stands -- his
 ## legs and his momentum, another start. `SimCarryOptions.add_opening` asks it
 ## about a challenger the carrier has moved.
@@ -379,15 +372,14 @@ static func time_to_arrive_from(p: SimPlayer, at: Vector3, point: Vector3, react
 	var vmax: float = maxf(p.max_speed(), 1.0)
 	# Momentum across the line of travel has to be shed before it helps.
 	var turn_cost := v_perp / (a * 2.0)
-	if turn_from_stand:
-		var cur_sq := p.vel.x * p.vel.x + p.vel.z * p.vel.z
-		if cur_sq < SimPlayer.TURN_PIVOT * SimPlayer.TURN_PIVOT:
-			var face_dot := clampf(cos(p.facing) * dir_x + sin(p.facing) * dir_z, -1.0, 1.0)
-			if face_dot < 0.0:
-				var cur_s := sqrt(cur_sq)
-				var behind := acos(face_dot) - PI * 0.5
-				var stand_w := 1.0 - cur_s / SimPlayer.TURN_PIVOT
-				turn_cost += behind / maxf(p.turn_rate(cur_s), 1.0) * stand_w
+	var cur_sq := p.vel.x * p.vel.x + p.vel.z * p.vel.z
+	if cur_sq < SimPlayer.TURN_PIVOT * SimPlayer.TURN_PIVOT:
+		var face_dot := clampf(cos(p.facing) * dir_x + sin(p.facing) * dir_z, -1.0, 1.0)
+		if face_dot < 0.0:
+			var cur_s := sqrt(cur_sq)
+			var behind := acos(face_dot) - PI * 0.5
+			var stand_w := 1.0 - cur_s / SimPlayer.TURN_PIVOT
+			turn_cost += behind / maxf(p.turn_rate(cur_s), 1.0) * stand_w
 	v_along = clampf(v_along, -vmax, vmax)
 	return arrive_time(d, v_along, vmax, a) + reaction + turn_cost
 
@@ -712,13 +704,6 @@ func begin_local(ctx: SimContext, centre: Vector3, radius: float = 30.0) -> void
 ## Experiment switch: the local shortcut counts as `_control` counts. It had
 ## fallen behind the full rule twice: it summed every man within the radius
 ## where `_control` keeps each side's men within `PRUNE_SLACK` of its nearest,
-## and it ran a man to the point where `_control` runs him to within reach of
-## it (`time_to_reach`). With an opponent standing on a point and ten of ours
-## within 30 m it said 0.23 for a point the full rule gives 0.07. On since
-## 2026-12-07; false is the shortcut before it.
-static var local_as_full := true
-
-
 ## Pitch control at a point, using only the local set gathered by begin_local.
 ## Counts the crowd the same way `_control` does, or an off-ball player would
 ## judge space by a different rule from the one the passer judges it by.
@@ -737,30 +722,25 @@ func control_at_local(ctx: SimContext, point: Vector3, team: int, at_time: float
 	# `PRUNE_SLACK` of its nearest.
 	var cut_own := INF
 	var cut_opp := INF
-	if local_as_full:
-		for i in _local_count:
-			var p := ctx.players[_local[i]]
-			var d := SimConsts.horizontal_length(p.pos - point)
-			_local_time[i] = d
-			if p.team == team:
-				cut_own = minf(cut_own, d)
-			else:
-				cut_opp = minf(cut_opp, d)
-		cut_own += PRUNE_SLACK
-		cut_opp += PRUNE_SLACK
+	for i in _local_count:
+		var p := ctx.players[_local[i]]
+		var d := SimConsts.horizontal_length(p.pos - point)
+		_local_time[i] = d
+		if p.team == team:
+			cut_own = minf(cut_own, d)
+		else:
+			cut_opp = minf(cut_opp, d)
+	cut_own += PRUNE_SLACK
+	cut_opp += PRUNE_SLACK
 	var best := INF
 	var any_own := false
 	var any_opp := false
 	for i in _local_count:
 		var p := ctx.players[_local[i]]
-		var t := INF
-		if local_as_full:
-			if _local_time[i] > (cut_own if p.team == team else cut_opp):
-				_local_time[i] = INF
-				continue
-			t = time_to_reach(p, point, reaction_of(p))
-		else:
-			t = time_to_arrive(p, point, reaction_of(p))
+		if _local_time[i] > (cut_own if p.team == team else cut_opp):
+			_local_time[i] = INF
+			continue
+		var t := time_to_reach(p, point, reaction_of(p))
 		if at_time >= 0.0:
 			t = maxf(t, at_time)
 		_local_time[i] = t

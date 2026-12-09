@@ -180,7 +180,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# a fifteen-metre one. The way to the long ball is to turn and hit it.
 		var ground_wind := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, uncontrolled)
 		var air_wind := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, uncontrolled)
-		if SimStrikeModel.turn_to_strike and not uncontrolled:
+		if not uncontrolled:
 			ground_wind = SimExecution.plant_wait(ctx, player, from, believed, ground_wind,
 				SimExecution.lay_off_arc_for(raw_distance))
 			air_wind = SimExecution.plant_wait(ctx, player, from, believed, air_wind)
@@ -195,12 +195,11 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		var ground_after := ground_reach
 		var air_after := air_reach
 		if uncontrolled and SimStrikeModel.swing_reach:
-			var g_set_w := SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false)
-			var a_set_w := SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false)
-			if SimStrikeModel.turn_to_strike:
-				g_set_w = SimExecution.plant_wait(ctx, player, from, believed, g_set_w,
-					SimExecution.lay_off_arc_for(raw_distance))
-				a_set_w = SimExecution.plant_wait(ctx, player, from, believed, a_set_w)
+			var g_set_w := SimExecution.plant_wait(ctx, player, from, believed,
+				SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, raw_distance, 0.0, false),
+				SimExecution.lay_off_arc_for(raw_distance))
+			var a_set_w := SimExecution.plant_wait(ctx, player, from, believed,
+				SimTouch.windup_for(SimTelemetry.Touch.LOFTED_PASS, raw_distance, 0.0, false))
 			ground_after = SimStrikeModel.strike_range(player, believed - from, SimDecision.MAX_GROUND_PASS, g_set_w)
 			air_after = SimStrikeModel.strike_range(player, believed - from, MAX_LOFTED_PASS, a_set_w)
 
@@ -263,10 +262,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# journey than it makes -- which makes the runner look late for a ball
 			# that would have reached him.
 			var lead_distance := SimConsts.horizontal_length(lead - from)
-			if SimStrikeModel.turn_to_strike:
-				var lead_reach := SimStrikeModel.strike_range(player, lead - from, SimDecision.MAX_GROUND_PASS, windup)
-				if lead_distance > lead_reach:
-					ground_out_of_reach = true
+			var lead_reach := SimStrikeModel.strike_range(player, lead - from, SimDecision.MAX_GROUND_PASS, windup)
+			if lead_distance > lead_reach:
+				ground_out_of_reach = true
 			travel = ctx.ballistics.ground_travel_time(
 				lead_distance, ctx.ballistics.ground_pass_speed(lead_distance, pace, ctx.env), ctx.env)
 			# A ball put where a man is going is a ball into space, and arrival
@@ -428,9 +426,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				var d_travel := ctx.ballistics.ground_travel_time(lead_distance, d_speed, ctx.env)
 				var d_windup := SimExecution.plant_wait(ctx, player, from, lead,
 					SimTouch.windup_for(SimTelemetry.Touch.GROUND_PASS, lead_distance, 1.0, uncontrolled))
-				var can_drive := not SimStrikeModel.turn_to_strike \
-					or (SimStrikeModel.swing_share(player, SimStrikeModel.faced_line(player, lead - from, d_windup)) > 0.0 \
-					and lead_distance <= SimStrikeModel.strike_range(player, lead - from, SimDecision.MAX_GROUND_PASS, d_windup))
+				var can_drive := SimStrikeModel.swing_share(player, SimStrikeModel.faced_line(player, lead - from, d_windup)) > 0.0 \
+					and lead_distance <= SimStrikeModel.strike_range(player, lead - from, SimDecision.MAX_GROUND_PASS, d_windup)
 				if not can_drive:
 					pass
 				else:
@@ -605,7 +602,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 					from.x * attack_dir + BEHIND_BREAK)
 			var t_distance := SimConsts.horizontal_length(target - from)
 			var t_reach_w := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, t_distance, 0.0, uncontrolled)
-			if SimStrikeModel.turn_to_strike and not uncontrolled:
+			if not uncontrolled:
 				t_reach_w = SimExecution.plant_wait(ctx, player, from, target, t_reach_w)
 			if target.x * attack_dir < line - BEHIND_BREAK:
 				ctx.tallies.decision.note_behind_gate(mate_id, SimDecisionTally.BEHIND_SHORT)
@@ -728,7 +725,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		# nearly half of them over the byline or off his head/chest.
 		var box_target := ctx.pitch.in_opponent_penalty_area(player.team, believed)
 		listed = SimDecision.candidates.size()
-		if not (SimKeeper.way_round and mate.is_keeper) and raw_distance <= air_after \
+		if not mate.is_keeper and raw_distance <= air_after \
 				and (raw_distance > SimDecision.LOFTED_FROM or (box_target and raw_distance > 12.0)
 				or (short_loft and raw_distance > SHORT_LOFT_FROM)):
 			# Flight time, which is the whole character of a ball in the air: ask
@@ -758,7 +755,7 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# hung onto a man who will own the drop, low and running on to one
 			# who will not, each by its own price.
 			var onto := false
-			if SimTouch.loft_onto and raw_distance >= SimTouch.LOFT_ONTO_FROM:
+			if raw_distance >= SimTouch.LOFT_ONTO_FROM:
 				var hang := SimTouch.loft_hang(raw_distance, true)
 				var hung := SimPassModel.lofted_success(ctx, player,
 					SimPassModel.lofted_lead(ctx, mate, believed, hang + l_windup), hang, mate,
@@ -1474,11 +1471,10 @@ static func shortlist(ctx: SimContext, player: SimPlayer, from: Vector3) -> Pack
 			switch_z = across
 		if switch_id >= 0:
 			kept.append(switch_id)
-		if SimKeeper.way_round:
-			for mate_id in _short_ids:
-				if ctx.players[mate_id].is_keeper and not kept.has(mate_id):
-					kept.append(mate_id)
-					break
+		for mate_id in _short_ids:
+			if ctx.players[mate_id].is_keeper and not kept.has(mate_id):
+				kept.append(mate_id)
+				break
 	ctx.tallies.decision.dropped += _short_ids.size() - kept.size()
 	return kept
 

@@ -253,13 +253,11 @@ func _the_aim_a_moment_costs_is_length_in_the_air() -> void:
 			q.vel = Vector3.ZERO
 			theirs += 1
 	ctx.update_pressure()
-	var keep := SimStrikeModel.long_reads_aim
-	var prices := []
-	for on in [true, false]:
-		SimStrikeModel.long_reads_aim = on
-		prices.append(SimPassModel.lofted_success(ctx, p, mate.pos, flight, mate, SimDecision.Action.LOFTED_PASS, 0.0, 2.0, true))
-	SimStrikeModel.long_reads_aim = keep
-	check_greater(absf(prices[0] - prices[1]), 1e-4, "and the lofted ball's price is averaged over that length")
+	# The price hears it: extra aim error changes the scatter the lofted ball
+	# is averaged over.
+	var calm_price := SimPassModel.lofted_success(ctx, p, mate.pos, flight, mate, SimDecision.Action.LOFTED_PASS, 0.0, 1.0, true)
+	var hurried_price := SimPassModel.lofted_success(ctx, p, mate.pos, flight, mate, SimDecision.Action.LOFTED_PASS, 0.0, 2.0, true)
+	check_greater(absf(hurried_price - calm_price), 1e-4, "and the lofted ball's price is averaged over that length")
 
 
 ## `docs/THE_FOOTBALL.md` 35. The mechanism, not an outcome: the geometry of
@@ -366,8 +364,8 @@ func _momentum_reads_the_body() -> void:
 
 func _the_first_touch_turns_the_body() -> void:
 	# A ball running up the pitch, taken across into +X by a man facing along
-	# its line: with `turn_at_rate` he sets the look onto the ball and turns at
-	# his physical turn rate rather than snapping his hips in a single tick.
+	# its line: he sets the look onto the ball and turns at his physical turn
+	# rate rather than snapping his hips in a single tick.
 	var ctx := _drill_context()
 	var p := ctx.players[9]
 	p.pos = Vector3.ZERO
@@ -379,17 +377,14 @@ func _the_first_touch_turns_the_body() -> void:
 	ctx.ball.vel = Vector3(0.0, 0.0, 6.0)
 	SimReceive.first_touch(ctx, p, Vector3(1, 0, 0))
 	check_greater(p.look_target.x - p.pos.x, 1.0, "the first touch holds the look onto the ball it set")
-	if SimReceive.turn_at_rate:
-		check_near(angle_difference(p.facing, PI * 0.5), 0.0, 1e-5, "the first touch does not snap facing in one tick")
-		var max_step := p.turn_rate(0.0) * SimConsts.DT + 1e-4
-		for _i in 20:
-			var before := p.facing
-			p.desired_vel = Vector3.ZERO
-			p.locomote(SimConsts.DT)
-			check_less(absf(angle_difference(before, p.facing)), max_step, "each tick stays within physical turn rate")
-		check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "and the hips finish turning onto the ball over the touch")
-	else:
-		check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "off, the first touch snaps facing onto the ball it set")
+	check_near(angle_difference(p.facing, PI * 0.5), 0.0, 1e-5, "the first touch does not snap facing in one tick")
+	var max_step := p.turn_rate(0.0) * SimConsts.DT + 1e-4
+	for _i in 20:
+		var before := p.facing
+		p.desired_vel = Vector3.ZERO
+		p.locomote(SimConsts.DT)
+		check_less(absf(angle_difference(before, p.facing)), max_step, "each tick stays within physical turn rate")
+	check_near(angle_difference(p.facing, 0.0), 0.0, 0.05, "and the hips finish turning onto the ball over the touch")
 
 
 func _the_shield_is_the_body() -> void:

@@ -911,7 +911,7 @@ static func _snap_everyone(ctx: SimContext, face_ball := false) -> void:
 			p.facing = atan2(goal.z - p.pos.z, goal.x - p.pos.x)
 			p.look_target = Vector3.INF
 			p.body_slaved = true
-	if SimPerception.far_beliefs and not ctx.beliefs.is_empty():
+	if not ctx.beliefs.is_empty():
 		SimPerception.look_round(ctx)
 
 
@@ -1365,7 +1365,7 @@ static func _priced_kick(ctx: SimContext, taker: SimPlayer, acts: Array, reach :
 			kept.append(c)
 	if kept.is_empty():
 		return {}
-	if SimKeeper.way_round and not SimDecision._after_touch.is_empty():
+	if not SimDecision._after_touch.is_empty():
 		var kept_after: Array[Dictionary] = []
 		for d in SimDecision._after_touch:
 			if acts.has(int(d["action"])):

@@ -489,13 +489,8 @@ const CLOSE_LOST_BY := 0.3
 ## the ball's own spot: under a long ball hung to a man 7 m from where it
 ## landed, one of theirs 13.5 m off was there with the ball and took the first
 ## touch 26% of the time, and our man headed 70 of the 95 he reached first
-## (`tools/_flank_drill.gd --force far --onto`, 240). On, of 240: out 37% ->
-## 44%, lost 48% -> 42%, and 64-78% out where the nearest of theirs started
-## 12 m or more from where it landed; `branch` and the scenario checks
-## unmoved. On since 2026-12-06; false is the engine before it.
-static var close_second := true
-## Out of a leap's reach of the ball, and of the reach `SimAerial
-## .drop_by_time` asks about.
+## Clearly second under a dropping pass: he closes goal-side of the receiver
+## rather than contesting a header he cannot set for (`second_under`).
 const SECOND_STANDOFF := 3.0
 ## How much sooner on its way the ball has to reach him than their man for it
 ## to be a different ball: his to meet, not theirs to be closed.
@@ -562,10 +557,9 @@ static func close_receiver(ctx: SimContext, p: SimPlayer) -> Vector4:
 	if ball.last_touch_team < 0 or ball.last_touch_team == p.team or not SimMovement.ball_is_loose(ctx):
 		return Vector4.ZERO
 	var boxed := _close_before_goal(ctx, p)
-	if close_second:
-		var under := second_under(ctx, p)
-		if under.w > boxed.w:
-			return under
+	var under := second_under(ctx, p)
+	if under.w > boxed.w:
+		return under
 	return boxed
 
 

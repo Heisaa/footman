@@ -421,8 +421,6 @@ static var swing_reach := true
 ## cannot be driven). Off, set passes > 14 m behind the hips were deleted before
 ## `plant_wait` ran (15.5% of nearby teammates on pressed decisions), while
 ## first-time balls up to 14 m were blasted 150-175 deg off facing at 15+ m/s.
-## On since 2026-12-08; false is the un-tapered push and raw wind-up gate.
-static var turn_to_strike := true
 const SWING_ARC := deg_to_rad(60.0)
 const PUSH_ARC := deg_to_rad(95.0)
 const PUSH_REACH := 14.0
@@ -448,16 +446,13 @@ static func strike_range(player: SimPlayer, dir: Vector3, full_range: float, sec
 	if not swing_reach:
 		return full_range * strike_scale(player, dir)
 	var line := faced_line(player, dir, seconds)
+	var flat := SimConsts.horizontal(line)
+	var ang := player.heading_dir().angle_to(flat) if flat.length_squared() >= 1e-6 else 0.0
 	var arc_cap: float
-	if turn_to_strike:
-		var flat := SimConsts.horizontal(line)
-		var ang := player.heading_dir().angle_to(flat) if flat.length_squared() >= 1e-6 else 0.0
-		if ang <= PUSH_ARC:
-			arc_cap = lerpf(minf(PUSH_REACH, full_range), full_range, 1.0 - smoothstep(SWING_ARC, PUSH_ARC, ang))
-		else:
-			arc_cap = lerpf(minf(PUSH_REACH, full_range), minf(BACK_REACH, full_range), smoothstep(PUSH_ARC, BACK_ARC, ang))
+	if ang <= PUSH_ARC:
+		arc_cap = lerpf(minf(PUSH_REACH, full_range), full_range, 1.0 - smoothstep(SWING_ARC, PUSH_ARC, ang))
 	else:
-		arc_cap = lerpf(minf(PUSH_REACH, full_range), full_range, swing_share(player, line))
+		arc_cap = lerpf(minf(PUSH_REACH, full_range), minf(BACK_REACH, full_range), smoothstep(PUSH_ARC, BACK_ARC, ang))
 	return minf(full_range * _body_scale(player, line), arc_cap)
 
 
@@ -471,10 +466,6 @@ static func strike_range(player: SimPlayer, dir: Vector3, full_range: float, sec
 ## first time off a firm pass square across him rolled 10.8 and 12.1 m long of
 ## 30 and 40 m, hung onto its man 9.4 and 10.1, and came up 3 to 6 m short of
 ## its aim, against 8.0 and 9.2 said, hung 7.0 and 8.0. On since 2026-12-07;
-## false is the calm length.
-static var long_reads_aim := true
-
-
 ## The aim error of a strike by a man set and unhurried: standing, fresh,
 ## facing it on his foot, nobody on him. `aim_sigma` less everything the
 ## moment adds, and what the bench's long sigmas were struck at.

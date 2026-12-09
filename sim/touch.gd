@@ -660,16 +660,12 @@ const AIR_RANGE := 55.0
 ## was priced where it was asked and struck short of it: in the flank drill
 ## the lofted balls asked over 48 m came down a mean 16 m short, and 11 with
 ## it (what is left is the strike's own error, most of them met first time).
-## On since 2026-12-07; false is 34 and 48 m.
-static var reach_as_offered := true
-
-
 static func ground_range() -> float:
-	return GROUND_RANGE if reach_as_offered else 34.0
+	return GROUND_RANGE
 
 
 static func air_range() -> float:
-	return AIR_RANGE if reach_as_offered else 48.0
+	return AIR_RANGE
 
 
 ## Whether this kind leaves the hands rather than the boot. A throw is made with
@@ -790,8 +786,6 @@ const LOFT_RUNON_SHARE := 0.28
 ## forced in the flank drill gets out 39% (was 23%), and in matches
 ## (`branch`, 296 pairs) the side on the ball loses it 0.446 against 0.493;
 ## scenario checks unmoved. On since 2026-12-06; false is the engine before
-## it.
-static var loft_onto := true
 ## The shortest ball flighted onto its man. Under it the run-on is a few
 ## metres and the ball that sits down for him is the right one.
 const LOFT_ONTO_FROM := 30.0
@@ -872,7 +866,7 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 	aim.y = maxf(aim.y, SimConsts.BALL_RADIUS)
 	# The touchdown is short of the aim and the run-on covers the rest; see
 	# `LOFT_RUNON_SHARE`. The flight time shortens with the flight.
-	var hung := kind == SimTelemetry.Touch.LOFTED_PASS and onto and loft_onto
+	var hung := kind == SimTelemetry.Touch.LOFTED_PASS and onto
 	if hung:
 		# Flighted onto its man: down on the aim, hung for the whole way.
 		flight_time = loft_hang(SimConsts.horizontal_length(aim - ctx.ball.pos), true)
@@ -1169,13 +1163,6 @@ const BODY_GRACE := 0.25
 const BODY_MIN_SPEED := 1.0
 
 
-## Experiment switch: `body_contact` uses `p.down` rather than `recovery_ticks`
-## to pick `DOWN_HEIGHT`. Off, a standing player stumbling from a lost duel
-## (`recovery_ticks > 0`, `down == false`) shrank to 0.4 m tall for 0.1-0.35 s.
-## On since 2026-12-08; false uses `recovery_ticks <= 0`.
-static var standing_stumble_height := true
-
-
 static func body_contact(ctx: SimContext) -> void:
 	var ball := ctx.ball
 	if ball.last_touch_tick == ctx.tick_index or SimKeeper.ball_in_hands(ctx):
@@ -1190,8 +1177,7 @@ static func body_contact(ctx: SimContext) -> void:
 			continue
 		# On the floor he is still a body, a low one (`DOWN_HEIGHT`): a keeper
 		# down from a dive let a ball along the ground run through him.
-		var standing: bool = not p.down if standing_stumble_height else p.recovery_ticks <= 0
-		var tall := p.body_height() if standing else DOWN_HEIGHT
+		var tall := p.body_height() if not p.down else DOWN_HEIGHT
 		# The keeper's body is his save model's while a save is pending or he
 		# is in the air (`SimKeeper`). Outside that -- a ball at him before he
 		# has reacted, or one the model never took for a shot -- it hits him,

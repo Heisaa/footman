@@ -47,11 +47,9 @@ func run() -> void:
 	check_equal(ctx.ball.last_touch_player, k.id, "the keeper plays a back-pass at his feet")
 	check(ctx.ball.last_touch_kind != SimTelemetry.Touch.KEEPER_CATCH, "and does not pick it up")
 
-	# Law 12 multi-touch preservation (`SimKeeper.way_round`): after taking a
-	# controlling first touch on a back-pass, it is still a back-pass and may
-	# not be picked up until cleared/passed or touched by an opponent.
-	var keep_wr := SimKeeper.way_round
-	SimKeeper.way_round = true
+	# Law 12 multi-touch preservation: after taking a controlling first touch on
+	# a back-pass, it is still a back-pass and may not be picked up until
+	# cleared/passed or touched by an opponent.
 	ctx.ball.last_touch_team = k.team
 	ctx.ball.last_touch_player = k.id
 	ctx.ball.last_touch_kind = SimTelemetry.Touch.FIRST_TOUCH
@@ -81,13 +79,8 @@ func run() -> void:
 	check(SimKeeper.is_back_pass(ctx, k), "chested back-pass keeps Law 12 back-pass state live")
 	ctx.keeper_state.erase(k.id)
 
-	# `SimReceiving.announce` registers the keeper when `way_round` is on.
+	# `SimReceiving.announce` registers the keeper.
 	ctx.receive_for = -1
 	var pass_c := {"action": SimDecision.Action.GROUND_PASS, "target": k.id, "point": k.pos, "seconds": 0.8}
-	SimKeeper.way_round = false
 	SimReceiving.announce(ctx, mate, pass_c, 0.2)
-	check_equal(ctx.receive_for, -1, "with way_round off, SimReceiving.announce skips the keeper")
-	SimKeeper.way_round = true
-	SimReceiving.announce(ctx, mate, pass_c, 0.2)
-	check_equal(ctx.receive_for, k.id, "with way_round on, SimReceiving.announce registers the keeper")
-	SimKeeper.way_round = keep_wr
+	check_equal(ctx.receive_for, k.id, "SimReceiving.announce registers the keeper")

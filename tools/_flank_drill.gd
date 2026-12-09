@@ -715,7 +715,7 @@ func _trial(t: int, att: float, def: float, seconds: float, deciding: Array) -> 
 func _followed(ctx: SimContext, p: SimPlayer, c: Dictionary) -> Dictionary:
 	var from := ctx.ball.pos
 	var aim: Vector3 = c["point"]
-	var onto := bool(c.get("onto", false)) and SimTouch.loft_onto
+	var onto := bool(c.get("onto", false))
 	var to := SimTouch.loft_down(from, aim, onto)
 	var flight := SimTouch.loft_hang(SimConsts.horizontal_length(aim - from), onto)
 	var windup := SimExecution.windup_of(ctx, p, c)
@@ -1061,7 +1061,7 @@ func _print_flight(ctx: SimContext, p: SimPlayer, c: Dictionary) -> void:
 	var from := ctx.ball.pos
 	var aim: Vector3 = c["point"]
 	var whole := SimConsts.horizontal(aim - from)
-	var onto := bool(c.get("onto", false)) and SimTouch.loft_onto
+	var onto := bool(c.get("onto", false))
 	var to := SimTouch.loft_down(from, aim, onto)
 	var flight := SimTouch.loft_hang(whole.length(), onto)
 	var windup := SimExecution.windup_of(ctx, p, c)
@@ -1072,8 +1072,8 @@ func _print_flight(ctx: SimContext, p: SimPlayer, c: Dictionary) -> void:
 	var vy := 9.81 * flight * 0.5
 	var disc := vy * vy - 2.0 * 9.81 * SimPassModel.DROP_REACH
 	var start := vx * (vy + sqrt(disc)) / 9.81 if disc > 0.0 else 0.0
-	# The men under it run from the strike (`SimPassModel.drop_from_strike`).
-	var lead := 0.0 if SimPassModel.drop_from_strike else windup
+	# The men under it run from the strike.
+	var lead := 0.0
 	var r_margin := flight + lead - SimValueField.time_to_arrive(mate, Vector3(to.x, 0.0, to.z), 0.0)
 	print("            flight %.2f s after a wind-up of %.2f s, down %.1f m short of the aim, peak %.1f m; the way up %.2f, the way down %.2f; his man %.1f m from the drop, there %.2f s early" % [
 		flight, windup, SimConsts.horizontal_length(aim - to), vy * vy / (2.0 * 9.81),

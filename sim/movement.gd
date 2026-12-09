@@ -199,7 +199,7 @@ static func update(ctx: SimContext) -> void:
 	for p in ctx.players:
 		if not p.on_pitch or p.is_keeper:
 			continue
-		var wake := SimOffBall.pressure_support and ctx.possession_team == p.team \
+		var wake := ctx.possession_team == p.team \
 			and p.errand in [Errand.MARK, Errand.PRESS, Errand.COVER, Errand.JOCKEY, Errand.STEP_IN, Errand.CLOSE]
 		if first or wake or ctx.tick_index >= p.next_decision_tick:
 			p.next_decision_tick = ctx.tick_index + SimConsts.OFF_BALL_DECISION_TICKS * stride
@@ -537,7 +537,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		p.move_deadband = 0.25
 		# Running onto a ball that is rolling away from him, he meets it at
 		# its pace: he does not pull up where it will be.
-		if run_onto and p.errand == Errand.CHASE and recovery <= 0.0:
+		if p.errand == Errand.CHASE and recovery <= 0.0:
 			p.move_arrive = _pace_at_meeting(ctx, p, point, meets.w)
 		return
 	if ctx.cover.size() == 2 and ctx.cover[p.team] == p.id:
@@ -611,13 +611,6 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 ## (`SimPlayer.steer_to`), and the point moved on as he slowed: in the flank
 ## drill a full-back who knocked the ball 8 m past his man reached 7.3 m/s
 ## and braked to 4.6 over the last 2 m behind a ball rolling at 4, and one of
-## theirs covering from 7 m got to it with him (`tools/_flank_drill.gd
-## --trace`, the knock every tenth of a second). Not for a ball he is
-## settling or one at one of theirs' feet, nor for a man coming round a
-## carrier. False is the stop.
-static var run_onto := true
-
-
 ## The ball's pace along his way to `point` when he meets it there, `when`
 ## seconds on; zero for a ball coming to him or across him, one he is
 ## settling, or one at one of theirs' feet (he is closing a man, and arrives

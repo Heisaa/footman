@@ -766,7 +766,7 @@ func _race(ctx: SimContext, passer: SimPlayer, c: Dictionary) -> Dictionary:
 	var to: Vector3 = c["point"]
 	var length := SimConsts.horizontal_length(to - from)
 	var dir := SimConsts.horizontal(to - from) / maxf(length, 0.1)
-	var journey := length if SimPassModel.one_contest else maxf(length - SimPassModel.LANE_TAIL, length * 0.5)
+	var journey := length
 	var speed := ctx.ballistics.ground_pass_speed(length, float(c["pace"]), ctx.env)
 	var travel := ctx.ballistics.ground_travel_time(length, speed, ctx.env)
 	var windup := SimTouch.windup_for(SimTelemetry.Touch.THROUGH_BALL, length, 0.0, bool(c.get("first_time", false)))

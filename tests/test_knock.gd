@@ -3,10 +3,9 @@ extends SimTestCase
 ## The knock past a man: the ball played on beyond one of theirs and run onto.
 ##
 ## The man running onto a ball rolling away from him meets it at its pace and
-## does not ease to a stop behind it (`SimMovement.run_onto`,
-## `SimPlayer.move_arrive`), and the man it is knocked past is priced with
-## the leg he has once he has reacted, as it goes by him
-## (`SimCarryOptions.met_after`).
+## does not ease to a stop behind it (`SimPlayer.move_arrive`), and the man it
+## is knocked past is priced with the leg he has once he has reacted, as it goes
+## by him (`SimCarryOptions.met_at_touch`).
 
 
 func run() -> void:
@@ -109,15 +108,10 @@ func _the_man_it_goes_past_has_his_leg_once_he_has_reacted() -> void:
 	man.move_target = man.pos
 	var to_ball := ball - man.pos
 	man.facing = atan2(to_ball.z, to_ball.x)
-	var keep := SimCarryOptions.met_after
-	SimCarryOptions.met_after = false
-	var to_reaction := SimCarryOptions.met_at_touch(ctx, holder, man, touch, ahead, when)
-	SimCarryOptions.met_after = true
 	var past_it := SimCarryOptions.met_at_touch(ctx, holder, man, touch, ahead, when)
-	check_greater(past_it, to_reaction, "a ball going by inside his leg just after his reaction is his to meet")
-	check_less(to_reaction, 0.1, "read to his reaction alone it was not")
+	check_greater(past_it, 0.15, "a ball going by inside his leg just after his reaction is his to meet")
 
-	# Two legs off its line he is not in it either way.
+	# Two legs off its line he is not in it.
 	man.pos = passes + Vector3(0.0, 0.0, 2.2)
 	to_ball = ball - man.pos
 	man.facing = atan2(to_ball.z, to_ball.x)
@@ -129,9 +123,5 @@ func _the_man_it_goes_past_has_his_leg_once_he_has_reacted() -> void:
 	to_ball = ball - man.pos
 	man.facing = atan2(to_ball.z, to_ball.x)
 	var short := reaction * 0.5
-	SimCarryOptions.met_after = false
-	var before := SimCarryOptions.met_at_touch(ctx, holder, man, touch, ahead, short)
-	SimCarryOptions.met_after = true
-	check_near(SimCarryOptions.met_at_touch(ctx, holder, man, touch, ahead, short), before, 0.02,
-		"a touch that is his again inside the man's reaction is read as it was")
-	SimCarryOptions.met_after = keep
+	check_less(SimCarryOptions.met_at_touch(ctx, holder, man, touch, ahead, short), 0.1,
+		"a touch that is his again inside the man's reaction is out of his reach")

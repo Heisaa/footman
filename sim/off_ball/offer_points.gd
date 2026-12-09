@@ -56,27 +56,20 @@ static func show_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 	# man showing into a blocked line takes one more lateral step, to whichever
 	# side opens it. The quota is untouched: this is effort from the men
 	# already coming, not more men coming.
-	if SimOffBall.lane_open(ctx, ball, point, team) < (0.75 if SimOffBall.pressure_support else 0.7):
+	if SimOffBall.lane_open(ctx, ball, point, team) < 0.75:
 		var lat := Vector3(-dir.z, 0.0, dir.x)
-		if SimOffBall.pressure_support:
-			var best_pt := point
-			var best_open := SimOffBall.lane_open(ctx, ball, point, team)
-			for step in [SHOW_STEP, SHOW_STEP * 1.6]:
-				for sgn in [1.0, -1.0]:
-					var cand := ctx.pitch.clamp_to_pitch(point + lat * (sgn * step), 1.5)
-					var o := SimOffBall.lane_open(ctx, ball, cand, team)
-					if o > best_open + 0.05:
-						best_open = o
-						best_pt = cand
-				if best_open >= 0.85:
-					break
-			point = best_pt
-		else:
-			var across := lat * SHOW_STEP
-			var left := point + across
-			var right := point - across
-			point = left if SimOffBall.lane_open(ctx, ball, left, team) >= SimOffBall.lane_open(ctx, ball, right, team) \
-				else right
+		var best_pt := point
+		var best_open := SimOffBall.lane_open(ctx, ball, point, team)
+		for step in [SHOW_STEP, SHOW_STEP * 1.6]:
+			for sgn in [1.0, -1.0]:
+				var cand := ctx.pitch.clamp_to_pitch(point + lat * (sgn * step), 1.5)
+				var o := SimOffBall.lane_open(ctx, ball, cand, team)
+				if o > best_open + 0.05:
+					best_open = o
+					best_pt = cand
+			if best_open >= 0.85:
+				break
+		point = best_pt
 	return ctx.pitch.clamp_to_pitch(Vector3(point.x, 0.0, point.z), 1.5)
 
 
@@ -128,23 +121,22 @@ static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3,
 		if v > best_value:
 			best_value = v
 			best = probe
-	# Under `pressure_support`, if the station's passing lane is shadowed,
-	# also probe stepping perpendicular to the ball line so `SPACE` can open a
-	# clean passing angle without drifting away from his band.
-	if SimOffBall.pressure_support:
-		var to_base := SimConsts.horizontal(base - ball)
-		var bd := to_base.length()
-		if bd >= 5.5 and bd <= 26.0 and SimOffBall.lane_open(ctx, ball, base, team) < 0.72:
-			var lat := Vector3(-to_base.z / bd, 0.0, to_base.x / bd)
-			for step in [3.5, 5.5]:
-				for sgn in [1.0, -1.0]:
-					var cand := ctx.pitch.clamp_to_pitch(base + lat * (sgn * step), 1.5)
-					if SimConsts.horizontal_length(cand - ball) > SimOffBall.RANGE:
-						continue
-					var cv := SimOffBall.value_of(ctx, p, team, ball, cand, 0.5, lane_w)
-					if cv > best_value:
-						best_value = cv
-						best = cand
+	# If the station's passing lane is shadowed, also probe stepping
+	# perpendicular to the ball line so `SPACE` can open a clean passing angle
+	# without drifting away from his band.
+	var to_base := SimConsts.horizontal(base - ball)
+	var bd := to_base.length()
+	if bd >= 5.5 and bd <= 26.0 and SimOffBall.lane_open(ctx, ball, base, team) < 0.72:
+		var lat := Vector3(-to_base.z / bd, 0.0, to_base.x / bd)
+		for step in [3.5, 5.5]:
+			for sgn in [1.0, -1.0]:
+				var cand := ctx.pitch.clamp_to_pitch(base + lat * (sgn * step), 1.5)
+				if SimConsts.horizontal_length(cand - ball) > SimOffBall.RANGE:
+					continue
+				var cv := SimOffBall.value_of(ctx, p, team, ball, cand, 0.5, lane_w)
+				if cv > best_value:
+					best_value = cv
+					best = cand
 	# Drop into the pocket between the lines: the one probe that is aimed at
 	# the opponents' shape rather than at fixed offsets from his own.
 	var pocket := pocket_point(ctx, p, team, base)
@@ -233,7 +225,7 @@ static func drop_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, 
 	if d < DROP_MIN or d > DROP_MAX:
 		return Vector3.INF
 	var now := time_on_it(ctx, p, team, ball, base)
-	var lane_shut := SimOffBall.pressure_support and SimOffBall.lane_open(ctx, ball, base, team) < 0.65
+	var lane_shut := SimOffBall.lane_open(ctx, ball, base, team) < 0.65
 	if now >= DROP_MET and not lane_shut:
 		return Vector3.INF
 	var best := Vector3.INF

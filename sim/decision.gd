@@ -318,21 +318,6 @@ static var candidates: Array[Dictionary] = []
 ## to play off is cheap to give it to; one with nobody is the turnover he is.
 ## 1 since 2026-10-19; 0 is the engine before it.
 static var onward_scale := 1.0
-## Experiment switch: the hold is worth at least the ball itself where he
-## stands (`SimPossessionValue.possession_value`), not only the best option
-## a moment later. False is the football.
-static var hold_keeps := false
-## Experiment switch: a carry's onward loss is the men closing on him being on
-## him before he can get the next ball away, where the touch leaves him
-## (`_carry_pressed`): the press the pass he plays there will be charged
-## (`SimPassModel.press_cut`), read a touch early. Without it the carry was
-## charged the receiver's clock and outlet, which read his way out with the
-## man closing on him left where he stands: on the flank
-## (`tools/_flank_drill.gd --rows`) a carry with a man closing inside 3.6 m
-## was charged 0.01-0.03 for what followed, 0.13-0.33 of them were lost
-## before he played it on, and the pass he had went from 0.79 to 0.58 in the
-## one touch. On since 2026-12-07; false is the shared reading.
-static var carry_pressed := true
 ## Experiment switch: at a dead ball the way out is read with the press set
 ## off. The other side stands where the law and its press front hold it and
 ## goes at the kick, so a teammate free now is not free when the ball is
@@ -397,7 +382,7 @@ static func onward_loss(ctx: SimContext, player: SimPlayer, c: Dictionary) -> fl
 				else _pass_travel(ctx, SimConsts.horizontal_length(point - ctx.ball.pos), player.team)
 		Action.DRIBBLE, Action.FEINT, Action.SET, Action.HOLD:
 			after = float(c.get("seconds", player.touch_cooldown_length()))
-			if carry_pressed and action == Action.DRIBBLE and c.has("landing"):
+			if action == Action.DRIBBLE and c.has("landing"):
 				return clampf(_carry_pressed(ctx, player, c) * onward_scale, 0.0, 0.9)
 		_:
 			return 0.0
@@ -748,9 +733,7 @@ static func score_of(ctx: SimContext, player: SimPlayer, c: Dictionary, delay: f
 		return success * gain - (1.0 - success) * risk * loss
 	# Per candidate, where exposure is per tick: what losing it *there* costs,
 	# given who could put a challenge back on it.
-	loss *= exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate)
-	if SimKeeper.way_round:
-		loss = minf(loss, 1.0)
+	loss = minf(loss * exposure * SimPossessionValue.stretch_applied(ctx, player.team, settles, ablate), 1.0)
 	if debug_score:
 		score_read = {"success": success, "gain": gain, "loss": risk * loss,
 			"free": SimPassModel.receiver_time(ctx, player, settles, float(c.get("seconds", DISCOUNT_SECONDS)))}
@@ -1116,11 +1099,11 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 	var theirs_h := SimPossessionValue.possession_value(
 		ctx, SimConsts.other_team(player.team), c["end"], ablate)
 	var base_loss: float = maxf(float(c["loss"]), theirs_h) \
-		if (SimKeeper.way_round and player.is_keeper and SimPossessionValue.measured) \
+		if (player.is_keeper and SimPossessionValue.measured) \
 		else (float(c["loss"]) + theirs_h)
 	var loss: float = base_loss * exposure \
 		* SimPossessionValue.stretch_applied(ctx, player.team, c["end"], ablate)
-	if SimKeeper.way_round and player.is_keeper:
+	if player.is_keeper:
 		loss = minf(loss, 1.0)
 	var continuation := 0.0
 	if hold_expected and not _hold_list.is_empty():
@@ -1133,10 +1116,6 @@ static func hold_score(ctx: SimContext, player: SimPlayer, c: Dictionary, best_i
 	elif best_index >= 0:
 		continuation = score_of(ctx, player, as_controlled(candidates[best_index]),
 			_wait_discount(ctx, player, ablate), ablate, best_undo)
-	if hold_keeps:
-		# Having it is worth the ball where he stands, whatever is on.
-		continuation = maxf(continuation, SimPossessionValue.possession_value(ctx, player.team, c["end"],
-			ablate, tactics.territory_weight()))
 	# A prior has to move the option the same way whatever the sign of what it is
 	# applied to, and multiplying does not: a bias of 1.5 on a negative
 	# continuation makes waiting look *worse*, and `score_of`'s own guard --
@@ -1241,14 +1220,8 @@ static var debug_pick_share := 0.0
 ## (`SUCCESS_FLOOR_POOR`) and still set the temperature: one hopeless ball on
 ## a pressed man's list widened the spread, and he picked among the rest
 ## nearer to at random. On the flank (`tools/drill_pair.sh`, 240 trials) the
-## ball is lost 55% -> 41% and gets out 16% -> 24%, 2.7 passes a trial ->
-## 3.4; in matches (`branch`) and the scenario checks nothing moved. On since
-## 2026-12-07; false is the spread of the whole list.
-static var spread_of_drawn := true
-
-
 ## The weights again over the options still drawn, on the temperature their
-## own spread gives (`spread_of_drawn`). Returns that temperature.
+## own spread gives. Returns that temperature.
 static func _sharpen_to_drawn(temp: float, spread: float) -> float:
 	var n := candidates.size()
 	var mean := 0.0
@@ -1296,7 +1269,7 @@ static func _softmax_pick(ctx: SimContext, player: SimPlayer) -> Dictionary:
 			kept += 1
 	if kept == 0:
 		_softmax_weights(player, _scores, _weights)
-	elif spread_of_drawn and kept > 1:
+	elif kept > 1:
 		temp = _sharpen_to_drawn(temp, spread)
 
 	var total := 0.0

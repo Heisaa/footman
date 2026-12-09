@@ -129,9 +129,9 @@ func _the_runner_is_met_where_he_will_be() -> void:
 	check_greater((runs_on.x - going.x) * dir, 2.0, "a ball over the top leads him past it")
 
 
-## With `SimPassModel.one_contest`, a defender sitting in the last 6 m of a
-## through ball's road (inside `LANE_TAIL`) is priced instead of falling into a
-## blind spot between `lane_survival` and `control_at_pass`.
+## A defender sitting in the last 6 m of a through ball's road (inside
+## `LANE_TAIL`) is priced instead of falling into a blind spot between
+## `lane_survival` and `control_at_pass`.
 func _one_contest_prices_defender_in_tail_of_through_ball() -> void:
 	var m := _settled_match()
 	var ctx := m.ctx
@@ -163,17 +163,11 @@ func _one_contest_prices_defender_in_tail_of_through_ball() -> void:
 	var pace := SimPassModel.behind_pace(ctx, 12.0, runner)
 	var speed := ctx.ballistics.ground_pass_speed(12.0, pace, ctx.env)
 	var travel := ctx.ballistics.ground_travel_time(12.0, speed, ctx.env)
-	var keep := SimPassModel.one_contest
-	SimPassModel.one_contest = false
-	var blind := SimPassModel.pass_success(ctx, passer, from, to, travel, runner, true, false, 0.0, 0.0, false)
-	SimPassModel.one_contest = true
 	var priced := SimPassModel.pass_success(ctx, passer, from, to, travel, runner, true, false, 0.0, 0.0, false)
-	# Clear road: one_contest still prices an open through ball high.
+	# Clear road: an open through ball stays priced high.
 	defender.pos = Vector3(-30.0 * dir, 0.0, 25.0)
 	var clear := SimPassModel.pass_success(ctx, passer, from, to, travel, runner, true, false, 0.0, 0.0, false)
-	SimPassModel.one_contest = keep
-	check_greater(blind, 0.8, "without one_contest a defender inside LANE_TAIL goes unpriced")
-	check_less(priced, 0.35, "with one_contest a defender in the tail of the road cuts the through ball")
+	check_less(priced, 0.35, "a defender in the tail of the road cuts the through ball")
 	check_greater(clear, 0.85, "and an open through ball stays priced high")
 
 

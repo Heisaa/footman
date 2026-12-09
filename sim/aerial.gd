@@ -128,18 +128,6 @@ const DROP_CONTEST_RANGE := 4.5
 ## and a half: he can shuffle under a ball, he cannot follow one downfield.
 const DROP_SECONDS := 1.1
 const DROP_RANGE := 2.2
-## Experiment switch: whether he waits for it is asked of time, not of
-## distance. He lets it come down to his chest when none of theirs can be at
-## the ball before it gets there, however near they stand: a long ball falls
-## from a leap's reach to his chest in under a tenth of a second, and a man
-## three metres off cannot cover that. Off, anyone of theirs within
-## `DROP_CONTEST_RANGE` of the ball made him head it: of the long balls our man
-## touched first in `tools/_flank_drill.gd --force far --onto`, 34 of 49 were
-## headed, 15 of them with the nearest of theirs 1.5-4.5 m off, and a headed
-## one got the side out 47% against 93% for one taken down. On, of 240:
-## taken down 21 -> 49, out 30% -> 37%, lost 55% -> 48%; scenario checks and
-## `branch` unmoved. On since 2026-12-06; false is the engine before it.
-static var drop_by_time := true
 ## How near the ball one of theirs has to get to play it before him: a leap's
 ## reach, and the ball's own travel while it falls from there to his chest.
 const DROP_BEATEN_REACH := AERIAL_RANGE + 0.6
@@ -168,7 +156,7 @@ static func _drops_to_him_first(ctx: SimContext, player: SimPlayer) -> bool:
 		if not o.on_pitch:
 			continue
 		# A man of theirs who is closing him is not coming for the ball.
-		if SimDefending.close_second and SimDefending.second_under(ctx, o).w > 0.5:
+		if SimDefending.second_under(ctx, o).w > 0.5:
 			continue
 		var gap := SimConsts.horizontal(spot - o.pos)
 		var d := gap.length()
@@ -219,28 +207,7 @@ static func lets_it_drop(ctx: SimContext, player: SimPlayer) -> bool:
 	# Still going up, or going past him: it is not a ball that is coming to him.
 	if ball.vel.y > 0.0:
 		return false
-	if drop_by_time:
-		return _drops_to_him_first(ctx, player)
-	if ctx.pressure_on(player) > DROP_PRESSURE:
-		return false
-	if player.dist_to(ctx.pitch.target_goal(player.team)) <= HEADER_SHOT_RANGE:
-		return false
-	if _in_danger(ctx, player):
-		return false
-	var opponent := SimConsts.other_team(player.team)
-	for pid in ctx.team_players[opponent]:
-		var p := ctx.players[pid]
-		if not p.on_pitch:
-			continue
-		if p.dist_to(ball.pos) <= DROP_CONTEST_RANGE:
-			return false
-	# And it has to actually come down where he is standing, soon. The shared
-	# forecast already knows: the first sample below head height within a stride
-	# of him is the moment he would take it on his chest.
-	var traj := ctx.trajectory_now()
-	var i := traj.first_reachable_index(player.pos, DROP_RANGE, HEADER_FROM,
-		SimTrajectory.bend_read(player))
-	return i >= 0 and traj.time_of_index(i) <= DROP_SECONDS
+	return _drops_to_him_first(ctx, player)
 
 
 ## Whether this man has taken the ball down on his chest and is waiting for it

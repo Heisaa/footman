@@ -522,21 +522,9 @@ static var debug_parts := false
 ## first. Without it the race was run to where the touch lands, the man on
 ## him charged his reaction: on the flank (`tools/_flank_drill.gd --rows`) a
 ## carry with a man within 1.2 m of the ball said 0.85 and was kept 0.66,
-## taken inside a tenth of a second of the touch by a man closing at 3.6 m/s
-## (kept, he was closing at 1.8). On since 2026-12-06; false is the landing
-## alone.
-static var touch_met := true
 ## How many moments of the touch's way out `met_at_touch` reads.
 const MET_STEPS := 6
-## Experiment switch: `met_at_touch` reads on for `MET_AFTER` seconds past
-## his reaction, with the leg the rules give him once he has reacted
-## (`SimDuel._ready_for`). It stopped at his reaction and left him to the
-## race for where the ball ends (`_escape_value`), and the lane does not
-## count the man a knock is played past: a knock past a man 2.2-2.6 m off
-## and closing at 6 m/s goes by him just as his reaction ends, read 0.02 met
-## and was taken as it passed him 26% of the time (105 of them,
-## `tools/_flank_drill.gd --rows`). False is his reaction alone.
-static var met_after := true
+## How far past his reaction `met_at_touch` reads on with his leg.
 const MET_AFTER := 0.3
 ## `met_at_touch`'s edge, fitted to the contests the contact rules gave the
 ## same touches (480 carries on the flank, by how far inside his reach the
@@ -566,11 +554,11 @@ static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlay
 	if challenger == null:
 		return 0.0
 	var reaction := SimValueField.reaction_of(challenger)
-	var window := minf(reaction + MET_AFTER, when) if met_after else minf(reaction, when)
+	var window := minf(reaction + MET_AFTER, when)
 	var busy := float(challenger.recovery_ticks) * SimConsts.DT
 	if window <= busy:
 		return 0.0
-	var steps := MET_STEPS * 2 if met_after else MET_STEPS
+	var steps := MET_STEPS * 2
 	var decel: float = maxf(ctx.env.roll_decel, 0.1)
 	var pace: float = maxf(player.vel.dot(dir), 0.0) \
 		+ sqrt(2.0 * decel * SimTouch.dribble_opening(ctx, player, dir, ahead))
@@ -594,7 +582,7 @@ static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlay
 		# And his leg again once he has reacted (`met_after`).
 		var reach := SimDuel.AT_FEET
 		if SimConsts.horizontal_length(at - (player.pos + his * t)) <= SimConsts.CONTROL_RANGE \
-				or (met_after and t >= reaction):
+				or t >= reaction:
 			reach = SimConsts.CONTROL_RANGE * SimLegs.reach(challenger, at, t)
 		short = minf(short, (gap.length() - reach) / comes)
 	return 1.0 / (1.0 + exp((short + MET_INSIDE) / MET_TAU))
@@ -759,10 +747,9 @@ static func add_dribbles(ctx: SimContext, player: SimPlayer, uncontrolled: bool,
 		# of whether the ball goes where he meant it to.
 		success *= (1.0 - SimDuel.take_chance(ctx, player, challenger, when)) * SimExecution.carry_facing(player, dir)
 		# And the man who is at the touch first contests the ball itself.
-		var first := (1.0 - escape) * SimDuel.ball_share(ctx, player, challenger)
-		if touch_met:
-			first = maxf(first, met_at_touch(ctx, player, challenger, dir, ahead, when)
-				* met_share(ctx, player, challenger))
+		var first := maxf((1.0 - escape) * SimDuel.ball_share(ctx, player, challenger),
+			met_at_touch(ctx, player, challenger, dir, ahead, when)
+			* met_share(ctx, player, challenger))
 		success *= 1.0 - first
 		# And it is only a carry if the ball is still on the field afterwards.
 		#
@@ -1017,9 +1004,8 @@ static func _add_burst(ctx: SimContext, player: SimPlayer, challenger: SimPlayer
 		ctx, arrival, player.team, burst_seconds, player.id,
 		beat_man.id if beat_man != null else -1, true)
 	burst_success *= skill * burst_escape
-	if touch_met:
-		burst_success *= 1.0 - met_at_touch(ctx, player, beat_man, burst_dir, push, burst_seconds) \
-			* met_share(ctx, player, beat_man)
+	burst_success *= 1.0 - met_at_touch(ctx, player, beat_man, burst_dir, push, burst_seconds) \
+		* met_share(ctx, player, beat_man)
 	# The same question the carry above is asked. `SimCarryModel.room_ahead` shortens the knock
 	# to fit the grass, which stops him aiming it off the pitch, and says nothing
 	# about his aiming it *near* the line and mishitting it -- and this is the
