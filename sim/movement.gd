@@ -1046,8 +1046,8 @@ static func _run_in_behind(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 	return Vector3(depth * dir, shape.y, shape.z)
 
 
-## Experiment switch: the shoulder run comes on and goes off over
-## `SimShape.GATE_SECONDS`. Off, each of its two conditions was a line: a pass
+## Experiment switch: the shoulder run comes on and goes off with its point
+## moving at `SimShape.gate_pace`. Off, each of its two conditions was a line: a pass
 ## over the line a tenth of a half inside his own half moved a forward's
 ## point up to nine metres in one recompute, and back with the pass back,
 ## 7.7 times a minute over 18 matches (`tools/station_steps.sh`).
@@ -1061,16 +1061,15 @@ static func _shoulder_eased(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Ve
 	var dir := ctx.pitch.attack_dir(p.team)
 	var want: bool = ctx.ball.pos.x * dir >= -ctx.pitch.half_length * 0.1 \
 		and p.dist_to(ctx.ball.ground_pos()) <= 38.0
-	var on := SimShape.gate(ctx, p, SimShape.Gate.SHOULDER, want)
-	if on <= 0.0:
-		return shape
 	var line := SimReferee.believed_offside_line(ctx, p) * dir
 	var judgement: float = lerpf(BEHIND_MARGIN, -4.0, p.attrs.positioning)
 	var target_depth: float = line + judgement
 	var current := shape.x * dir
-	if current >= target_depth:
+	var reach: float = minf(target_depth, current + 9.0)
+	var on := SimShape.gate(ctx, p, SimShape.Gate.SHOULDER, want, maxf(reach - current, 0.0))
+	if on <= 0.0 or current >= target_depth:
 		return shape
-	var depth: float = lerpf(current, minf(target_depth, current + 9.0), on)
+	var depth: float = lerpf(current, reach, on)
 	if want:
 		p.making_run = true
 		p.errand = Errand.SHOULDER
@@ -1130,8 +1129,8 @@ static func _support_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Ve
 	return shape - away / d * minf(SUPPORT_STEP, d - SUPPORT_RADIUS)
 
 
-## Experiment switch: the support step comes on and goes off over
-## `SimShape.GATE_SECONDS`. Off, each of its conditions was a line: a man
+## Experiment switch: the support step comes on and goes off with its point
+## moving at `SimShape.gate_pace`. Off, each of its conditions was a line: a man
 ## whose station was 6.0 m ahead of the shape's ball came seven metres short
 ## and at 6.1 held his station, 18 times a minute over 18 matches; the same
 ## at 34 m from it, 2.6 times, and as the ball came to him, 2.4
@@ -1148,7 +1147,7 @@ static func _support_eased(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 	var d := away.length()
 	var dir := ctx.pitch.attack_dir(p.team)
 	var want: bool = ctx.possession_player != p.id and d <= SUPPORT_REACH and (shape.x - ball.x) * dir <= 6.0
-	var on := SimShape.gate(ctx, p, SimShape.Gate.SUPPORT, want)
+	var on := SimShape.gate(ctx, p, SimShape.Gate.SUPPORT, want, clampf(d - SUPPORT_RADIUS, 0.0, SUPPORT_STEP))
 	# Inside the radius there is no step to take, on or off.
 	if on <= 0.0 or d <= SUPPORT_RADIUS:
 		return shape

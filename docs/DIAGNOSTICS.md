@@ -534,8 +534,10 @@ played on under both settings.
   step each as the engine's own function returns it: how much it adds, and
   how often what it adds changes by 1.5 m or more in a recompute, by the
   condition that changed. A support presser's point, in a lane or fallen
-  back. The probe's `--list N` prints steps one by one, and `--bookmarks N`
-  writes a match's furthest for `tools/reel.sh`.
+  back. The probe's `--list N` prints steps one by one, `--bookmarks N`
+  writes a match's furthest for `tools/reel.sh`, and `--flicker` counts,
+  with the three read as lines, the steps that have another by the same man
+  inside one, two and four seconds.
 - **`tools/_lost_how_probe.gd`** (`--seeds`, `--minutes`, `--exp`, ~12 s a
   ten-minute match): the spells `diagnose` files as "lost otherwise" or
   "picked off loose", by the losing side's last touch and the other side's

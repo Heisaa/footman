@@ -238,11 +238,22 @@ flat.
 shoulder run, the link station and the support step each came on and went
 off at a line, and a man's point moved up to nine metres in one recompute:
 42 times a minute between the three, 24 of them four metres or more. Each
-now comes on and goes off over a second and a half, its conditions what
-they were (`SimMovement.shoulder_eases`, `support_eases`,
-`SimShape.link_eases`, `SimShape.gate`): 5 a minute, 2 of them four metres
-or more. How much each adds is what it added. Read with
-`tools/station_steps.sh`. Found on the way and left:
+now comes on and goes off with its point moving at a sprint, 8 m/s, its
+conditions what they were (`SimMovement.shoulder_eases`, `support_eases`,
+`SimShape.link_eases`, `SimShape.gate`, `SimShape.gate_pace`): 7 a minute,
+2 of them four metres or more. How much each adds is what it added. Read
+with `tools/station_steps.sh`.
+
+About half the steps the lines took had another by the same man inside four
+seconds, a man sent and called back; those are gone. The other half held,
+and for those the pace matters. Over a second and a half whatever its
+length, first, a link of three metres came on at 2 m/s and the man was late:
+played on from the same moments (`./run.sh branch`, 304 pairs of six
+seconds) the side on the ball lost it in 41% of them, and in 37% with the
+lines; each of the three had a share, the link the clearest. At a sprint it
+loses it in 37%, and shoots and gains ground as it did.
+
+Found on the way and left:
 
 - "A station outruns a sprinter" was never these three: it reads the
   formation's own point, which none of them moves. Over 18 ten-minute
@@ -258,11 +269,6 @@ or more. How much each adds is what it added. Read with
 - A support presser's point steps when their man lets the ball go, from his
   lane to the point goal-side of the ball: 4 to 5 times a minute, 7 m. It
   follows the ball in flight under one time a minute.
-- Played on from the same moments with the three as lines and as built
-  (`./run.sh branch`, 304 pairs of six seconds), the side on the ball
-  shoots as often and gains as much ground, and loses the ball in 41% of
-  them where it lost it in 37%, 2.3 standard errors. Not run down to one of
-  the three.
 
 **Done when.** The owner closes it; then gap 2's drills are read again.
 

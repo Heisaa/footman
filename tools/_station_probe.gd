@@ -38,6 +38,11 @@ extends SceneTree
 ##
 ## `--list N` prints the first N steps of each kind.
 ##
+## `--flicker` reads each of the three as a line beside the match as built:
+## of the steps a line would take, how many have another by the same man's
+## same adjustment inside one, two and four seconds, before or after
+## (`flick`): a man sent and called back.
+##
 ## `--bookmarks N` writes the N moments of each match where one of the three
 ## would have stepped a man's point furthest as a line, the man within
 ## `MARK_NEAR` of the ball, as `bookmarks/reel/seedS-tT.md`, and saves the
@@ -57,6 +62,7 @@ const DEFENDING := [E.STATION, E.MARK]
 var _cnt := {}
 var _left := 0
 var _marks := 0
+var _flicker := false
 
 
 func _add(key: String, by: float = 1.0) -> void:
@@ -83,6 +89,7 @@ func _initialize() -> void:
 			"--exp": ToolExperiments.apply(v)
 			"--list": _left = int(v)
 			"--bookmarks": _marks = int(v)
+			"--flicker": _flicker = true
 	for s in seeds:
 		_cnt = {}
 		_one(int(s), minutes)
@@ -134,8 +141,10 @@ func _one(seed_value: int, minutes: float) -> void:
 		press_was.append("")
 	var marks := []
 	var lines_was := []
+	var stepped_at := []
 	for i in n:
 		lines_was.append([])
+		stepped_at.append([[], [], []])
 	while not m.finished:
 		if _marks > 0:
 			ToolCheckpoints.step(m, opts)
@@ -190,14 +199,18 @@ func _one(seed_value: int, minutes: float) -> void:
 			if ours and errand in HOLDING:
 				parts = _with_ball(ctx, p, base)
 				conds = _conds(ctx, p, base, parts)
-				if _marks > 0:
+				if _marks > 0 or _flicker:
 					lines = _with_ball(ctx, p, base, true)
-					if live and live_was[p.id] == 1 and (lines_was[p.id] as Array).size() == 4 \
-							and p.dist_to(ctx.ball.ground_pos()) <= MARK_NEAR:
+					if live and live_was[p.id] == 1 and (lines_was[p.id] as Array).size() == 4:
 						for k in 3:
 							var stepped := SimConsts.horizontal_length(
 								(lines[k + 1] - lines[k]) - (lines_was[p.id][k + 1] - lines_was[p.id][k]))
-							if stepped >= MARK_STEP:
+							# As a line, how soon the same man's same adjustment
+							# steps again: a step taken back inside a second or two
+							# is a man sent and called back.
+							if _flicker and stepped >= GATE_STEP:
+								(stepped_at[p.id][k] as Array).append(tick)
+							if _marks > 0 and stepped >= MARK_STEP and p.dist_to(ctx.ball.ground_pos()) <= MARK_NEAR:
 								marks.append([stepped, tick, "%s #%d's %s would step %.1f m as a line (%s)" % [
 									ctx.teams[p.team].short_name, p.shirt,
 									["shoulder run", "link station", "support step"][k], stepped,
@@ -273,6 +286,22 @@ func _one(seed_value: int, minutes: float) -> void:
 			parts_had[p.id] = 0 if parts.is_empty() else 1
 			parts_was[p.id] = parts
 			conds_was[p.id] = conds
+	# As lines: the steps with another by the same man's same adjustment
+	# inside a second, two or four, before it or after.
+	for per_man in stepped_at:
+		for k in 3:
+			var gate_name: String = ["shoulder", "link", "support"][k]
+			var at: Array = per_man[k]
+			for i in at.size():
+				var nearest := INF
+				if i > 0:
+					nearest = float(int(at[i]) - int(at[i - 1])) * SimConsts.DT
+				if i + 1 < at.size():
+					nearest = minf(nearest, float(int(at[i + 1]) - int(at[i])) * SimConsts.DT)
+				_add("flick.%s.steps" % gate_name)
+				for within in [1, 2, 4]:
+					if nearest <= float(within):
+						_add("flick.%s.within%d" % [gate_name, within])
 	# The furthest steps, each a moment of its own.
 	marks.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	var kept := []

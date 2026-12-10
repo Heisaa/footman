@@ -116,15 +116,18 @@ sprinter is what sees it, and it halved when the phase was eased.
   line through the ball crossed ten metres and came back. Latch a discrete choice
   for the length of the act.
 - **A boolean is a teleport**, above: `shape_phase`.
-- **So is a line on a condition, and the cure is time, not a band.** The
-  shoulder run, the link and the support step were each on or off at a line
-  (the ball past a tenth of a half, a station six metres ahead of the ball)
-  and moved a point up to nine metres in one recompute. A band in place of
-  each line removes the step and moves the rule: the shoulder run is longest
-  with the ball deepest, so a band about its line added the run on three
-  times the recomputes. Keep the conditions and ease what they switch
-  (`SimShape.gate`); and read how much the rule adds beside how often it
-  steps (`tools/station_steps.sh`).
+- **So is a line on a condition, and the cure is a pace, not a band and not
+  a time.** The shoulder run, the link and the support step were each on or
+  off at a line (the ball past a tenth of a half, a station six metres ahead
+  of the ball) and moved a point up to nine metres in one recompute. A band
+  in place of each line removes the step and moves the rule: the shoulder
+  run is longest with the ball deepest, so a band about its line added the
+  run on three times the recomputes. A fixed time for each to come on
+  removes the step and holds the man back: three metres over a second and a
+  half is a walk, and the side lost the ball more. Keep the conditions and
+  move the point they switch at a sprint (`SimShape.gate`); read how much
+  the rule adds beside how often it steps (`tools/station_steps.sh`), and
+  what it does to the play from the same moments (`./run.sh branch`).
 - **Rules compose, so the base one is worth fixing first.** `drift` and `ascent`
   are computed on top of the support-adjusted shape and inherited the whole of
   its motion; fixing support brought all three under control and neither of the

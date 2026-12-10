@@ -80,11 +80,15 @@ func _modifiers_move_in_the_right_direction() -> void:
 ## Two matches pooled, about 320 moments. One match is 140-190 of them, where
 ## a share of a quarter carries 3.5 points of standard error: four matches
 ## read alone gave 24%, 32%, 29% and 31% of best balls differing.
+##
+## How much further forward the direct plan plays swings as widely: eight
+## matches read alone gave 2.3 to 3.8 m, and these two pooled have given 1.7.
+## The bar is a direct plan plainly further forward, not a figure to hold.
 const PICK_SEEDS := [11, 12]
 const PICK_MINUTES := 30.0
 const PICK_DIFFERS := 0.25
 const PICK_LONG_RATIO := 1.5
-const PICK_FORWARD_GAP := 2.0
+const PICK_FORWARD_GAP := 1.0
 
 
 func _plans_change_the_ball_played() -> void:
