@@ -2688,12 +2688,22 @@ func _run_sheet() -> void:
 func _run_seek() -> void:
 	if not _seek_jumped:
 		_seek_jumped = true
-		_jump_toward(_seek_target - HISTORY_MAX * HISTORY_EVERY)
+		# A lead longer than the run-up starts inside the seek. The state
+		# jumped from is the build's, so it is one from before the switches
+		# go on, and nothing is saved once they are.
+		var late := _exp_late != "" and not _seek_is_rewind and _exp_lead > MARK_PRELUDE
+		var late_from := _seek_target + MARK_PRELUDE - _exp_lead
+		_jump_toward(mini(_seek_target - HISTORY_MAX * HISTORY_EVERY, late_from) if late
+			else _seek_target - HISTORY_MAX * HISTORY_EVERY)
+		if late:
+			_feed.late_exp = _exp_late
+			_feed.late_tick = maxi(late_from, 0)
+			_exp_late = ""
 	var deadline := Time.get_ticks_msec() + _seek_budget_ms
 	while _match.ctx.tick_index < _seek_target and not _match.finished:
 		_prev.copy_from(_curr)
 		_tick_here()
-		if _curr.tick % ToolCheckpoints.EVERY == 0:
+		if _curr.tick % ToolCheckpoints.EVERY == 0 and not (_feed.late_exp != "" and _feed.late_tick < 0):
 			ToolCheckpoints.save(_match, _match_opts)
 		# Copied out only for the stretch the recording can reach: an hour of
 		# frames on the way there is an hour of copying nobody reads.

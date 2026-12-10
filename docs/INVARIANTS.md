@@ -843,6 +843,13 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   free kick sat for the full eight-second timeout and was then taken by
   teleporting him onto the ball.
 
+- **A station is bounded across the pitch as well as along it, and the plan
+  says where.** The formation's width, the build-up's split and the slide
+  with the ball are each sound and add up to a point past the touchline;
+  the outlet a wide man holds had a margin of its own. One margin for every
+  rule that stands a man somewhere (`SimShape.in_from_touchline`), let down
+  for the back line building out, and a run is not bound by it.
+
 - **The shape slides with the ball, and a dead ball is somewhere no shape should
   slide to.** A goal kick put the back four on the goal line they were defending.
   Restarts pass `SimSetPiece.RESTART_SHAPE_DEPTH`, and the keeper is not an

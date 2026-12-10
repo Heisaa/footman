@@ -542,6 +542,14 @@ played on under both settings.
   prints steps one by one, and `--bookmarks N` writes the moments nearest
   the ball where a marker lets a man go who has left his zone, for
   `view3d --from-bookmark` and `tools/reel.sh`.
+- **`tools/_touchline_probe.gd`** (`--seeds`, `--minutes`, `--exp`, ~15 s
+  for eight matches side by side): how near the touchline the men of a flank
+  stand, once a second with a side on the ball, by role, by whose ball it
+  is and by where the ball is across the pitch: metres in from the line and
+  the share inside five and two and a half metres of it, for the man and
+  for his station, and what he was doing when he was inside five.
+  `--bookmarks N` marks the spells in which the plan's margin
+  (`SimTactics.touchline_margin`) holds a wide man in the most.
 - **`tools/_lost_how_probe.gd`** (`--seeds`, `--minutes`, `--exp`, ~12 s a
   ten-minute match): the spells `diagnose` files as "lost otherwise" or
   "picked off loose", by the losing side's last touch and the other side's

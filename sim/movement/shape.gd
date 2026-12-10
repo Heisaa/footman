@@ -209,7 +209,59 @@ static func shape_position(ctx: SimContext, p: SimPlayer, ball_at: Vector3 = SHA
 
 	# A defender never positions behind their own goal line.
 	x = clampf(x, -pitch.half_length + 4.0, pitch.half_length - 1.0)
-	return pitch.orient(p.team, Vector3(x, 0.0, z))
+	# Nor does anyone stand on the touchline unless the plan is that wide.
+	var station := Vector3(x, 0.0, z)
+	if not p.is_keeper:
+		station = in_from_touchline(pitch, station, margin_at(pitch, tactics, build_out(ctx, p, ball_c.x, phase)))
+	return pitch.orient(p.team, station)
+
+
+## Experiment switch: a man not on a run stands `SimTactics.touchline_margin`
+## in from the touchline at the nearest: his station, the outlet he holds
+## wide (`SimOfferPoints.wide_point`), and the point he drifts or climbs to
+## (`SimMovement._attacking_adjust`). Off, nothing bounded a station across
+## the pitch, so with the ball on his flank a winger's and his full-back's
+## were on the line or past it one sample in ten; the outlet was four metres
+## in whatever the plan; and with the ball on his flank a winger stood inside
+## five metres of the line on 40% of samples (`tools/_touchline_probe.gd`,
+## eight matches). How wide a side stood was not the plan's to say.
+static var touchline_margin := true
+
+
+## What the margin comes down to for a man of the back line building out of
+## his own half: a full-back takes the touchline there, because a pitch is
+## only as big as a side makes it (`BUILD_UP_WIDTH`).
+const BUILD_OUT_MARGIN := 3.0
+
+
+## How much a man is building out, 0 to 1: the back line, by how deep in its
+## own half the ball is and how much the side is the one in possession, as
+## `_build_up_width` reads it. `ball_x` is the ball in his canonical frame.
+static func build_out(ctx: SimContext, p: SimPlayer, ball_x: float, phase: float) -> float:
+	if p.role != SimRole.CB and p.role != SimRole.FB:
+		return 0.0
+	return clampf(-ball_x / maxf(ctx.pitch.half_length * BUILD_UP_DEPTH, 1.0), 0.0, 1.0) * phase
+
+
+## The plan's margin in from the touchline on this pitch, in metres, let down
+## to `BUILD_OUT_MARGIN` as far as a man is building out.
+static func margin_at(pitch: SimPitch, tactics: SimTactics, building: float) -> float:
+	var margin := tactics.touchline_margin()
+	return lerpf(margin, minf(margin, BUILD_OUT_MARGIN), building) * pitch.half_width / SimConsts.HALF_WIDTH
+
+
+## The same for a man as play stands.
+static func margin_of(ctx: SimContext, p: SimPlayer) -> float:
+	return margin_at(ctx.pitch, ctx.tactics(p.team),
+		build_out(ctx, p, ctx.pitch.orient(p.team, ctx.shape_ball).x, ctx.man_phase_of(p)))
+
+
+## `point` no nearer the touchline than `margin`.
+static func in_from_touchline(pitch: SimPitch, point: Vector3, margin: float) -> Vector3:
+	if not touchline_margin:
+		return point
+	var widest: float = pitch.half_width - margin
+	return Vector3(point.x, point.y, clampf(point.z, -widest, widest))
 
 
 ## Out of possession the side defends as a block (`docs/REFERENCE_SHAPES.md`).

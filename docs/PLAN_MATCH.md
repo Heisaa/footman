@@ -298,6 +298,23 @@ Left: what is left of a marker's changes of man is a nearer teammate taking
 him or a more dangerous man arriving, and each still moves his point eight
 or nine metres at once.
 
+*How wide a side stands is the plan's: done, not yet closed by the owner's
+eye.* Seen by the owner: the outer midfielder glued to the touchline, a side
+a bit too wide as it comes. Nothing bounded a station across the pitch, the
+outlet a wide man holds was four metres in from the line whatever the plan,
+and the drift and the ascent took him to it: with the ball on his flank a
+winger stood inside five metres of the line on 40% of samples, and on 9%
+with it in the middle. A man not on a run now stands
+`SimTactics.touchline_margin` in at the nearest, by the plan's `width`: two
+metres for a wide plan, six for a neutral one, ten for a narrow one
+(`SimShape.touchline_margin`). A full-back building out of his own half
+still takes the line, and a run, a pattern and the man on the ball are not
+bound. A winger is inside five metres of it on 15% of samples with the ball
+on his flank and on 1% with it in the middle (`tools/_touchline_probe.gd`).
+With the ball wide the side on it is as wide as a real one, 47, 48 and 46 m
+by third against 46, 48 and 43, where it was 51, 51 and 48; with the ball
+central nothing moved (`tools/shape_pool.sh`, twelve matches).
+
 **Done when.** The owner closes it; then gap 2's drills are read again.
 
 ### 2. Two ways into the box

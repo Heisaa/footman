@@ -445,7 +445,10 @@ static func wide_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) 
 		side = signf(p.pos.z)
 	if side == 0.0:
 		side = 1.0
-	var z: float = side * (ctx.pitch.half_width - WIDE_MARGIN)
+	var margin := WIDE_MARGIN
+	if SimShape.touchline_margin:
+		margin = SimShape.margin_of(ctx, p)
+	var z: float = side * (ctx.pitch.half_width - margin)
 	if signf(ball.z) == side and absf(ball.z) > absf(z) - WIDE_INBOARD:
 		ctx.tallies.off_ball.wide_why[1] += 1
 		return Vector3.INF

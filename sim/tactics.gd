@@ -239,6 +239,16 @@ func width_scale() -> float:
 	return lerpf(0.78, 1.2, width)
 
 
+## How far in from the touchline a man stands who is not on a run, in metres
+## on a full pitch (`SimShape.in_from_touchline`): his station, the outlet he
+## holds wide, and where he drifts or climbs to. A wide plan stands its
+## widest men on the line; a neutral one keeps them six metres in, which
+## with the far side tucked in is a side about as wide as a real one on the
+## ball (`docs/REFERENCE_SHAPES.md`); a narrow one further.
+func touchline_margin() -> float:
+	return lerpf(10.0, 2.0, width)
+
+
 ## How far a plan tilts toward the flanks, at the extreme. Wide bands go up by
 ## this and the middle comes down by twice it, which is what keeps the three
 ## averaging to one.

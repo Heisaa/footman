@@ -1129,7 +1129,7 @@ static func _attacking_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	var drift := SimOffBall.drift_for(ctx, p)
 	if drift != Vector3.ZERO:
 		p.errand = Errand.DRIFT
-		return ctx.pitch.clamp_to_pitch(shape + drift, 1.0)
+		return SimShape.in_from_touchline(ctx.pitch, ctx.pitch.clamp_to_pitch(shape + drift, 1.0), SimShape.margin_of(ctx, p))
 	if not SimRole.is_attacking(p.role) and p.role != SimRole.CM and p.role != SimRole.FB:
 		return shape
 	# The value field is refreshed at about 5 Hz, so the ascent is too; between
@@ -1162,8 +1162,10 @@ static func _attacking_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	var best_value := ctx.value.value_at_local(ctx, shape, p.team) * PROBE_MARGIN
 	# Four probes, clamped: a local ascent, not a search. Attackers drifting to
 	# the single best point on the pitch would collapse the shape.
+	var margin := SimShape.margin_of(ctx, p) if SimShape.touchline_margin else 0.0
 	for i in PROBES.size():
-		var point := ctx.pitch.clamp_to_pitch(shape + ctx.pitch.orient(p.team, PROBES[i]), 1.0)
+		var point := SimShape.in_from_touchline(ctx.pitch,
+			ctx.pitch.clamp_to_pitch(shape + ctx.pitch.orient(p.team, PROBES[i]), 1.0), margin)
 		var v := ctx.value.value_at_local(ctx, point, p.team)
 		if v > best_value:
 			best_value = v

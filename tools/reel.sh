@@ -7,7 +7,8 @@
 # EXP is the --exp switch list ("" for none); "BOOKMARK|caption|EXP2" plays
 # that section from the build's own match with EXP2 turned on a second
 # before the mark (the view's `--exp-late`; `EXP_LEAD=S` for S seconds
-# before it), so a reel can set one moment before and after a switch. BOOKMARK is a seedN-tT name
+# before it, which may be before the section starts), so a reel can set one
+# moment before and after a switch. BOOKMARK is a seedN-tT name
 # under bookmarks/reel/ (`tools/_moments.gd --bookmarks` writes them), or
 # scenario:NAME:SEED for one trial of a set situation (`./run.sh scenario
 # --only NAME --each` lists them with their seeds): that section is the trial

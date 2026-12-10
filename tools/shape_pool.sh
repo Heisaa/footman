@@ -7,6 +7,7 @@
 #       [--settled]: only a side settled on the ball (`_shape_sheet.gd --settled`)
 #       [--plan NAME] [--away-plan NAME]: both sides' plans (balanced if not
 #       given); the numbers pool both sides, so give both for one plan's shape
+#       [--seeds "1 2 3 4"]: the matches pooled (four takes ~15 s, twelve ~30 s)
 #
 # --roles adds each role's mean depth from its own goal line and distance
 # off the middle, by bin, the plain mean of the four seeds'. ~15 s.
@@ -14,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.godot-data}"
 
-exp=""; of="pos"; roles=""; plans=()
+exp=""; of="pos"; roles=""; plans=(); seeds="1 2 3 4"
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--exp) exp="$2"; shift 2 ;;
@@ -22,20 +23,21 @@ while [ $# -gt 0 ]; do
 		--roles) roles="--roles"; shift ;;
 		--settled) plans+=("--settled"); shift ;;
 		--plan|--away-plan) plans+=("$1" "$2"); shift 2 ;;
+		--seeds) seeds="$2"; shift 2 ;;
 		*) echo "unknown: $1"; exit 1 ;;
 	esac
 done
 
 work="runs/work/shape_pool"
 mkdir -p "$work"
-for seed in 1 2 3 4; do
+for seed in $seeds; do
 	godot --headless --script res://tools/_shape_sheet.gd -- --seed "$seed" --minutes 10 \
 		--of "$of" $roles ${exp:+--exp "$exp"} "${plans[@]}" > "$work/seed$seed.txt" 2>&1 &
 done
 wait
 
 echo "exp: ${exp:-none}, of $of, plans: ${plans[*]:-balanced}   (len / wid / last / high)"
-python3 -I - "$work" <<'EOF'
+python3 -I - "$work" $seeds <<'EOF'
 import re, sys, collections
 work = sys.argv[1]
 REAL = {"own central": ("38/47/19/57", "36/38/46/82"), "own wide": ("38/46/17/55", "37/39/48/84"),
@@ -44,8 +46,8 @@ REAL = {"own central": ("38/47/19/57", "36/38/46/82"), "own wide": ("38/46/17/55
 acc = collections.defaultdict(lambda: [0.0] * 9)
 roles = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0, 0.0, 0.0]))
 key = None
-for seed in (1, 2, 3, 4):
-    for line in open("%s/seed%d.txt" % (work, seed)):
+for seed in sys.argv[2:]:
+    for line in open("%s/seed%s.txt" % (work, seed)):
         m = re.match(r"(\w+) third, ball (\w+)\s+(\d+) \|\s+([\d\s]+)\|\s+([\d\s]+)", line)
         if m:
             key = "%s %s" % (m.group(1), m.group(2))

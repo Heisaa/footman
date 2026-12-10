@@ -33,6 +33,9 @@ func run() -> void:
 	k.pos = own_goal + Vector3(-signf(own_goal.x) * 6.0, 0.0, 0.0)
 	k.touch_cooldown = 0.0
 	k.recovery_ticks = 0
+	# Facing it: where the match left him looking is not part of the case,
+	# and a ball behind him is one he cannot strike without turning.
+	k.facing = atan2(0.0, -signf(own_goal.x))
 	ctx.ball.reset(k.pos + Vector3(-signf(own_goal.x) * 0.5, SimConsts.BALL_RADIUS, 0.0))
 	ctx.ball.vel = Vector3(signf(own_goal.x) * 2.0, 0.0, 0.0)
 	ctx.ball.last_touch_team = k.team
