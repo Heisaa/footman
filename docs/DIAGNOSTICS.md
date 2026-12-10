@@ -523,6 +523,12 @@ played on under both settings.
   a man on the ball at a run: whether one of theirs is in his lane, whether
   the touch along his run sends the ball as far as that man, and what he
   picked.
+- **`tools/_lost_how_probe.gd`** (`--seeds`, `--minutes`, `--exp`, ~12 s a
+  ten-minute match): the spells `diagnose` files as "lost otherwise" or
+  "picked off loose", by the losing side's last touch and the other side's
+  next. `--runaway` lists instead the carries behind "the ball runs away
+  from its carrier": a knock or a carry, how far the ball got, and whose
+  touch came next.
 - **`tools/_*_probe.gd`** (`godot --headless --script`): one-off probes, each
   documented at its head. `_pressure_probe` reads the man on the ball;
   `--force-push` plays the knock whenever it is listed.

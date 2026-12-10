@@ -51,7 +51,7 @@ static func report(m: SimMatch, seed_value: int, flags: String, write: bool) -> 
 	var found := {
 		"a loose ball nobody goes for": _loose_ball(ctx, dead),
 		"everyone round the ball": _crowd(ctx, dead),
-		"the ball runs away from its carrier": _runaway(ctx),
+		"the ball runs away from its carrier": _runaway(ctx, dead),
 		"a station outruns a sprinter": _station_jumps(ctx, dead),
 		"two teammates on one spot": _stacked(ctx, dead),
 		"a player dithers near the ball": _dither(ctx, dead),
@@ -174,8 +174,10 @@ static func _crowd(ctx: SimContext, dead: Array) -> Array:
 
 
 ## A carry touch, nothing else touching the ball for a while after it, and the
-## ball more than `RUNAWAY` from the man in the trace.
-static func _runaway(ctx: SimContext) -> Array:
+## ball more than `RUNAWAY` from the man in the trace. Measured while the ball
+## is live: a whistle inside the window moves the ball to a restart, and the
+## half-time one put it "27 m from its carrier" in most matches.
+static func _runaway(ctx: SimContext, dead: Array = []) -> Array:
 	var out := []
 	var events := ctx.telemetry.events
 	var trace := ctx.telemetry.trace
@@ -196,7 +198,7 @@ static func _runaway(ctx: SimContext) -> Array:
 			continue
 		var worst := 0.0
 		for i in range(t / SimConsts.TRACE_TICKS + 1, until / SimConsts.TRACE_TICKS + 1):
-			if i >= trace.size() or pid + 1 >= trace[i].size():
+			if i >= trace.size() or pid + 1 >= trace[i].size() or _is_dead(dead, _tick_of(i)):
 				break
 			worst = maxf(worst, SimConsts.horizontal_length(trace[i][0] - trace[i][pid + 1]))
 		if worst > RUNAWAY:
