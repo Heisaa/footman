@@ -234,14 +234,13 @@ one show slot goes stale; a stray opposing touch cancels every run; a
 marker's zone is centred on his last target; the offside trap's line is not
 flat.
 
-*Hard gates stepping stations: done, not yet closed by the owner's eye.* The
+*Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went
 off at a line, and a man's point moved up to nine metres in one recompute:
 42 times a minute between the three, 24 of them four metres or more. Each
 now comes on and goes off with its point moving at a sprint, 8 m/s, its
-conditions what they were (`SimMovement.shoulder_eases`, `support_eases`,
-`SimShape.link_eases`, `SimShape.gate`, `SimShape.gate_pace`): 7 a minute,
-2 of them four metres or more. How much each adds is what it added. Read
+conditions what they were (`SimShape.gate`, `SimShape.GATE_PACE`): 7 a
+minute, 2 of them four metres or more. How much each adds is what it added. Read
 with `tools/station_steps.sh`.
 
 About half the steps the lines took had another by the same man inside four

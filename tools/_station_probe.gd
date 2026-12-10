@@ -37,32 +37,15 @@ extends SceneTree
 ## falls back on.
 ##
 ## `--list N` prints the first N steps of each kind.
-##
-## `--flicker` reads each of the three as a line beside the match as built:
-## of the steps a line would take, how many have another by the same man's
-## same adjustment inside one, two and four seconds, before or after
-## (`flick`): a man sent and called back.
-##
-## `--bookmarks N` writes the N moments of each match where one of the three
-## would have stepped a man's point furthest as a line, the man within
-## `MARK_NEAR` of the ball, as `bookmarks/reel/seedS-tT.md`, and saves the
-## match's states on the way (`ToolCheckpoints`), for `tools/reel.sh`: the
-## moment as built, and with the three switches turned off a second before
-## it.
 
 const JUMP := 4.0
 const GATE_STEP := 1.5
 const E := SimMovement.Errand
-const MARK_STEP := 5.0
-const MARK_NEAR := 24.0
-const MARK_APART := 6.0
 const HOLDING := [E.STATION, E.SHOULDER, E.SUPPORT, E.DRIFT, E.ASCENT]
 const DEFENDING := [E.STATION, E.MARK]
 
 var _cnt := {}
 var _left := 0
-var _marks := 0
-var _flicker := false
 
 
 func _add(key: String, by: float = 1.0) -> void:
@@ -88,8 +71,6 @@ func _initialize() -> void:
 			"--minutes": minutes = float(v)
 			"--exp": ToolExperiments.apply(v)
 			"--list": _left = int(v)
-			"--bookmarks": _marks = int(v)
-			"--flicker": _flicker = true
 	for s in seeds:
 		_cnt = {}
 		_one(int(s), minutes)
@@ -139,17 +120,8 @@ func _one(seed_value: int, minutes: float) -> void:
 		parts_was.append([])
 		conds_was.append([])
 		press_was.append("")
-	var marks := []
-	var lines_was := []
-	var stepped_at := []
-	for i in n:
-		lines_was.append([])
-		stepped_at.append([[], [], []])
 	while not m.finished:
-		if _marks > 0:
-			ToolCheckpoints.step(m, opts)
-		else:
-			m.tick()
+		m.tick()
 		var tick := ctx.tick_index
 		if tick % SimConsts.TRACE_TICKS == 0:
 			var dt := float(SimConsts.TRACE_TICKS) * SimConsts.DT
@@ -195,29 +167,11 @@ func _one(seed_value: int, minutes: float) -> void:
 			var base := SimShape.shape_position(ctx, p)
 			var parts := []
 			var conds := []
-			var lines := []
 			if ours and errand in HOLDING:
 				parts = _with_ball(ctx, p, base)
 				conds = _conds(ctx, p, base, parts)
-				if _marks > 0 or _flicker:
-					lines = _with_ball(ctx, p, base, true)
-					if live and live_was[p.id] == 1 and (lines_was[p.id] as Array).size() == 4:
-						for k in 3:
-							var stepped := SimConsts.horizontal_length(
-								(lines[k + 1] - lines[k]) - (lines_was[p.id][k + 1] - lines_was[p.id][k]))
-							# As a line, how soon the same man's same adjustment
-							# steps again: a step taken back inside a second or two
-							# is a man sent and called back.
-							if _flicker and stepped >= GATE_STEP:
-								(stepped_at[p.id][k] as Array).append(tick)
-							if _marks > 0 and stepped >= MARK_STEP and p.dist_to(ctx.ball.ground_pos()) <= MARK_NEAR:
-								marks.append([stepped, tick, "%s #%d's %s would step %.1f m as a line (%s)" % [
-									ctx.teams[p.team].short_name, p.shirt,
-									["shoulder run", "link station", "support step"][k], stepped,
-									_why(k, conds, conds_was[p.id])]])
 			elif not ours and errand in DEFENDING:
 				parts = [base]
-			lines_was[p.id] = lines
 			# A support presser: in a lane to one of their outlets, or on the
 			# point goal-side of the ball he falls back on with nobody on it.
 			var press := ""
@@ -286,41 +240,6 @@ func _one(seed_value: int, minutes: float) -> void:
 			parts_had[p.id] = 0 if parts.is_empty() else 1
 			parts_was[p.id] = parts
 			conds_was[p.id] = conds
-	# As lines: the steps with another by the same man's same adjustment
-	# inside a second, two or four, before it or after.
-	for per_man in stepped_at:
-		for k in 3:
-			var gate_name: String = ["shoulder", "link", "support"][k]
-			var at: Array = per_man[k]
-			for i in at.size():
-				var nearest := INF
-				if i > 0:
-					nearest = float(int(at[i]) - int(at[i - 1])) * SimConsts.DT
-				if i + 1 < at.size():
-					nearest = minf(nearest, float(int(at[i + 1]) - int(at[i])) * SimConsts.DT)
-				_add("flick.%s.steps" % gate_name)
-				for within in [1, 2, 4]:
-					if nearest <= float(within):
-						_add("flick.%s.within%d" % [gate_name, within])
-	# The furthest steps, each a moment of its own.
-	marks.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
-	var kept := []
-	for row in marks:
-		if kept.size() >= _marks:
-			break
-		var apart := true
-		for other in kept:
-			if absi(int(other[1]) - int(row[1])) < int(MARK_APART * SimConsts.TICK_HZ):
-				apart = false
-		if not apart:
-			continue
-		kept.append(row)
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://bookmarks/reel"))
-		var f := FileAccess.open("res://bookmarks/reel/seed%d-t%d.md" % [seed_value, int(row[1])], FileAccess.WRITE)
-		f.store_string("# seed %d, tick %d: %s\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --home %s --away %s --minutes %s\n" % [
-			seed_value, int(row[1]), row[2], seed_value, int(row[1]), str(opts.clock_rate), str(opts.home_quality),
-			str(opts.away_quality), str(opts.minutes)])
-		print("MARK seed%d-t%d %s" % [seed_value, int(row[1]), row[2]])
 	# The base rows, as the moment counts them: ball live at both samples, the
 	# worst man of the sample.
 	var dead := ClipFinder._dead_ticks(ctx)
@@ -340,12 +259,7 @@ func _one(seed_value: int, minutes: float) -> void:
 
 ## The station with the ball, stage by stage, as the engine builds it:
 ## [base, after the shoulder run, after the link, after the support step].
-func _with_ball(ctx: SimContext, p: SimPlayer, base: Vector3, as_lines := false) -> Array:
-	var eases := [SimMovement.shoulder_eases, SimShape.link_eases, SimMovement.support_eases]
-	if as_lines:
-		SimMovement.shoulder_eases = false
-		SimShape.link_eases = false
-		SimMovement.support_eases = false
+func _with_ball(ctx: SimContext, p: SimPlayer, base: Vector3) -> Array:
 	var run := p.making_run
 	var errand := p.errand
 	var t := ctx.tallies.movement
@@ -359,9 +273,6 @@ func _with_ball(ctx: SimContext, p: SimPlayer, base: Vector3, as_lines := false)
 	p.errand = errand
 	p.gate_on = on
 	p.gate_tick = asked
-	SimMovement.shoulder_eases = eases[0]
-	SimShape.link_eases = eases[1]
-	SimMovement.support_eases = eases[2]
 	t.link_asked = kept[0]
 	t.link_no_gap = kept[1]
 	t.link_no_ahead = kept[2]

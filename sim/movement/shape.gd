@@ -23,63 +23,49 @@ const LINK_AHEAD_MIN := 3.0
 const LINK_AHEAD_MAX := 26.0
 ## And a stride onside of their line.
 const LINK_ONSIDE := 2.5
-## Experiment switch: the link comes on and goes off with its point moving
-## at `gate_pace`.
-## Off, each of its conditions was a line: with the gap between their lines
-## at 8.0 m the playmaker stood in the pocket and at 7.9 on his station, his
-## point up to nine metres apart in one recompute, 5.8 times a minute over 18
-## matches (`tools/station_steps.sh`).
-static var link_eases := true
-
 ## The three adjustments made to a station with the ball that are on or off
 ## by a condition: the shoulder run (`SimMovement._run_in_behind`), the link
 ## (`link_station`) and the support step (`SimMovement._support_adjust`).
 enum Gate { SHOULDER, LINK, SUPPORT }
-## How long one took to come on or go off whatever its length, in seconds,
-## with `gate_pace` at 0.
-const GATE_SECONDS := 1.5
+## The pace a gate's point moves at as it comes on or goes off, in m/s: a
+## sprint, so the point is not taken away from the man sent to it faster
+## than he can follow, and no slower, so he is not held back from a place
+## the rule goes on wanting him in. Over a second and a half whatever its
+## length, first, a link of three metres came on at 2 m/s and the side lost
+## the ball more.
+const GATE_PACE := 8.0
 ## Not asked for this long, it is whatever its conditions say: he has been on
 ## another errand or his side has been without the ball, and the point he
 ## comes back to is a new one either way. Started from off instead, the
 ## shoulder run added two fifths of what it had: a forward is seldom on his
-## station for a second and a half between a ball to him and the next.
+## station for long between a ball to him and the next.
 const GATE_STALE := 0.5
 
 
 ## How far on `which` is for this man, 0 to 1: toward on while its conditions
-## hold and toward off while they do not, the point moving at `gate_pace`.
+## hold and toward off while they do not, the point moving at `GATE_PACE`.
 ## `length` is how far the whole adjustment moves it.
 ##
-## The conditions stay what they were, read off what they were read off. A
+## Each condition as a line moved a man's point up to nine metres in one
+## recompute, and half the time back again inside four seconds. The
+## conditions stay what they were, read off what they were read off. A
 ## band in place of each line, first, moved where the rule applies: the
 ## shoulder run is longest with the ball deepest, so a band about its line
 ## added the run on three times the recomputes and twice the metres.
-static func gate(ctx: SimContext, p: SimPlayer, which: int, want: bool, length := 0.0) -> float:
+static func gate(ctx: SimContext, p: SimPlayer, which: int, want: bool, length: float) -> float:
 	var since := float(ctx.tick_index - p.gate_tick[which]) * SimConsts.DT
 	p.gate_tick[which] = ctx.tick_index
 	if since > GATE_STALE:
 		p.gate_on[which] = 1.0 if want else 0.0
 	else:
-		var whole := GATE_SECONDS
-		if gate_pace > 0.0:
-			whole = maxf(length, 0.01) / gate_pace
+		var whole := maxf(length, 0.01) / GATE_PACE
 		p.gate_on[which] = move_toward(p.gate_on[which], 1.0 if want else 0.0, since / whole)
 	return p.gate_on[which]
 
 
-## The pace a gate's point moves at as it comes on or goes off, in m/s: a
-## sprint, so the point is not taken away from the man sent to it faster
-## than he can follow, and no slower, so he is not held back from a place
-## the rule goes on wanting him in.
-##
-## Experiment switch, off at 0: a gate then takes `GATE_SECONDS` whatever its
-## length, and a link of three metres came on at 2 m/s. Played on from the
-## same moments (`./run.sh branch`, 304 pairs of six seconds) the side on the
-## ball lost it in 41% of them at 0 and in 37% at this, which is what it lost
-## with each gate a line.
-static var gate_pace := 8.0
-
-
+## His station as far toward the pocket as the link is on (`gate`). The gap
+## between their lines and how far the pocket is ahead of the ball, each as a
+## line, took him there or back in one recompute.
 static func link_station(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
 	var weight: float
 	if p.role == SimRole.AM:
@@ -91,42 +77,6 @@ static func link_station(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vecto
 	weight *= ctx.shape_phase_of(p.team)
 	if weight <= 0.0:
 		return shape
-	if link_eases:
-		return _link_eased(ctx, p, shape, weight)
-	var dir := ctx.pitch.attack_dir(p.team)
-	var line: float = SimReferee.offside_line(ctx, p.team) * dir
-	var mid_sum := 0.0
-	var n := 0
-	for oid in ctx.opponent_ids(p.team):
-		var o := ctx.players[oid]
-		if not o.on_pitch or o.is_keeper:
-			continue
-		if o.role == SimRole.DM or o.role == SimRole.CM or o.role == SimRole.AM:
-			mid_sum += o.pos.x * dir
-			n += 1
-	if n == 0:
-		return shape
-	var mid_line := mid_sum / float(n)
-	ctx.tallies.movement.link_asked += 1
-	if line - mid_line < SimOfferPoints.POCKET_GAP:
-		ctx.tallies.movement.link_no_gap += 1
-		return shape
-	var pocket: float = minf((line + mid_line) * 0.5, line - LINK_ONSIDE)
-	var ball_x: float = ctx.shape_ball.x * dir
-	var ahead := pocket - ball_x
-	if ahead < LINK_AHEAD_MIN or ahead > LINK_AHEAD_MAX:
-		ctx.tallies.movement.link_no_ahead += 1
-		return shape
-	var x: float = lerpf(shape.x * dir, pocket, weight)
-	ctx.tallies.movement.link_moved += absf(x - shape.x * dir)
-	ctx.tallies.movement.link_stood += p.pos.x * dir - ball_x
-	ctx.tallies.movement.link_applied += 1
-	return Vector3(x * dir, shape.y, shape.z)
-
-
-## `link_station` coming on and going off in time (`link_eases`): the pocket
-## as it was, and his station as far toward it as the link is on.
-static func _link_eased(ctx: SimContext, p: SimPlayer, shape: Vector3, weight: float) -> Vector3:
 	var dir := ctx.pitch.attack_dir(p.team)
 	var line: float = SimReferee.offside_line(ctx, p.team) * dir
 	var mid_sum := 0.0

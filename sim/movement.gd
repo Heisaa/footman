@@ -1013,21 +1013,23 @@ const BEHIND_MARGIN := -0.4
 ## Without this the front line simply sits where the formation puts it, no
 ## attacker is ever beyond the defensive line, and the match records no offsides
 ## at all -- which is both wrong and a sign that nobody is threatening in behind.
+##
+## The run comes on and goes off with his point moving at
+## `SimShape.GATE_PACE` (`SimShape.gate`). Each of its two conditions as a
+## line moved a forward's point up to nine metres in one recompute as a pass
+## crossed it, and back with the pass back. He is on the run, for its pace
+## and its name, while its conditions hold.
 static func _run_in_behind(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
 	p.making_run = false
 	if p.role != SimRole.ST and p.role != SimRole.WIDE:
 		return shape
-	if shoulder_eases:
-		return _shoulder_eased(ctx, p, shape)
 	var dir := ctx.pitch.attack_dir(p.team)
 	# Only worth doing when the ball is somewhere it could actually be played
 	# forward from, and near enough that this player is a candidate to receive
 	# it. A forward who tracks the offside line for ninety minutes regardless
 	# covers eighteen kilometres and offers nothing.
-	if ctx.ball.pos.x * dir < -ctx.pitch.half_length * 0.1:
-		return shape
-	if p.dist_to(ctx.ball.ground_pos()) > 38.0:
-		return shape
+	var want: bool = ctx.ball.pos.x * dir >= -ctx.pitch.half_length * 0.1 \
+		and p.dist_to(ctx.ball.ground_pos()) <= 38.0
 	# The line as this player believes it to be, not as it is. That difference
 	# is the whole reason anyone is ever caught offside.
 	var line := SimReferee.believed_offside_line(ctx, p) * dir
@@ -1036,35 +1038,8 @@ static func _run_in_behind(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 	var judgement: float = lerpf(BEHIND_MARGIN, -4.0, p.attrs.positioning)
 	var target_depth: float = line + judgement
 	var current := shape.x * dir
-	if current >= target_depth:
-		return shape
 	# Never further forward than the shape would allow by more than a stride or
 	# two: a striker glued to the offside line stops offering anything else.
-	var depth: float = minf(target_depth, current + 9.0)
-	p.making_run = true
-	p.errand = Errand.SHOULDER
-	return Vector3(depth * dir, shape.y, shape.z)
-
-
-## Experiment switch: the shoulder run comes on and goes off with its point
-## moving at `SimShape.gate_pace`. Off, each of its two conditions was a line: a pass
-## over the line a tenth of a half inside his own half moved a forward's
-## point up to nine metres in one recompute, and back with the pass back,
-## 7.7 times a minute over 18 matches (`tools/station_steps.sh`).
-static var shoulder_eases := true
-
-
-## `_run_in_behind` coming on and going off in time (`shoulder_eases`): the
-## run as it was, and his station as far along it as it is on. He is on the
-## run, for its pace and its name, while its conditions hold, as he was.
-static func _shoulder_eased(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
-	var dir := ctx.pitch.attack_dir(p.team)
-	var want: bool = ctx.ball.pos.x * dir >= -ctx.pitch.half_length * 0.1 \
-		and p.dist_to(ctx.ball.ground_pos()) <= 38.0
-	var line := SimReferee.believed_offside_line(ctx, p) * dir
-	var judgement: float = lerpf(BEHIND_MARGIN, -4.0, p.attrs.positioning)
-	var target_depth: float = line + judgement
-	var current := shape.x * dir
 	var reach: float = minf(target_depth, current + 9.0)
 	var on := SimShape.gate(ctx, p, SimShape.Gate.SHOULDER, want, maxf(reach - current, 0.0))
 	if on <= 0.0 or current >= target_depth:
@@ -1103,11 +1078,13 @@ const SUPPORT_STEP := 7.0
 ## twenty-five metres away, and every pass in the match is a long one -- which
 ## then completes half the time and the whole game reads as pinball. Support
 ## movement is what makes a short passing game possible at all.
+##
+## The step comes on and goes off with his point moving at
+## `SimShape.GATE_PACE` (`SimShape.gate`). Each of its conditions as a line
+## (a station six metres ahead of the ball, 34 m from it, the ball at his own
+## feet) took the whole step away in one recompute and gave it back in the
+## next.
 static func _support_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
-	if support_eases:
-		return _support_eased(ctx, p, shape)
-	if ctx.possession_player == p.id:
-		return shape
 	# The shape's ball, like every other station rule: coming short is about where
 	# play is, not about a ball that is in the air. Read live, the whole ring flew
 	# with every pass and no one on it was ever standing still.
@@ -1115,37 +1092,10 @@ static func _support_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Ve
 	var away := shape - ball
 	away.y = 0.0
 	var d := away.length()
-	if d <= SUPPORT_RADIUS or d > SUPPORT_REACH:
-		return shape
-	# Only players level with or behind the ball come short. The front line runs
-	# beyond it -- pulling everyone back to the ball would give the carrier lots
-	# of options and no way through.
 	var dir := ctx.pitch.attack_dir(p.team)
-	if (shape.x - ball.x) * dir > 6.0:
-		return shape
-	# Come along the line they already occupy, so the shape keeps its angles
-	# instead of everyone converging on the same spot, and come only a few steps.
-	p.errand = Errand.SUPPORT
-	return shape - away / d * minf(SUPPORT_STEP, d - SUPPORT_RADIUS)
-
-
-## Experiment switch: the support step comes on and goes off with its point
-## moving at `SimShape.gate_pace`. Off, each of its conditions was a line: a man
-## whose station was 6.0 m ahead of the shape's ball came seven metres short
-## and at 6.1 held his station, 18 times a minute over 18 matches; the same
-## at 34 m from it, 2.6 times, and as the ball came to him, 2.4
-## (`tools/station_steps.sh`).
-static var support_eases := true
-
-
-## `_support_adjust` coming on and going off in time (`support_eases`): the
-## step as it was, and as much of it as it is on.
-static func _support_eased(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vector3:
-	var ball := ctx.shape_ball
-	var away := shape - ball
-	away.y = 0.0
-	var d := away.length()
-	var dir := ctx.pitch.attack_dir(p.team)
+	# Only players level with or behind the ball come short, and not the man on
+	# it. The front line runs beyond it -- pulling everyone back to the ball
+	# would give the carrier lots of options and no way through.
 	var want: bool = ctx.possession_player != p.id and d <= SUPPORT_REACH and (shape.x - ball.x) * dir <= 6.0
 	var on := SimShape.gate(ctx, p, SimShape.Gate.SUPPORT, want, clampf(d - SUPPORT_RADIUS, 0.0, SUPPORT_STEP))
 	# Inside the radius there is no step to take, on or off.
@@ -1153,6 +1103,8 @@ static func _support_eased(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Vec
 		return shape
 	if want:
 		p.errand = Errand.SUPPORT
+	# Come along the line they already occupy, so the shape keeps its angles
+	# instead of everyone converging on the same spot, and come only a few steps.
 	return shape - away / d * minf(SUPPORT_STEP, d - SUPPORT_RADIUS) * on
 
 
