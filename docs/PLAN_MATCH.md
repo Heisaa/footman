@@ -207,12 +207,25 @@ Left by batch 3:
   horizon.
 - A bent ground pass read 0.7 m short to 0.3 m long of its point in the
   probe. Not run down.
-- A lone carrier does not run at a defender. From nine metres the carry
-  straight at him scores below every other, so he goes square and then back
-  (the old `jockey` row, `SimScenarios.jockey_gap=9.0`). And a chased
-  carrier is caught less with the air on the ball: with the centre-back six
-  metres off he lost it in 10 trials of 40, then 3, and was stepped in on in
-  35, then 23. Not run down past that.
+- A lone carrier did not run at a defender, and now does. A carry's touch
+  is the one his pace asks for only where the ball stays his, and the one
+  under his foot where a man stands down its road
+  (`SimCarryOptions.touch_still_his`); and the man who meets a ball out of
+  its carrier's reach takes it outright in the price, as he does on the
+  pitch (`SimCarryOptions.met_takes_alone`). Before, the one carry straight
+  at a man sent the ball as far as him and was priced at nothing, and a
+  carry past the man on him was priced 0.67 and kept in 8 of 48. In the
+  run-at drill (`tools/run_at_drill.sh --mix`, 160 trials) the side shoots
+  in 39 trials where it shot in 11 and loses the ball in 29 where it lost
+  it in 50; its carries are priced 0.87 and kept 0.98.
+- **Left open there:** a big touch past a man in its road is still priced
+  0.79 and kept in 14 of 26, and forced at a man inside two metres a carry
+  is priced about 0.55 and kept about 0.3. Putting the man back in the lane
+  and reading him on the run he is steering both scored worse. From nine
+  metres the carrier still goes wide before he goes forward.
+- A chased carrier is caught less with the air on the ball: with the
+  centre-back six metres off he lost it in 10 trials of 40, then 3, and was
+  stepped in on in 35, then 23. Not run down past that.
 
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (the first man in reach takes it); nothing points an off-ball body

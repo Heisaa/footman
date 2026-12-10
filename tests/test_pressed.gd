@@ -13,6 +13,7 @@ extends SimTestCase
 
 func run() -> void:
 	_a_man_running_onto_the_ball_meets_the_touch()
+	_a_ball_met_out_of_his_reach_is_taken_alone()
 	_a_carry_is_charged_the_press_its_next_ball_meets()
 	_a_presser_comes_at_the_pace_he_closes_at()
 	_the_marker_goes_with_his_man()
@@ -99,6 +100,55 @@ func _a_man_running_onto_the_ball_meets_the_touch() -> void:
 		prices.append(best)
 	SimDecision.candidates.clear()
 	check_less(prices[0], prices[1], "the best carry on the list is worth less with him running onto it")
+
+
+## The man who meets a ball that has left its carrier's reach has it with
+## no contest (`SimCarryOptions.met_takes_alone`); one who meets it while the
+## carrier is still on it has his share of the contest.
+func _a_ball_met_out_of_his_reach_is_taken_alone() -> void:
+	var s := _stage()
+	if s.is_empty():
+		return
+	var ctx: SimContext = s[0]
+	var holder: SimPlayer = s[1]
+	var man: SimPlayer = s[3]
+	var keep := SimCarryOptions.met_takes_alone
+	var on := Vector3(ctx.pitch.attack_dir(holder.team), 0.0, 0.0)
+	var ball := ctx.ball.ground_pos()
+	man.recovery_ticks = 0
+	# A touch three metres on from a run, a man standing two metres down its
+	# road, facing him: the ball is at his feet with its carrier a stride and
+	# more behind it.
+	holder.vel = on * 5.0
+	man.pos = ball + on * 2.0
+	man.vel = Vector3.ZERO
+	man.facing = atan2(-on.z, -on.x)
+	man.move_target = man.pos
+	SimCarryOptions.met_takes_alone = true
+	var met := SimCarryOptions.met_at_touch(ctx, holder, man, on, 3.0, 1.2)
+	var share := SimCarryOptions.met_share(ctx, holder, man)
+	var alone := SimCarryOptions.met_first(ctx, holder, man, on, 3.0, 1.2)
+	check_greater(met, 0.5, "a ball knocked past a man's feet is met")
+	check(SimCarryOptions._met_alone, "and its carrier is not in reach of it when it is")
+	check_less(share, 0.9, "the contest would have left the carrier a share")
+	check_near(alone, met, 1e-9, "met out of its carrier's reach, it is the man's outright")
+	SimCarryOptions.met_takes_alone = false
+	check_near(SimCarryOptions.met_first(ctx, holder, man, on, 3.0, 1.2), met * share, 1e-9,
+		"off, every meeting is charged the contest's share")
+	# The same man running onto a touch that stays under a standing carrier's
+	# foot: both are on the ball, and it is a contest.
+	SimCarryOptions.met_takes_alone = true
+	holder.vel = Vector3.ZERO
+	man.pos = ball + on * 1.2
+	man.vel = -on * 5.0
+	man.move_target = ball
+	var under := SimCarryOptions.met_at_touch(ctx, holder, man, Vector3(0.0, 0.0, 1.0), 0.5, 0.3)
+	var contested := SimCarryOptions.met_first(ctx, holder, man, Vector3(0.0, 0.0, 1.0), 0.5, 0.3)
+	check_greater(under, 0.5, "a man running onto a ball under its carrier's foot meets it")
+	check(not SimCarryOptions._met_alone, "with its carrier still on it")
+	check_near(contested, under * SimCarryOptions.met_share(ctx, holder, man), 1e-9,
+		"and has his share of the contest, no more")
+	SimCarryOptions.met_takes_alone = keep
 
 
 func _a_carry_is_charged_the_press_its_next_ball_meets() -> void:

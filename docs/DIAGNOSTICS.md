@@ -69,6 +69,20 @@ The method, in order:
      over drawn geometry; `--replays K` measures the noise no price can see
      (the floor to aim at); `--rows` dumps each ball with the situation as
      the passer chose it, for residuals by feature.
+   - `tools/_run_at_drill.gd` -- the `jockey` row's start, a carrier at a
+     run with a centre-back `--gap` metres down it and his partner covering
+     (`--mix` cycles the gap and the man's offset, `--lone` takes the
+     partner off): how each trial ended, and every carry's price and parts
+     against kept, by where the man stood from the ball's road, by price
+     and by how near he was; the touch as priced against how far the ball
+     ran and how long it was out of his reach. `--force at` plays the carry
+     at the man whatever its price and `--force any` a carry drawn at
+     random, for the price off the carries the side would not choose.
+     `tools/run_at_drill.sh` runs it over four cores and pools the rows
+     (~25 s at 160 trials); `tools/_run_at_report.py A-*.log --against
+     B-*.log` sets two saved runs beside each other, trial by trial.
+     `--trace N` prints a trial's decisions with every option priced and
+     the ball, the carrier and the defender every tenth of a second.
    - `tools/_receive_drill.gd` -- both sides in shape, a ball into a
      midfielder with the nearest of theirs `--press` metres off (`--closing`
      m/s): what he does with a ball still arriving, by the press on him
@@ -496,6 +510,19 @@ played on under both settings.
   it runs and what a ground pass is struck at; and balls struck every 4 cm
   across a post and up the bar, each marked goal, out or in play, in
   capitals when it came off the frame.
+- **`tools/_jockey_probe.gd`** (`--trials`, `--trial N`, `--exp`, ~20 s at
+  40 trials): the `jockey` row trial by trial. Where the carrier goes, how
+  near the defender gets and on what errand, which gate refuses the step-in;
+  and a `PICK` line for every act the carrier's side picked, with the nearest
+  man of theirs along its road and beside it, its price and how it ended, so
+  a carry's price can be held against what the same carries came to.
+  `--trial N` prints his first eight decisions with every option priced part
+  by part.
+- **`tools/_run_at_probe.gd`** (`--seeds`, `--minutes`, `--list`, `--exp`,
+  ~15 s a ten-minute match): carries at a man, in matches. Every decision of
+  a man on the ball at a run: whether one of theirs is in his lane, whether
+  the touch along his run sends the ball as far as that man, and what he
+  picked.
 - **`tools/_*_probe.gd`** (`godot --headless --script`): one-off probes, each
   documented at its head. `_pressure_probe` reads the man on the ball;
   `--force-push` plays the knock whenever it is listed.

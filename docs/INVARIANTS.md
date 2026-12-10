@@ -508,6 +508,26 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   its own gain of 0.517. Score `success`, `escape` and the lane at the ball's
   landing; score `gain` and `loss` at the horizon.
 
+- **A touch is sized by the men down its road as well as by the grass, and
+  there are two sizes.** A touch stays inside his reach and is played again a
+  stride on, or leaves it and is gone for several metres
+  (`SimCarryModel.touch_travel`). `SimCarryOptions._reach_still_his` picks
+  between the touch his pace asks for and the one under his foot. Searching
+  for the biggest touch the price calls safe puts every touch on that step,
+  where the price and the ball disagree as often as not.
+
+- **Do not compare what two touches of different lengths risk by the
+  second.** The challenge on a carrier (`SimDuel.take_chance`) is charged for
+  as long as the touch takes, so a shorter touch always reads safer and has
+  bought nothing: he is challenged again on the next. What sizes a touch
+  reads only where the ball goes.
+
+- **A ball met out of its carrier's reach is not a contest.** The contact
+  rules settle a ball between the men who can reach it
+  (`SimDuel.resolve_contacts`); a touch past the edge of his reach leaves one
+  man there. `SimCarryOptions.met_first` charges the contest's share only
+  while the carrier is still on the ball.
+
 - **The distance a carrier *looks* and the distance he *knocks it* are two
   numbers.** Sizing the probe off the touch makes the risk model as short-sighted
   as the touch: a jogging carrier asks about the grass 1.5 m ahead, where there is

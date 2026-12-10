@@ -50,6 +50,8 @@ func _initialize() -> void:
 	for sd in seeds:
 		_match(int(sd), minutes, home, away)
 	_report(home, away)
+	# The hook holds this script; left set, the engine frees it twice on the way out.
+	SimDecision.probe = Callable()
 	quit()
 
 
