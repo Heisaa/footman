@@ -534,7 +534,14 @@ played on under both settings.
   step each as the engine's own function returns it: how much it adds, and
   how often what it adds changes by 1.5 m or more in a recompute, by the
   condition that changed. A support presser's point, in a lane or fallen
-  back. The probe's `--list N` prints steps one by one.
+  back. A man without the ball: how far the point he was last sent to is
+  from his station, how far his man is from it and he is himself, his
+  changes of man by what became of the last one (out of his zone, a
+  teammate's, another preferred), and how long a marker gone on another
+  errand is away before he is back on his man. The probe's `--list N`
+  prints steps one by one, and `--bookmarks N` writes the moments nearest
+  the ball where a marker lets a man go who has left his zone, for
+  `view3d --from-bookmark` and `tools/reel.sh`.
 - **`tools/_lost_how_probe.gd`** (`--seeds`, `--minutes`, `--exp`, ~12 s a
   ten-minute match): the spells `diagnose` files as "lost otherwise" or
   "picked off loose", by the losing side's last touch and the other side's

@@ -349,6 +349,8 @@ var shielding := false
 ## kickoff so no single tick evaluates every player.
 var next_decision_tick := 0
 var marking_target := -1
+## The tick he last had `marking_target` as its marker.
+var mark_tick := -100000
 var anim := SimConsts.Anim.IDLE
 var anim_hold := 0.0
 ## Minimum time a locomotion anim stays latched before switching to another

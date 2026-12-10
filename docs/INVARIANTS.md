@@ -216,6 +216,20 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   back. A first cut of the recovery run aimed *ahead* of the carrier halved the
   shots in a match. Going round a man means arriving beside the ball.
 
+- **A zone centred on the point it last produced follows whatever it
+  picked.** A marker's zone was round the point he was last sent to, and
+  marking a man moves that point toward the man: near the ball the zone
+  went wherever the man did, and he was man-marking all over the pitch.
+  Centre a zone on something the choice does not move, his station
+  (`SimMovement._assign_mark`), and give the way out of it a margin the way
+  in has not.
+
+- **Whose a man is must outlast a change of errand.** A man was his
+  marker's only while that marker's errand was the mark, and the chase
+  designation changes three times a second: his man was free for a tenth of
+  a second at a time, a neighbour was sent to him, and the marker came back.
+  The claim holds a second after (`SimMovement._claimed_from`).
+
 - **A pace rule that reads its own output has to be latched.** `SimMovement.contest_pace`
   sets the chaser's speed cap off the margin between his intercept and his
   rival's — and the intercept is a race with a decelerating ball, so it is very

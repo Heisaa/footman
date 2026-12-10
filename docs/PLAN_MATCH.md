@@ -230,9 +230,8 @@ Left by batch 3:
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (the first man in reach takes it); nothing points an off-ball body
 at the play; the box run's cooldown bars the box as the cross comes; the
-one show slot goes stale; a stray opposing touch cancels every run; a
-marker's zone is centred on his last target; the offside trap's line is not
-flat.
+one show slot goes stale; a stray opposing touch cancels every run; the
+offside trap's line is not flat.
 
 *Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went
@@ -268,6 +267,36 @@ Found on the way and left:
 - A support presser's point steps when their man lets the ball go, from his
   lane to the point goal-side of the ball: 4 to 5 times a minute, 7 m. It
   follows the ball in flight under one time a minute.
+
+*A marker's zone: done, not yet closed by the owner's eye.* A man without
+the ball marks the most dangerous of theirs within 22 m of a point, and the
+point was wherever he was last sent. Marking draws that toward his man, so
+the zone went with the man it had picked: near the ball he had no zone at
+all, and after a press or his own side's attack it was wherever that had
+left him. The zone is now round his station, and the man he has he keeps
+four metres past its edge (`SimMovement.mark_zone_station`). His man was
+beyond his zone on one marking recompute in ten and is on one in sixty; he
+is over ten metres from his own station on one in ten where it was one in
+seven.
+
+Found on the way and changed: a man was free the tick his marker went on
+another errand. A marker left his man for a chase or a press 53 times a
+minute and was back on the same man inside a second 19 of them, and each
+time a neighbour could be sent to the man and called back. He is now his
+marker's for a second after (`SimMovement.mark_claim_holds`). With both, a
+marker changes to another man 47 times a minute where it was 81; he picks
+one up 30 times and lets one go 29, where it was 27 and 21. Read with
+`tools/station_steps.sh`.
+
+Played on from the same moments (`./run.sh branch`, 282 pairs of six
+seconds) nothing moved by two standard errors: the side on the ball lost
+it in 34% of them and in 30% with the old rules, and shot as often. Of 352
+scenario checks one row moved, `shot-edge`: a shot in 7% of 40 trials where
+it was 18%.
+
+Left: what is left of a marker's changes of man is a nearer teammate taking
+him or a more dangerous man arriving, and each still moves his point eight
+or nine metres at once.
 
 **Done when.** The owner closes it; then gap 2's drills are read again.
 

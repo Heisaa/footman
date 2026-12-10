@@ -44,10 +44,10 @@ def load(n):
 runs = [load(name)] + ([load(against)] if against else [])
 names = [name] + ([against] if against else [])
 def row(label, vals):
-    print(f"  {label:38s}" + "".join(f"{v:>12s}" for v in vals))
+    print(f"  {label:38s}" + "".join(f"{v:>18s}" for v in vals))
 def per_min(c, k):
     return f"{c[k] / max(c['minutes'], 1e-9):.1f}"
-print(f"{'':40s}" + "".join(f"{n:>12s}" for n in names))
+print(f"{'':40s}" + "".join(f"{n:>18s}" for n in names))
 row("minutes of play", [f"{c['minutes']:.1f}" for c in runs])
 print("The formation's point over 8 m/s between two samples (a minute)")
 row("samples, as the moment counts them", [per_min(c, "base.samples") for c in runs])
@@ -69,6 +69,39 @@ print("A support presser's point, 4 m or more between two recomputes on that err
 row("recomputes on the errand, a minute", [per_min(c, "press.n") for c in runs])
 for kind in ["back>back", "lane>back", "back>lane", "lane>other", "lane>lane"]:
     row("  " + kind.replace(">", " > "), [f"{c['press.' + kind] / max(c['minutes'], 1e-9):.1f} ({c['press.' + kind + '.metres'] / max(c['press.' + kind], 1):.1f})" for c in runs])
+print("A man without the ball, holding his shape or marking")
+row("marking, share of those recomputes", [f"{100 * c['mark.n'] / max(c['mark.asked'], 1):.1f}%" for c in runs])
+row("last point to station, metres", [f"{c['mark.centres.apart'] / max(c['mark.centres.n'], 1):.1f}" for c in runs])
+row("  over 5 m", [f"{100 * c['mark.centres.5'] / max(c['mark.centres.n'], 1):.1f}%" for c in runs])
+row("  over 10 m", [f"{100 * c['mark.centres.10'] / max(c['mark.centres.n'], 1):.1f}%" for c in runs])
+row("the two centres give another man", [f"{100 * c['mark.differs'] / max(c['mark.centres.n'], 1):.1f}%" for c in runs])
+for k, label in [("other_man", "a different man"), ("station_none", "none from his station"), ("target_none", "none from his last point")]:
+    row("  " + label, [f"{100 * c['mark.differs.' + k] / max(c['mark.centres.n'], 1):.1f}%" for c in runs])
+row("his man from his station, metres", [f"{c['mark.man_off'] / max(c['mark.n'], 1):.1f}" for c in runs])
+row("  beyond his zone", [f"{100 * c['mark.man_out'] / max(c['mark.n'], 1):.1f}%" for c in runs])
+row("he from his station, metres", [f"{c['mark.he_off'] / max(c['mark.n'], 1):.1f}" for c in runs])
+row("  over 10 m", [f"{100 * c['mark.he_off10'] / max(c['mark.n'], 1):.1f}%" for c in runs])
+print("  from one recompute to the next (a minute; of those, his point 4 m or more; metres)")
+for k, label in [("same", "the same man"), ("other", "another man"), ("picked", "a man picked up"), ("dropped", "his man dropped")]:
+    row("    " + label, [f"{c['mark.change.' + k] / max(c['minutes'], 1e-9):.1f}; {c['mark.jump.' + k] / max(c['minutes'], 1e-9):.1f}; {c['mark.jump.' + k + '.metres'] / max(c['mark.jump.' + k], 1):.1f}" for c in runs])
+print("  of those changes, back to what he had before the last one inside 2 s, 4 s")
+for k, label in [("other", "another man"), ("picked", "a man picked up"), ("dropped", "his man dropped")]:
+    row("    " + label, [f"{100 * c['mark.back2.' + k] / max(c['mark.change.' + k], 1):.0f}%, {100 * c['mark.back4.' + k] / max(c['mark.change.' + k], 1):.0f}%" for c in runs])
+print("  why the man he had is not his (a minute; of those, his station moving over 3 m/s)")
+for k, label in [("other", "another man"), ("dropped", "dropped")]:
+    for w, wl in [("zone", "out of his zone"), ("claimed", "a teammate's"), ("preferred", "another preferred")]:
+        row(f"    {label}: {wl}", [f"{c[f'mark.why.{k}.{w}'] / max(c['minutes'], 1e-9):.1f}; {c[f'mark.why.{k}.{w}.moving'] / max(c['minutes'], 1e-9):.1f}" for c in runs])
+print("  a man taken on (a minute), and the teammate who last had him away on another errand")
+row("    taken on", [per_min(c, "mark.take.n") for c in runs])
+for k in sorted({k for c in runs for k in c if k.startswith("mark.take.away.")}, key=lambda k: -runs[0][k])[:6]:
+    row("      his last marker on: " + k.split(".")[-1], [per_min(c, k) for c in runs])
+row("      and that marker the nearer", [per_min(c, "mark.take.away_nearer") for c in runs])
+print("  a marker gone on another errand (a minute), and back marking after so many seconds")
+for k in sorted({k for c in runs for k in c if k.startswith("mark.left.")}, key=lambda k: -runs[0][k])[:5]:
+    row("    gone on: " + k.split(".")[-1], [per_min(c, k) for c in runs])
+for who, label in [("same", "back on the same man"), ("other", "back on another")]:
+    for b in ["0.3", "0.6", "1.0", "2.0", "4.0", "over4"]:
+        row(f"    {label}, within {b}", [per_min(c, f"mark.back.{who}.{b}") for c in runs])
 print("A gate opening or shutting: what one adjustment adds, 1.5 m or more between two recomputes (a minute)")
 for gate in ["shoulder", "link", "support"]:
     row(f"{gate}: adds anything, share of recomputes", [f"{100 * c[f'adds.{gate}.on'] / max(c['adds.n'], 1):.1f}%" for c in runs])

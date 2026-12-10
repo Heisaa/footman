@@ -1230,11 +1230,16 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	if p.role == SimRole.CB or p.role == SimRole.FB:
 		lift = SimDefending.trap_lift(ctx, p.team)
 	var step := Vector3(ctx.pitch.attack_dir(p.team) * lift, 0.0, 0.0)
-	var mark := _assign_mark(ctx, p)
+	var mark := _assign_mark(ctx, p, shape)
 	if mark < 0:
+		# With no man he has no man to keep: the one he last had is picked up
+		# again like any other.
+		if mark_zone_station:
+			p.marking_target = -1
 		return shape + step
 	p.errand = Errand.MARK
 	p.marking_target = mark
+	p.mark_tick = ctx.tick_index
 	var opponent := ctx.players[mark]
 	var opp_pos := SimPerception.believed_pos(ctx, p, opponent)
 	var own_goal := ctx.pitch.own_goal(p.team)
@@ -1330,14 +1335,31 @@ static var mark_full := false
 ## A man already marked by a teammate is claimed, and skipped unless this
 ## player is `MARK_STEAL` metres nearer him than the man who has him.
 const MARK_STEAL := 3.0
+## How far from the centre of his zone a man can be and be his.
+const MARK_ZONE := 22.0
+## The man he has he keeps this much further out. The way into a zone and the
+## way out of it have to differ, or a man on its edge is picked up and dropped
+## with every step either of them takes.
+const MARK_KEEP := 4.0
 
 
-## Nearest unclaimed opponent in this player's zone. Deliberately simple: a
-## strict assignment problem would be both slower and less football-like.
-static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
+## Experiment switch: a marker's zone is centred on his station. Off, it was
+## centred on the point he was last sent to. Marking a man draws that point
+## toward him, so the zone went with the man it had picked and a marker near
+## the ball had no zone at all; and after a press, a chase or his side's own
+## attack it was wherever that had left him.
+static var mark_zone_station := true
+
+
+## Nearest unclaimed opponent in this player's zone, `MARK_ZONE` round his
+## `station`. Deliberately simple: a strict assignment problem would be both
+## slower and less football-like.
+static func _assign_mark(ctx: SimContext, p: SimPlayer, station: Vector3) -> int:
 	var best := -1
 	var best_score := INF
-	var shape := p.move_target if p.move_target != Vector3.ZERO else p.pos
+	var shape := station
+	if not mark_zone_station:
+		shape = p.move_target if p.move_target != Vector3.ZERO else p.pos
 	for oid in ctx.opponent_ids(p.team):
 		var o := ctx.players[oid]
 		if not o.on_pitch or o.is_keeper:
@@ -1346,7 +1368,10 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 		var dx := o.pos.x - shape.x
 		var dz := o.pos.z - shape.z
 		var d2 := dx * dx + dz * dz
-		if d2 > 484.0:
+		var reach := MARK_ZONE
+		if mark_zone_station and oid == p.marking_target:
+			reach += MARK_KEEP
+		if d2 > reach * reach:
 			continue
 		if _claimed_from(ctx, p, o):
 			continue
@@ -1363,12 +1388,27 @@ static func _assign_mark(ctx: SimContext, p: SimPlayer) -> int:
 	return best
 
 
-## Whether a teammate marks `o` and is not `MARK_STEAL` further from him than
-## `p` is.
+## Experiment switch: a man is still his marker's for `MARK_HOLD` after that
+## marker goes on another errand. Off, he was free the tick his marker stepped
+## toward a loose ball: over 18 matches a marker left his man for a chase or a
+## press 53 times a minute and was back on the same man inside a second 19 of
+## them, and each time a neighbour could be sent to the man and called back
+## (`tools/station_steps.sh`).
+static var mark_claim_holds := true
+## How long a man goes on being his marker's with that marker on another
+## errand: a moment, long enough to see whether he has really gone.
+const MARK_HOLD := 1.0
+
+
+## Whether a teammate marks `o`, or did until a moment ago, and is not
+## `MARK_STEAL` further from him than `p` is.
 static func _claimed_from(ctx: SimContext, p: SimPlayer, o: SimPlayer) -> bool:
 	var mine := p.dist_to(o.pos)
 	for q in ctx.players:
-		if q == p or q.team != p.team or not q.on_pitch or q.errand != Errand.MARK or q.marking_target != o.id:
+		if q == p or q.team != p.team or not q.on_pitch or q.marking_target != o.id:
+			continue
+		if q.errand != Errand.MARK \
+				and not (mark_claim_holds and float(ctx.tick_index - q.mark_tick) * SimConsts.DT <= MARK_HOLD):
 			continue
 		if q.dist_to(o.pos) < mine + MARK_STEAL:
 			return true
