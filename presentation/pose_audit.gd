@@ -31,10 +31,66 @@ const STRIKE_WINDOW := 6
 ## except a boot at the strike.
 const SNAP := 0.35
 
+## Anything on the turf moving faster than this without being lifted is
+## sliding: half a centimetre a frame.
+const SLIDE := 0.3
+## Ticks either side of a strike, after a touch and before a pass arrives
+## that the foot playing the ball is left out of the slide: half a second.
+const AT_THE_BALL := 30
+## Ticks at the start of a match or a trial left out of the slides.
+const SETTLE_TICKS := 6
+## A body is down when its hips are under this share of where a straight leg
+## holds them and some of its trunk or a thigh is this near the turf.
+const BODY_DOWN := 0.75
+const BODY_ON_GRASS := 0.05
+
 const FOOTED := [
 	SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.LOFTED_PASS,
 	SimTelemetry.Touch.THROUGH_BALL, SimTelemetry.Touch.CROSS,
 	SimTelemetry.Touch.SHOT, SimTelemetry.Touch.CLEARANCE,
+]
+## The joints a figure is built on. Each carries its own meshes, so a part is
+## a list of them.
+const JOINTS := ["Spine", "Neck", "Head", "ShoulderL", "ShoulderR", "ElbowL", "ElbowR",
+	"HandL", "HandR", "HipL", "HipR", "KneeL", "KneeR", "AnkleL", "AnkleR"]
+const PARTS := {
+	"boot": ["AnkleL", "AnkleR"],
+	"head": ["Head"],
+	"trunk": ["Spine", "HipL", "HipR"],
+	"hands": ["ElbowL", "ElbowR", "HandL", "HandR"],
+	"any": JOINTS,
+}
+## The part each touch is played with and the category it is judged in.
+## A footed strike is the boot's, as it always was; a dribble, a first touch
+## and a tackle are the boot's too; a header the head's; a ball taken down
+## the trunk's or a thigh's; a catch and a throw the hands'; and a block, a
+## parry or a ball that ran into him any part of him.
+const TOUCH_PART := {
+	SimTelemetry.Touch.GROUND_PASS: ["boot", "kick missed the ball"],
+	SimTelemetry.Touch.LOFTED_PASS: ["boot", "kick missed the ball"],
+	SimTelemetry.Touch.THROUGH_BALL: ["boot", "kick missed the ball"],
+	SimTelemetry.Touch.CROSS: ["boot", "kick missed the ball"],
+	SimTelemetry.Touch.SHOT: ["boot", "kick missed the ball"],
+	SimTelemetry.Touch.CLEARANCE: ["boot", "kick missed the ball"],
+	SimTelemetry.Touch.DRIBBLE: ["boot", "touch missed the ball"],
+	SimTelemetry.Touch.FIRST_TOUCH: ["boot", "touch missed the ball"],
+	SimTelemetry.Touch.TACKLE: ["boot", "touch missed the ball"],
+	SimTelemetry.Touch.POKE: ["boot", "touch missed the ball"],
+	SimTelemetry.Touch.HEADER: ["head", "header missed the ball"],
+	SimTelemetry.Touch.CHEST: ["trunk", "chest missed the ball"],
+	SimTelemetry.Touch.KEEPER_CATCH: ["hands", "hands missed the ball"],
+	SimTelemetry.Touch.KEEPER_THROW: ["hands", "hands missed the ball"],
+	SimTelemetry.Touch.THROW_IN: ["hands", "hands missed the ball"],
+	SimTelemetry.Touch.KEEPER_PARRY: ["any", "body missed the ball"],
+	SimTelemetry.Touch.BLOCK: ["any", "body missed the ball"],
+	SimTelemetry.Touch.DEFLECTION: ["any", "body missed the ball"],
+}
+## Poses that go along the grass on purpose: a slide, a dive, a keeper spread
+## at a man's feet. What slides in them is carried by the pace he went down
+## with (`./run.sh act-audit`, *On the floor*, says how far).
+const ALONG_THE_GRASS := [
+	SimConsts.Anim.SLIDE, SimConsts.Anim.DIVE_LEFT, SimConsts.Anim.DIVE_RIGHT,
+	SimConsts.Anim.KEEPER_SPREAD, SimConsts.Anim.CELEBRATE,
 ]
 const UPRIGHT := [
 	SimConsts.Anim.IDLE, SimConsts.Anim.JOG, SimConsts.Anim.RUN,
@@ -42,18 +98,35 @@ const UPRIGHT := [
 ]
 const STILL := [SimConsts.Anim.IDLE, SimConsts.Anim.TURN, SimConsts.Anim.SHUFFLE]
 
-## What each category is, for the report, and how many occurrences fail it.
-## Zero for the ones that cannot happen in a correct pose; a share of the
-## samples for the ones a solver trades against reach.
+## What each category is, for the report, how many occurrences fail it, and
+## whether it is held. Zero for the ones that cannot happen in a correct pose;
+## a share of the samples for the ones a solver trades against reach. A
+## category that is not held is wanted: football the figure does not reliably
+## do yet, printed with its share and its worst moments and never failed
+## (`./run.sh scenario --checks` has the same two words). When the mechanic
+## lands, flip it to held.
 const CATEGORIES := {
-	"non-finite joint": ["a joint with a NaN or infinite rotation", 0.0],
-	"upside down": ["head below the hips in a running or standing pose", 0.0],
-	"through the grass": ["a sole more than 4 cm under the turf", 0.01],
-	"floating": ["standing or walking with both feet off the grass", 0.01],
-	"planted foot moves": ["a foot the gait has planted moving faster than 1 m/s: a slide or a pop", 0.01],
-	"kick missed the ball": ["no boot within 25 cm of the ball around a footed strike", 0.10],
-	"snap": ["a hand, a boot or the head 35 cm from where it was a frame before: a pose that jumped", 0.001],
+	"non-finite joint": ["a joint with a NaN or infinite rotation", 0.0, true],
+	"upside down": ["head below the hips in a running or standing pose", 0.0, true],
+	"through the grass": ["a sole more than 4 cm under the turf", 0.01, true],
+	"floating": ["standing or walking with both feet off the grass", 0.01, true],
+	"planted foot moves": ["a foot the gait has planted moving faster than 1 m/s: a slide or a pop", 0.01, true],
+	"kick missed the ball": ["no boot within 25 cm of the ball around a footed strike", 0.10, true],
+	"snap": ["a hand, a boot or the head 35 cm from where it was a frame before: a pose that jumped", 0.001, true],
+	"foot slides": ["a sole on the grass moving faster than 0.3 m/s, whatever the pose, the body up", 0.01, false],
+	"hand slides": ["a hand on the grass moving faster than 0.3 m/s", 0.01, false],
+	"body slides": ["a body down on the turf, not in a slide or a dive, moving faster than 0.3 m/s", 0.01, false],
+	"touch missed the ball": ["no boot within 25 cm of the ball at a dribble, a first touch, a tackle or a poke", 0.10, false],
+	"header missed the ball": ["no part of the head within 25 cm of the ball at a header", 0.10, true],
+	"chest missed the ball": ["no part of the trunk or the thighs within 25 cm of the ball taken down", 0.10, false],
+	"hands missed the ball": ["no hand or forearm within 25 cm of the ball at a catch or a throw", 0.10, false],
+	"body missed the ball": ["no part of him within 25 cm of the ball at a block, a parry or a deflection", 0.10, false],
 }
+## The categories that are a gap to the ball, for the contact table.
+const CONTACTS := ["kick missed the ball", "touch missed the ball", "header missed the ball",
+	"chest missed the ball", "hands missed the ball", "body missed the ball"]
+## And the ones that are a slide, for the metres.
+const SLIDES := ["foot slides", "hand slides", "body slides"]
 ## Advisory readability & camera legibility checks (PLAN.md §9.2, §9.5):
 ## reported alongside pose faults, never altering the pose pass/fail exit code.
 const READABILITY := {
@@ -79,7 +152,11 @@ var read_denoms := {}
 var read_worst := {}
 var _last_sole := {}
 var _strikes := {}
-var _recent_gap := {}
+var _recent := {}
+var _gaps := {}
+var _slid := {}
+var _last_soles := {}
+var _last_hand := {}
 var _last_root := {}
 var _last_reach := {}
 var _last_cam_fwd := Vector3.ZERO
@@ -94,6 +171,10 @@ func _init(audit_seconds: float) -> void:
 		counts[c] = 0
 		denominators[c] = 0
 		worst[c] = []
+	for c in CONTACTS:
+		_gaps[c] = []
+	for c in SLIDES:
+		_slid[c] = 0.0
 	for c in READABILITY:
 		read_counts[c] = 0
 		read_denoms[c] = 0
@@ -113,15 +194,27 @@ func observe(view: SimMatchView3D) -> bool:
 		# A restart puts a man on his spot in one tick. His feet go with him,
 		# and that is not a pose fault.
 		var root := node.global_position
-		if _last_root.has(i) and SimConsts.horizontal_length(root - (_last_root[i] as Vector3)) > 1.0:
-			_last_sole.erase("%dL" % i)
-			_last_sole.erase("%dR" % i)
+		var went := SimConsts.horizontal_length(root - (_last_root[i] as Vector3)) if _last_root.has(i) else 0.0
+		if went > 1.0:
+			for tag in ["L", "R"]:
+				_last_sole.erase("%d%s" % [i, tag])
+				_last_soles.erase("%d%s" % [i, tag])
+				_last_hand.erase("%d%s" % [i, tag])
 			_last_reach.erase(i)
+			went = 0.0
 		_last_root[i] = root
 		_joints(view, node, i)
 		_snap(view, node, i, root)
 		_feet(view, node, i)
-		_strike(view, node, i, ball)
+		# The first ticks stand everyone where the match or a scenario's
+		# trial starts them; nothing has moved yet to have slid.
+		if snap.tick > SETTLE_TICKS:
+			_slides(view, node, i, went * float(SimConsts.TICK_HZ))
+		else:
+			for tag in ["L", "R"]:
+				_last_soles.erase("%d%s" % [i, tag])
+				_last_hand.erase("%d%s" % [i, tag])
+		_contact(view, node, i, ball)
 		_anim_flicker(view, i)
 	_readability(view, ball)
 	return float(frames) / float(SimConsts.TICK_HZ) >= seconds or view._match.finished
@@ -340,52 +433,218 @@ func _feet(view: SimMatchView3D, node: Node3D, index: int) -> void:
 	if is_inf(lowest):
 		return
 	_count("through the grass", through > THROUGH, through, view, index)
-	if STILL.has(anim) and view._curr.player_vel[index].length() < 2.0:
+	# A man going up for a header, or coming down from one that went to
+	# someone else, is in the air on purpose (`SimMatchView3D._pose_aerial`).
+	if STILL.has(anim) and view._curr.player_vel[index].length() < 2.0 \
+			and float(node.get_meta("air_y", 0.0)) <= 0.0:
 		_count("floating", lowest > FLOAT, lowest, view, index)
 
 
-## Opens a window at every footed strike and closes it once the ball has had
-## time to leave, judged on the nearest the boot came to the ball inside it.
-func _strike(view: SimMatchView3D, node: Node3D, index: int, ball: Vector3) -> void:
+## Whether the figure is down on the turf: its hips under where a straight
+## leg holds them, read off the leg's own drawn lengths so a leap does not
+## raise the mark, and some of its trunk or a thigh on the grass. Hips low
+## alone is a crouch or a lunge.
+func _down(view: SimMatchView3D, node: Node3D) -> bool:
+	var hip_l := SimMatchView3D._joint(node, "HipL")
+	var hip_r := SimMatchView3D._joint(node, "HipR")
+	if hip_l == null or hip_r == null:
+		return false
+	if not node.has_meta("audit_leg"):
+		var knee := SimMatchView3D._joint(node, "KneeL")
+		var ankle := SimMatchView3D._joint(node, "AnkleL")
+		var leg := 0.0
+		if knee != null and ankle != null:
+			var under := 0.0
+			for p in _boot(node, "L")["sole"]:
+				under = maxf(under, -(p as Vector3).y)
+			leg = hip_l.global_position.distance_to(knee.global_position) \
+				+ knee.global_position.distance_to(ankle.global_position) + under
+		node.set_meta("audit_leg", leg)
+	var mid := (hip_l.global_position + hip_r.global_position) * 0.5
+	var turf := view._turf(mid.x, mid.z)
+	if mid.y - turf >= float(node.get_meta("audit_leg")) * BODY_DOWN:
+		return false
+	for name in PARTS["trunk"]:
+		var joint := SimMatchView3D._joint(node, name)
+		if joint == null:
+			continue
+		var xf := joint.global_transform
+		for p in _own(node, name):
+			if (xf * (p as Vector3)).y - turf <= BODY_ON_GRASS:
+				return true
+	return false
+
+
+## Anything on the grass that moves along it without being lifted, in any
+## pose: a sole, a hand, a body lying there. "Planted foot moves" asks the
+## gait about the feet it has planted; this asks the drawn figure about
+## whatever is touching the turf. A sole is judged on the stillest of its
+## points that were on the grass both frames, so a foot turning on the ball of
+## itself is not a slide and a foot carried along is. `root_speed` is the
+## figure's own over the grass.
+func _slides(view: SimMatchView3D, node: Node3D, index: int, root_speed: float) -> void:
+	var anim: int = view._curr.player_anim[index]
+	var along := ALONG_THE_GRASS.has(anim)
+	var down := _down(view, node)
+	if down and not along:
+		_count("body slides", root_speed > SLIDE, root_speed, view, index)
+		if root_speed > SLIDE:
+			_slid["body slides"] += root_speed / float(SimConsts.TICK_HZ)
+	var playing := _playing_foot(view, index)
+	for tag in ["L", "R"]:
+		var key := "%d%s" % [index, tag]
+		var ankle := SimMatchView3D._joint(node, "Ankle" + tag)
+		if ankle != null:
+			var xf := ankle.global_transform
+			var turf := view._turf(xf.origin.x, xf.origin.z)
+			var now := PackedVector3Array()
+			var on := PackedByteArray()
+			for p in _boot(node, tag)["sole"]:
+				var at := xf * (p as Vector3)
+				now.append(at)
+				on.append(1 if at.y - turf <= ON_GRASS else 0)
+			if _last_soles.has(key) and not down and not along and tag != playing:
+				var before: Array = _last_soles[key]
+				var stillest := INF
+				for k in mini(now.size(), (before[0] as PackedVector3Array).size()):
+					if on[k] == 1 and (before[1] as PackedByteArray)[k] == 1:
+						stillest = minf(stillest, SimConsts.horizontal_length(now[k] - (before[0] as PackedVector3Array)[k]))
+				if not is_inf(stillest):
+					var speed := stillest * float(SimConsts.TICK_HZ)
+					_count("foot slides", speed > SLIDE, speed, view, index)
+					if speed > SLIDE:
+						_slid["foot slides"] += stillest
+			_last_soles[key] = [now, on]
+		var hand := SimMatchView3D._joint(node, "Hand" + tag)
+		if hand == null:
+			continue
+		var hxf := hand.global_transform
+		var lowest := hxf.origin.y
+		for p in _own(node, "Hand" + tag):
+			lowest = minf(lowest, (hxf * (p as Vector3)).y)
+		var on_grass := lowest - view._turf(hxf.origin.x, hxf.origin.z) <= ON_GRASS
+		if on_grass and _last_hand.has(key) and not along:
+			var moved := SimConsts.horizontal_length(hxf.origin - (_last_hand[key] as Vector3))
+			var speed := moved * float(SimConsts.TICK_HZ)
+			_count("hand slides", speed > SLIDE, speed, view, index)
+			if speed > SLIDE:
+				_slid["hand slides"] += moved
+		if on_grass:
+			_last_hand[key] = hxf.origin
+		else:
+			_last_hand.erase(key)
+
+
+## The foot that is at the ball, "" for neither: swung at a strike, set down
+## on a touch, or reaching for a pass about to arrive. It goes along the grass
+## because the ball is on it.
+func _playing_foot(view: SimMatchView3D, index: int) -> String:
 	var snap := view._curr
-	var gap := INF
-	if node.global_position.distance_to(ball) <= 2.5:
-		gap = _boot_gap(node, ball)
-	var recent: Array = _recent_gap.get(index, [])
-	recent.append(gap)
+	var strike: int = snap.player_strike[index]
+	var touch: int = snap.player_touch_tick[index]
+	if (strike >= 0 and absi(snap.tick - strike) <= AT_THE_BALL) \
+			or (touch >= 0 and snap.tick - touch >= 0 and snap.tick - touch <= AT_THE_BALL):
+		return SimMatchView3D._side(snap.player_foot[index])
+	var receive: int = snap.player_receive_tick[index]
+	if receive >= 0 and receive - snap.tick >= 0 and receive - snap.tick <= AT_THE_BALL:
+		return SimMatchView3D._side(snap.player_receive_foot[index])
+	return ""
+
+
+## A joint's own drawn vertices in its frame, cached: the meshes under it,
+## down to the next joint and not into it. A boot's are `_boot`'s, so the kick
+## is measured on the points it always was.
+func _own(node: Node3D, joint_name: String) -> PackedVector3Array:
+	if joint_name.begins_with("Ankle"):
+		return _boot(node, joint_name.substr(5))["all"]
+	var key := "audit_own_" + joint_name
+	if node.has_meta(key):
+		return node.get_meta(key)
+	var out := PackedVector3Array()
+	var joint := SimMatchView3D._joint(node, joint_name)
+	if joint != null:
+		var unique := {}
+		_gather(joint, joint.global_transform.affine_inverse(), unique)
+		var distinct: Array = unique.keys()
+		for i in distinct.size():
+			if i % maxi(1, distinct.size() / 60) == 0:
+				out.append(distinct[i])
+	node.set_meta(key, out)
+	return out
+
+
+func _gather(from: Node, to_joint: Transform3D, unique: Dictionary) -> void:
+	for child in from.get_children():
+		if JOINTS.has(String(child.name)):
+			continue
+		var mesh := child as MeshInstance3D
+		if mesh != null and mesh.mesh != null and mesh.visible:
+			var into := to_joint * mesh.global_transform
+			for v in mesh.mesh.get_faces():
+				unique[(into * v).snappedf(0.005)] = true
+		_gather(child, to_joint, unique)
+
+
+## Where every joint of a figure near the ball is this frame, or nothing for
+## one that is not near it.
+func _pose_of(node: Node3D, ball: Vector3) -> Dictionary:
+	if SimConsts.horizontal_length(node.global_position - ball) > 2.5:
+		return {}
+	var out := {"ball": ball}
+	for name in JOINTS:
+		var joint := SimMatchView3D._joint(node, name)
+		if joint != null:
+			out[name] = joint.global_transform
+	return out
+
+
+## The nearest a part came to the drawn ball's surface in a remembered frame.
+func _part_gap(node: Node3D, part: String, pose: Dictionary) -> float:
+	if pose.is_empty():
+		return INF
+	var ball: Vector3 = pose["ball"]
+	var best := INF
+	for name in PARTS[part]:
+		if not pose.has(name):
+			continue
+		var xf: Transform3D = pose[name]
+		for p in _own(node, name):
+			best = minf(best, (xf * (p as Vector3)).distance_to(ball) - SimMatchView3D.BALL_DRAW_RADIUS)
+	return best
+
+
+## Opens a window at every touch and closes it once the ball has had time to
+## leave, judged on the nearest the part that played it came to the ball
+## inside it. The frames before the touch are remembered as poses, since the
+## part is not known until the touch says what it was.
+func _contact(view: SimMatchView3D, node: Node3D, index: int, ball: Vector3) -> void:
+	var snap := view._curr
+	var pose := _pose_of(node, ball)
+	var recent: Array = _recent.get(index, [])
+	recent.append(pose)
 	if recent.size() > STRIKE_BEFORE:
 		recent.pop_front()
-	_recent_gap[index] = recent
+	_recent[index] = recent
 	var tick: int = snap.player_touch_tick[index]
 	var kind: int = snap.player_touch_kind[index]
-	if FOOTED.has(kind) and tick >= 0 and not _strikes.has(index) \
+	if TOUCH_PART.has(kind) and tick >= 0 and not _strikes.has(index) \
 			and snap.tick - tick <= STRIKE_WINDOW and int(node.get_meta("audited_strike", -1)) != tick:
 		node.set_meta("audited_strike", tick)
+		var part: String = TOUCH_PART[kind][0]
 		var best := INF
-		for g in recent:
-			best = minf(best, g)
-		_strikes[index] = {"tick": tick, "best": best}
+		for seen in recent:
+			best = minf(best, _part_gap(node, part, seen))
+		_strikes[index] = {"tick": tick, "best": best, "part": part, "category": TOUCH_PART[kind][1]}
 	if not _strikes.has(index):
 		return
 	var open: Dictionary = _strikes[index]
-	open["best"] = minf(float(open["best"]), gap)
+	open["best"] = minf(float(open["best"]), _part_gap(node, open["part"], pose))
 	if snap.tick - int(open["tick"]) >= STRIKE_WINDOW:
 		_strikes.erase(index)
 		var best: float = open["best"]
-		_count("kick missed the ball", best > STRIKE_GAP, best, view, index)
-
-
-## The nearest any part of either boot comes to the drawn ball's surface.
-func _boot_gap(node: Node3D, ball: Vector3) -> float:
-	var best := INF
-	for tag in ["L", "R"]:
-		var ankle := SimMatchView3D._joint(node, "Ankle" + tag)
-		if ankle == null:
-			continue
-		var xf := ankle.global_transform
-		for p in _boot(node, tag)["all"]:
-			best = minf(best, (xf * (p as Vector3)).distance_to(ball) - SimMatchView3D.BALL_DRAW_RADIUS)
-	return best
+		_count(open["category"], best > STRIKE_GAP, best, view, index)
+		if not is_inf(best):
+			(_gaps[open["category"]] as Array).append(best)
 
 
 ## Prints the table, writes a bookmark for the worst moment of every failing
@@ -398,13 +657,15 @@ func finish(view: SimMatchView3D) -> int:
 		var n: int = denominators[c]
 		var share := float(counts[c]) / float(maxi(n, 1))
 		var limit: float = CATEGORIES[c][1]
+		var held: bool = CATEGORIES[c][2]
 		var bad: bool = share > limit if limit > 0.0 else int(counts[c]) > 0
 		var shown: bool = bad or int(counts[c]) > 0
-		if bad:
+		if bad and held:
 			failed += 1
-		print("  %-22s %8d %8d %7.2f%%  %s%s" % [c, counts[c], n, 100.0 * share,
+		print("  %-22s %8d %8d %7.2f%%  %s%s%s" % [c, counts[c], n, 100.0 * share,
 			("%.1f%%" if limit < 0.01 else "%.0f%%") % (100.0 * limit) if limit > 0.0 else "none",
-			"   FAIL" if bad else ""])
+			"" if held else "  wanted",
+			("   FAIL" if held else "   over") if bad else ""])
 		print("  %-22s %s" % ["", CATEGORIES[c][0]])
 		for w in (worst[c] if shown else []):
 			var p: SimPlayer = view._match.ctx.players[int(w[2])]
@@ -416,7 +677,22 @@ func finish(view: SimMatchView3D) -> int:
 			var stem := ClipBookmark.write(view.match_seed, int(top[1]),
 				"pose: %s (%.2f), player %d" % [c, top[0], int(top[2])], flags)
 			print("  %-22s   watch: ./run.sh view3d --from-bookmark %s" % ["", stem])
-	print("%d categories over their limit" % failed)
+	print("%d held categories over their limit" % failed)
+	print("\nContact: the nearest the part came to the drawn ball's surface around each touch, cm")
+	print("  %-22s %8s %8s %8s %8s" % ["", "n", "p50", "p95", "max"])
+	for c in CONTACTS:
+		var gaps: Array = _gaps[c]
+		if gaps.is_empty():
+			continue
+		gaps.sort()
+		print("  %-22s %8d %8.0f %8.0f %8.0f" % [c.trim_suffix(" missed the ball"), gaps.size(),
+			100.0 * float(gaps[(gaps.size() - 1) / 2]),
+			100.0 * float(gaps[clampi(int(ceil(0.95 * float(gaps.size()))) - 1, 0, gaps.size() - 1)]),
+			100.0 * float(gaps[gaps.size() - 1])])
+	var minutes := maxf(float(samples) / float(SimConsts.TICK_HZ) / 60.0, 1e-3)
+	print("\nSliding: metres slid along the grass, a man a minute")
+	for c in SLIDES:
+		print("  %-22s %8.2f" % [c, float(_slid[c]) / minutes])
 	print("\nReadability & camera  (advisory; does not fail pose-audit)")
 	print("  %-22s %8s %8s %8s" % ["", "count", "of", "share"])
 	for c in READABILITY:

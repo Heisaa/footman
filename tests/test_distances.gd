@@ -203,9 +203,13 @@ func _headers(ctx: SimContext) -> void:
 	# gives a goalkeeper eleven metres away the better part of a second, and the
 	# owner watched exactly that (2026-08-23). The ceiling is the struck shot --
 	# a header is slower than a shot and not half of one.
+	#
+	# Off a cross, which is the ball a header at goal is played off: it comes
+	# across him and is turned, and keeps its pace for it. One sent straight
+	# back the way it came is slower, and that is `test_header`'s.
 	var at_goal := 0.0
 	for i in REPS:
-		_place(ctx, p, false, 2.1, Vector3(-14.0, -4.0, 0.0))
+		_place(ctx, p, false, 2.1, Vector3(0.0, -4.0, -14.0))
 		SimTouch.header(ctx, p, Vector3(1.0, 0.0, 0.0), -0.1, SimAerial.AT_GOAL)
 		at_goal += ctx.ball.vel.length()
 	at_goal /= float(REPS)

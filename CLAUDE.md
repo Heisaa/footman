@@ -19,8 +19,8 @@ Read `docs/INVARIANTS.md` before changing `sim/`.
 - Behaviour regressions: `./run.sh scenario --checks` (~2.5 min serial, ~50 s
   sharded); `--save FILE` before a change and `--against FILE` after it, or
   `tools/switch_checks.sh "Class.var=v"` for a switch (both runs side by side,
-  ~4 min). Pose changes: `./run.sh pose-audit` (~25 s). Acts against the body:
-  `./run.sh act-audit` (~17 s). All need no eye.
+  ~4 min). Pose changes: `./run.sh pose-audit` (~35 s). Acts against the body:
+  `./run.sh act-audit --minutes 20` (~25 s; a whole match ~95 s). All need no eye.
 - Debugging: a value knob cannot create an option that was never generated.
   Check where the chain broke first (`docs/DIAGNOSTICS.md`).
 - How well a side plays is worked on in drills, not matches: name the

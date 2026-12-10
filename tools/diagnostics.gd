@@ -96,7 +96,7 @@ static func _ball_control(events: Array) -> void:
 		over[k] = int(over.get(k, 0)) + 1
 	print("")
 	print("Ball control  (CONTROL_RANGE is %.2f m from the player's centre, %.2f m for a ball in the air)"
-		% [SimConsts.CONTROL_RANGE, SimAerial.AERIAL_RANGE])
+		% [SimConsts.CONTROL_RANGE, SimAerial.head_range()])
 	print("  reach at contact   mean %.2f m   longest %.2f m" % [reach_sum / float(reach_n), reach_max])
 	var last := 0.0
 	for i in REACH_BUCKETS.size():

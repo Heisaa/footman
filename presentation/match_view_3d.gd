@@ -3048,6 +3048,18 @@ func _pose(node: Node3D, index: int, clock: float) -> void:
 					roll = -signf(across)
 			node.set_meta("dive_roll", roll)
 		if anim == SimConsts.Anim.HEADER:
+			# Where the ball was from his feet as he met it, in his own frame:
+			# the head goes to it (`head_lean_to`). Latched at the touch, as
+			# the tackle's reach is: he lands a stride on from it.
+			var met: Vector3 = _curr.player_touch_pos[index]
+			var met_tick: int = _curr.player_touch_tick[index]
+			if touch_kind != SimTelemetry.Touch.HEADER or not met.is_finite():
+				node.remove_meta("nod_reach")
+				node.set_meta("nod_tick", -2)
+			elif int(node.get_meta("nod_tick", -2)) != met_tick:
+				node.set_meta("nod_tick", met_tick)
+				node.set_meta("nod_reach", Basis(Vector3.UP, yaw).inverse()
+					* Vector3(met.x - node.position.x, met.y, met.z - node.position.z))
 			# Which way he sent it, off his facing: the nod turns to it.
 			var sent := SimConsts.horizontal(_curr.player_touch_out[index])
 			node.set_meta("nod_turn", 0.0 if sent.length() < 0.5
@@ -3414,6 +3426,8 @@ func _fall_dir(node: Node3D, index: int) -> Vector2:
 ## in a frame (`air_y`).
 const TAKEOFF_SECONDS := 0.2
 const LOAD_SECONDS := 0.2
+## How long before the ball arrives his head starts for it.
+const HEAD_THROW_SECONDS := 0.1
 ## Above this far under his head's centre, a ball is a header; below, the chest.
 const HEAD_BAND := 0.1
 
@@ -3438,7 +3452,17 @@ func _pose_aerial(node: Node3D, index: int, clock: float, allowed: bool, airborn
 			var rise := 1.0 - t * t if r < TAKEOFF_SECONDS else 0.0
 			air = lift * rise
 			pose_takeoff(node, load * (1.0 - rise), rise)
-			node.position.y += air
+			# The arch is the wind-up: over the last tenth of a second his
+			# head is thrown at the ball, and is on it as it arrives.
+			var throw := smoothstep(HEAD_THROW_SECONDS, 0.0, r) if head_on_ball else 0.0
+			if throw > 0.0:
+				var lean := head_lean_to(node, Basis(Vector3.UP, node.rotation.y).inverse()
+					* Vector3(point.x - node.position.x, point.y, point.z - node.position.z), lift)
+				_blend_lean(node, lean.x, lean.y, 0.0, throw)
+			# Off the grass he is out of his stance: the leap is from
+			# standing height, where a ready man's bent knees had the top
+			# of it a tenth of a metre under the ball.
+			node.position.y = (lerpf(node.position.y, 0.0, rise) if head_on_ball else node.position.y) + air
 		else:
 			var prep := smoothstep(0.35, 0.05, r)
 			_blend_lean(node, -0.12, 0.0, 0.0, prep)
@@ -5587,7 +5611,17 @@ static func _pose_header(node: Node3D, u: float) -> void:
 	# A body comes down like a body: slowly at first, then all at once.
 	var arc := 1.0 - fall * fall
 	node.position.y += arc * _header_lift(node)
-	_lean(node, -0.3 * arc)
+	# Turned to where he sent it (`nod_turn`, a world angle off his facing,
+	# so the other way round in the figure's yaw), the head more than the chest.
+	var turn: float = node.get_meta("nod_turn", 0.0)
+	# His head on the ball at the contact, which is this pose's first frame,
+	# and coming back over his hips as he falls. With no ball in the scene
+	# (the pose sheet) he is arched as he was drawn.
+	var lean := Vector2(-0.3, 0.0)
+	if head_on_ball and node.has_meta("nod_reach"):
+		lean = head_lean_to(node, Basis(Vector3.UP, -turn * 0.35).inverse()
+			* (node.get_meta("nod_reach") as Vector3), _header_lift(node))
+	_lean(node, lean.x * arc, lean.y * arc)
 	_rotate(node, "Neck", 0.4 * arc)
 	# Arms thrown wide and back, mirrored.
 	_rotate(node, "ShoulderL", 0.9 * arc, -1.35 * arc)
@@ -5599,9 +5633,6 @@ static func _pose_header(node: Node3D, u: float) -> void:
 	_rotate(node, "HipR", -0.3 * arc)
 	_rotate(node, "KneeL", 1.3 * arc)
 	_rotate(node, "KneeR", 0.35 * arc)
-	# Turned to where he sent it (`nod_turn`, a world angle off his facing,
-	# so the other way round in the figure's yaw), the head more than the chest.
-	var turn: float = node.get_meta("nod_turn", 0.0)
 	var neck := _joint(node, "Neck")
 	if neck != null:
 		neck.rotation.y = -turn * 0.6 * arc
@@ -5636,6 +5667,70 @@ static func _header_lift(node: Node3D) -> float:
 	return clampf(contact - _head_height(node), 0.0, HEADER_LIFT_MAX)
 
 
+## Experiment switch: his head goes to the ball at a header -- thrown at it
+## over the last tenth of a second of the leap, which is from standing height,
+## and on it at the contact (`head_lean_to`). False is the header as it was
+## drawn: arched back over his hips as the ball arrived, wherever it was.
+static var head_on_ball := true
+
+
+## The most a header leans him: back off a ball that is on top of him, and
+## onto one out in front or to a side.
+const HEAD_LEAN_BACK := 0.45
+const HEAD_LEAN_ON := 0.6
+## How far into the head the ball is aimed: the head is not the ball its
+## width makes of it, and a header met short of the ball reads as a miss
+## where one met a little deep reads as the ball giving.
+const HEAD_PRESS := 0.06
+
+
+## The lean that puts his head on the ball: `(pitch, bank)` for `_lean`.
+## `reach` is where the ball is from his feet in his own frame -- x across
+## him, y up off the grass, z the way he faces -- and `lift` how far he has
+## left the ground. The head is the size it is drawn, a third of the man, so
+## a ball the sim's man meets a lean out in front is most of the way inside
+## this one's reach already, and one he meets close is leaned away from: the
+## drawn ball goes on the head's surface, not into it.
+static func head_lean_to(node: Node3D, reach: Vector3, lift: float) -> Vector2:
+	var head := _head_height(node)
+	var lever := maxf(head - _spine_base(node) * node.scale.y, 0.2)
+	var touching := _head_radius(node) + BALL_DRAW_RADIUS - HEAD_PRESS
+	# Over his head's centre the ball sits on top of it, and needs less of
+	# the lean.
+	var over := reach.y - (head + lift)
+	var apart := sqrt(maxf(touching * touching - over * over, 0.0))
+	var flat := Vector2(reach.x, reach.z)
+	var d := flat.length()
+	var move := (flat / d if d > 1e-3 else Vector2(0.0, 1.0)) * (d - apart)
+	return Vector2(
+		asin(clampf(move.y / lever, -sin(HEAD_LEAN_BACK), sin(HEAD_LEAN_ON))),
+		-asin(clampf(move.x / lever, -sin(HEAD_LEAN_ON), sin(HEAD_LEAN_ON))))
+
+
+## Half the drawn head's width, read off its meshes as `_head_height` reads
+## its centre: what a ball has to be within of that centre to be on it.
+static func _head_radius(node: Node3D) -> float:
+	if not node.has_meta("head_radius"):
+		var head := _joint(node, "Head")
+		var r := 0.3
+		if head != null:
+			var low := Vector3(INF, INF, INF)
+			var high := -low
+			var into := head.global_transform.affine_inverse()
+			for child in head.find_children("*", "MeshInstance3D", true, false):
+				var mesh := child as MeshInstance3D
+				var box := mesh.get_aabb()
+				for corner in 8:
+					var at := into * (mesh.global_transform * box.get_endpoint(corner))
+					low = low.min(at)
+					high = high.max(at)
+			if low.is_finite() and high.is_finite():
+				var size := (high - low) * head.global_basis.get_scale()
+				r = minf(size.x, minf(size.y, size.z)) * 0.5
+		node.set_meta("head_radius", r)
+	return node.get_meta("head_radius")
+
+
 ## Where this figure's head sits when it is standing — its centre, which is where
 ## a ball meets a forehead. Read off the joints it was built from, and cached: it
 ## never changes, and it varies with height the way the leg length does.
@@ -5652,7 +5747,10 @@ static func _head_height(node: Node3D) -> float:
 		var head := _joint(node, "Head")
 		var y := 1.7
 		if neck != null and head != null:
-			y = _spine_base(node) + neck.position.y + head.position.y
+			# In metres on the pitch: the joints sit in the figure's own
+			# units, and a man is the figure scaled to his height. Read
+			# unscaled, a short man's head was 8 cm over where it is drawn.
+			y = (_spine_base(node) + neck.position.y + head.position.y) * node.scale.y
 			var low := INF
 			var high := -INF
 			var into := head.global_transform.affine_inverse()

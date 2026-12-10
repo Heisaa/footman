@@ -69,6 +69,16 @@ The method, in order:
      over drawn geometry; `--replays K` measures the noise no price can see
      (the floor to aim at); `--rows` dumps each ball with the situation as
      the passer chose it, for residuals by feature.
+   - `tools/header_drill.sh [--trials 40] [--rows a,b] [--exp ...]` --
+     every header in the twelve scenarios that put a ball in the air, against
+     the body that played it: how many a row has, what each was for, where
+     the ball was from his feet and his head behind it, where it came from
+     against his facing, its pace in and out and the turn between, how fast
+     his head had to move to send it (`SimAerial.head_speed_for`), the push
+     against his forehead, how far it lands and whose the next touch was;
+     then the headed shots, on target and in. Four processes, ~3 min at 40
+     trials (`tools/_header_drill.gd` is one of them). Read a change against
+     the engine before it with `--exp`, the two side by side.
    - `tools/_run_at_drill.gd` -- the `jockey` row's start, a carrier at a
      run with a centre-back `--gap` metres down it and his partner covering
      (`--mix` cycles the gap and the man's offset, `--lone` takes the
@@ -278,12 +288,23 @@ has so far unbalanced it against the others.
   than offered, and every check that fired in no trial of its row. A tally
   that never counts reads exactly like football that never happens; count an
   offer where the candidate joins the list, never at a gate before it.
-- **`./run.sh pose-audit [--seed N] [--scenario NAME]`** (~25 s for 60 s of
+- **`./run.sh pose-audit [--seed N] [--scenario NAME]`** (~35 s for 60 s of
   play; `POSE_SECONDS`): the 3D view headless, every figure every frame. Boots
-  through the grass, a planted foot that moves, floating, upside down, non-finite
-  joints, and a footed strike with no boot near the ball. Measured off the drawn
+  through the grass, a planted foot that moves, floating (a man going up for
+  a header is not), upside down, non-finite joints, a footed strike with no
+  boot near the ball, and a header with the head off it. Measured off the drawn
   meshes, not the pose code's own numbers. Writes a bookmark for the worst moment
-  of each failing category. Also prints an advisory **Readability & camera**
+  of each failing category. Held categories fail it; **wanted** ones are
+  printed with their share and worst moments and never fail (flip one to held
+  in `SimPoseAudit.CATEGORIES` when its mechanic lands): the part that played
+  the ball within 25 cm of it at every other touch (the boot at a dribble or
+  a first touch, the trunk and thighs, the hands, any part at a block or a
+  deflection; the head at a header is held), and anything on the grass moving along it faster
+  than 0.3 m/s without being lifted (a sole judged on its stillest grounded
+  point so a pivot is not a slide, a hand, a body down outside a slide or a
+  dive). The foot at the ball is left out for half a second round a touch.
+  Two tables follow: **Contact**, the gap in centimetres by part, and
+  **Sliding**, metres slid a man a minute. Also prints an advisory **Readability & camera**
   block: ball off-screen or near edge, camera whip-pan (`> 60 deg/s`), intended
   pass receiver off-screen at the strike, and discrete pose-state flicker (`4+`
   switches in `0.5 s`).
@@ -312,15 +333,33 @@ has so far unbalanced it against the others.
   twenty continuations, the first on the match's own random stream -- the
   switch's effect on that one situation, the real one rather than a scenario
   built to look like it. Pass the bookmark's `--home`/`--away`/`--clock-rate`.
-- **`./run.sh act-audit [--seed N] [--scenario NAME] [--bookmarks]`** (~17 s
-  a match): every act against the body that played it (`tools/act_audit.gd`).
+- **`./run.sh act-audit [--seed N] [--minutes M] [--scenario NAME]
+  [--bookmarks]`** (~95 s a match, ~25 s with `--minutes 20`): every act
+  against the body that played it (`tools/act_audit.gd`).
   Reach from the ball at the touch, per kind, flagged past the kind's own
   reach; the angle between where the ball went and where he faced, per kind
-  and per header intent, flagged past 120 degrees; the launch pace of a
+  and per header intent, flagged past 120 degrees (a header is judged by its
+  push instead, below: one flicked on goes behind him off his forehead); the launch pace of a
   footed ball sent more than 70 degrees off his facing, per kind (across the
   hips only a push, `SimStrikeModel.swing_reach`); where the ball was
   against his facing at a footed touch, flagged outside the reach arc; the body turning faster
-  than his turn rate, split by what caused it; and top speed. The worst case
+  than his turn rate, split by what caused it; and top speed. Then the
+  body the engine has no model of, against yardsticks that are the audit's
+  own: **the part that played it**, where his head or chest had to be for a
+  header or a ball taken down, behind the ball along the push it got, and a
+  header's push against the way he faced (the head's lean, its speed and
+  what it gives a ball are the sim's own, `SimAerial`);
+  **the part's speed**, what the boot, head or chest had to move at against
+  his body to turn the ball in into the ball out (the change in the ball's
+  velocity read back through what the part gives a ball, `GIVES`; negative
+  is a cushion); **spin**, balls whipped at 15 rad/s or more against the
+  hips and the run-up they left (a whipped ball leaves toward the side it
+  bends to against the swing; "square" left within 10 degrees of his hips
+  or the other way); **over a planted foot**, the body's travel from the
+  last step landing to the strike; **on the floor**, how far a body went
+  from down to up and whether it gained pace there; and **moved without his
+  legs**, ground in a tick that neither velocity accounts for, which is the
+  separation or a placement. The worst case
   of each, bookmarked for `view3d`. The replay names men by shirt, and so
   does this.
 - **`diagnose` ends with "Moments to watch"** (`tools/clip_finder.gd`): a loose

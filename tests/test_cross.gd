@@ -9,7 +9,7 @@ extends SimTestCase
 ##   aerial duel rather than an auto-loss to an early-waiting defender, while
 ##   still charging a late runner.
 ## - `SimAerial.header_xg` and `_head` price and strike glancing box headers
-##   within `HEADER_GOAL_ARC` with zero foot wind-up.
+##   off the forehead (`SimAerial.off_the_forehead`) with zero foot wind-up.
 ## - `SimExecution.cross_plant_arc` wraps a deep cross when the hips already
 ##   face the box, avoiding the walk-around cliff.
 ## - `SimPossessionValue.turnover_stretch(..., after)` discounts counterpress
@@ -148,7 +148,7 @@ func _header_xg_and_head_at_goal_arc() -> void:
 	var to_goal := SimConsts.horizontal(goal - attacker.pos)
 	var goal_ang := atan2(to_goal.z, to_goal.x)
 	attacker.facing = goal_ang + deg_to_rad(75.0)
-	var xg := SimAerial.header_xg_best(ctx, attacker, spot, 16.0)
+	var xg := SimAerial.header_xg_best(ctx, attacker, spot, 16.0, 0.0, NAN, Vector3(0.0, -2.0, -16.0))
 	check_greater(xg, SimAerial.HEADER_SHOT_FLOOR + 0.05,
 		"a glancing box header 8.5 m out prices above the header shot floor")
 	var keep_noise := SimStrikeModel.noise_scale
@@ -161,9 +161,10 @@ func _header_xg_and_head_at_goal_arc() -> void:
 	for i in range(before_shots, ctx.telemetry.events.size()):
 		if int(ctx.telemetry.events[i]["ev"]) == SimTelemetry.Ev.SHOT:
 			shot_logged = true
-	check(shot_logged, "within HEADER_GOAL_ARC, an attacker meeting a cross heads at goal")
+	check(shot_logged, "opened to the cross, an attacker meeting it heads at goal off his forehead")
 	check_greater(ctx.ball.vel.x * dir, 4.0, "the header drives toward the target goal")
-	# Facing 140 deg away from goal (past HEADER_GOAL_ARC): does not head backward at goal.
+	# Facing 140 deg away from goal: the push at goal is behind his ear
+	# (`SimAerial.off_the_forehead`), and he does not head backward at it.
 	attacker.facing = goal_ang + deg_to_rad(140.0)
 	ctx.ball.reset(spot)
 	ctx.ball.vel = Vector3(0.0, -2.0, -14.0)
@@ -173,7 +174,7 @@ func _header_xg_and_head_at_goal_arc() -> void:
 	for i in range(before_shots, ctx.telemetry.events.size()):
 		if int(ctx.telemetry.events[i]["ev"]) == SimTelemetry.Ev.SHOT:
 			back_shot = true
-	check(not back_shot, "past HEADER_GOAL_ARC, an attacker facing away does not attempt a backwards header at goal")
+	check(not back_shot, "an attacker facing away does not attempt a backwards header at goal")
 	SimStrikeModel.noise_scale = keep_noise
 
 

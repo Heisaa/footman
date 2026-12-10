@@ -93,8 +93,11 @@ usage: ./run.sh <command> [args]
                             The two share one error model or they do not. Instant
   act-audit [--seed N]      every act checked against the body that played it:
       [--minutes M]         reach, direction off his facing, turn rate, top
-      [--bookmarks]         speed. Counts, distributions and the worst case of
-                            each; --bookmarks writes those for view3d.
+      [--bookmarks]         speed, where the head or chest had to be, how fast
+                            the part had to move, spin against the hips, and
+                            ground covered without his legs. Counts,
+                            distributions and the worst case of each;
+                            --bookmarks writes those for view3d.
                             --scenario NAME audits one set situation.
   record [--seeds 1-8]      record canonical Match Tapes (.tape.json) without
       [--out DIR] [--hz 5]  changing sim behaviour or golden hashes: enriched
@@ -143,6 +146,8 @@ usage: ./run.sh <command> [args]
                             each frame: feet through the grass, skating,
                             floating, upside down, kicks that miss the ball.
                             Writes a bookmark for the worst of each failure.
+                            Wanted rows, never failed: the part on the ball
+                            at every touch, and anything sliding on the grass.
   animation-study          close-up loops for the eighteen animation groups.
       [--group 1-10]       1-9, 0 select, N next, R replay, space pause,
                             [ ] speed, comma/period step back/forward.

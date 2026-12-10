@@ -1656,9 +1656,9 @@ static func _add_crosses_priced(ctx: SimContext, player: SimPlayer, uncontrolled
 			var xt := ctx.value.xt_at(player.team, aim_point, ctx.pitch)
 			var focus := tactics.focus_at(aim_point.z, ctx.pitch)
 			var cross_speed := distance / maxf(flight, 0.5)
-			var hdr_xg := SimAerial.header_xg_best(ctx, mate_p,
-				Vector3(aim_point.x, SimStrikeModel.CROSS_ARRIVE, aim_point.z),
-				cross_speed, flight + wu, flight)
+			var met := Vector3(aim_point.x, SimStrikeModel.CROSS_ARRIVE, aim_point.z)
+			var hdr_xg := SimAerial.header_xg_best(ctx, mate_p, met,
+				cross_speed, flight + wu, flight, SimAerial.cross_arriving(from, met, flight))
 			var gain: float = maxf(xt * focus, hdr_xg) * CROSS_BIAS
 			var pattern := SimPatterns.pass_bias(ctx, player, mate, aim_point)
 			var call := SimPassModel.call_bias(ctx, mate_p)
@@ -1705,9 +1705,9 @@ static func _add_crosses_priced(ctx: SimContext, player: SimPlayer, uncontrolled
 	var best_xt := ctx.value.xt_at(player.team, best_point, ctx.pitch)
 	var focus := tactics.focus_at(best_point.z, ctx.pitch)
 	var cross_speed := distance / maxf(best_flight, 0.5)
-	var hdr_xg := SimAerial.header_xg_best(ctx, mate,
-		Vector3(best_point.x, SimStrikeModel.CROSS_ARRIVE, best_point.z),
-		cross_speed, best_flight + wu, best_flight)
+	var met := Vector3(best_point.x, SimStrikeModel.CROSS_ARRIVE, best_point.z)
+	var hdr_xg := SimAerial.header_xg_best(ctx, mate, met,
+		cross_speed, best_flight + wu, best_flight, SimAerial.cross_arriving(from, met, best_flight))
 	var gain: float = maxf(best_xt * focus, hdr_xg) * CROSS_BIAS
 	var pattern := SimPatterns.pass_bias(ctx, player, best_mate, best_point)
 	var call := SimPassModel.call_bias(ctx, mate)

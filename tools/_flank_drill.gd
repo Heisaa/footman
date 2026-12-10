@@ -1252,7 +1252,7 @@ func _report(trials: int) -> void:
 		for r in far_theirs:
 			if float(r[14]) > 0.0 and float(r[14]) < 1.0:
 				how["a contest lost"] += 1
-			elif float(r[13]) > SimAerial.AERIAL_RANGE:
+			elif float(r[13]) > SimAerial.head_range():
 				how["he was not in reach of it"] += 1
 			elif float(r[15]) > 0.0:
 				how["over his reach, in theirs"] += 1

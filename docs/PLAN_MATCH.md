@@ -228,7 +228,7 @@ Left by batch 3:
   stepped in on in 35, then 23. Not run down past that.
 
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
-contest (the first man in reach takes it); nothing points an off-ball body
+contest (the first man in reach takes it; after batch 5's headers); nothing points an off-ball body
 at the play; the box run's cooldown bars the box as the cross comes; the
 one show slot goes stale; a stray opposing touch cancels every run; the
 offside trap's line is not flat.
@@ -314,6 +314,162 @@ on his flank and on 1% with it in the middle (`tools/_touchline_probe.gd`).
 With the ball wide the side on it is as wide as a real one, 47, 48 and 46 m
 by third against 46, 48 and 43, where it was 51, 51 and 48; with the ball
 central nothing moved (`tools/shape_pool.sh`, twelve matches).
+
+**Batch 5, the body against the ball and the grass: opened 2026-12-10.**
+The owner's pass over animation and contact. Nothing on the grass moves
+along it without being lifted; a ball is bent only by a body shaped to bend
+it, and the shape shows before the ball leaves; a touch is a touch, the
+part on the ball and the ball leaving as that part could send it.
+
+Half of it is the sim's, and that half is why it is here: what a head, a
+chest or a boot can reach and do to a ball is under every price gaps 2 and
+3 are tuned on. The other half is the view's (`PLAN.md` phase 6) and
+follows each sim fix, since the view draws what the sim publishes; the
+owner closes it from a reel. The headers go first, ahead of what is left of
+batch 4: "a header is almost never a contest" stands on how far a header
+reaches.
+
+*The instruments: done.* Both audits read every item below, so the pass is
+counted before it is watched (`docs/DIAGNOSTICS.md`, *Checks that need no
+eye*).
+
+- `./run.sh act-audit`, the sim's man: where his head or his chest had to
+  be for a header or a ball taken down; how fast the boot, the head or the
+  chest had to move against his own body to turn the ball that came into
+  the ball that left; a whipped ball against the hips and the run-up it
+  left; the body's travel over a planted foot; how far a body went along
+  the floor; and ground a man covered that his velocity does not account
+  for. The head's lean, its speed and what it gives a ball are the sim's
+  own since the headers went in (`SimAerial`); the rest of its yardsticks
+  (`GIVES`, `PART_SPEED`, `SQUARE_DEG`) are the audit's, by judgement.
+  `tests/test_act_audit.gd`.
+- `tools/header_drill.sh`: every header in the twelve rows that put a ball
+  in the air, against the body that played it and by what it was for.
+- `./run.sh pose-audit`, the drawn figure: the nearest the part that played
+  it came to the drawn ball at every touch, where it was the boot at a
+  footed strike only; a sole or a hand on the grass moving along it, in any
+  pose; and a body down on the turf that moves. The new rows are *wanted*:
+  printed with their share and worst moments and never failed, to be held
+  as each lands.
+
+Opening reading, direction only: one match on seed 3 for the sim's man;
+seeds 3, 7 and 11, a minute each, for the figure.
+
+| | The sim's man | The drawn figure |
+|---|---|---|
+| A header | his head had to be 1.1 m from his feet, past the 0.6 m a lean gives in 7 of 8 | the head outside 25 cm of the ball in 6 of 9, 73 cm at worst; in `cross-open` 11 of 11, 90 cm at the median |
+| A ball taken down | his chest 0.6 m from his feet, past 0.45 m in 14 of 24, and the ball over his shoulder in 16 of 24 | trunk and thighs outside 25 cm in 6 of 10 |
+| A dribble, a first touch | within the foot's 0.9 m | the boot outside 25 cm in 11 of 64 |
+| A footed strike | | the boot within 25 cm in 78 of 79 |
+| The pace of a header | at goal the head had to move at 7 m/s against a neck's 6; in `volley` one came in at 21 m/s and left at 22, turned 138 degrees | |
+| The pace of a cross | 1 of 4 left at 35 m/s, a boot at 30 against a full swing's 24 (3 of 6 in `cross-open`, 4 of 10 in `corner-left`) | |
+| Spin | 121 of 199 ground passes carry 15 rad/s or more, the driven ball's shape (`SimTouch.PASS_CURL`): 71 of them left square to his hips or away from the bend, 53 were struck first time, 62 at a stretch | nothing in the pose shows a whip |
+| Feet | over a planted foot the body travels 0.17 m, 0.59 at most | a sole on the grass is moving along it in 57-65% of the frames it is on it, about 200 m a man a minute: the swinging boot dips under the turf and is lifted onto it (`_floor_feet`), so it rides the grass. A foot the gait has planted holds (0 of 99,264) |
+| A body on the floor | a slide goes 2 m at the median and 5.2 m at most; nothing gains pace lying down | a few frames a minute: a thigh on the grass in a lunging kick while he travels at 3-6 m/s |
+| Shoved | the separation moves running men 20 m a minute between the two sides, 13 cm in a tick at worst, and standing men 1.1 m a minute | |
+
+What is worked, the sim's first:
+
+1. *Contact by body part.* A touch needs the head, the chest or the boot
+   to reach where the ball is, not a radius of his centre, and the part and
+   the point are published for the view to put there. **The head is built
+   (item 2).** Open: the chest (the foot's 0.9 m today, and its band stops
+   at the shoulder), and publishing the part and the point. Left on the
+   head: the reach is read on the ball, not on where the head has to be
+   for the push he chose, and in a quarter of headers it has to be up to
+   11 cm past a lean (`act-audit`, "header: head from his feet").
+2. *Headers.* **Built 2026-12-10 and on; the owner watched it the same day
+   and found the header much better.** Three rules, each behind its switch
+   in `SimAerial`, to be retired.
+   - *The ball is at his head* (`head_meets`). A header is his within a
+     lean of his feet, 0.8 m where it was 1.4. Men had been waiting where
+     the ball would reach their chest and heading it on the way past; they
+     are sent to where it comes into their head's reach instead.
+   - *It comes off his forehead* (`off_forehead`). Whatever the header is
+     for, the push he gives the ball is within the neck's 80 degrees of the
+     way he faces, the error in it included. A ball from behind his ear is
+     glanced on; a man who cannot get his head to it does not contest it.
+     He watches his own side's high ball in, as he did theirs.
+   - *Its pace is his neck's* (`neck_pace`). His head thrown at the ball
+     that came, on top of his own run: turned across him it keeps its
+     pace, sent back the way it came it loses most of it. At goal it is
+     thrown; cleared or nodded to a man it is placed. The header on the
+     end of a cross is priced for a man standing under it, which is how
+     they are met.
+
+   The header drill, 24 trials of each row, the engine before against the
+   engine now:
+
+   | | Before | Now |
+   |---|---|---|
+   | Headers | 140 | 123 |
+   | His head from his feet, the median | 1.13 m | 0.52 m |
+   | The pace his head had to move at, the 95th | 9.9 m/s | 4.9 m/s |
+   | Pushes past the neck's arc | 57 | none (8 read at 80-82 degrees, the glance's edge) |
+   | At goal: headers, on target, goals | 43, 30, 23 | 41, 33, 22 |
+   | At goal: pace out, the median and the 90th | 16.9, 21.3 m/s | 14.4, 20.6 m/s |
+   | Cleared, and the clearing side's next touch | 53, 37% | 38, 57% |
+   | To a man | 43 | 32 |
+   | Glanced on | | 12 |
+
+   No held scenario check fails. `cross-left` and `cross-right`, "a runner
+   meets it as it drops": never in 8 before, 4 of 8 now. `cross-byline`
+   cuts it back in 28% of 40 against 45%: a cross survives the heads under
+   it more often. The drawn head came nearer the ball by this alone,
+   outside 25 cm in 6 of 10 in `cross-open` and 0.63 m at worst (11 of 11
+   and 1.20 m); item 11 has the rest.
+
+   A header at goal leaves at 14.4 m/s at the median, 16.9 before, and as
+   many go in. The owner found 12.8 too slow in August and said nothing
+   of the pace this time; `SimAerial.HEAD_SPEED_LOW` and `HEAD_SPEED_HIGH`
+   are the neck if it reads slow in a match.
+3. *What a touch can do to a ball.* The turn and the pace out bounded by
+   the pace in, the part and the swing there was room for. A first-time
+   ball's turn is priced today (`SimTouch.REDIRECT_ARC`) and not bounded,
+   and a cross can leave faster than a shot.
+4. *Spin needs the body.* The bend scales with the angle the run-up and the
+   hips make to the line, on the side the bend wants. None from a stretch,
+   and none on a first-time ball off the wrong side. Today the sign is the
+   foot's and the size is technique's (`SimStrikeModel.curl_for`,
+   `SimTouch.pass_shape_curl`).
+5. *Pace across the hips.* Only a push, for a lofted ball, a cross and a
+   clearance as it is for a ground pass (`SimStrikeModel.swing_reach`).
+6. *A ball behind the hips.* Not played without the turn, or played as an
+   act the view can draw: the back-heel, the drag-back.
+7. *A planted body stays.* The separation does not shove a standing or a
+   planted man over the grass without a step.
+8. *A body on the floor.* It stops as the grass stops it, a slide and a
+   fall each by their own.
+9. *Solid things.* Men run through the posts and through each other's edge;
+   the ball against a man on the floor and against the net is not read.
+
+Then the view's:
+
+10. *The swinging foot clears the grass*, and every pose holds the foot it
+    stands on: the strike's plant, the turn, the shuffle, the get-up, the
+    keeper's set.
+11. *The part on the ball*: the head at a header, the chest at a ball taken
+    down, the boot at a dribble and a first touch, the hands at a catch and
+    a parry. **The head is built and on (`SimMatchView3D.head_on_ball`);
+    waits on the owner's eye.** He had been drawn arched back over his hips
+    as the ball arrived, wherever it was. Now his head is thrown at the
+    ball over the last tenth of a second of the leap and is on it at the
+    contact: leaned onto a ball out in front or to a side, and back off one
+    that is on top of him, the drawn head being three times the sim's. The
+    leap is from standing height, not from a ready man's bent knees. And
+    the view is told the tick the ball comes into his reach
+    (`SimMatch._write_aerial_forecast`): it had been told a tick or two
+    late, so he was still winding up at the contact, and only the one man
+    chasing the ball was told at all, where at a corner the header is
+    seldom his. The pose audit's header row is held: no header of 13 in
+    `cross-open` and `corner-left` is drawn off the ball, 3 cm from it at
+    the median and 16 at worst (7 of 10 and 61 cm with the switch off). Its
+    "floating" no longer counts a man going up for a header. Open: the
+    chest, the boot at a touch, the hands.
+12. *The strike is telegraphed*: the run-up's angle, the lean and the
+    follow-through show the bend before the ball leaves.
+13. *The slide*: a hip and a hand on the turf, the boot on the ball or the
+    man.
 
 **Done when.** The owner closes it; then gap 2's drills are read again.
 

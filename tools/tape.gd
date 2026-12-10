@@ -717,7 +717,7 @@ static func _reach_limit(kind: int) -> float:
 	if FOOT_KINDS.has(kind):
 		return SimConsts.CONTROL_RANGE * REACH_SLACK
 	if AIR_KINDS.has(kind):
-		return SimAerial.AERIAL_RANGE * REACH_SLACK
+		return SimAerial.head_range() * REACH_SLACK
 	return 0.0
 
 

@@ -19,9 +19,9 @@ extends RefCounted
 
 ## What a header was for, carried on the touch so the log can tell four quite
 ## different acts apart. `docs/DIAGNOSTICS.md` reads them back.
-enum { CLEAR, AT_GOAL, TO_A_MAN, DOWN_FOR_HIMSELF }
+enum { CLEAR, AT_GOAL, TO_A_MAN, DOWN_FOR_HIMSELF, GLANCED }
 
-const INTENT_NAMES := ["cleared", "at goal", "to a man", "down for himself"]
+const INTENT_NAMES := ["cleared", "at goal", "to a man", "down for himself", "glanced on"]
 
 ## Where the body stops and the head begins.
 ##
@@ -54,6 +54,55 @@ const CHEST_AHEAD := 1.2
 ## where he was standing than any touch on the floor.
 const AERIAL_RANGE := 1.4
 
+# --- The head on the ball ---------------------------------------------------
+#
+# A header is a forehead on a ball, and three things follow from that
+# (`docs/PLAN_MATCH.md`, batch 5): where the ball has to be for his head to be
+# on it, which way a forehead can push it, and how fast it then leaves.
+
+## A header is met where his head can be: a lean ahead of his feet and the
+## ball a radius of each beyond it (`HEAD_RANGE`), in place of `AERIAL_RANGE`
+## of his centre. His run carries him to it, in the air as on the grass
+## (`_leap`); what a leap adds to a lean is height (`leap_reach`). At 1.4 m
+## the head had to be 1.1 m from his feet at the median header
+## (`./run.sh act-audit`) and the drawn one missed the ball by 0.9 m.
+static var head_meets := true
+## How far ahead of his feet a man leaning into a header has his head. Past
+## it he is diving, and no outfielder dives.
+const HEAD_LEAN := 0.6
+const HEAD_RADIUS := 0.10
+const HEAD_RANGE := HEAD_LEAN + HEAD_RADIUS + SimConsts.BALL_RADIUS
+
+## The push comes off his forehead: within `NECK_ARC` of the way his body
+## faces, whatever the header is for (`off_the_forehead`). A ball he cannot
+## send where he wants off his forehead he sends where he can, and one that
+## comes from behind his ear is glanced on (`_glance`). The arc bounded where
+## the clearing header went and nothing else: a header to a man left 118
+## degrees off his facing at the median and 165 at the worst.
+static var off_forehead := true
+
+## A header leaves at the pace his neck gives the ball that met it
+## (`header_pace`): the head is thrown at `neck_speed` on top of his own run,
+## the ball keeps what it had across the push and comes back off it at
+## `HEAD_GIVES`. So a ball turned across him keeps its pace, one sent back
+## the way it came loses most of it, and a man running onto it heads it
+## harder than one standing. The pace was his heading plus a third of the
+## ball's, whichever way it went: one arrived at 21 m/s and left at 22,
+## turned 138 degrees (`volley`).
+static var neck_pace := true
+## The fastest a head is thrown at a ball against the body it is on, m/s,
+## from a man who cannot head one to one who can; `jumping` and tired legs
+## scale it (`neck_speed`).
+const HEAD_SPEED_LOW := 2.5
+const HEAD_SPEED_HIGH := 6.5
+## What a braced head gives a ball: the pace a still one leaves at over the
+## pace the head met it at, one plus the bounce.
+const HEAD_GIVES := 1.45
+## No header leaves faster than this, m/s; the search's ceiling.
+const HEADER_PACE_TOP := 40.0
+## The least a glance changes the ball's velocity by, m/s: a touch.
+const GLANCE_MIN := 0.5
+
 ## How near the goal a man will head one at it, in metres.
 const HEADER_SHOT_RANGE := 18.0
 ## What a header is worth against the same chance struck with a foot, from a
@@ -80,16 +129,13 @@ const HEADER_MIN := 4.0
 ## trace, the ball lands one to two metres away and is still moving; what this
 ## rules out is nodding it down into a man or over a line.
 const KNOCK_AHEAD := 4.0
-## How much of his neck goes into it -- see `SimTouch.header`'s `power_scale`.
-## What is left of a man's neck when he is not heading at goal.
-##
-## `SimTouch.header`'s band was raised for the one header the owner watched --
-## the attempt on goal, which was leaving the forehead too slowly to beat a
-## goalkeeper (2026-08-23). Nothing else about heading was wrong, and the ball a
-## defender puts into the stand and the ball nodded to a teammate both hold where
-## they were measured: 0.72 is the old band over the new one. Left at 1.0 the
-## clearing header carried a mean of **29 m** against `tests/test_distances`'s
-## football band of 4 to 26.
+## How much of a header's pace is let through when it is not at goal -- see
+## `SimTouch.header`'s `power_scale`. A header at goal is thrown at the ball;
+## the ball a defender heads away and the ball nodded to a teammate are
+## placed. At 1.0 the clearing header carried a mean of **29 m** against
+## `tests/test_distances`'s football band of 4 to 26, and with the pace his
+## neck's (`neck_pace`) a cross turned away at full pace landed 30 m off at
+## the median and 49 at the far end (`tools/header_drill.sh`).
 const NOT_AT_GOAL_POWER := 0.72
 ## Down from 0.45 when the header's own band went up: the cushion is a fraction
 ## of his neck, so it moves whenever the neck does, and what 42 measured -- the
@@ -128,9 +174,10 @@ const DROP_CONTEST_RANGE := 4.5
 ## and a half: he can shuffle under a ball, he cannot follow one downfield.
 const DROP_SECONDS := 1.1
 const DROP_RANGE := 2.2
-## How near the ball one of theirs has to get to play it before him: a leap's
-## reach, and the ball's own travel while it falls from there to his chest.
-const DROP_BEATEN_REACH := AERIAL_RANGE + 0.6
+## How near the ball one of theirs has to get to play it before him: a head's
+## reach (`head_range`), and this, the ball's own travel while it falls from
+## there to his chest.
+const DROP_BEATEN_FALL := 0.6
 ## How much sooner than the ball he may be there and still be too late.
 const DROP_BEATEN_MARGIN := 0.08
 
@@ -151,6 +198,7 @@ static func _drops_to_him_first(ctx: SimContext, player: SimPlayer) -> bool:
 	var at := traj.at(i, read)
 	var spot := Vector3(at.x, 0.0, at.z)
 	var by := traj.time_of_index(i) - DROP_BEATEN_MARGIN
+	var beaten := head_range() + DROP_BEATEN_FALL
 	for pid in ctx.team_players[SimConsts.other_team(player.team)]:
 		var o := ctx.players[pid]
 		if not o.on_pitch:
@@ -160,11 +208,11 @@ static func _drops_to_him_first(ctx: SimContext, player: SimPlayer) -> bool:
 			continue
 		var gap := SimConsts.horizontal(spot - o.pos)
 		var d := gap.length()
-		if d <= DROP_BEATEN_REACH:
+		if d <= beaten:
 			return false
-		if d > DROP_BEATEN_REACH + o.max_speed() * (by + 0.5):
+		if d > beaten + o.max_speed() * (by + 0.5):
 			continue
-		if SimValueField.time_to_arrive(o, spot - gap / d * DROP_BEATEN_REACH, 0.0) <= by:
+		if SimValueField.time_to_arrive(o, spot - gap / d * beaten, 0.0) <= by:
 			return false
 	return true
 
@@ -183,7 +231,94 @@ static func above_boot(ctx: SimContext) -> bool:
 
 ## How far from a player the ball can be and still be contested this tick.
 static func contact_range(ball_y: float) -> float:
-	return AERIAL_RANGE if ball_y > HEADER_FROM else SimConsts.CONTROL_RANGE
+	return head_range() if ball_y > HEADER_FROM else SimConsts.CONTROL_RANGE
+
+
+## How far from his centre a ball over his shoulders can be and be headed.
+static func head_range() -> float:
+	return HEAD_RANGE if head_meets else AERIAL_RANGE
+
+
+## The fastest this man throws his head at a ball, against his own body.
+static func neck_speed(p: SimPlayer) -> float:
+	return lerpf(HEAD_SPEED_LOW, HEAD_SPEED_HIGH, p.attrs.heading) \
+		* lerpf(0.8, 1.1, p.attrs.jumping) * p.fatigue_factor()
+
+
+## How fast a head has to move, against a body moving at `body`, for the
+## ball that came as `incoming` to leave as `out`. The push is along the
+## change in the ball's velocity; the ball closes on the head at its own pace
+## along that line, and leaves with `HEAD_GIVES` of the two together.
+## Negative is a head that gives: the cushion.
+static func head_speed_for(incoming: Vector3, out: Vector3, body: Vector3) -> float:
+	var push := out - incoming
+	var size := push.length()
+	if size < 1e-6:
+		return -INF
+	return (incoming - body).dot(push) / size + size / HEAD_GIVES
+
+
+## The pace a header leaves at along `dir`, a unit vector with its lift in
+## it: the most a head thrown at `neck` buys from that ball. Never under what
+## the ball already had along `dir`, which is the ball let run.
+static func header_pace(incoming: Vector3, dir: Vector3, neck: float, body: Vector3) -> float:
+	var low := maxf(incoming.dot(dir), 0.0)
+	var high := HEADER_PACE_TOP
+	if head_speed_for(incoming, dir * high, body) <= neck:
+		return high
+	if head_speed_for(incoming, dir * low, body) > neck:
+		return low
+	for i in 24:
+		var mid := (low + high) * 0.5
+		if head_speed_for(incoming, dir * mid, body) <= neck:
+			low = mid
+		else:
+			high = mid
+	return low
+
+
+## Whether the ball that came as `incoming` and leaves as `out` was pushed
+## off his forehead: the push within `NECK_ARC` of the way his body faces.
+static func off_the_forehead(p: SimPlayer, incoming: Vector3, out: Vector3) -> bool:
+	var push := out - incoming
+	return push.dot(p.heading_dir()) >= push.length() * cos(NECK_ARC)
+
+
+## Whether any part of his forehead can get to this ball: the side of it
+## nearest the ball's way has to close on the ball, and his neck is all it
+## has to do that with. A ball going away from his face faster than his neck
+## throws his head is over him and gone.
+static func can_head(p: SimPlayer, incoming: Vector3) -> bool:
+	var closing := incoming - p.vel
+	var pace := closing.length()
+	if pace < 1e-6:
+		return true
+	var off := minf(closing.angle_to(p.heading_dir()) + NECK_ARC, PI)
+	return pace * cos(off) < neck_speed(p)
+
+
+## `v` turned the least it has to be to lie within `NECK_ARC` of `axis`, as a
+## unit vector.
+static func _onto_forehead(v: Vector3, axis: Vector3) -> Vector3:
+	var unit := v.normalized()
+	var along := unit.dot(axis)
+	if along >= cos(NECK_ARC):
+		return unit
+	var across := unit - axis * along
+	if across.length_squared() < 1e-8:
+		across = Vector3.UP
+	return axis * cos(NECK_ARC) + across.normalized() * sin(NECK_ARC)
+
+
+## `out` as his forehead can send it: the push turned the least it has to be
+## to come off his forehead, at the size it had. The error in a header is
+## drawn on the ball as it leaves, and can carry a push at the edge of his
+## neck's arc past it.
+static func kept_on_forehead(p: SimPlayer, incoming: Vector3, out: Vector3) -> Vector3:
+	var push := out - incoming
+	if push.length_squared() < 1e-8:
+		return out
+	return incoming + _onto_forehead(push, p.heading_dir()) * push.length()
 
 
 ## Whether this man lets the ball come down to him instead of heading it.
@@ -310,14 +445,26 @@ const HEADER_GOAL_ARC := deg_to_rad(120.0)
 ## Expected goals of a header struck immediately from `from` toward `aim`,
 ## reading `SimTouch.header`'s own speed and aim error (no foot wind-up and no
 ## footed `strike_scale`). Used by both `SimAerial._head` and `SimPassOptions.add_crosses`.
+##
+## `incoming` is the ball as it reaches him and `body` his own run then, for
+## the pace his neck gives it (`neck_pace`, `header_pace`); a caller with only
+## the ball's pace prices the header as one sent back the way it came.
 static func header_xg(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Vector3,
-		incoming_speed: float, delay := 0.0, keeper_run := NAN) -> float:
+		incoming_speed: float, delay := 0.0, keeper_run := NAN,
+		incoming := Vector3.INF, body := Vector3.ZERO) -> float:
 	var kr := delay if is_nan(keeper_run) else keeper_run
 	var line := SimConsts.horizontal(aim - from)
 	var d: float = maxf(line.length(), 1.0)
-	var speed: float = (lerpf(8.0, 18.0, player.attrs.heading) \
-		+ minf(incoming_speed * 0.35, SimTouch.HEADER_PACE_BONUS_MAX)) \
-		* lerpf(0.8, 1.1, player.attrs.jumping) * player.fatigue_factor()
+	var speed: float
+	if neck_pace:
+		var up := goal_lift(from, aim)
+		var out := line / d * cos(up) + Vector3(0.0, sin(up), 0.0)
+		var came := incoming if not is_inf(incoming.x) else -(line / d) * incoming_speed
+		speed = header_pace(came, out, neck_speed(player), body)
+	else:
+		speed = (lerpf(8.0, 18.0, player.attrs.heading) \
+			+ minf(incoming_speed * 0.35, SimTouch.HEADER_PACE_BONUS_MAX)) \
+			* lerpf(0.8, 1.1, player.attrs.jumping) * player.fatigue_factor()
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.heading, 10.0, 0.13)
 	if delay > 0.0:
 		var later := SimShotOptions._pressure_after(ctx, player, from, delay)
@@ -343,7 +490,8 @@ static func header_xg(ctx: SimContext, player: SimPlayer, from: Vector3, aim: Ve
 ## Expected header xG from `from` matching `_goal_aim`'s actual mean placement
 ## (away from the keeper's station, 67.5% toward the post, 0.65 m high).
 static func header_xg_best(ctx: SimContext, player: SimPlayer, from: Vector3,
-		incoming_speed: float, delay := 0.0, keeper_run := NAN) -> float:
+		incoming_speed: float, delay := 0.0, keeper_run := NAN,
+		incoming := Vector3.INF, body := Vector3.ZERO) -> float:
 	var goal := ctx.pitch.target_goal(player.team)
 	if SimConsts.horizontal_length(goal - from) > HEADER_SHOT_RANGE:
 		return 0.0
@@ -357,30 +505,60 @@ static func header_xg_best(ctx: SimContext, player: SimPlayer, from: Vector3,
 	if absf(kz) > 0.3:
 		var side: float = -signf(kz)
 		return header_xg(ctx, player, from, Vector3(goal.x, 0.65, goal.z + side * offset),
-			incoming_speed, delay, keeper_run)
+			incoming_speed, delay, keeper_run, incoming, body)
 	var left := header_xg(ctx, player, from, Vector3(goal.x, 0.65, goal.z - offset),
-		incoming_speed, delay, keeper_run)
+		incoming_speed, delay, keeper_run, incoming, body)
 	var right := header_xg(ctx, player, from, Vector3(goal.x, 0.65, goal.z + offset),
-		incoming_speed, delay, keeper_run)
+		incoming_speed, delay, keeper_run, incoming, body)
 	return (left + right) * 0.5
+
+
+## A cross as it reaches `at`, `flight` seconds after it left `from`: along
+## the grass at the pace it averaged, dropping as a flight that long ends.
+## What the price of the header on the end of it is read against
+## (`header_xg`), for a man standing under it: he gets there as fast as he
+## can and waits, and at a header at goal his body moves into the ball at
+## 0.1 m/s at the median and 1.7 at the ninetieth (`tools/header_drill.sh`).
+## Priced with the run that would have him arrive as it drops, the header
+## was worth twice what was played, and the man at the byline crossed where
+## he had cut it back. A run timed to arrive with the ball is priced when it
+## is played.
+static func cross_arriving(from: Vector3, at: Vector3, flight: float) -> Vector3:
+	var t := maxf(flight, 0.5)
+	return SimConsts.horizontal(at - from) / t \
+		+ Vector3(0.0, (at.y - from.y) / t - 0.5 * SimConsts.GRAVITY * t, 0.0)
+
+
+## Whether a header at `aim` comes off his forehead.
+static func _fits_goal(ctx: SimContext, player: SimPlayer, aim: Vector3) -> bool:
+	return off_the_forehead(player, ctx.ball.vel, SimTouch.header_velocity(ctx, player,
+		SimConsts.horizontal(aim - ctx.ball.pos), goal_lift(ctx.ball.pos, aim)))
 
 
 static func _head(ctx: SimContext, player: SimPlayer) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	if player.dist_to(goal) <= HEADER_SHOT_RANGE:
 		var aim := _goal_aim(ctx, player, goal)
+		# The post his forehead can find: the one he picked, or the other
+		# when that one is behind his ear.
+		var fits := true
+		if off_forehead and not _fits_goal(ctx, player, aim):
+			aim.z = 2.0 * goal.z - aim.z
+			fits = _fits_goal(ctx, player, aim)
 		if SimPassOptions.cross_priced:
 			var to_goal := SimConsts.horizontal(aim - ctx.ball.pos)
 			var face := SimConsts.horizontal(player.heading_dir())
-			var angle_ok := to_goal.length_squared() < 1e-6 or face.length_squared() < 1e-6 \
-				or face.normalized().dot(to_goal.normalized()) >= cos(HEADER_GOAL_ARC)
+			var angle_ok := fits if off_forehead else (to_goal.length_squared() < 1e-6 \
+				or face.length_squared() < 1e-6 \
+				or face.normalized().dot(to_goal.normalized()) >= cos(HEADER_GOAL_ARC))
 			if angle_ok:
-				var quality := header_xg(ctx, player, ctx.ball.pos, aim, ctx.ball.vel.length())
+				var quality := header_xg(ctx, player, ctx.ball.pos, aim, ctx.ball.vel.length(),
+					0.0, NAN, ctx.ball.vel, player.vel)
 				if quality >= HEADER_SHOT_FLOOR:
 					_note(ctx, player, "header at goal, xG %.2f" % quality)
 					_head_at_goal(ctx, player, aim, quality)
 					return
-		else:
+		elif fits:
 			var quality := SimShotOptions.expected_goals(ctx, player, ctx.ball.pos, aim) \
 				* lerpf(HEADER_XG_WORST, HEADER_XG_BEST, player.attrs.heading)
 			if quality >= HEADER_SHOT_FLOOR:
@@ -393,7 +571,6 @@ static func _head(ctx: SimContext, player: SimPlayer) -> void:
 		return
 	var mate := _header_target(ctx, player)
 	if mate == null:
-		_note(ctx, player, "nodded down for himself")
 		_head_down(ctx, player)
 		return
 	_note(ctx, player, "header to #%d" % mate.shirt)
@@ -467,12 +644,15 @@ static func _goal_aim(ctx: SimContext, player: SimPlayer, goal: Vector3) -> Vect
 
 static func _head_at_goal(ctx: SimContext, player: SimPlayer, aim: Vector3, quality: float) -> void:
 	var line := SimConsts.horizontal(aim - ctx.ball.pos)
-	var distance: float = maxf(line.length(), 1.0)
-	# The angle he heads it at, from the geometry rather than from a solver: the
-	# ball is above his eyes and the goal is below them, so a header at goal is
-	# a downward one, which is why it is the one that beats a keeper.
-	var up: float = clampf(atan2(aim.y - ctx.ball.pos.y, distance), -0.5, 0.35)
-	SimTouch.header(ctx, player, line, up, AT_GOAL, aim, quality)
+	SimTouch.header(ctx, player, line, goal_lift(ctx.ball.pos, aim), AT_GOAL, aim, quality)
+
+
+## The angle a header at goal leaves at, from the geometry rather than from a
+## solver: the ball is above his eyes and the goal is below them, so a header
+## at goal is a downward one, which is why it is the one that beats a keeper.
+static func goal_lift(from: Vector3, aim: Vector3) -> float:
+	var distance: float = maxf(SimConsts.horizontal(aim - from).length(), 1.0)
+	return clampf(atan2(aim.y - from.y, distance), -0.5, 0.35)
 
 
 ## How far off the way his body faces a man can send a header: the neck and
@@ -492,12 +672,58 @@ const BEHIND_LIFT_HIGH := 0.8
 ## `NECK_ARC`). The same act as `SimTouch.clearance`, which this is the
 ## airborne half of.
 static func head_clear(ctx: SimContext, player: SimPlayer) -> void:
+	if off_forehead:
+		_clear_off_the_forehead(ctx, player)
+		return
 	var line := SimTouch.clear_line(ctx, player, NECK_ARC)
 	var lift := ctx.rng.range_float(0.45, 0.7)
 	if int(line[1]) == SimTouch.CLEAR_BEHIND:
 		lift = ctx.rng.range_float(BEHIND_LIFT_LOW, BEHIND_LIFT_HIGH)
 	SimTouch.header(ctx, player, line[0], lift, CLEAR,
 		Vector3.INF, 0.0, NOT_AT_GOAL_POWER)
+
+
+## The clearing header where the arc is the forehead's: the first of the ways
+## a defender wants it (`SimTouch.clear_wants`) that his forehead can send
+## it, each at its own lift, and failing all of them a glance toward the
+## first.
+static func _clear_off_the_forehead(ctx: SimContext, player: SimPlayer) -> void:
+	var wants := SimTouch.clear_wants(ctx, player)
+	var dirs: Array = wants[0]
+	var ways: Array = wants[1]
+	var lift := ctx.rng.range_float(0.45, 0.7)
+	var behind := ctx.rng.range_float(BEHIND_LIFT_LOW, BEHIND_LIFT_HIGH)
+	for i in dirs.size():
+		var up: float = behind if int(ways[i]) == SimTouch.CLEAR_BEHIND else lift
+		if off_the_forehead(player, ctx.ball.vel,
+				SimTouch.header_velocity(ctx, player, dirs[i], up, NOT_AT_GOAL_POWER)):
+			SimTouch.header(ctx, player, dirs[i], up, CLEAR, Vector3.INF, 0.0, NOT_AT_GOAL_POWER)
+			return
+	_glance(ctx, player, SimTouch.header_velocity(ctx, player, dirs[0], lift, NOT_AT_GOAL_POWER))
+
+
+## The header nothing he wanted allows: his forehead turned as near the push
+## he wanted as his neck turns it, and as much of that push as it can give.
+## Where the ball then goes is mostly the ball's own business. With that side
+## of his head unable to reach it at all, the side that can.
+static func _glance(ctx: SimContext, player: SimPlayer, wanted: Vector3) -> void:
+	var incoming := ctx.ball.vel
+	var closing := incoming - player.vel
+	var face := player.heading_dir()
+	var neck := neck_speed(player)
+	var push := wanted - incoming
+	var off := _onto_forehead(push, face)
+	var most := HEAD_GIVES * (neck - closing.dot(off))
+	if most <= GLANCE_MIN:
+		off = _onto_forehead(-closing, face)
+		most = HEAD_GIVES * (neck - closing.dot(off))
+	most = maxf(most, GLANCE_MIN)
+	var size := clampf(push.dot(off), GLANCE_MIN, most)
+	_note(ctx, player, "glanced on")
+	# The error is in the push, and stays on his forehead: a glance mistimed
+	# is a glance the other way a little, not a ball slowed.
+	var given := SimTouch.header_error(ctx, player, off * size, most)
+	SimTouch.header_off(ctx, player, kept_on_forehead(player, incoming, incoming + given), GLANCED)
 
 
 ## Nodding it down for himself, which is what a man with nobody to find does.
@@ -522,6 +748,12 @@ static func head_clear(ctx: SimContext, player: SimPlayer) -> void:
 ## direction does not matter, it is a clearance either way.
 static func _head_down(ctx: SimContext, player: SimPlayer) -> void:
 	var dir := SimExecution.safe_direction(ctx, player, KNOCK_AHEAD)
+	if off_forehead:
+		var out := SimTouch.header_velocity(ctx, player, dir, KNOCK_ANGLE, KNOCK_POWER)
+		if not off_the_forehead(player, ctx.ball.vel, out):
+			_glance(ctx, player, out)
+			return
+	_note(ctx, player, "nodded down for himself")
 	SimTouch.header(ctx, player, dir, KNOCK_ANGLE, DOWN_FOR_HIMSELF,
 		Vector3.INF, 0.0, KNOCK_POWER)
 
@@ -547,6 +779,12 @@ static func _header_target(ctx: SimContext, player: SimPlayer) -> SimPlayer:
 		var arrival := p.pos + p.vel * 0.45
 		if SimReferee.would_be_offside(ctx, player.team, arrival):
 			continue
+		# A man behind his ear is not one he can head it to.
+		if off_forehead:
+			var line := SimConsts.horizontal(arrival - ctx.ball.pos)
+			if not off_the_forehead(player, ctx.ball.vel, SimTouch.header_velocity(ctx, player,
+					line, _lift_to(line.length()), NOT_AT_GOAL_POWER)):
+				continue
 		var control := ctx.value.control_at(ctx, arrival, player.team, player.id)
 		var threat := ctx.value.xt_at(player.team, arrival, ctx.pitch)
 		var score := control * (threat + SimPossessionValue.possession_value(ctx, player.team, arrival))
@@ -563,5 +801,8 @@ static func _head_to(ctx: SimContext, player: SimPlayer, mate: SimPlayer) -> voi
 	# Cushioned into his feet from close range, looped over the man in front of
 	# him from further out. There is no solver here -- see `SimTouch.header` --
 	# so this is the angle and the distance is whatever his neck buys.
-	var up: float = clampf(0.1 + distance * 0.022, 0.1, 0.5)
-	SimTouch.header(ctx, player, line, up, TO_A_MAN, Vector3.INF, 0.0, NOT_AT_GOAL_POWER)
+	SimTouch.header(ctx, player, line, _lift_to(distance), TO_A_MAN, Vector3.INF, 0.0, NOT_AT_GOAL_POWER)
+
+
+static func _lift_to(distance: float) -> float:
+	return clampf(0.1 + distance * 0.022, 0.1, 0.5)

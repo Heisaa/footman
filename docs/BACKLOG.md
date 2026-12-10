@@ -353,6 +353,9 @@ gestures and reactions, celebrations per man.
 
 ### Needing work
 
+The part on the ball at every touch, feet and bodies sliding on the grass
+and the strike telegraphed are worked as batch 5 of `docs/PLAN_MATCH.md`.
+
 1. **Touches snap the body and some balls go behind him** -- the act audit's
    entries above. The view draws what the sim publishes; the fix is there,
    and a back-heel or a drag-back is not a pose until the sim chooses one.

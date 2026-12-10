@@ -643,6 +643,33 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   its own. Shortening the touch instead is worse than nothing: he stays beside the
   line longer.
 
+- **A reach wider than the body hides where the body stands.** A header was
+  taken anywhere inside 1.4 m of his centre, so a man waiting where the ball
+  would reach his chest headed it on the way past, a metre before it got to
+  him, and nothing in the movement had to put a head under a ball. Given the
+  reach a neck has, the same men took it on the chest: 24 headers in 24
+  `cross-open` trials became 2. The reach was doing the movement's work,
+  and both had to change together: he is sent to where the ball comes into
+  his head's reach (`SimMovement.intercept_at`, `SimChase.leg_point`), and
+  he watches it in (`SimMovement.orient_receiver`). Before narrowing a
+  contact rule, read who was standing where when it fired.
+
+- **A price may not have the body do what the movement does not.** The
+  header's pace is his head's on top of his own run, and the cross was
+  priced with the run that would have him arrive as the ball drops. He goes
+  as fast as he can and waits: at a header at goal his body moves into the
+  ball at 0.1 m/s at the median. The priced header was worth twice the one
+  played, and the man at the byline crossed first in 35 of 40 trials where
+  he had in 8. Read the body's state at the act (`tools/header_drill.sh`'s
+  `into`) before pricing with it.
+
+- **An error drawn on the ball's velocity is an error on the touch only when
+  the ball was still.** A glance changes a 14 m/s ball by under 1 m/s; the
+  header's weight error, a factor on the whole velocity, slowed that ball by
+  a tenth, and the push that does that comes off the back of his head. Draw
+  the error on what the body gave the ball (`SimAerial._glance`), or bound it
+  by what the body can give (`SimTouch.header`'s `top`).
+
 - **A fallback act carries the whole weight of the branch that has no other
   answer.** `SimAerial.play` offered three headers and used the defender's one --
   `head_clear`, aimed at the far goal and wide -- for every man who found no
@@ -879,6 +906,27 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   Solve the legs after posing, clamp their reach, and release the supporting
   foot into the next step. Joint corrections never move the simulated player
   or ball. Use the rig's own ankle height and scale when meeting the grass.
+
+- **The pose drawn at a contact is the one before it.** A named pose that
+  starts at the touch is cross-faded in from the last frame
+  (`SimMatchView3D._fade`), so its first frame is never seen as written: at
+  the header the figure is drawn as the leap's last frame left it. What has
+  to be true at the contact -- the head on the ball -- has to be true of the
+  anticipation (`_pose_aerial`), and the anticipation has to be told the
+  right tick.
+
+- **What the snapshot says is coming is said of the ball as the snapshot has
+  it.** The tick's shared forecast is made before the ball moves, so read
+  from `write_snapshot` its times are a tick late; it is sampled every other
+  tick, so "the first sample in his reach" names a later tick on every other
+  one; and it starts a sample ahead, so a ball in his reach now was told as
+  two ticks off. Together the header came with the leap still rising and the
+  body arched back (`SimMatch._write_aerial_forecast`, `_ball_in`).
+
+- **A length read off the figure is in metres only after its scale.** A man
+  is the figure scaled to his height; joint positions are in the figure's
+  own units. `_head_height` added the two unscaled and a short man's head
+  was read 8 cm over where it is drawn.
 
 - **Never set one component of a `Node3D.rotation`.** It is a read-modify-write,
   and Godot decomposes Euler angles with the pitch folded into ±90°, so the next

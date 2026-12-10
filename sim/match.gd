@@ -844,7 +844,11 @@ func _gesture_of(p: SimPlayer, deepest: Array) -> int:
 
 ## A ball in the air his run will meet at chest or head height, soon: the
 ## first forecast point within `AERIAL_REACH` of where his current run puts
-## him inside `AERIAL_LEAD`, and below the top of his leap (`SimAerial.leap_reach`), for any man chasing it for his side. For the view
+## him inside `AERIAL_LEAD`, and below the top of his leap
+## (`SimAerial.leap_reach`). For the man chasing it for his side; and at head
+## height for any man whose forehead it is coming to, since `SimDuel` asks no
+## more of a contender than that. At a corner the header is seldom the
+## chaser's, and a shot headed at goal can meet a head on its way. For the view
 ## to take off before the header and get the chest out before the ball, where
 ## otherwise both start at contact. Nothing in the sim reads it, and no draw
 ## or movement is made here; he may still lose the ball to someone else.
@@ -860,24 +864,70 @@ func _write_aerial_forecast(snap: SimSnapshot) -> void:
 	if not ctx.in_play or (ctx.ball.pos.y < AERIAL_LOW and ctx.ball.vel.y <= 0.0):
 		return
 	var trajectory: SimTrajectory = null
+	var ticks := int(AERIAL_LEAD * float(SimConsts.TICK_HZ))
 	for p in ctx.players:
-		if not p.on_pitch or p.is_keeper or p.down or p.strike_at >= 0 \
-				or SimMovement.chase_role_of(ctx, p.id) != SimMovement.CHASE_PRIMARY:
+		if not p.on_pitch or p.is_keeper or p.down or p.strike_at >= 0:
 			continue
+		# The ball he has just played is leaving him, not coming to him.
+		if ctx.ball.last_touch_player == p.id and ctx.tick_index - p.anim_touch_tick <= ticks:
+			continue
+		var chasing := SimMovement.chase_role_of(ctx, p.id) == SimMovement.CHASE_PRIMARY
 		if trajectory == null:
+			# From the ball as it is now. The tick's own forecast was made
+			# before the ball moved, and its times are a tick behind this
+			# snapshot's: the leap topped out after the header.
+			ctx.invalidate_trajectory()
 			trajectory = ctx.trajectory_now()
-		for i in trajectory.count:
-			var seconds := trajectory.time_of_index(i)
-			if seconds > AERIAL_LEAD or (trajectory.out_index >= 0 and i >= trajectory.out_index):
+		# Every tick from this one, the ball where it is now first: a header
+		# is played the tick the ball comes into his reach, and a forecast
+		# that named the sample after it had him still winding up.
+		var before := ctx.ball.pos
+		for step in ticks + 1:
+			var point := _ball_in(trajectory, step)
+			if not point.is_finite():
 				break
-			var point := trajectory.points[i]
-			if point.y < AERIAL_LOW or point.y > minf(AERIAL_HIGH, SimAerial.leap_reach(p)):
-				continue
-			if SimConsts.horizontal(point - p.pos - p.vel * seconds).length() > AERIAL_REACH:
-				continue
-			snap.player_aerial_tick[p.id] = ctx.tick_index + int(round(seconds / SimConsts.DT))
-			snap.player_aerial_pos[p.id] = point
-			break
+			var coming := ctx.ball.vel if step == 0 else (point - before) / SimConsts.DT
+			before = point
+			if _aerial_meets(p, chasing, point, float(step) * SimConsts.DT, coming):
+				snap.player_aerial_tick[p.id] = ctx.tick_index + step
+				snap.player_aerial_pos[p.id] = point
+				break
+
+
+## The ball `step` ticks from now on `trajectory`, which is sampled every
+## other tick: the tick between two samples is read half-way between them.
+## Not finite past the forecast or once the ball is out.
+func _ball_in(trajectory: SimTrajectory, step: int) -> Vector3:
+	if step == 0:
+		return ctx.ball.pos
+	var upper := (step + 1) / 2 - 1
+	if upper >= trajectory.count or (trajectory.out_index >= 0 and upper >= trajectory.out_index):
+		return Vector3.INF
+	if step % 2 == 0:
+		return trajectory.points[upper]
+	var lower := ctx.ball.pos if upper == 0 else trajectory.points[upper - 1]
+	return (lower + trajectory.points[upper]) * 0.5
+
+
+## Whether the ball at `point`, `seconds` from now and moving at `coming`, is
+## one `p` meets in the air.
+func _aerial_meets(p: SimPlayer, chasing: bool, point: Vector3, seconds: float, coming: Vector3) -> bool:
+	if point.y < AERIAL_LOW or point.y > minf(AERIAL_HIGH, SimAerial.leap_reach(p)):
+		return false
+	if not chasing and point.y <= SimAerial.HEADER_FROM:
+		return false
+	if SimConsts.horizontal(point - p.pos - p.vel * seconds).length() \
+			> minf(AERIAL_REACH, SimAerial.contact_range(point.y)):
+		return false
+	if chasing:
+		return true
+	# His own side's ball still going up, and not for him, goes over
+	# (`SimAerial.lets_it_drop`); and one his forehead cannot get to is not
+	# his (`SimAerial.can_head`).
+	if coming.y > 0.0 and ctx.ball.last_touch_team == p.team \
+			and ctx.ball.last_touch_player != p.id and ctx.ball.intended_target != p.id:
+		return false
+	return not SimAerial.off_forehead or SimAerial.can_head(p, coming)
 
 
 ## Observe the named pass receiver on the shared trajectory. No decision,

@@ -1133,6 +1133,27 @@ const BEHIND_WIDE := 8.0
 ## price the clear (`SimHoldOptions.add_clear`) and by both clearances to play
 ## it, so the price and the ball are the same line. `[dir, way]`.
 static func clear_line(ctx: SimContext, player: SimPlayer, arc: float) -> Array:
+	var wants := clear_wants(ctx, player)
+	var wanted: Array[Vector3] = wants[0]
+	var ways: Array = wants[1]
+	var face := player.heading_dir()
+	var dir := Vector3.ZERO
+	var nearest := INF
+	for i in wanted.size():
+		var off := face.angle_to(wanted[i])
+		if off <= arc:
+			return [wanted[i], ways[i]]
+		if off < nearest:
+			nearest = off
+			dir = _rotate_flat(face, signf(face.cross(wanted[i]).y) * arc)
+	return [dir, CLEAR_FORCED]
+
+
+## The lines a clearance wants, in the order a defender wants them, and which
+## way each is: `[dirs, ways]`. `clear_line` takes the first his hips or his
+## neck reach; the clearing header, the first off his forehead
+## (`SimAerial._clear_off_the_forehead`).
+static func clear_wants(ctx: SimContext, player: SimPlayer) -> Array:
 	var away := SimConsts.horizontal(ctx.pitch.target_goal(player.team) - player.pos)
 	if away.length_squared() < 1e-6:
 		away = Vector3(ctx.pitch.attack_dir(player.team), 0.0, 0.0)
@@ -1151,16 +1172,7 @@ static func clear_line(ctx: SimContext, player: SimPlayer, arc: float) -> Array:
 		if behind.length_squared() > 1e-6:
 			wanted.append(behind.normalized())
 			ways.append(CLEAR_BEHIND)
-	var dir := Vector3.ZERO
-	var nearest := INF
-	for i in wanted.size():
-		var off := face.angle_to(wanted[i])
-		if off <= arc:
-			return [wanted[i], ways[i]]
-		if off < nearest:
-			nearest = off
-			dir = _rotate_flat(face, signf(face.cross(wanted[i]).y) * arc)
-	return [dir, CLEAR_FORCED]
+	return [wanted, ways]
 
 
 ## A flat direction turned by `angle` about the vertical, in the same sense
@@ -1353,10 +1365,32 @@ const HEADER_PACE_BONUS_MAX := 6.0
 ## `jumping` and the pace already on the ball -- so a knock-down played at full
 ## power is a clearance whatever direction it is aimed in.
 static func header(ctx: SimContext, player: SimPlayer, dir: Vector3, aim_up: float, intent: int = -1, goal_aim: Vector3 = Vector3.INF, chance_quality: float = 0.0, power_scale: float = 1.0) -> void:
+	var vel := header_velocity(ctx, player, dir, aim_up, power_scale)
+	# The error in the weight of it cannot add to a neck already giving all
+	# it has (`SimAerial.neck_pace`): it only costs.
+	var top: float = vel.length() / maxf(power_scale, 1e-3) if SimAerial.neck_pace else INF
+	var erred := header_error(ctx, player, vel, top)
+	# And the error leaves it on his forehead (`SimAerial.off_forehead`).
+	if SimAerial.off_forehead and SimAerial.off_the_forehead(player, ctx.ball.vel, vel):
+		erred = SimAerial.kept_on_forehead(player, ctx.ball.vel, erred)
+	header_off(ctx, player, erred, intent, goal_aim, chance_quality)
+
+
+## The ball a header along `dir` at `aim_up` leaves as, before the error in
+## it: what `header` plays, and what `SimAerial` reads to know whether his
+## forehead can play it (`SimAerial.off_the_forehead`).
+static func header_velocity(ctx: SimContext, player: SimPlayer, dir: Vector3, aim_up: float,
+		power_scale: float = 1.0) -> Vector3:
 	var d := SimConsts.horizontal(dir)
 	if d.length_squared() < 1e-6:
 		d = player.heading_dir()
 	d = d.normalized()
+	if SimAerial.neck_pace:
+		# What his neck gives the ball that met it, and `power_scale` of that
+		# let through: any pace under the most is a head that gives.
+		var most := SimAerial.header_pace(ctx.ball.vel,
+			d * cos(aim_up) + Vector3(0.0, sin(aim_up), 0.0), SimAerial.neck_speed(player), player.vel)
+		return (d * cos(aim_up) + Vector3(0.0, sin(aim_up), 0.0)) * (most * power_scale)
 	var incoming := ctx.ball.vel.length()
 	# The incoming pace helps, and only up to a point: a neck redirects a
 	# dropping cross, it does not return a driven goal kick with interest.
@@ -1377,9 +1411,19 @@ static func header(ctx: SimContext, player: SimPlayer, dir: Vector3, aim_up: flo
 	var power: float = lerpf(8.0, 18.0, player.attrs.heading) \
 		+ minf(incoming * 0.35, HEADER_PACE_BONUS_MAX)
 	power *= lerpf(0.8, 1.1, player.attrs.jumping) * player.fatigue_factor() * power_scale
-	var vel := d * (power * cos(aim_up)) + Vector3(0.0, power * sin(aim_up), 0.0)
+	return d * (power * cos(aim_up)) + Vector3(0.0, power * sin(aim_up), 0.0)
+
+
+## A header's error, in its aim and in the weight of it, on `vel`; and no
+## more of `vel` than `top`.
+static func header_error(ctx: SimContext, player: SimPlayer, vel: Vector3, top: float = INF) -> Vector3:
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.heading, 10.0, 0.13)
-	vel = SimStrikeModel.perturb(ctx, vel, sigma, 0.16, 1.0)
+	return SimStrikeModel.perturb(ctx, vel, sigma, 0.16, 1.0).limit_length(top)
+
+
+## The ball leaves his head as `vel`, error and all. Every header ends here.
+static func header_off(ctx: SimContext, player: SimPlayer, vel: Vector3, intent: int = -1,
+		goal_aim: Vector3 = Vector3.INF, chance_quality: float = 0.0) -> void:
 	player.spend_action(2.5)
 	var from := ctx.ball.pos
 	# What he was trying to do with it. Nothing else in the log can tell a

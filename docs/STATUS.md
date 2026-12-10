@@ -21,9 +21,14 @@ matters.
 - **The match plan** (`docs/PLAN_MATCH.md`, from 2026-12-06): Gap 1 (*No way
   out of pressure*) closed 2026-12-09 and baked in. Gap 2 (*Two ways into
   the box*) is three steps in and paused since 2026-12-09 while faults found
-  under it are fixed (*Before gap 2 goes on*: batches 1 to 3 of four are
-  done, their twenty-four switches on); then set pieces, the chance in doubt, and sides that
-  differ. It is the one thing being worked. Everything below is paused where
+  under it are fixed (*Before gap 2 goes on*: batches 1 to 3 of five are
+  done, their twenty-four switches on; batch 4 is worked one fault at a
+  time; batch 5, the body against the ball and the grass, opened 2026-12-10:
+  its instruments are built and the headers are in and on, a head on the
+  ball, off the forehead, at the pace a neck gives, seen and liked by the
+  owner, and the drawn head goes to the ball; the other items are open);
+  then set pieces, the
+  chance in doubt, and sides that differ. It is the one thing being worked. Everything below is paused where
   it stands until the owner closes it.
 
 - **Does management matter?** From the critique of 2026-10-17: make the plan
@@ -206,10 +211,18 @@ Two held scenario checks fail (*Known rough*). The pose audit passes on seeds 3 
 11 three footed strikes of nineteen miss the ball by more than its 25 cm
 ("kick missed the ball", 16% against a 10% limit). Its "snap" category counts
 a hand, a boot or the head jumping 35 cm in a frame, 31-39 a minute on all
-three, most of them the strike solver taking the boot to the ball.
+three, most of them the strike solver taking the boot to the ball. Its
+wanted rows (the part on the ball at every touch, and anything sliding on
+the grass) and the act audit's body readings are over where a body
+allows, the header's aside; they are batch 5 of `docs/PLAN_MATCH.md`, which
+has the reading. The header's row is held: the drawn head is on the ball.
 
 ## Waiting on the owner's eye
 
+- The head on the ball at a header (`docs/PLAN_MATCH.md`, batch 5, item
+  11): `view3d --scenario cross-open --seed 4003`, `--scenario corner-right
+  --seed 4002`, `--scenario aerial --seed 4005`; `--exp
+  "SimMatchView3D.head_on_ball=false"` is the header as it was drawn.
 - Phase 6's exit.
 - Two choices the real-data readings left for the format's balance, not to
   be closed by aiming at real numbers (`docs/REFERENCE_SHAPES.md`): the

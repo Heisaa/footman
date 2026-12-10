@@ -1324,10 +1324,10 @@ static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, fl
 		if not o.on_pitch:
 			continue
 		# Into his body with no reaction asked, or under his head once
-		# his reaction from the strike has run. Crosses use leaping-header
-		# reach (`SimAerial.AERIAL_RANGE`) and price `SimDuel.block_chance`
+		# his reaction from the strike has run. Crosses use a header's reach
+		# (`SimAerial.head_range`) and price `SimDuel.block_chance`
 		# against this flight's real climb.
-		var head_w := SimAerial.AERIAL_RANGE if arrive_y > 0.0 else RISING_WIDTH
+		var head_w := SimAerial.head_range() if arrive_y > 0.0 else RISING_WIDTH
 		var taken := maxf(body_block(ctx, o, from, dir, body, 0.0, windup, BODY_LINE, vx),
 			body_block(ctx, o, from, dir, low, 0.0, windup, head_w, vx, SimValueField.reaction_of(o)))
 		if arrive_y > 0.0:

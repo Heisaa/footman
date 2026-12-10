@@ -378,9 +378,10 @@ static func _carry_delivery_gain_priced(ctx: SimContext, player: SimPlayer, targ
 			var mate_p := ctx.players[mate_id]
 			if SimValueField.time_to_arrive(mate_p, spot, SimValueField.reaction_of(mate_p)) \
 					<= arrive_t + flight + SimPassOptions.CROSS_LATE:
-				var hdr := SimAerial.header_xg_best(ctx, mate_p,
-					Vector3(spot.x, SimStrikeModel.CROSS_ARRIVE, spot.z),
-					reach / maxf(flight, 0.5), arrive_t + flight, flight)
+				var met := Vector3(spot.x, SimStrikeModel.CROSS_ARRIVE, spot.z)
+				var hdr := SimAerial.header_xg_best(ctx, mate_p, met,
+					reach / maxf(flight, 0.5), arrive_t + flight, flight,
+					SimAerial.cross_arriving(target, met, flight))
 				spot_val = maxf(spot_val, hdr)
 		best_val = maxf(best_val, spot_val * ctrl)
 	# 2. Byline pull-back opportunity when carrying into `PULLBACK_DEEP`.
