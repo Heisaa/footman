@@ -562,6 +562,37 @@ const RECEIVE_STRETCH := 0.0
 ## wind-up of anyone planted to strike it.
 static var held_cancels := true
 
+## Experiment switch: a ball a teammate has just taken for himself is his.
+## The same-side rule gave the ball to the nearest man who could touch it, and
+## the man who had just touched it could not (`SimPlayer.touch_cooldown`), or
+## was letting his own chest-down drop: a mate within reach played it off his
+## feet between two touches of his carry, two to seven times a match. False is
+## the nearest man who can touch.
+static var mate_keeps_ball := true
+
+
+## Whether the ball is a teammate's own: his last touch kept it (a carry, a
+## first touch, a chest-down), he is on his feet, and it is still inside his
+## reach. A touch that gets away from him is anyone's again.
+static func mate_has_it(ctx: SimContext, p: SimPlayer) -> bool:
+	var ball := ctx.ball
+	if ball.last_touch_player < 0 or ball.last_touch_player == p.id or ball.last_touch_team != p.team:
+		return false
+	var kind := ball.last_touch_kind
+	if kind != SimTelemetry.Touch.DRIBBLE and kind != SimTelemetry.Touch.FIRST_TOUCH \
+			and kind != SimTelemetry.Touch.CHEST:
+		return false
+	var holder := ctx.players[ball.last_touch_player]
+	return holder.on_pitch and holder.recovery_ticks <= 0 and not holder.down \
+		and holder.dist_to(ball.pos) <= SimConsts.CONTROL_RANGE
+
+
+## Experiment switch: a pass that reaches the feet (`AT_FEET`) of the man it
+## is for is his to play whichever way his hips point, as his own ball
+## underfoot is. Off, a ball led onto a runner from behind his hips was
+## outside `REACH_ARC` until it had rolled through his body and out in front.
+static var receiver_at_feet := true
+
 
 static func resolve_contacts(ctx: SimContext) -> void:
 	_contenders.clear()
@@ -623,9 +654,16 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		# without deadlocking on `move_deadband`; an overrun ball further behind
 		# his hips waits for his turn (`own_reach_arc`).
 		if not overhead and not in_reach_arc(p, ball.pos):
-			if ball.last_touch_player != p.id or p.dist_sq_to(ball.pos) > AT_FEET * AT_FEET:
+			# And the pass at the feet of the man it is for, whichever way his
+			# run has his hips: he takes it in his stride.
+			var his: bool = ball.last_touch_player == p.id or (receiver_at_feet
+				and ball.intended_target == p.id and ball.last_touch_team == p.team
+				and SimChase.a_pass_in_flight(ctx))
+			if not his or p.dist_sq_to(ball.pos) > AT_FEET * AT_FEET:
 				continue
 		if not _ready_for(ctx, p):
+			continue
+		if mate_keeps_ball and mate_has_it(ctx, p):
 			continue
 		if overhead and SimAerial.lets_it_drop(ctx, p):
 			continue

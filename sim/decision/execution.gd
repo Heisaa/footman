@@ -382,6 +382,9 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 	player.anim_strike_line = line_dir
 	player.plant_face = player.facing + turn
 	player.plant_turn = turn / float(ticks)
+	if turn_keeps_ball:
+		player.strike_act["face"] = player.plant_face
+		_keep_ball_in_reach(ctx, player)
 	var kind := _strike_kind(c)
 	player.anim_sidefoot = kind in [SimTelemetry.Touch.GROUND_PASS, SimTelemetry.Touch.THROUGH_BALL] \
 		and not bool(c.get("trivela", false))
@@ -391,7 +394,7 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		# The bodies in front of the strike read the backlift and throw
 		# themselves now, on the line the ball is forecast to leave on.
 		SimDuel.commit_blocks(ctx, player, at, line.normalized(),
-			SimTouch.shot_speed(player, float(c.get("power", 0.5)), strike_target(c) - at),
+			SimShotOptions.struck_pace(player, float(c.get("power", 0.5)), strike_target(c) - at, seconds),
 			at.y, 0.0, seconds)
 	elif kind == SimTelemetry.Touch.CROSS:
 		# And the man closing a crosser reads his backlift the same way. With
@@ -418,6 +421,90 @@ static func wind_up(ctx: SimContext, player: SimPlayer, c: Dictionary, seconds: 
 		"restart": restart,
 		"pos": ctx.ball.ground_pos(),
 	})
+
+
+## Experiment switch: the wind-up's turn stops where the ball would leave the
+## arc his leg strikes it in (`PLANT_ARC` of his hips). The turn took the hips
+## all the way onto the line wherever the ball was. A ball laid off across the
+## body (`lay_off_arc`), a cross wrapped on the run and a pull-back are struck
+## from where he stands with the ball up to 150 degrees off the line, so it
+## was up to 150 degrees off the hips he struck it with; and a man whose
+## momentum carried him past the spot the plan had him on (`wind_up`) turned
+## his back on the ball. Stopped short he is side-on: the ball on one side of
+## his hips, the pass going to the other. Read every tick of the wind-up off
+## where he and the ball will be at the strike, so it follows the run he
+## makes, not the one planned. The price still reads the whole turn
+## (`SimStrikeModel.faced_line`), so where this binds the strike is made a few
+## degrees further across his hips than it was priced. False is the whole
+## turn.
+static var turn_keeps_ball := true
+
+
+## `turn` (signed, from his facing now) held to what leaves a ball `to_ball`
+## from him inside `PLANT_ARC` of his hips. A ball at his feet is in reach of
+## any hips, and a ball the turn cannot bring inside is turned toward in full.
+static func turn_in_reach(player: SimPlayer, turn: float, to_ball: Vector3) -> float:
+	if turn == 0.0 or to_ball.length_squared() <= SimDuel.AT_FEET * SimDuel.AT_FEET:
+		return turn
+	var side := signf(turn)
+	var size := absf(turn)
+	# The ball's bearing off his hips, measured the way he turns: the turn
+	# takes it down from here, and it leaves the arc at minus `PLANT_ARC`.
+	var bearing := side * angle_difference(player.facing, atan2(to_ball.z, to_ball.x))
+	if bearing < -PLANT_ARC:
+		# Behind him on the far side: the turn brings it round into the arc
+		# from the other edge, or does not get there.
+		return turn
+	if size < bearing - PLANT_ARC:
+		return turn
+	return side * minf(size, bearing + PLANT_ARC)
+
+
+## Holds the hips' target (`SimPlayer.plant_face`) to the priced one
+## (`strike_act["face"]`) or as near it as keeps the ball in reach of his leg
+## at the strike, from where each will be by then. `turn_keeps_ball`.
+static func _keep_ball_in_reach(ctx: SimContext, player: SimPlayer) -> void:
+	if not player.strike_act.has("face") or player.plant_face == INF:
+		return
+	var ticks_left := maxi(player.strike_at - ctx.tick_index, 0)
+	var left := float(ticks_left) * SimConsts.DT
+	var ball := ctx.ball.pos
+	if ticks_left > 0:
+		var forecast := ctx.trajectory_now()
+		if forecast.count > 0:
+			ball = forecast.position_at(left, SimTrajectory.bend_read(player))
+	# Where the run-up has him by then: on his spot, or as far as his pace
+	# carries him toward it.
+	var step := SimConsts.horizontal(player.vel) * left
+	var to_spot := SimConsts.horizontal(player.plant_target - player.pos)
+	var him := player.pos + (step if step.length_squared() < to_spot.length_squared() else to_spot)
+	var want := angle_difference(player.facing, float(player.strike_act["face"]))
+	# No further than his hips turn in the ticks left (`windup_turn`'s rate),
+	# so a ball that moves late does not snap him round at the strike.
+	var most: float = player.turn_rate(player.speed()) * left
+	var turn := clampf(turn_in_reach(player, want, SimConsts.horizontal(ball - him)), -most, most)
+	player.plant_face = player.facing + turn
+	player.plant_turn = turn / float(maxi(ticks_left, 1))
+
+
+## Experiment switch: a wound-up strike is struck only at a ball his leg can
+## reach -- inside `SimDuel.REACH_ARC` of the hips he strikes with, or at his
+## feet (`SimDuel.AT_FEET`), the arc every other touch needs. `tick_windups`
+## asked only that it was within `PLANT_REACH`, so a man who had run past the
+## ball, or had not come round it in time, struck it from behind his own hips
+## and through his own legs. Off the arc the strike is lost, as a ball out of
+## `PLANT_REACH` is, and he goes after it. False is distance alone.
+static var strike_in_reach := true
+
+
+## Whether the ball is where the leg of a man at the end of his wind-up can
+## strike it. `strike_in_reach`.
+static func in_strike_reach(player: SimPlayer, ball: Vector3) -> bool:
+	var to_ball := SimConsts.horizontal(ball - player.pos)
+	if to_ball.length_squared() <= SimDuel.AT_FEET * SimDuel.AT_FEET:
+		return true
+	var hips := player.plant_face if player.plant_face != INF else player.facing
+	return Vector3(cos(hips), 0.0, sin(hips)).dot(to_ball.normalized()) >= cos(SimDuel.REACH_ARC)
 
 
 ## The backswing is posed from the plant, not the decision: the kick anim
@@ -519,9 +606,15 @@ static func tick_windups(ctx: SimContext) -> bool:
 		var taken: bool = ctx.ball.last_touch_tick >= int(p.strike_act.get("planted", 0)) \
 			and ctx.ball.last_touch_player != p.id
 		var lost: bool = not p.on_pitch or thrown or (not restart and taken)
+		if not lost and not restart and turn_keeps_ball:
+			_keep_ball_in_reach(ctx, p)
 		if not lost and ctx.tick_index >= p.strike_at and not restart \
 				and p.dist_to(ctx.ball.pos) > PLANT_REACH:
 			lost = true
+		if not lost and strike_in_reach and ctx.tick_index >= p.strike_at and not restart \
+				and not in_strike_reach(p, ctx.ball.pos):
+			lost = true
+			ctx.tallies.decision.tally_out_of_reach += 1
 		if lost:
 			cancel_windup(ctx, p)
 			continue

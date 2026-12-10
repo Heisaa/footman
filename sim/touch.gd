@@ -858,6 +858,24 @@ static func _stays_in(ctx: SimContext, from: Vector3, aim: Vector3, flight_time:
 static var _in_play_scratch := SimBall.new()
 
 
+## Experiment switch: a throw-in is thrown, not kicked. It borrowed the lofted
+## pass whole: the aim error charged the thrower for his hips being off the
+## line and for his weaker foot (0.09 against 0.16 rad by which touchline he
+## stood on), the launch was held to a kick's upward 1 m/s, and
+## `SimSetPiece.throw_flight` hurried it there in 0.45 to 1.25 s -- a 16 m
+## throw left the hands flat at 16 to 19 m/s. On, the body penalties are not
+## charged (`is_thrown` already says so of the reach), the ball leaves the
+## hands at whatever angle the lob needs, the flight is a lob's, and the aim
+## and weight errors are `THROW_HANDS` of a lofted kick's. False is the kick.
+static var throw_from_hands := true
+
+## The share of a lofted kick's aim and weight error a throw carries: two
+## hands on the ball and no boot for it to come off wrong. A number by
+## judgement, not measured; at 1.0 the worst passer threw a ball for a man
+## eleven metres away half as hard again as he meant.
+const THROW_HANDS := 0.5
+
+
 ## Lofted pass or cross. `curl` is sidespin in rad/s, signed.
 static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false, onto: bool = false) -> void:
 	var aim := target
@@ -880,7 +898,10 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		aim.y = maxf(aim.y, SimStrikeModel.CROSS_ARRIVE)
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS else player.attrs.passing
 	var to := SimConsts.horizontal(aim - ctx.ball.pos)
-	var miss := SimStrikeModel.aim_sigma(ctx, player, skill, to.length(), SimStrikeModel.AIR_AIM_BASE, to)
+	# Out of the hands: no hips to be off the line of and no foot to be on.
+	var hands: bool = throw_from_hands and kind == SimTelemetry.Touch.THROW_IN
+	var miss := SimStrikeModel.aim_sigma(ctx, player, skill, to.length(), SimStrikeModel.AIR_AIM_BASE,
+		Vector3.ZERO if hands else to) * (THROW_HANDS if hands else 1.0)
 	if first_time:
 		miss *= first_time_aim(first_time_incoming(ctx, player), to)
 	curl = in_play_curl(ctx, ctx.ball.pos, aim, flight_time, curl, miss)
@@ -889,14 +910,18 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 	var line := SimConsts.horizontal(aim - ctx.ball.pos)
 	var distance := line.length()
 
-	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_AIM_BASE, line)
+	var sigma := SimStrikeModel.aim_sigma(ctx, player, skill, distance, SimStrikeModel.AIR_AIM_BASE,
+		Vector3.ZERO if hands else line) * (THROW_HANDS if hands else 1.0)
 	if first_time:
 		sigma *= first_time_aim(first_time_incoming(ctx, player), line)
 		ctx.tallies.touch.ft_played += 1
 	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
-	var weight := SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE
+	var weight := SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE * (THROW_HANDS if hands else 1.0)
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, weight, elevation)
-	vel.y = maxf(vel.y, 1.0)
+	# A kicked ball leaves the grass upward. A short throw leaves head height
+	# level or a little down.
+	if not hands:
+		vel.y = maxf(vel.y, 1.0)
 
 	apply(ctx, player, kind, vel, spin, target_id, {"dist": distance, "ft": first_time})
 	_log_pass_attempt(ctx, player, kind, aim, target_id, expected_value, distance,

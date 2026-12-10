@@ -316,8 +316,41 @@ static func meet(ctx: SimContext, p: SimPlayer, late: float, led: bool) -> Vecto
 			meet_margin = clampf(_slack[k], 0.0, MARGIN)
 		else:
 			k = first_any
+			if stays_set:
+				# The ball is on him before he could be anywhere else on its
+				# road: he takes it where he stands.
+				var near := _passes_him(p)
+				if near >= 0 and first_any > near:
+					k = near
 	var at := _path[k]
 	return Vector4(at.x, 0.0, at.z, at.w)
+
+
+## Experiment switch: a ball about to pass within his reach is met where he
+## stands. With no point of the road he can be set at `MARGIN` early, `meet`
+## fell to the earliest sample he could reach at all, the loose-ball rule. In
+## the last quarter second of a pass to feet that is nothing near him -- the
+## samples are two thirds of a metre apart and none is where he stands -- so it
+## was a sample ten to fifteen metres down the road: he turned and sprinted
+## away from a ball arriving at his feet, and it rolled through him from
+## behind his hips. False is the engine before it.
+static var stays_set := true
+
+
+## The sample of the road nearest him, if it is on the grass and inside his
+## reach from where he stands; -1 when the road does not pass him.
+static func _passes_him(p: SimPlayer) -> int:
+	var near := -1
+	var best := SimConsts.CONTROL_RANGE
+	for k in _path.size():
+		var s := _path[k]
+		if s.y > SimChase.LEG_HEIGHT:
+			continue
+		var d := SimConsts.horizontal_length(Vector3(s.x, 0.0, s.z) - p.pos)
+		if d <= best:
+			best = d
+			near = k
+	return near
 
 
 ## The first sample of the road short of its point that an opponent can get a

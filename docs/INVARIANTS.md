@@ -692,6 +692,50 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   turn rate by lateral grip is right in itself and made the swing worse on a
   controller that re-accelerated mid-turn. Fix the controller first.
 
+- **A ball is under control by the pace it meets him at, not the pace it has.**
+  `SimDecision._generate` called a ball that was not his uncontrolled above
+  5 m/s over the grass, so one rolling at 4 toward a man running at it at 3.5
+  got a set strike with a wind-up and ran through him inside it. The closing
+  pace is `SimTouch.first_time_incoming`, the one the first-time aim is
+  already priced on.
+
+- **A strike needs the ball where the leg is, at the tick it is struck.**
+  The wind-up plans where he and the ball will be, and neither has to be
+  there: his momentum carries him past his spot, or the ball is laid off
+  from where he stands with the line across his body. `tick_windups` asked
+  only for distance, so he struck balls behind his own hips. The hips' turn
+  is held to what keeps the ball in his leg's arc, read every tick off where
+  the two will be (`SimExecution.turn_in_reach`), and a ball outside the arc
+  at the strike is not struck (`in_strike_reach`). Anything queued for later
+  checks the body's geometry when it fires, not when it was queued.
+
+- **A fallback rule written for one situation is reached from another.**
+  `SimReceiving.meet`'s last branch, the earliest sample he can reach at all,
+  is the loose-ball rule. A pass to feet falls into it in its last quarter
+  second, when no sample has the margin left, and the earliest reachable
+  sample is then where the ball has slowed, ten metres past him: he turned
+  and ran from a ball at his feet. When a branch is the else of several
+  tests, ask which states arrive there, not which one it was written for.
+
+- **A bisector has no direction when its two ends are opposite.**
+  `SimMovement.orient_receiver` opens the receiver half-way between the ball
+  and the goal and returned with no look when they were on one line through
+  him, which is every pass straight up the pitch. With no look his hips
+  followed his last step. A rule built on a sum of two directions needs its
+  answer for the case they cancel.
+
+- **The same-side rule is for a loose ball, and a carry is not one.** The
+  nearest man who can touch takes it, and the man who touched it last cannot
+  for the length of his cooldown, so a mate in reach played the ball off a
+  carrier's feet between two touches. The ball belongs to the man whose
+  keeping touch it was while it is inside his reach (`SimDuel.mate_has_it`).
+
+- **A throw is not a kick with a different name.** The throw-in borrowed the
+  lofted pass and with it the hips' facing penalty, the weaker foot, a kick's
+  upward launch and a flight chosen for a struck ball. `SimTouch.is_thrown`
+  already said none of the feet's facts apply; what borrows a primitive
+  takes every term in it, so read them all.
+
 ## The value field
 
 - **Pitch control has to count everybody who can get there, not the fastest man

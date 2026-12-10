@@ -1260,6 +1260,24 @@ static func throw_range(taker: SimPlayer) -> float:
 	return lerpf(THROW_SHORT, THROW_LONG, taker.attrs.strength * 0.7 + taker.attrs.technique * 0.3)
 
 
+## What a lob costs in time: twice the tangent of its launch angle over g,
+## for a ball let go at about thirty degrees. `throw_flight`.
+const THROW_LOB := 0.118
+## The shortest throw's flight: a ball dropped to a man three metres away.
+const THROW_FLIGHT_MIN := 0.5
+
+
+## Seconds a throw of `span` metres is in the air. Lobbed (`THROW_LOB`), so
+## the pace off the hands grows with the square root of the distance:
+## measured, about 9 m/s for seven metres and 15 for sixteen, near what
+## `SimTouch.clearance` hurls a throw with nobody to find (12 to 17).
+## `SimTouch.throw_from_hands` off is the flight it had, 0.45 to 1.25 s.
+static func throw_flight(span: float) -> float:
+	if not SimTouch.throw_from_hands:
+		return clampf(0.45 + span * 0.035, 0.45, 1.25)
+	return maxf(sqrt(maxf(span, 0.0) * THROW_LOB), THROW_FLIGHT_MIN)
+
+
 ## Who to throw it to.
 ##
 ## The old rule was "the nearest teammate ahead of me with the most space around
@@ -1314,7 +1332,7 @@ static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
 	if not priced.is_empty() and int(priced.get("target", -1)) >= 0:
 		var to: Vector3 = priced["point"]
 		var span := SimConsts.horizontal_length(to - ctx.ball.pos)
-		SimTouch.lofted_pass(ctx, taker, to, clampf(0.45 + span * 0.035, 0.45, 1.25), int(priced["target"]),
+		SimTouch.lofted_pass(ctx, taker, to, throw_flight(span), int(priced["target"]),
 			SimTelemetry.Touch.THROW_IN)
 		return
 	var mate := _throw_target(ctx, taker)
@@ -1326,7 +1344,7 @@ static func _take_throw(ctx: SimContext, taker: SimPlayer) -> void:
 	# them is lofted. It used to be rolled along the floor under nine metres,
 	# which is not a throw-in and cannot be animated as one.
 	var lead := mate.pos + mate.vel * 0.3
-	SimTouch.lofted_pass(ctx, taker, lead, clampf(0.45 + d * 0.035, 0.45, 1.25), mate.id, SimTelemetry.Touch.THROW_IN)
+	SimTouch.lofted_pass(ctx, taker, lead, throw_flight(d), mate.id, SimTelemetry.Touch.THROW_IN)
 
 
 static func _plan_goal_kick(ctx: SimContext, taker: SimPlayer) -> Dictionary:

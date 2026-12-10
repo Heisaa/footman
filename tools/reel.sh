@@ -61,7 +61,9 @@ section() {
 		./run.sh clip --seconds "$SCENARIO_SECONDS" --out "$raw" --scenario "${rest%%:*}" --seed "${rest#*:}" \
 			--home "$QUALITY" --away "$QUALITY" --clean ${all:+--exp "$all"} > "$work/log$n.txt" 2>&1 \
 			|| { echo "clip $mark failed:"; tail -5 "$work/log$n.txt"; return; }
-		frame=$(grep -o 'scenario over at frame [0-9]*' "$work/log$n.txt" | grep -o '[0-9]*$' | head -1)
+		# A trial that outlasts the recording prints no end frame: the section
+		# is then the whole recording, not dropped (`pipefail` on an empty grep).
+		frame=$(grep -o 'scenario over at frame [0-9]*' "$work/log$n.txt" | grep -o '[0-9]*$' | head -1 || true)
 		start=0
 		length=$(awk -v f="${frame:-0}" -v s="$SCENARIO_SECONDS" 'BEGIN { printf "%.2f", (f > 0 ? f / 30.0 : s) }')
 	else
@@ -70,7 +72,7 @@ section() {
 		|| { echo "clip $mark failed:"; tail -5 "$work/log$n.txt"; return; }
 	# From the frame the run-up starts on (the view prints it): the load and
 	# the seek are before it.
-	frame=$(grep -o 'run-up from frame [0-9]*' "$work/log$n.txt" | grep -o '[0-9]*$' | head -1)
+	frame=$(grep -o 'run-up from frame [0-9]*' "$work/log$n.txt" | grep -o '[0-9]*$' | head -1 || true)
 	start=$(awk -v f="${frame:-0}" 'BEGIN { printf "%.2f", f / 30.0 }')
 	if awk -v s="$start" -v l="$SLACK" 'BEGIN { exit !(s > l) }'; then
 		echo "  $n: the seek took $start s, past SLACK $SLACK s: the section is short"

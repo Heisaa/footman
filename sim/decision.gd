@@ -584,6 +584,14 @@ static func choose_and_execute(ctx: SimContext, player: SimPlayer) -> void:
 ## being worked out twice.
 static var _uncontrolled := false
 
+## Experiment switch: a ball that is not his is uncontrolled by the pace it
+## meets him at, his own run counted, as `SimTouch.first_time_aim` prices it.
+## Read on the ball's pace alone, a ball rolling at him at 4 m/s while he ran
+## at it at 3 was under control: he planted for a set strike with a wind-up,
+## the ball ran through him inside it, and he struck it from behind his own
+## hips. False is the ball's pace over the grass.
+static var closing_uncontrolled := true
+
 
 ## Fill `candidates` for this player and hand back his regain urgency, without
 ## anything being played. Split out of `choose_and_execute` so a drill can ask
@@ -599,6 +607,8 @@ static func _generate(ctx: SimContext, player: SimPlayer) -> float:
 	_parts.clear()
 	var incoming := ctx.ball.vel.length()
 	_uncontrolled = incoming > 5.0 and ctx.ball.last_touch_player != player.id
+	if closing_uncontrolled and not _uncontrolled and ctx.ball.last_touch_player != player.id:
+		_uncontrolled = SimTouch.first_time_incoming(ctx, player).length() > 5.0
 	# Both are situational facts about this moment rather than about any one
 	# candidate, so they are established once and handed down: who is coming to
 	# take the ball off him, and whether he has only just won it.

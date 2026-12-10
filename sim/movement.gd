@@ -254,8 +254,24 @@ static func orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
 		return
 	var open := to_ball.normalized() + to_goal.normalized()
 	if open.length() < 0.2:
-		return
+		if not opens_side_on:
+			return
+		# The ball is coming straight up the pitch at him: there is no half-way
+		# between it and the goal, and with no look his hips went with his last
+		# step, often away from the ball. Side-on to it, to the side his hips
+		# are already nearer, or the middle of the pitch's.
+		var across := Vector3(-to_ball.z, 0.0, to_ball.x).normalized()
+		var lean := across.dot(p.heading_dir())
+		if lean < -0.1 or (absf(lean) <= 0.1 and across.z * p.pos.z > 0.0):
+			across = -across
+		open = across
 	p.look_target = p.pos + open.normalized() * 4.0
+
+
+## Experiment switch: the man a pass straight up the pitch is for opens side-on
+## to it. False leaves him with no look when the ball and the goal are on one
+## line through him.
+static var opens_side_on := true
 
 
 ## The same half-turn for the man going to meet *their* ball in the air: the

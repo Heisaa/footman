@@ -191,10 +191,13 @@ var tally_set := 0
 var tally_dummy := 0
 
 ## The planted foot: wind-ups begun, strikes rushed by a challenge inside
-## them, and wind-ups cancelled -- the ball taken, or the body thrown.
+## them, and wind-ups cancelled -- the ball taken, or the body thrown. Of the
+## cancelled, those lost at the strike tick with the ball off the arc his leg
+## reaches (`SimExecution.strike_in_reach`).
 var tally_windup := 0
 var tally_rushed := 0
 var tally_cancelled := 0
+var tally_out_of_reach := 0
 var tally_shield := 0
 var tally_feint := 0
 var tally_beat := 0

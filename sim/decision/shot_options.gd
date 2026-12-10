@@ -21,6 +21,25 @@ extends RefCounted
 const SET_STRIKE_FLOOR := 0.25
 
 
+## Experiment switch: the shot's pace is priced on the hips he strikes it with.
+## The wind-up turns him onto the line (`SimExecution.wind_up`) and
+## `SimTouch.shot` reads `SimStrikeModel.strike_scale` after the turn; the
+## price read it before, on the hips as they stood, while the aim beside it
+## already read the turn (`SimStrikeModel.faced_line`). A man side-on to goal
+## was priced a 12 to 15 m/s poke and struck it at 23, so a shot from the edge
+## of the box was worth nothing to him until he happened to face it. False is
+## the pace of the hips as they stand.
+static var pace_on_turn := true
+
+
+## The pace a shot leaves at after a wind-up of `windup` seconds: on the hips
+## the turn leaves him with. One reading for the price, the keeper's bend
+## and the blockers at the plant.
+static func struck_pace(player: SimPlayer, power: float, line: Vector3, windup: float) -> float:
+	return SimTouch.shot_speed(player, power,
+		SimStrikeModel.faced_line(player, line, windup) if pace_on_turn else line)
+
+
 static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> void:
 	var goal := ctx.pitch.target_goal(player.team)
 	var from := ctx.ball.pos
@@ -76,7 +95,9 @@ static func add_shot(ctx: SimContext, player: SimPlayer, first_time: bool) -> vo
 		== SimAttributes.FOOT_RIGHT else -1.0
 	var technique := clampf(player.attrs.technique, 0.0, 1.0)
 	var meant: float = SimStrikeModel.SHOT_CURL_BENT * technique * foot_sign
-	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
+	var speed := struck_pace(player, power, line, SimExecution.plant_wait(ctx, player, from, aim,
+		SimTouch.windup_for(SimTelemetry.Touch.SHOT, maxf(distance, 1.0), power, first_time)) if pace_on_turn else 0.0) \
+		* SimTouch.volley_power(from.y)
 	# The strike's aim error, as `SimTouch.shot` will charge it: a first-time
 	# ball by the turn and pace it needs (`first_time_aim`), a ball met off the
 	# grass by its height (`volley_sigma`). `expected_goals` is calibrated on
@@ -209,7 +230,7 @@ static func _aim_lottery(ctx: SimContext, player: SimPlayer, from: Vector3, goal
 			var sign: float = 1.0 if SimStrikeModel.striking_foot(player, line) \
 				== SimAttributes.FOOT_RIGHT else -1.0
 			var bend := SimKeeper.bend_cost(keeper, from, o,
-				SimTouch.shot_speed(player, power, line) * SimStrikeModel.SHOT_BENT_PACE,
+				struck_pace(player, power, line, windup) * SimStrikeModel.SHOT_BENT_PACE,
 				SimStrikeModel.SHOT_CURL_BENT * clampf(player.attrs.technique, 0.0, 1.0) * sign, windup)
 			score += minf(keeper.dist_to(o) + bend, 8.0)
 		score += (2.0 - o.y) * 0.6
@@ -281,7 +302,7 @@ static func expected_goals(ctx: SimContext, player: SimPlayer, from: Vector3, ai
 	var power := shot_power(d)
 	var windup := SimExecution.plant_wait(ctx, player, from, aim,
 		SimTouch.windup_for(SimTelemetry.Touch.SHOT, d, power, first_time))
-	var speed := SimTouch.shot_speed(player, power, line) * SimTouch.volley_power(from.y)
+	var speed := struck_pace(player, power, line, windup) * SimTouch.volley_power(from.y)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.finishing, d,
 		SimTouch.SHOT_AIM_BASE * ctx.config.shot_sigma_scale(d),
 		SimStrikeModel.faced_line(player, line, windup))

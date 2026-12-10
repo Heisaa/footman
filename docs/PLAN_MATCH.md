@@ -95,13 +95,52 @@ Left by batch 1, for batch 4: a support presser's target still jumps 4 m or
 more when the ball is passed (6-30 times a minute by plan), because the
 fallback point is set off the ball.
 
-**Batch 2, the body against the ball.** A wound-up strike fires on distance
-alone, on a ball behind the hips or through his own body
-(`SimExecution.tick_windups`); a pass rolls through the man it is for
-(`SimDuel.resolve_contacts`, `SimTouch.body_contact`); a teammate takes the
-ball off a mate's carry; the shot's pace is priced on the hips he has and
-struck on the hips after the turn (`SimShotOptions.expected_goals`);
-throw-ins leave at a shot's pace and are priced as kicks.
+**Batch 2, the body against the ball: done.** Nine switches, all on,
+bit-identical to `349a1fa` with all off (six 30-minute matches);
+`tests/golden.json` re-recorded with them on. Mechanism tests:
+`tests/test_body_ball.gd`.
+
+| Switch | What it fixes | Off, then on |
+|---|---|---|
+| `SimDecision.closing_uncontrolled` | A ball that was not his was "under control" below 5 m/s over the grass, whatever his own run: a set strike was wound up on a ball he was running onto, and it ran through him | with the two below: a wound-up strike on a ball more than 110 degrees off the struck hips, 17 in four matches, then none in six |
+| `SimExecution.turn_keeps_ball` | The wind-up turned the hips all the way onto the line wherever the ball was: a lay-off across the body, or a run-up that did not reach its spot, ended with the ball behind him | |
+| `SimExecution.strike_in_reach` | `tick_windups` struck any ball within 1.44 m, whichever way the hips pointed | about four strikes a match are lost at the strike tick instead (of about 150 wind-ups) |
+| `SimReceiving.stays_set` | In the last quarter second of a pass to feet the meeting point fell to the loose-ball rule, a sample 10-15 m down the road: he turned and ran from a ball at his feet | with the two below: a pass rolling untouched through the man it was for, 16 of 527 aimed passes over four matches' first five minutes, then 2 of 574 |
+| `SimMovement.opens_side_on` | The receiver of a pass straight up the pitch got no look (the bisector of ball and goal is nothing), and his hips went with his last step | |
+| `SimDuel.receiver_at_feet` | A ball led onto a runner from behind his hips was outside his reach arc until it had rolled through him | |
+| `SimDuel.mate_keeps_ball` | A teammate in reach played the ball off a carrier's feet while the carrier's touch cooled down | 18 in four matches, then 2 (both a touch that had got away) |
+| `SimShotOptions.pace_on_turn` | The shot's pace was priced on the hips as they stood and struck on the hips after the wind-up's turn | a man 80-165 degrees off the goal: priced 5-10 m/s, struck 19-24; then priced 20-22 |
+| `SimTouch.throw_from_hands` | A throw-in was a lofted kick: charged for the hips and the weaker foot, launched upward, and hurried there in 0.45-1.25 s | off the hands at 17.6 m/s for 14 m and over and 10.7 under 9 m, then 15.3 and 8.9; at the first touch 14.5 and 9.9, then 11.9 and 8.5 |
+
+Read with all nine off against all on. `scenario --checks`: 1 of 345 rows
+moved two standard errors (`switch`, a long diagonal to the far side, 25% to
+75%), and the one held check that failed, the 2v1's pass to the free man,
+holds in 1 trial of 8. `act-audit` over five matches: ground passes struck at
+a ball outside the reach arc 33 of 753, then 6 of 887; ticks over the turn
+rate ending a wind-up 3, then none; first touches on a ball behind the hips
+4, then 11, which is the pass taken at the feet. `diagnose`'s moments over 18
+seeds of ten minutes: everyone round the ball 11 to 0, the ball running away
+from its carrier 14 to 6, dithers near the ball 32 to 19, a teammate blocking
+his own ball 5 and 8; a station outrunning a sprinter 263 to 458, which no
+one switch accounts for (362-463 with any one of them off) and is batch 4's
+station steps. Shots in those 18 samples 4, then 10; spells of possession
+133 and 134. Not read in matches by the owner's eye.
+
+Left by batch 2:
+
+- The hips stop short of the priced line where the turn would lose the ball,
+  and the price still reads the whole turn. Over 15 degrees short in about
+  one strike a match; one in six matches was far short (a lay-off with the
+  ball already at the edge of his reach on the side he turns from).
+- A strike sent across his own body: about one a match, as before. They are
+  balls 0.4 m from him pushed across his feet, and strikes a challenge
+  rushed, which go on the hips he has.
+- A shot from an unturned body is now on the list with a 0.4-0.7 s wind-up,
+  and several are rushed inside it and leave at 1-9 m/s.
+- The throw's target is still chosen from open-play kick prices
+  (`SimSetPiece._priced_kick`). `SimTouch.THROW_HANDS` (0.5, the share of a
+  kick's aim and weight error a throw carries) is a number by judgement.
+- A first touch charges nothing for a ball taken behind the hips.
 
 **Batch 3, the ball.** Solvers and the forecast step at 1/30 s and the ball
 at 1/60; a ball on the grass has no air drag; there is no goal frame.

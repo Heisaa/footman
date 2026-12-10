@@ -4392,7 +4392,8 @@ static func _windups(events: Array, t: SimTallies) -> void:
 	for k in kinds:
 		parts.append("%s %d (%.2f s)" % [SimTelemetry.touch_name(k), n[k], float(secs[k]) / float(n[k])])
 	print("  wind-ups                %4d   mean %.2f s;  by act: %s" % [total, total_secs / float(total), ",  ".join(parts)])
-	print("    rushed by a challenge %4d   cancelled %4d" % [t.decision.tally_rushed, t.decision.tally_cancelled])
+	print("    rushed by a challenge %4d   cancelled %4d   (ball off his reach at the strike %d)" % [
+		t.decision.tally_rushed, t.decision.tally_cancelled, t.decision.tally_out_of_reach])
 
 
 ## Offside traps sprung, and the offsides given inside three seconds of one:
