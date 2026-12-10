@@ -60,7 +60,10 @@ reset from `SimMatch.setup`, where a new match is a *fact*, never on
 never sees tick 0. Determinism is what this protects, and so does `SimClone`:
 a match is copied by copying what it reaches, so a static is outside the copy.
 `test_clone` plays a clone and its original on and compares their whole state
-to the bit.
+to the bit. What is one thing in the match is one thing in the copy,
+dictionaries as well as objects: the open shot (`ctx.active_shot`) is its own
+event in the log, and copied as two, a clone taken with a shot in the air
+logged that shot without its fate.
 
 **The anti-swarm guard lives in `SimChase.assign_chasers`** and nowhere else.
 Only an explicitly chosen handful of players per team may move toward the ball.
@@ -735,6 +738,48 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   upward launch and a flight chosen for a struck ball. `SimTouch.is_thrown`
   already said none of the feet's facts apply; what borrows a primitive
   takes every term in it, so read them all.
+
+- **The same code at another step is another ball.** The forecast and the
+  solvers called `SimBall.integrate` at 1/30 s and the match at 1/60. Semi-
+  implicit Euler under drag does not land in the same place at two steps:
+  0.1 m apart after a second, and a shot solved to pass under the bar went
+  4-19 cm over the height asked. Anything that claims to know where the
+  ball goes steps it as the match does (`SimTrajectory.advance`,
+  `SimBallistics._h`), and tests fly their truth at `SimConsts.DT`.
+
+- **The air does not stop at the grass.** Drag was in `_flight_step` and not
+  in `_ground_step`, so a ball rolling at 20 m/s shed less than the same
+  ball a hand above the turf, and a firm pass ran half as far again as it
+  should. In the ground step the slip is read before the drag is taken:
+  drag slows the ball and not its spin, and read after, a rolling ball
+  counted as sliding every tick and was pushed back up to its spin's pace.
+
+- **A constant in `v2 / 2a` is a model of the ball.** The knock, the carry,
+  the dummy, the first touch's drift and the rolling forecast each had the
+  rolling ball as a constant deceleration written out. When the ball's law
+  changed, each was a second ball. They read `SimBallistics.roll_curve`,
+  which is the rolling step run once and kept, and a test rolls a ball
+  beside it.
+
+- **The goal frame is in the ball's step, not the match's.** So the forecast
+  has it for nothing, a keeper reads a ball coming back off a post, and a
+  clone carries it. Balls that are a question rather than a flight (a
+  solver's trial launch, a price, the keeper's long read of a shot) set
+  `meets_frame` false and fly in free air: a launch solved through a post
+  is the launch that reaches the point. `SimEnv.duplicate_env` leaves the
+  goals behind for the same reason. A rolling ball's forecast is a straight
+  line off the curve, so near a frame it is stepped instead.
+
+- **With a frame standing, a goal is judged at the back of the frame.**
+  "The whole ball over the line" was read where the ball was a ball's
+  width past it; a ball across the goal inside the far post is behind that
+  post by then, and was given out. `SimMatch._where_over` traces it back to
+  the line.
+
+- **The sim's frame is the frame drawn.** The view's posts are thicker than
+  a regulation post, on purpose. A sim frame at regulation width under them
+  has the ball pass through paint the eye can see, so there is one radius,
+  `SimConsts.GOAL_FRAME_RADIUS`, and the view builds from it.
 
 ## The value field
 

@@ -43,13 +43,16 @@ enum Ev {
 	## The planted foot: a strike's wind-up began (`SimExecution.wind_up`), with
 	## the act it is for and the seconds it takes. The touch follows at the strike.
 	WINDUP,
+	## The ball came off a goal frame (`SimBall._meet_frame`): the post or the
+	## bar, where, and whose touch sent it there. Appended.
+	WOODWORK,
 }
 
 const EV_NAMES := [
 	"kickoff", "touch", "pass_attempt", "pass_outcome", "shot", "duel", "foul",
 	"card", "recovery", "pattern", "phase_change", "goal", "offside", "set_piece",
 	"period", "substitution", "save", "out_of_play", "possession_end", "feint",
-	"block_lunge", "parry", "trap", "tempo", "windup",
+	"block_lunge", "parry", "trap", "tempo", "windup", "woodwork",
 ]
 
 ## Touch kinds. Shared with the touch module.

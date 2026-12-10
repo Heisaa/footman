@@ -574,6 +574,19 @@ static func dribble_opening(ctx: SimContext, player: SimPlayer, dir: Vector3, ah
 	return clampf(ahead - maxf(gap, 0.0), 0.0, maxf(ahead, 0.0))
 
 
+## The pace over his own `along` a knock is struck at to open `opening` metres
+## on a man who holds `along` beside it, before the ball has slowed back to
+## his pace; for a man standing, to stop `opening` on. Read off the ball as it
+## rolls (`SimBallistics.roll_curve`): the air takes more of a knock struck
+## from a sprint than of one from a walk, so the same gap wants more on it.
+## The one place the strike and every model of it (`SimCarryModel`,
+## `SimCarryOptions.met_at_touch`) get the number from.
+static func knock_delta(ctx: SimContext, opening: float, along: float) -> float:
+	if not SimBall.ground_drag:
+		return sqrt(2.0 * maxf(ctx.env.roll_decel, 0.1) * opening)
+	return SimBallistics.roll_curve(ctx.env).launch_for_gap(opening, along) - along
+
+
 static func dribble(ctx: SimContext, player: SimPlayer, dir: Vector3, space: float, push: float = 0.0, away: float = 0.0, max_ahead: float = INF, settle: bool = false) -> void:
 	var d := SimConsts.horizontal(dir)
 	if d.length_squared() < 1e-6:
@@ -589,8 +602,8 @@ static func dribble(ctx: SimContext, player: SimPlayer, dir: Vector3, space: flo
 	# `dribble_opening`; a settling touch is measured against the grass and is
 	# the whole strike either way.
 	var opening: float = ahead if settle else dribble_opening(ctx, player, d, ahead)
-	var delta := sqrt(2.0 * maxf(ctx.env.roll_decel, 0.1) * opening)
 	var along: float = 0.0 if settle else maxf(player.vel.dot(d), 0.0)
+	var delta := knock_delta(ctx, opening, along)
 
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.dribbling, ahead, DRIBBLE_AIM_BASE, d)
 	# The weight error belongs to the part of the strike he is choosing, and for

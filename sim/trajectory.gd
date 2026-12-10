@@ -12,6 +12,11 @@ var count := 0
 ## Index of the first sample on the turf, or -1 if the ball never reaches the
 ## ground inside the horizon.
 var ground_index := -1
+## Where and when the ball first lands, to the tick: the sample at
+## `ground_index` is up to a tick past it, and a bouncing ball is a foot on
+## by then. Only while `ground_index` is not -1.
+var ground_point := Vector3.ZERO
+var ground_time := 0.0
 ## Index of the first sample outside the field of play, or -1.
 var out_index := -1
 ## The ball as it looks: the same forecast with its sidespin taken off, and
@@ -27,6 +32,29 @@ var seen_live := false
 
 var _scratch := SimBall.new()
 
+## Experiment switch: the forecast steps as the ball does. A sample is
+## `SimConsts.FORECAST_DT` of the ball's life and was integrated as one step of
+## that length, where the match ball takes two of `SimConsts.DT`: the same
+## code at another step is another ball, lower by 0.08 m for every second it
+## is in the air (5 cm at half a second, 10 at one, 0.2-0.4 m by the end of
+## the horizon), landing a tick early and 0.1-0.4 m short of where the ball
+## does, and nobody who read it was reading the ball (`tools/_ball_probe.gd
+## --part step`). With it each sample is two of the ball's own steps, and an
+## undisturbed ball is on its forecast to the bit. On since 2026-12-10; false
+## is the engine before it.
+static var ball_step := true
+
+
+## `ball` one forecast sample on: two of the match's steps (`ball_step`),
+## else one of twice the length. For anything that keeps a forecast of its
+## own beside the shared one (`SimKeeper._forecast`).
+static func advance(ball: SimBall, env: SimEnv) -> void:
+	if ball_step:
+		ball.integrate(SimConsts.DT, env)
+		ball.integrate(SimConsts.DT, env)
+	else:
+		ball.integrate(SimConsts.FORECAST_DT, env)
+
 
 func _init() -> void:
 	points.resize(SimConsts.FORECAST_STEPS)
@@ -37,14 +65,33 @@ func _init() -> void:
 ## Re-runs the forecast from the ball's current state. Called once per tick.
 func recompute(ball: SimBall, env: SimEnv, pitch: SimPitch) -> void:
 	seen_live = false
+	_rolling_at_frame = false
 	if _try_rolling_forecast(ball, env, pitch):
 		return
 	_scratch.copy_state_from(ball)
 	ground_index = -1
 	out_index = -1
+	if _rolling_at_frame:
+		# Stepped for the post's sake, and still a ball on the grass now, as
+		# the rolling forecast has it.
+		ground_index = 0
+		ground_point = ball.pos
+		ground_time = 0.0
 	var was_airborne := not _scratch.grounded
 	for i in SimConsts.FORECAST_STEPS:
-		_scratch.integrate(SimConsts.FORECAST_DT, env)
+		if ball_step:
+			# The first of the sample's two steps. A ball that lands in it has
+			# bounced clear by the sample, so the landing is read here too.
+			_scratch.integrate(SimConsts.DT, env)
+			if ground_index < 0 and was_airborne and _scratch.pos.y <= SimConsts.BALL_RADIUS \
+					+ env.surface_height(_scratch.pos.x, _scratch.pos.z) + 1e-3:
+				ground_index = i
+				ground_point = _scratch.pos
+				ground_time = float(i + 1) * SimConsts.FORECAST_DT - SimConsts.DT
+			was_airborne = not _scratch.grounded
+			_scratch.integrate(SimConsts.DT, env)
+		else:
+			_scratch.integrate(SimConsts.FORECAST_DT, env)
 		points[i] = _scratch.pos
 		# Against the turf where it lands, as the ball itself is
 		# (`SimBall.integrate`): the surface is not flat, and against y = 0 a
@@ -52,6 +99,8 @@ func recompute(ball: SimBall, env: SimEnv, pitch: SimPitch) -> void:
 		if ground_index < 0 and was_airborne and _scratch.pos.y <= SimConsts.BALL_RADIUS \
 				+ env.surface_height(_scratch.pos.x, _scratch.pos.z) + 1e-3:
 			ground_index = i
+			ground_point = _scratch.pos
+			ground_time = float(i + 1) * SimConsts.FORECAST_DT
 		if out_index < 0 and not pitch.in_bounds(_scratch.pos):
 			out_index = i
 		was_airborne = not _scratch.grounded
@@ -68,7 +117,7 @@ func recompute(ball: SimBall, env: SimEnv, pitch: SimPitch) -> void:
 	if top > 0.0:
 		_scratch.spin -= top_axis * top
 	for i in SimConsts.FORECAST_STEPS:
-		_scratch.integrate(SimConsts.FORECAST_DT, env)
+		advance(_scratch, env)
 		seen[i] = _scratch.pos
 	seen_live = true
 
@@ -97,9 +146,16 @@ func at(i: int, read: float) -> Vector3:
 	return seen[i].lerp(points[i], read)
 
 
-## A ball rolling without slipping travels in a straight line under a constant
-## deceleration, so its future has a closed form. This covers a large share of
-## the match and saves seventy-five integration steps every tick.
+## A ball rolling without slipping travels in a straight line and slows by a
+## law of its pace alone, so its future is read off rather than stepped: off
+## the ball rolled once (`SimBallistics.roll_curve`), or with the air off it
+## (`SimBall.ground_drag`) a constant deceleration's closed form. This covers a
+## large share of the match and saves the forecast's integration steps every
+## tick. It does not see the slope of the grass under the ball, which over
+## the horizon is worth a hand or less (`tools/_ball_probe.gd --part ground`).
+var _rolling_at_frame := false
+
+
 func _try_rolling_forecast(ball: SimBall, env: SimEnv, pitch: SimPitch) -> bool:
 	if not ball.grounded:
 		return false
@@ -114,6 +170,8 @@ func _try_rolling_forecast(ball: SimBall, env: SimEnv, pitch: SimPitch) -> bool:
 		return false
 
 	ground_index = 0
+	ground_point = ball.pos
+	ground_time = 0.0
 	out_index = -1
 	var dir_x := 0.0
 	var dir_z := 0.0
@@ -122,10 +180,26 @@ func _try_rolling_forecast(ball: SimBall, env: SimEnv, pitch: SimPitch) -> bool:
 		dir_z = vz / speed
 	var decel: float = maxf(env.roll_decel, 0.01)
 	var stop_time := speed / decel
+	# With the air on it (`SimBall.ground_drag`) it has no closed form, and
+	# is read off the ball rolled once (`SimBallistics.roll_curve`).
+	var curve: SimBallistics.RollCurve = SimBallistics.roll_curve(env) if SimBall.ground_drag else null
+	var u := curve.at(speed) if curve != null else 0.0
+	if SimBall.goal_frame and env.frame_x > 0.0:
+		# A straight line knows nothing of a post. A ball rolling to within a
+		# stride of a goal's frame is left to the integrator, which does.
+		var reach: float = curve.run(u, horizon()) if curve != null else speed * minf(horizon(), stop_time)
+		var end_x := ball.pos.x + dir_x * reach
+		var end_z := ball.pos.z + dir_z * reach
+		if maxf(absf(ball.pos.x), absf(end_x)) > env.frame_x - 1.0 \
+				and minf(absf(ball.pos.z), absf(end_z)) < env.frame_half_width + 1.0:
+			_rolling_at_frame = true
+			return false
 	for i in count:
 		var t := float(i + 1) * SimConsts.FORECAST_DT
 		var travelled := 0.0
-		if t >= stop_time:
+		if curve != null:
+			travelled = curve.run(u, t)
+		elif t >= stop_time:
 			travelled = speed * stop_time - 0.5 * decel * stop_time * stop_time
 		else:
 			travelled = speed * t - 0.5 * decel * t * t
@@ -161,11 +235,11 @@ func position_at(t: float, read := 1.0) -> Vector3:
 ## Time at which the ball first touches the ground, or -1 if it does not inside
 ## the horizon.
 func first_ground_time() -> float:
-	return -1.0 if ground_index < 0 else time_of_index(ground_index)
+	return -1.0 if ground_index < 0 else ground_time
 
 
 func first_ground_point() -> Vector3:
-	return points[count - 1] if ground_index < 0 else points[ground_index]
+	return points[count - 1] if ground_index < 0 else ground_point
 
 
 ## First sample index at which the ball is within `range_m` of `from` and low

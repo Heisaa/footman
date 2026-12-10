@@ -218,8 +218,8 @@ static func _land(ctx: SimContext, kind: int, from: Vector3, distance: float, on
 	var t := 0.0
 	while t < 8.0:
 		var previous := ball.pos
-		ball.integrate(SimConsts.FORECAST_DT, ctx.env)
-		t += SimConsts.FORECAST_DT
+		ball.integrate(SimConsts.DT, ctx.env)
+		t += SimConsts.DT
 		# A ball hung onto its man is his where it first comes down.
 		if onto and falling and (ball.vel.y > 0.0 or ball.pos.y <= SimConsts.BALL_RADIUS + 0.01):
 			return previous

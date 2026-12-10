@@ -651,8 +651,13 @@ static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlay
 		return 0.0
 	var steps := MET_STEPS * 2
 	var decel: float = maxf(ctx.env.roll_decel, 0.1)
-	var pace: float = maxf(player.vel.dot(dir), 0.0) \
-		+ sqrt(2.0 * decel * SimTouch.dribble_opening(ctx, player, dir, ahead))
+	var along: float = maxf(player.vel.dot(dir), 0.0)
+	var pace: float = along \
+		+ SimTouch.knock_delta(ctx, SimTouch.dribble_opening(ctx, player, dir, ahead), along)
+	# The knock as it rolls (`SimBall.ground_drag`), where the constant's
+	# parabola was.
+	var curve: SimBallistics.RollCurve = SimBallistics.roll_curve(ctx.env) if SimBall.ground_drag else null
+	var on_curve: float = curve.at(pace) if curve != null else 0.0
 	var ball := ctx.ball.ground_pos()
 	var his := SimConsts.horizontal(player.vel)
 	var theirs := SimConsts.horizontal(challenger.vel)
@@ -664,7 +669,8 @@ static func met_at_touch(ctx: SimContext, player: SimPlayer, challenger: SimPlay
 	var short := INF
 	for i in steps + 1:
 		var t := lerpf(busy, window, float(i) / float(steps))
-		var at := ball + dir * maxf(pace * t - 0.5 * decel * t * t, 0.0)
+		var at := ball + dir * (curve.run(on_curve, t) if curve != null
+				else maxf(pace * t - 0.5 * decel * t * t, 0.0))
 		var from := challenger.pos + theirs * minf(t, stops)
 		var gap := SimConsts.horizontal(at - from)
 		if gap.length() > 0.2 and gap.normalized().dot(challenger.heading_dir()) < cos(SimDuel.REACH_ARC):

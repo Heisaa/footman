@@ -345,4 +345,6 @@ static func first_touch_drift(ctx: SimContext, player: SimPlayer, intent_dir: Ve
 	var speed := vel.length()
 	if speed < 0.05:
 		return Vector3.ZERO
+	if SimBall.ground_drag:
+		return vel / speed * SimBallistics.roll_range(speed, ctx.env)
 	return vel / speed * (speed * speed / (2.0 * maxf(ctx.env.roll_decel, 0.1)))

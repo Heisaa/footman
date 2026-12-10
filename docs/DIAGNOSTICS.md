@@ -489,6 +489,13 @@ played on under both settings.
   `tools/_chargedown_probe.gd SEED TICK PASSER` follows one pass from the
   decision to the first opposing touch, with every opponent near its line at
   the decision and at the strike.
+- **`tools/_ball_probe.gd`** (`--part step|solve|ground|frame`, `--exp`,
+  seconds, no match): the ball against what claims to know it. The forecast
+  beside a ball flown at the match's step; solved launches flown and
+  measured where they were aimed; what a rolling ball sheds by pace, how far
+  it runs and what a ground pass is struck at; and balls struck every 4 cm
+  across a post and up the bar, each marked goal, out or in play, in
+  capitals when it came off the frame.
 - **`tools/_*_probe.gd`** (`godot --headless --script`): one-off probes, each
   documented at its head. `_pressure_probe` reads the man on the ball;
   `--force-push` plays the knock whenever it is listed.

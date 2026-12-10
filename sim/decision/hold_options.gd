@@ -273,6 +273,8 @@ static func add_dummy(ctx: SimContext, player: SimPlayer) -> void:
 	# The ball has to still be rolling when it gets there, so the reach of the
 	# dummy is the ball's own roll.
 	var roll: float = pace * pace / (2.0 * maxf(ctx.env.roll_decel, 0.1))
+	if SimBall.ground_drag:
+		roll = SimBallistics.roll_range(pace, ctx.env)
 	var mate_id := -1
 	var mate_along := INF
 	for tid in ctx.teammate_ids(player.team):

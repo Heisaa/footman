@@ -35,6 +35,36 @@ var last_touch_pos := Vector3.ZERO
 ## The player a pass was aimed at, if the last touch was a pass. -1 otherwise.
 var intended_target := -1
 
+## Experiment switch: the goals have a frame. There was none: the goal was a
+## test of where the ball's middle crossed the line, so a ball whose middle
+## was inside the post's inside face went in through half the post and one a
+## hand outside it went out through the other half, and nothing ever came
+## back off the woodwork (`tools/_ball_probe.gd --part frame`: 8 of 8 balls
+## struck at a post through it untouched). With it a ball comes off the posts
+## and the bar (`_meet_frame`), in the forecast as in the match, since both
+## are this step. On since 2026-12-10; false is the engine before it.
+static var goal_frame := true
+## Experiment switch: the air slows a ball on the grass as it does one above
+## it. `_ground_step` had the grass's friction and nothing else, so a ball
+## lost its drag the moment it touched down: at 20 m/s it shed 4.8 m/s^2 a
+## hand above the grass and 2.4 rolling on it, a ball rolled at 15 m/s ran
+## 47 m, and every ground pass was struck, priced and met on that ball
+## (`tools/_ball_probe.gd --part ground`). With it the drag of `_flight_step`
+## acts on the grass too; the ground table follows because it is this step
+## integrated, and what modelled a rolling ball by a constant now reads
+## `SimBallistics.roll_curve`. On since 2026-12-10; false is the engine
+## before it.
+static var ground_drag := true
+## False on a ball flown to find a launch, which is flown in free air: a
+## solver asks what reaches a point, and a trial that clips a post on its way
+## to the answer would steer it off the frame.
+var meets_frame := true
+## Set by the step that came off a frame, with where and which part; the match
+## reads and clears it the same tick (`SimMatch._off_the_frame`).
+var frame_struck := false
+var frame_hit_at := Vector3.ZERO
+var frame_hit_bar := false
+
 # Per-step decay factors, cached against the integration step size.
 var _cached_dt := -1.0
 var _spin_decay_step := 1.0
@@ -54,6 +84,7 @@ func reset(at: Vector3 = Vector3(0.0, SimConsts.BALL_RADIUS, 0.0)) -> void:
 	last_touch_kind = -1
 	last_touch_pos = Vector3.ZERO
 	intended_target = -1
+	frame_struck = false
 
 
 func copy_state_from(other: SimBall) -> void:
@@ -81,6 +112,13 @@ func launch(new_vel: Vector3, new_spin: Vector3) -> void:
 ## Advances the ball by `dt` seconds. `dt` is always the fixed simulation step
 ## or the forecast step -- never a frame delta.
 func integrate(dt: float, env: SimEnv) -> void:
+	var before := pos
+	_step(dt, env)
+	if goal_frame and meets_frame and env.frame_x > 0.0:
+		_meet_frame(before, dt, env)
+
+
+func _step(dt: float, env: SimEnv) -> void:
 	if dt != _cached_dt:
 		# `pow` is not worth calling once per step when the step size never
 		# changes: the match ball always integrates at 1/60 and the forecast
@@ -138,6 +176,97 @@ func _flight_step(dt: float) -> void:
 	vel += acc * dt
 	pos += vel * dt
 	spin *= _spin_decay_step
+
+
+# --- The goal frame ---------------------------------------------------------
+
+
+## The step from `before` to here, stopped at the first of a goal's two posts,
+## its bar or the two corners where they join that it reaches, and sent on
+## from there off it. Swept, because a shot covers 0.45 m a tick and the ball
+## and a post together are 0.34 across: tested where it ends up, most would
+## be through. The frame is round, so the ball leaves along the line from the
+## axis through its middle with `GOAL_FRAME_RESTITUTION` of the pace it came
+## in at along that line, and keeps the rest and its spin.
+func _meet_frame(before: Vector3, dt: float, env: SimEnv) -> void:
+	var r := SimConsts.GOAL_FRAME_RADIUS
+	var reach := SimConsts.BALL_RADIUS + r
+	var ax := (env.frame_x - r) * (1.0 if pos.x >= 0.0 else -1.0)
+	var x0 := before.x - ax
+	var x1 := pos.x - ax
+	# Nowhere near, which is nearly every step of a match: the whole of it
+	# short of the frame or behind it, wide of both posts, or over the bar.
+	if (x0 > reach and x1 > reach) or (x0 < -reach and x1 < -reach):
+		return
+	var az := env.frame_half_width + r
+	if minf(absf(before.z), absf(pos.z)) > az + reach:
+		return
+	var ay := env.frame_height + r
+	if minf(before.y, pos.y) > ay + reach:
+		return
+	var step := pos - before
+	var first := 2.0
+	var off := Vector3.ZERO
+	var bar := false
+	for k in 2:
+		var pz := az if k == 0 else -az
+		# A post: a circle on the grass, as high as the bar's middle.
+		var p := Vector3(x0, 0.0, before.z - pz)
+		var d := Vector3(step.x, 0.0, step.z)
+		var s := _reaches(p, d, reach)
+		if s < first and before.y + step.y * s <= ay:
+			first = s
+			off = p + d * s
+			bar = false
+		# The corner the post and the bar make, round like the two of them.
+		p = before - Vector3(ax, ay, pz)
+		s = _reaches(p, step, reach)
+		if s < first:
+			first = s
+			off = p + step * s
+			bar = true
+	# The bar: a circle seen from the side, from one post's middle to the other's.
+	var pb := Vector3(x0, before.y - ay, 0.0)
+	var db := Vector3(step.x, step.y, 0.0)
+	var sb := _reaches(pb, db, reach)
+	if sb < first and absf(before.z + step.z * sb) <= az:
+		first = sb
+		off = pb + db * sb
+		bar = true
+	if first > 1.0 or off.length_squared() < 1e-12:
+		return
+	var normal := off.normalized()
+	var into := vel.dot(normal)
+	if into >= 0.0:
+		return
+	vel -= normal * ((1.0 + SimConsts.GOAL_FRAME_RESTITUTION) * into)
+	var at := before + step * first
+	pos = at + vel * (dt * (1.0 - first))
+	if grounded:
+		pos.y = SimConsts.BALL_RADIUS + env.surface_height(pos.x, pos.z)
+	dipping = false
+	frame_struck = true
+	frame_hit_at = at
+	frame_hit_bar = bar
+
+
+## How far along the step `d` a point starting `p` from a centre first comes
+## within `reach` of it, as a share of the step; 2 if it does not. A point
+## already inside is there at the start if it is still going in, and is let go
+## if it is on its way out.
+static func _reaches(p: Vector3, d: Vector3, reach: float) -> float:
+	var c := p.length_squared() - reach * reach
+	var b := p.dot(d)
+	if c <= 0.0:
+		return 0.0 if b < 0.0 else 2.0
+	var a := d.length_squared()
+	if a < 1e-12 or b >= 0.0:
+		return 2.0
+	var disc := b * b - a * c
+	if disc < 0.0:
+		return 2.0
+	var s := (-b - sqrt(disc)) / a
+	return s if s <= 1.0 else 2.0
 
 
 # --- Ground contact ---------------------------------------------------------
@@ -203,7 +332,18 @@ func _ground_step(dt: float, env: SimEnv) -> void:
 		var push := SimConsts.SPHERE_ROLL_SLOPE * SimConsts.GRAVITY * dt
 		vel.x -= slope.x * push
 		vel.z -= slope.z * push
+	# Read before the air takes its share: the air slows the ball and not its
+	# spin, and a rolling ball read after it is a ball that has just started
+	# to slip, every tick, which the grass then pushes on from behind.
 	var slip_speed := _slip_velocity().length()
+	if ground_drag:
+		# The air, as in `_flight_step`: it does not stop at the grass. A ball
+		# that is rolling stays rolling under it (`_snap_to_rolling` below).
+		var pace := SimConsts.horizontal_length(vel)
+		if pace > 1e-6:
+			var keep := maxf(0.0, 1.0 - SimConsts.drag_k(pace) * pace * dt)
+			vel.x *= keep
+			vel.z *= keep
 	if slip_speed > SimConsts.SLIP_EPSILON:
 		# Sliding: friction decelerates the ball and spins it up. This is why a
 		# backspun pass checks up and a topspun one runs on.

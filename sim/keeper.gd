@@ -1011,6 +1011,8 @@ static func _forecast(ctx: SimContext, from: Vector3, aim: Vector3, speed: float
 	if _fc_cache.has(key):
 		return _fc_cache[key]
 	var spin := Vector3.UP * curl
+	# Priced in free air, as the strike is solved (`SimBall.meets_frame`).
+	_fc_ball.meets_frame = false
 	_fc_ball.pos = from
 	_fc_ball.grounded = from.y <= SimConsts.BALL_RADIUS + 0.01
 	_fc_ball.launch(ctx.ballistics.solve_direct(from, aim, speed, ctx.env, spin), spin)
@@ -1022,7 +1024,7 @@ static func _forecast(ctx: SimContext, from: Vector3, aim: Vector3, speed: float
 	var vels := PackedVector3Array()
 	var gx := absf(aim.x)
 	for i in SimConsts.FORECAST_STEPS * FORECAST_LONG:
-		_fc_ball.integrate(SimConsts.FORECAST_DT, ctx.env)
+		SimTrajectory.advance(_fc_ball, ctx.env)
 		out.append(_fc_ball.pos)
 		vels.append(_fc_ball.vel)
 		if absf(_fc_ball.pos.x) >= gx:
@@ -1046,7 +1048,7 @@ static func _seen_from(ctx: SimContext, points: PackedVector3Array, vels: Packed
 	_fc_ball.grounded = false
 	out.append(points[i])
 	for j in range(i + 1, n):
-		_fc_ball.integrate(SimConsts.FORECAST_DT, ctx.env)
+		SimTrajectory.advance(_fc_ball, ctx.env)
 		out.append(_fc_ball.pos)
 	return out
 

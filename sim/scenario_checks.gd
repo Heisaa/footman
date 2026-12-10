@@ -75,6 +75,8 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(_errand_seen("a defender closes him as it drops", SimMovement.Errand.CLOSE, false))
 		"long-range":
 			c.append(_acts(_shot_from("shoots from range", 20.0, true), [SimDecision.Action.SHOOT]))
+		"off-the-post":
+			c.append(SimScenario.happened("the ball comes off the frame", SimTelemetry.Ev.WOODWORK))
 		"race":
 			c.append(_faster_wins("the faster man gets there first"))
 		"aerial":

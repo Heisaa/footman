@@ -72,8 +72,8 @@ static func _place(ctx: SimContext, p: SimPlayer, moving: bool, ball_y: float = 
 static func _finish(ctx: SimContext) -> Vector3:
 	var t := 0.0
 	while t < 8.0:
-		ctx.ball.integrate(SimConsts.FORECAST_DT, ctx.env)
-		t += SimConsts.FORECAST_DT
+		ctx.ball.integrate(SimConsts.DT, ctx.env)
+		t += SimConsts.DT
 		if ctx.ball.pos.y <= SimConsts.BALL_RADIUS + 0.05 and ctx.ball.vel.length() <= 6.0:
 			break
 	return ctx.ball.pos
@@ -84,8 +84,8 @@ static func _closest_in_air(ctx: SimContext, aim: Vector3) -> float:
 	var best := 1e9
 	var t := 0.0
 	while t < 6.0:
-		ctx.ball.integrate(SimConsts.FORECAST_DT, ctx.env)
-		t += SimConsts.FORECAST_DT
+		ctx.ball.integrate(SimConsts.DT, ctx.env)
+		t += SimConsts.DT
 		best = minf(best, SimConsts.horizontal_length(ctx.ball.pos - aim))
 		if ctx.ball.pos.y <= SimConsts.BALL_RADIUS + 0.02 and ctx.ball.vel.y <= 0.0:
 			break
@@ -106,8 +106,8 @@ func _ground_passes(ctx: SimContext, moving: bool) -> void:
 			# finishing point for a receiver is where it decays to that pace.
 			var t := 0.0
 			while t < 8.0 and ctx.ball.vel.length() > pace:
-				ctx.ball.integrate(SimConsts.FORECAST_DT, ctx.env)
-				t += SimConsts.FORECAST_DT
+				ctx.ball.integrate(SimConsts.DT, ctx.env)
+				t += SimConsts.DT
 			mean += ctx.ball.pos.x
 		mean /= float(REPS)
 		# Five metres either side, and the far edge is the wider one because the
@@ -234,8 +234,8 @@ func _small_touches(ctx: SimContext) -> void:
 		SimTouch.dribble(ctx, p, Vector3(1, 0, 0), 0.7)
 		var t := 0.0
 		while t < 4.0 and ctx.ball.vel.length() > 4.0:
-			ctx.ball.integrate(SimConsts.FORECAST_DT, ctx.env)
-			t += SimConsts.FORECAST_DT
+			ctx.ball.integrate(SimConsts.DT, ctx.env)
+			t += SimConsts.DT
 		mean += ctx.ball.pos.x - 4.0 * t
 	check_between(mean / float(REPS), 0.3, 7.0,
 		"a dribble touch puts the ball metres clear of the runner, not tens")

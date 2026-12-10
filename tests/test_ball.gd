@@ -24,6 +24,11 @@ func run() -> void:
 	_a_bend_is_misread_and_corrects_as_it_comes()
 	_a_dip_clears_a_wall_and_is_misread()
 	_ground_predictors_are_the_integrator()
+	_the_air_slows_a_ball_on_the_grass()
+	_the_roll_curve_is_the_ball()
+	_a_knock_opens_the_gap_it_is_struck_for()
+	_the_forecast_is_the_ball()
+	_a_solved_launch_is_flown_at_the_balls_step()
 
 
 func _projectile_range_is_plausible() -> void:
@@ -74,26 +79,42 @@ func _rolling_ball_decelerates_gently() -> void:
 	# Give it exactly the spin of a rolling ball so there is no sliding phase.
 	b.vel = Vector3(6.0, 0.0, 0.0)
 	b.spin = Vector3(0.0, 0.0, -6.0 / SimConsts.BALL_RADIUS)
-	advance(b, env, 2.0)
-	# Rolling resistance is a constant deceleration, so the speed lost is a * t.
-	# Derived from the environment rather than written out: when the constant
-	# last moved, this assertion was the only thing still holding the old value.
-	var expected: float = 6.0 - env.roll_decel * 2.0
-	check_near(b.ground_speed(), expected, 0.25, "a rolling ball should shed exactly env.roll_decel")
+	advance(b, env, 1.5)
+	# What a rolling ball sheds is the grass's rolling resistance and the
+	# air's drag, read off the curve that is the ball rolled once
+	# (`SimBallistics.roll_curve`) rather than written out: when the constant
+	# last moved, this assertion was the only thing still holding the old one.
+	var curve := SimBallistics.roll_curve(env)
+	check_near(b.ground_speed(), curve.pace(curve.at(6.0), 1.5), 0.1,
+		"a rolling ball sheds what the rolling law says")
+	check_less(b.ground_speed(), 6.0 - env.roll_decel * 1.5 + 1e-3, "which is never less than the grass alone takes")
+	var slip := b.vel.x + SimConsts.BALL_RADIUS * b.spin.z
+	check_near(slip, 0.0, 1e-3, "and it is still rolling: the air slows the ball and its spin with it")
 
 
 func _struck_ball_reaches_rolling() -> void:
 	var env := dry_env()
+	# The slide alone, with the air off it (`SimBall.ground_drag`), which has
+	# its own case below: the two-sevenths is the sphere's and the grass's.
+	var with_air := SimBall.ground_drag
+	SimBall.ground_drag = false
 	var b := SimBall.new()
 	b.reset()
 	# Struck flat with no spin: it must slide, spin up, and settle into rolling.
 	b.vel = Vector3(14.0, 0.0, 0.0)
 	b.spin = Vector3.ZERO
 	advance(b, env, 1.5)
+	SimBall.ground_drag = with_air
 	var slip := b.vel.x + SimConsts.BALL_RADIUS * b.spin.z
 	check_near(slip, 0.0, 0.05, "a struck ball must settle into rolling without slipping")
 	# It should have lost about two sevenths of its speed to the sliding phase.
 	check_between(b.ground_speed(), 8.5, 10.5, "sliding costs roughly 2/7 of the launch speed")
+	# And with the air on it, it still settles.
+	b.reset()
+	b.vel = Vector3(14.0, 0.0, 0.0)
+	b.spin = Vector3.ZERO
+	advance(b, env, 1.5)
+	check_near(b.vel.x + SimConsts.BALL_RADIUS * b.spin.z, 0.0, 0.05, "and settles the same with the air on it")
 
 
 func _backspin_checks_up() -> void:
@@ -444,3 +465,145 @@ func _ground_predictors_are_the_integrator() -> void:
 			t += SimConsts.DT
 		check_near(b.pos.x, solver.ground_pass_range(speed, env), 0.5,
 			"the run to a stop must be the ball's, " + label)
+
+
+func _the_air_slows_a_ball_on_the_grass() -> void:
+	# `SimBall.ground_drag`: the drag of `_flight_step` acts on a ball on the
+	# grass too. In one step a rolling ball sheds the rolling resistance and
+	# the drag a ball at that pace sheds in the air, and a sliding one sheds
+	# the same drag on top of its friction.
+	var env := dry_env()
+	env.surface_amplitude = 0.0
+	env.camber = 0.0
+	for v in [4.0, 10.0, 20.0]:
+		var air: float = SimConsts.drag_k(v) * v * v
+		var rolling := SimBall.new()
+		rolling.reset()
+		rolling.vel = Vector3(v, 0.0, 0.0)
+		rolling.spin = Vector3(0.0, 0.0, -v / SimConsts.BALL_RADIUS)
+		rolling.integrate(SimConsts.DT, env)
+		check_near((v - rolling.vel.x) / SimConsts.DT, env.roll_decel + air, 0.02 * (env.roll_decel + air),
+			"a ball rolling at %.0f m/s sheds the grass's share and the air's" % v)
+		var sheds := []
+		for on in [false, true]:
+			var was := SimBall.ground_drag
+			SimBall.ground_drag = on
+			var sliding := SimBall.new()
+			sliding.reset()
+			sliding.vel = Vector3(v, 0.0, 0.0)
+			sliding.integrate(SimConsts.DT, env)
+			SimBall.ground_drag = was
+			sheds.append((v - sliding.vel.x) / SimConsts.DT)
+		check_near(sheds[1] - sheds[0], air, 0.03 * air + 0.01, "and one sliding at %.0f m/s sheds the air's on top of its friction" % v)
+
+
+func _the_roll_curve_is_the_ball() -> void:
+	# `SimBallistics.roll_curve` is what every model of a rolling ball reads
+	# (the knock, the carry, the rolling forecast). It claims to be the ball,
+	# so the ball is rolled beside it: how far, how long, and where it is on
+	# the way.
+	var env := dry_env()
+	env.surface_amplitude = 0.0
+	env.camber = 0.0
+	var curve := SimBallistics.roll_curve(env)
+	for v in [3.0, 7.5, 12.0, 21.0]:
+		var b := SimBall.new()
+		b.reset()
+		b.vel = Vector3(v, 0.0, 0.0)
+		b.spin = Vector3(0.0, 0.0, -v / SimConsts.BALL_RADIUS)
+		var u := curve.at(v)
+		var t := 0.0
+		var worst := 0.0
+		while b.ground_speed() > 1e-4 and t < 30.0:
+			b.integrate(SimConsts.DT, env)
+			t += SimConsts.DT
+			worst = maxf(worst, absf(b.pos.x - curve.run(u, t)))
+		check_less(worst, 0.03, "the curve has a ball rolled at %.1f m/s where the ball is, all the way" % v)
+		check_near(curve.range_from(u), b.pos.x, 0.03, "and stopping where it stops")
+		check_near(curve.time_from(u), t, 2.5 * SimConsts.DT, "when it stops")
+		check_near(curve.pace_to_stop_in(b.pos.x), v, 0.02, "and the pace that stops in that distance is the one it was rolled at")
+
+
+func _a_knock_opens_the_gap_it_is_struck_for() -> void:
+	# `RollCurve.launch_for_gap`, which the dribble touch strikes by
+	# (`SimTouch.knock_delta`): a ball rolled at that pace beside a man who
+	# holds his own gets exactly that far ahead of him and no further. With
+	# the air on the ball a knock from a sprint wants more on it than the
+	# same gap from a walk, which a constant could not say.
+	var env := dry_env()
+	env.surface_amplitude = 0.0
+	env.camber = 0.0
+	var curve := SimBallistics.roll_curve(env)
+	var over := []
+	for along in [0.0, 4.0, 8.5]:
+		var want := 3.0
+		var launch := curve.launch_for_gap(want, along)
+		var b := SimBall.new()
+		b.reset()
+		b.vel = Vector3(launch, 0.0, 0.0)
+		b.spin = Vector3(0.0, 0.0, -launch / SimConsts.BALL_RADIUS)
+		var most := 0.0
+		var t := 0.0
+		while t < 12.0:
+			b.integrate(SimConsts.DT, env)
+			t += SimConsts.DT
+			most = maxf(most, b.pos.x - along * t)
+		check_near(most, want, 0.04, "a knock for 3 m on a man at %.1f m/s opens 3 m" % along)
+		check_near(curve.gap(launch, along), want, 0.01, "and the gap read back is the gap asked for")
+		over.append(launch - along)
+	check_greater(over[2], over[1] + 0.3, "the faster he runs, the more over his own pace the same gap wants")
+
+
+func _the_forecast_is_the_ball() -> void:
+	# `SimTrajectory.ball_step`: a forecast sample is two of the ball's own
+	# steps, so a ball nobody touches is on its forecast to the bit -- in the
+	# air, over its bounces and along the grass -- and the landing it names
+	# is the ball's, to the tick.
+	var env := dry_env()
+	var pitch := SimPitch.regulation()
+	var traj := SimTrajectory.new()
+	for launch in [[Vector3(16.0, 9.0, 3.0), Vector3(0.0, 12.0, 20.0)], [Vector3(24.0, 4.0, -2.0), Vector3.ZERO],
+			[Vector3(17.0, 2.0, 0.0), Vector3(0.0, 0.0, 70.0)]]:
+		var b := launch_ball(launch[0], launch[1], Vector3(-20.0, SimConsts.BALL_RADIUS, 5.0))
+		traj.recompute(b, env, pitch)
+		var worst := 0.0
+		var landed := -1.0
+		var landed_at := Vector3.ZERO
+		var airborne := true
+		for tick in SimConsts.FORECAST_STEPS * 2:
+			b.integrate(SimConsts.DT, env)
+			if landed < 0.0 and airborne and b.pos.y <= SimConsts.BALL_RADIUS + env.surface_height(b.pos.x, b.pos.z) + 1e-3:
+				landed = float(tick + 1) * SimConsts.DT
+				landed_at = b.pos
+			airborne = not b.grounded
+			if tick % 2 == 1:
+				worst = maxf(worst, traj.points[tick / 2].distance_to(b.pos))
+		check_less(worst, 1e-4, "an untouched ball is on its forecast at every sample")
+		check_near(traj.first_ground_time(), landed, 1e-4, "the landing the forecast names is on the ball's tick")
+		check_less(traj.first_ground_point().distance_to(landed_at), 1e-4, "and where the ball lands")
+
+
+func _a_solved_launch_is_flown_at_the_balls_step() -> void:
+	# `SimBallistics.ball_step`: the solvers fly their trial launches at the
+	# match's step, so the launch they return does in the match what it did
+	# in the solve. A struck ball crosses its distance at the height asked
+	# for; solved at twice the step it crossed 4-19 cm over it.
+	var env := dry_env()
+	var solver := SimBallistics.new()
+	for row in [[10.0, 20.0, 0.4], [18.0, 24.0, 2.1], [26.0, 27.0, 1.2], [24.0, 21.0, 2.2]]:
+		var d: float = row[0]
+		var from := Vector3(-d, SimConsts.BALL_RADIUS, 1.0)
+		var to := Vector3(0.0, float(row[2]), -1.0)
+		var b := launch_ball(solver.solve_direct(from, to, float(row[1]), env), Vector3.ZERO, from)
+		var span := SimConsts.horizontal_length(to - from)
+		var last := from
+		var at := from
+		for i in 400:
+			b.integrate(SimConsts.DT, env)
+			var run := SimConsts.horizontal_length(b.pos - from)
+			if run >= span:
+				var back := SimConsts.horizontal_length(last - from)
+				at = last.lerp(b.pos, (span - back) / maxf(run - back, 1e-5))
+				break
+			last = b.pos
+		check_near(at.y, to.y, 0.02, "struck at %.0f m/s from %.0f m, the ball crosses at the height it was solved for" % [row[1], d])

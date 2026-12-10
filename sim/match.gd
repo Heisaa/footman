@@ -64,6 +64,7 @@ func setup(config: SimMatchConfig) -> void:
 	ctx.rng = SimRng.new(config.seed_value)
 	ctx.env = config.env
 	ctx.pitch = config.pitch
+	ctx.env.stand_goals(ctx.pitch)
 	ctx.ball = SimBall.new()
 	ctx.trajectory = SimTrajectory.new()
 	ctx.telemetry = SimTelemetry.new()
@@ -177,6 +178,8 @@ func tick() -> void:
 		SimTouch.body_contact(ctx)
 
 	ctx.ball.integrate(dt, ctx.env)
+	if ctx.ball.frame_struck:
+		_off_the_frame()
 
 	if ctx.in_play:
 		SimReferee.update(ctx)
@@ -225,6 +228,8 @@ func _tick_profiled(dt: float) -> void:
 		t = _stage("duel+decision", t)
 
 	ctx.ball.integrate(dt, ctx.env)
+	if ctx.ball.frame_struck:
+		_off_the_frame()
 	t = _stage("ball", t)
 
 	if ctx.in_play:
@@ -341,6 +346,22 @@ func _separate_players() -> void:
 		p.pos.z = clampf(p.pos.z, -ctx.pitch.half_width - 3.0, ctx.pitch.half_width + 3.0)
 
 
+## The ball came off a post or the bar this tick (`SimBall._meet_frame`): in
+## the log, and on the shot if it was one still in flight, which ends there
+## unless it goes in (`SimReferee.close_shot`). Not while play is dead: a
+## scored ball dropping down the net can roll back against a post.
+func _off_the_frame() -> void:
+	var b := ctx.ball
+	b.frame_struck = false
+	if not ctx.in_play:
+		return
+	var part := "bar" if b.frame_hit_bar else "post"
+	ctx.log_event(SimTelemetry.Ev.WOODWORK, {"part": part, "at": b.frame_hit_at,
+		"p": b.last_touch_player, "team": b.last_touch_team})
+	if not ctx.active_shot.is_empty() and b.last_touch_tick == ctx.active_shot_tick:
+		ctx.active_shot["woodwork"] = part
+
+
 ## Experiment switch: a ball over the goal line is judged where it went over,
 ## between this tick and the last, not where this tick has carried it. Off, a
 ## shot crossing just inside the post at an angle was judged a step behind the
@@ -356,8 +377,23 @@ static var goal_at_line := true
 func _where_over(b: SimBall) -> Vector3:
 	if not goal_at_line or not b.over_goal_line(ctx.pitch):
 		return b.pos
+	if SimBall.goal_frame:
+		# With a frame standing, where its middle passed the back of it: the
+		# line's outer edge. A ball is given when the whole of it is over, a
+		# ball's radius further on, and one going across the goal is by then
+		# behind the post it came inside of -- wider than the post's inside
+		# face, in the side netting, and a goal. At the back of the frame
+		# nothing can be within a hand of a post's face on either side, so
+		# inside it there is through the goal.
+		var back := (absf(b.pos.x) - ctx.pitch.half_length) / maxf(absf(b.vel.x), 0.01)
+		return b.pos - b.vel * clampf(back, 0.0, FRAME_BACK)
 	var past := absf(b.pos.x) - ctx.pitch.half_length - SimConsts.BALL_RADIUS
 	return b.pos - b.vel * clampf(past / maxf(absf(b.vel.x), 0.01), 0.0, SimConsts.DT)
+
+
+## The most a ball is traced back to the frame, seconds: one creeping over the
+## line is judged near where it is.
+const FRAME_BACK := 0.5
 
 
 func _check_ball_out_of_play() -> void:

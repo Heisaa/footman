@@ -1211,33 +1211,50 @@ func _fill(image: Image, cx: int, cy: int, extent: float, colour: Color, inside:
 ## noodles, not steel.
 func _build_goals() -> void:
 	var accent := SimCharacterBuilder.flat_material(SimPalette.AMBER)
+	# The frame the ball comes off (`SimBall._meet_frame`), drawn where the
+	# simulation has it: the posts' inside faces the goal's width apart and the
+	# bar's underside its height up, the whole frame on the line with its back
+	# at the line's outer edge, and round where post and bar meet.
+	var r := SimConsts.GOAL_FRAME_RADIUS
 	for side in [-1.0, 1.0]:
 		var x: float = side * _pitch.half_length
+		var x_frame: float = side * (_pitch.half_length - r)
 		# Each post is set into the grass at its own foot rather than at y = 0.
 		# The camber is nothing this close to the middle, but the undulation is
 		# a couple of centimetres either way, and a post standing that far clear
 		# of its own shadow is worse than one sunk the same amount.
 		var base := _turf(x, 0.0) - 0.02
+		var top := _pitch.goal_height + r
 		for post in [-1.0, 1.0]:
 			var p := MeshInstance3D.new()
 			var mesh := CylinderMesh.new()
-			mesh.top_radius = 0.16
-			mesh.bottom_radius = 0.16
-			mesh.height = _pitch.goal_height
+			mesh.top_radius = r
+			mesh.bottom_radius = r
+			mesh.height = top
 			mesh.radial_segments = 8
 			p.mesh = mesh
 			p.material_override = accent
-			p.position = Vector3(x, base + _pitch.goal_height * 0.5, post * _pitch.goal_half_width)
+			p.position = Vector3(x_frame, base + top * 0.5, post * (_pitch.goal_half_width + r))
 			_ground.add_child(p)
+			var corner := MeshInstance3D.new()
+			var ball := SphereMesh.new()
+			ball.radius = r
+			ball.height = r * 2.0
+			ball.radial_segments = 8
+			ball.rings = 4
+			corner.mesh = ball
+			corner.material_override = accent
+			corner.position = Vector3(x_frame, base + top, post * (_pitch.goal_half_width + r))
+			_ground.add_child(corner)
 		var bar := MeshInstance3D.new()
 		var bar_mesh := CylinderMesh.new()
-		bar_mesh.top_radius = 0.16
-		bar_mesh.bottom_radius = 0.16
-		bar_mesh.height = (_pitch.goal_half_width * 2.0)
+		bar_mesh.top_radius = r
+		bar_mesh.bottom_radius = r
+		bar_mesh.height = (_pitch.goal_half_width + r) * 2.0
 		bar_mesh.radial_segments = 8
 		bar.mesh = bar_mesh
 		bar.material_override = accent
-		bar.position = Vector3(x, base + _pitch.goal_height, 0.0)
+		bar.position = Vector3(x_frame, base + top, 0.0)
 		bar.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 		_ground.add_child(bar)
 

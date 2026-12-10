@@ -142,8 +142,66 @@ Left by batch 2:
   kick's aim and weight error a throw carries) is a number by judgement.
 - A first touch charges nothing for a ball taken behind the hips.
 
-**Batch 3, the ball.** Solvers and the forecast step at 1/30 s and the ball
-at 1/60; a ball on the grass has no air drag; there is no goal frame.
+**Batch 3, the ball: done.** Four switches,
+all on, bit-identical to `2e8edf3` with all off (ten 30-minute matches);
+`tests/golden.json` re-recorded with them on. Mechanism tests:
+`tests/test_goal_frame.gd` and cases added to `test_ball`. The probe is
+`tools/_ball_probe.gd`, and the set situation `off-the-post`.
+
+| Switch | What it fixes | Off, then on |
+|---|---|---|
+| `SimTrajectory.ball_step` | The forecast (the shared one and the keeper's own) flew the ball at 1/30 s and the match flies it at 1/60: the same code at another step is another ball | off the ball by 0.05 m at half a second, 0.10 m at a second and 0.38 m at worst, its landing a tick early and 0.1-0.36 m away; then on the ball to the bit, and the landing on its tick |
+| `SimBallistics.ball_step` | The solvers flew their trial launches at 1/30 s | a struck ball crossed its distance 4-19 cm above the height asked for, then within 0.3 cm (5 cm under heavy curl); a lofted ball landed 0.08-0.68 m long, then 0.23 m short to 0.17 m long, which is the solver's own 2% tolerance |
+| `SimBall.ground_drag` | A ball on the grass had no air drag: it shed 2.4 m/s2 at every pace, less than the same ball in the air above 11 m/s. Every model of a rolling ball (the knock, the carry, the dummy, the first touch's drift, the rolling forecast) now reads the ball rolled once, `SimBallistics.roll_curve`, where it had `v2 / 2a` | rolling at 4, 12 and 20 m/s it sheds 2.4, then 2.8, 5.2 and 7.2; rolled at 6, 10, 15 and 20 m/s it ran 7.5, 21, 47 and 83 m, then 6.4, 14.5, 26 and 40 m; an 8 m ground pass is struck at 10.1 m/s, then 11.4, and a 30 m one at 21.1, then 21.6 |
+| `SimBall.goal_frame` | There was no goal frame: a ball at a post went through it. The frame is in the ball's own step, so the forecast has it; solvers and prices fly in free air. A goal is judged where the ball passed the back of the frame. `Ev.WOODWORK`, and a shot's fate "off the post" or "off the bar" | of balls struck every 4 cm across a post and up the bar, none came off it; then all 53 whose path meets it, in off the inside, back into play, or behind |
+
+The frame is the one the view draws (`SimConsts.GOAL_FRAME_RADIUS`, 0.16 m,
+its inside faces on the regulation mouth), and the view now draws it from
+the sim's numbers.
+
+Read with all four off against all on:
+
+- `scenario --checks`, 352 rows: 3 moved two standard errors, apart from
+  `off-the-post`'s own. `take-on` is lost in 25%, then 88% (42%, then 62%
+  over forty trials); `cross-deep` ends in nothing in 12%, then 62%; the
+  long diagonal in `switch` is played in 75%, then 25%.
+- One row's held checks fail with them on: `jockey`'s two, in its eight
+  trials. Over forty, with `ground_drag` off then on, the defender jockeys
+  in 58% then 35% and steps in in 35% then 32%; the step-in's "no cover"
+  gate is the furthest reached in 4 trials, then 13. Not run down.
+- `diagnose`'s moments over 18 seeds of ten minutes: a station outrunning a
+  sprinter 458 to 421, dithers near the ball 19 to 15, the ball running
+  away from its carrier 6 and 8, a teammate blocking his own ball 8 and 11,
+  everyone round the ball 0 and 4 (one match, in midfield), a keeper
+  uncanny moment 0 and 2 (a parry spilled to an opponent; a keeper still
+  with a loose ball 3 m off in his six-yard box). Shots 10, then 15; goals
+  2, then 3; one shot came off the bar.
+- `act-audit` over two matches: no speed or turn-rate breaks either way;
+  dribbles on a ball behind the hips 16 of 178, then 23 of 235.
+- A tick of the match costs about a sixth more for the forecast's steps
+  (2.38 ms, then 2.76, with `ball_step` alone; not timed with all four).
+- The suite: `jockey`'s two checks fail, and one in `test_value_field` that
+  fails the same at `2e8edf3`. It also found a fault in `SimClone` that the
+  new matches reached: a dictionary held in two places was copied as two,
+  so a clone taken with a shot in the air logged that shot without its
+  fate. Fixed, with a case in `test_clone`.
+- Not read in matches by the owner's eye; the reel is
+  `runs/reels/goal_frame.mp4`.
+
+Left by batch 3:
+
+- `SimEnv.roll_decel` (`ROLL_DECEL_DRY`, 2.4) was raised by eye while the
+  air was missing from a rolling ball. With the air on it a ball stops
+  shorter than that eye chose. The owner's number.
+- `GOAL_FRAME_RESTITUTION` (0.7) is by judgement, and the frame takes no
+  spin from the ball and gives none.
+- Players run through the posts.
+- A lofted ball still lands up to 0.4 m from its point: the solver stops at
+  2% of the distance.
+- The rolling forecast does not see the slope of the grass, 1-8 cm over its
+  horizon.
+- A bent ground pass read 0.7 m short to 0.3 m long of its point in the
+  probe. Not run down.
 
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (the first man in reach takes it); nothing points an off-ball body

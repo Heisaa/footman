@@ -17,6 +17,14 @@ var camber := SimConsts.SURFACE_CAMBER
 ## drawn from `ctx.rng`, so the trajectory forecast — which re-integrates the
 ## same code — sees exactly the surface the ball will meet.
 var bump_phase := 0.0
+## The goal frames a ball can hit (`SimBall._meet_frame`): how far out the
+## goal lines they stand on are, half the gap between the posts and the height
+## under the bar. `frame_x` 0 is grass with no goals on it, which is what a
+## bench, a table or a solver's trial flight is flown over; a match stands
+## them (`stand_goals`), and `duplicate_env` leaves them behind.
+var frame_x := 0.0
+var frame_half_width := 0.0
+var frame_height := 0.0
 
 
 func _init(is_wet: bool = false, is_long_grass: bool = false, phase: float = 0.0) -> void:
@@ -37,6 +45,13 @@ func _init(is_wet: bool = false, is_long_grass: bool = false, phase: float = 0.0
 
 func duplicate_env() -> SimEnv:
 	return SimEnv.new(wet, long_grass, bump_phase)
+
+
+## Stands the goals of `pitch` on this grass.
+func stand_goals(pitch: SimPitch) -> void:
+	frame_x = pitch.half_length
+	frame_half_width = pitch.goal_half_width
+	frame_height = pitch.goal_height
 
 
 # --- The surface ------------------------------------------------------------

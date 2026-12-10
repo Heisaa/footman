@@ -49,6 +49,14 @@ static func room_ahead(ctx: SimContext, player: SimPlayer, dir: Vector3,
 	# the line, `sqrt(2 * decel * room)`; what the knock is worth is whatever is
 	# left of that after his own pace, converted back through the relative
 	# deceleration the way `carry_room` does it.
+	if SimBall.ground_drag:
+		# The same two steps on the ball as it rolls: the hardest it can be
+		# struck and still stop in the room, and the gap that opens on him.
+		var curve := SimBallistics.roll_curve(ctx.env)
+		var most := curve.pace_to_stop_in(maxf(room, 0.0))
+		if most <= along:
+			return 0.0
+		return minf(SimDecision.BURST_DISTANCE, curve.gap(most, along))
 	var decel: float = maxf(ctx.env.roll_decel, 0.1)
 	var delta: float = sqrt(2.0 * decel * maxf(room, 0.0)) - along
 	if delta <= 0.0:
@@ -343,10 +351,14 @@ static func _meet_ball(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead: 
 	var decel: float = maxf(ctx.env.roll_decel, 0.1)
 	# The same `delta` the strike uses, off the same function, or this is a model
 	# of `SimTouch.dribble` that `SimTouch.dribble` does not obey.
-	var delta: float = sqrt(2.0 * decel * SimTouch.dribble_opening(ctx, player, dir, ahead))
+	var delta: float = SimTouch.knock_delta(ctx, SimTouch.dribble_opening(ctx, player, dir, ahead), along)
 	var launch: float = along + delta
-	var stop_t: float = launch / decel
-	var stop_d: float = launch * launch / (2.0 * decel)
+	# The ball as it rolls, with the air on it (`SimBall.ground_drag`): where
+	# it is on its curve, read wherever the closed form below was.
+	var curve: SimBallistics.RollCurve = SimBallistics.roll_curve(ctx.env) if SimBall.ground_drag else null
+	var u: float = curve.at(launch) if curve != null else 0.0
+	var stop_t: float = curve.time_from(u) if curve != null else launch / decel
+	var stop_d: float = curve.range_from(u) if curve != null else launch * launch / (2.0 * decel)
 	var vmax: float = maxf(player.max_speed(), 1.0)
 	var a0: float = maxf(player.max_accel(), 0.5)
 	if delta <= 1e-3 or stop_t <= 1e-3:
@@ -356,18 +368,23 @@ static func _meet_ball(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead: 
 	# meeting; none before the ball stops means he walks up to it.
 	var lo: float = 0.02
 	var hi: float = stop_t
-	if _ground_gap(along, vmax, a0, launch, decel, hi) < 0.0:
+	if _ground_gap(along, vmax, a0, launch, decel, hi, curve, u) < 0.0:
 		return Vector2(stop_d, maxf(stop_t, SimValueField.arrive_time(stop_d, along, vmax, a0)))
 	for _i in 24:
 		var mid: float = 0.5 * (lo + hi)
-		if _ground_gap(along, vmax, a0, launch, decel, mid) < 0.0:
+		if _ground_gap(along, vmax, a0, launch, decel, mid, curve, u) < 0.0:
 			lo = mid
 		else:
 			hi = mid
+	if curve != null:
+		return Vector2(curve.run(u, hi), hi)
 	return Vector2(launch * hi - 0.5 * decel * hi * hi, hi)
 
 
-static func _ground_gap(along: float, vmax: float, a0: float, launch: float, decel: float, t: float) -> float:
+static func _ground_gap(along: float, vmax: float, a0: float, launch: float, decel: float, t: float,
+		curve: SimBallistics.RollCurve = null, u: float = 0.0) -> float:
+	if curve != null:
+		return SimValueField.ground_in(along, vmax, a0, t) - curve.run(u, t)
 	return SimValueField.ground_in(along, vmax, a0, t) - (launch * t - 0.5 * decel * t * t)
 
 
@@ -431,6 +448,8 @@ static func touch_travel(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead
 	var decel: float = maxf(ctx.env.roll_decel, 0.1)
 	# Off the same opening the strike uses, so the two cannot disagree.
 	var opening: float = SimTouch.dribble_opening(ctx, player, dir, ahead)
+	if SimBall.ground_drag:
+		return _touch_travel_rolled(ctx, player, along, opening, ahead)
 	var delta: float = sqrt(2.0 * decel * opening)
 	var peak: float = delta / decel
 	var wait: float = player.touch_cooldown_length()
@@ -456,6 +475,47 @@ static func touch_travel(ctx: SimContext, player: SimPlayer, dir: Vector3, ahead
 	var launch: float = along + delta
 	var t: float = minf(wait, launch / decel)
 	return clampf(launch * t - 0.5 * decel * t * t, 0.0, launch * launch / (2.0 * decel))
+
+
+## `touch_travel` on the ball as it rolls (`SimBallistics.roll_curve`). The
+## same moments, read off the curve where the constant's parabola gave them
+## in closed form: the gap is `ahead - opening` at the touch, opens to `ahead`
+## as the ball slows to his pace and closes again, and between leaving his
+## reach and coming back into it he cannot play it.
+static func _touch_travel_rolled(ctx: SimContext, player: SimPlayer, along: float, opening: float,
+		ahead: float) -> float:
+	var curve := SimBallistics.roll_curve(ctx.env)
+	var launch: float = curve.launch_for_gap(opening, along)
+	var u: float = curve.at(launch)
+	var wait: float = player.touch_cooldown_length()
+	if ahead > SimConsts.CONTROL_RANGE:
+		var peak: float = (curve.at(along) - u) * SimConsts.DT
+		# How much of the opening takes it out of his reach; none, if the
+		# ball lay beyond it already.
+		var need: float = SimConsts.CONTROL_RANGE - (ahead - opening)
+		var out: float = _gap_time(curve, u, along, need, 0.0, peak, true) if need > 0.0 else 0.0
+		if wait > out:
+			wait = maxf(wait, _gap_time(curve, u, along, need, peak, peak + GAP_BACK_SPAN, false))
+	var t: float = minf(wait, curve.time_from(u))
+	return clampf(curve.run(u, t), 0.0, curve.range_from(u))
+
+
+## How long after the gap's peak to look for the ball coming back into reach.
+const GAP_BACK_SPAN := 12.0
+
+
+## When the ground a ball at `u` on its curve has gained on a man holding
+## `along` is `need`, between `lo` and `hi` seconds on, by halving: on the way
+## out (`rising`) or on the way back.
+static func _gap_time(curve: SimBallistics.RollCurve, u: float, along: float, need: float,
+		lo: float, hi: float, rising: bool) -> float:
+	for _i in 20:
+		var mid: float = 0.5 * (lo + hi)
+		if (curve.run(u, mid) - along * mid < need) == rising:
+			lo = mid
+		else:
+			hi = mid
+	return 0.5 * (lo + hi)
 
 
 ## How long that takes -- the other half of `carry_travel`, and the half the

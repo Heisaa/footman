@@ -91,7 +91,11 @@ static func close_shot(ctx: SimContext, touched: bool) -> void:
 		return
 	var bound := bool(shot.get("bound", false))
 	var fate := "wide"
-	if touched:
+	if shot.has("woodwork"):
+		# It came back off the frame, or went behind off it: the shot ended
+		# there, whoever has touched the ball since (`SimMatch._off_the_frame`).
+		fate = "off the %s" % shot["woodwork"]
+	elif touched:
 		var toucher := ctx.ball.last_touch_player
 		var p: SimPlayer = ctx.players[toucher] if toucher >= 0 and toucher < ctx.players.size() else null
 		if p == null:

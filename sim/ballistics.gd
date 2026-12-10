@@ -12,6 +12,25 @@ extends RefCounted
 
 var _scratch := SimBall.new()
 
+
+func _init() -> void:
+	_scratch.meets_frame = false
+
+## Experiment switch: the solvers fly their trial launches at the ball's own
+## step. They flew them at `SimConsts.FORECAST_DT`, twice the match's, and
+## returned the launch that reaches the aim at that step: struck in the match
+## a lofted ball came down 0.1-0.7 m past its point, a shot crossed its
+## distance 4-19 cm above the height asked for (one aimed 0.24 m under the bar
+## left 0.06), and a bent ground pass slowed to its pace 0.2-0.6 m off its
+## spot (`tools/_ball_probe.gd --part solve`). On since 2026-12-10; false is
+## the engine before it.
+static var ball_step := true
+
+
+## The step a trial launch is flown at.
+static func _h() -> float:
+	return SimConsts.DT if ball_step else SimConsts.FORECAST_DT
+
 ## Sliding then rolling deceleration constants, derived once from the sphere
 ## slip factor. A struck ball with no spin slides until it has lost 2/7 of its
 ## speed, then rolls.
@@ -124,9 +143,10 @@ func _driven_range(h_speed: float, arrive_pace: float, env: SimEnv, curl: float 
 	var spin := Vector3(0.0, curl, h_speed / SimConsts.BALL_RADIUS * drive_backspin(loft))
 	_scratch.launch(Vector3(h_speed, loft + lift, 0.0), spin)
 	var t := 0.0
+	var h := _h()
 	while t < 6.0:
-		_scratch.integrate(SimConsts.FORECAST_DT, env)
-		t += SimConsts.FORECAST_DT
+		_scratch.integrate(h, env)
+		t += h
 		if _scratch.vel.length() <= arrive_pace:
 			break
 	return Vector2(_scratch.pos.x, _scratch.pos.z)
@@ -183,7 +203,9 @@ static var _tables: Dictionary = {}
 
 
 static func _table_for(env: SimEnv) -> GroundTable:
-	var key := "%s|%s|%s" % [env.roll_decel, env.slide_friction, env.restitution]
+	# And the switch that changes the ball it is integrated from, so a process
+	# that plays both settings (`tools/branch.gd`) reads each its own.
+	var key := "%s|%s|%s|%s" % [env.roll_decel, env.slide_friction, env.restitution, SimBall.ground_drag]
 	if _tables.has(key):
 		return _tables[key]
 	var t := _build_table(env)
@@ -390,6 +412,154 @@ func _arrives_by(distance: float, speed: float, time: float, env: SimEnv) -> boo
 	return ground_pass_range(speed, env) >= distance and ground_travel_time(distance, speed, env) <= time
 
 
+# --- The rolling ball ---------------------------------------------------------
+#
+# A ball rolling without slipping slows by the grass and the air
+# (`SimBall._ground_step`), and the air's share goes as the square of its pace:
+# at a carry's 8 m/s it is 1.5 m/s^2 on the grass's 2.4, at 4 m/s a sixth of
+# that. So there is no one deceleration to put in `v^2 / 2a`, and everything
+# that asked how far a knocked ball runs, when it stops or what gap it opens
+# on the man chasing it asked a constant that was the grass alone.
+#
+# One curve answers all of them: a ball rolled from `ROLL_TOP` to a stop on
+# flat grass by the ball's own arithmetic, a tick at a time. Any rolling ball
+# is somewhere on it -- where the curve has its pace -- and what it does next
+# is the curve from there on. The predictor is the integrator again
+# (`docs/INVARIANTS.md`), to an interpolation between two ticks.
+#
+# One per surface and per setting of the switch, in a static like the ground
+# tables and for the same reason.
+
+const ROLL_TOP := 40.0
+
+
+class RollCurve:
+	## Tick by tick from `ROLL_TOP` to rest: the ball's pace and how far it
+	## has run.
+	var speed := PackedFloat64Array()
+	var ran := PackedFloat64Array()
+	var last := 0
+
+	## Where on the curve a ball rolling at `pace` is, in ticks from its top.
+	func at(pace: float) -> float:
+		if pace >= speed[0]:
+			return 0.0
+		if pace <= 0.0:
+			return float(last)
+		var lo := 0
+		var hi := last
+		while hi - lo > 1:
+			var mid := (lo + hi) >> 1
+			if speed[mid] > pace:
+				lo = mid
+			else:
+				hi = mid
+		return float(lo) + (speed[lo] - pace) / maxf(speed[lo] - speed[hi], 1e-12)
+
+	func _ran(u: float) -> float:
+		if u >= float(last):
+			return ran[last]
+		var i := int(u)
+		return lerpf(ran[i], ran[i + 1], u - float(i))
+
+	## Its pace `seconds` on from `u`.
+	func pace(u: float, seconds: float) -> float:
+		var w := u + seconds * float(SimConsts.TICK_HZ)
+		if w >= float(last):
+			return 0.0
+		var i := int(w)
+		return lerpf(speed[i], speed[i + 1], w - float(i))
+
+	## How far it rolls in the next `seconds` from `u`.
+	func run(u: float, seconds: float) -> float:
+		return _ran(u + seconds * float(SimConsts.TICK_HZ)) - _ran(u)
+
+	## How far it rolls before it stops, and how long that takes.
+	func range_from(u: float) -> float:
+		return ran[last] - _ran(u)
+
+	func time_from(u: float) -> float:
+		return maxf(float(last) - u, 0.0) * SimConsts.DT
+
+	## The pace a ball is rolled at to stop `distance` on.
+	func pace_to_stop_in(distance: float) -> float:
+		var want := ran[last] - distance
+		if want <= 0.0:
+			return speed[0]
+		var lo := 0
+		var hi := last
+		while hi - lo > 1:
+			var mid := (lo + hi) >> 1
+			if ran[mid] < want:
+				lo = mid
+			else:
+				hi = mid
+		var f := (want - ran[lo]) / maxf(ran[hi] - ran[lo], 1e-12)
+		return lerpf(speed[lo], speed[hi], f)
+
+	## The most a ball rolled at `launch` gets ahead of a man who holds
+	## `along` beside it: the ground it gains on him until it has slowed to
+	## his pace.
+	func gap(launch: float, along: float) -> float:
+		if launch <= along:
+			return 0.0
+		var u0 := at(launch)
+		var u1 := at(along)
+		return _ran(u1) - _ran(u0) - along * (u1 - u0) * SimConsts.DT
+
+	## And the pace it is rolled at to open `metres` on him: `gap` inverted,
+	## by halving.
+	func launch_for_gap(metres: float, along: float) -> float:
+		if metres <= 0.0:
+			return along
+		var lo := along
+		var hi := speed[0]
+		if gap(hi, along) <= metres:
+			return hi
+		for _i in 22:
+			var mid := 0.5 * (lo + hi)
+			if gap(mid, along) < metres:
+				lo = mid
+			else:
+				hi = mid
+		return 0.5 * (lo + hi)
+
+
+static var _rolls: Dictionary = {}
+
+
+## How far a ball rolling at `pace` on `env`'s grass runs before it stops.
+static func roll_range(pace: float, env: SimEnv) -> float:
+	var c := roll_curve(env)
+	return c.range_from(c.at(pace))
+
+
+## The rolling ball on `env`'s grass (`RollCurve`).
+static func roll_curve(env: SimEnv) -> RollCurve:
+	var key := "%s|%s" % [env.roll_decel, SimBall.ground_drag]
+	if _rolls.has(key):
+		return _rolls[key]
+	var c := RollCurve.new()
+	c.speed.append(ROLL_TOP)
+	c.ran.append(0.0)
+	# `SimBall._ground_step`'s arithmetic for a ball that is rolling, on its
+	# pace alone and in doubles: the ball's own state is single precision,
+	# and a curve read by the difference of two neighbours wants better.
+	# `test_ball` rolls the ball beside it.
+	var v := ROLL_TOP
+	var x := 0.0
+	while v > 0.0 and c.speed.size() < SimConsts.TICK_HZ * 60:
+		if SimBall.ground_drag:
+			v *= maxf(0.0, 1.0 - SimConsts.drag_k(v) * v * SimConsts.DT)
+		v = maxf(0.0, v - env.roll_decel * SimConsts.DT)
+		x += v * SimConsts.DT
+		c.speed.append(v)
+		c.ran.append(x)
+	c.last = c.speed.size() - 1
+	_rolls[key] = c
+	return c
+
+
 # --- The bend, predicted -----------------------------------------------------
 
 ## What one rough constant holds: the spin decays and the ball slows over the
@@ -586,6 +756,10 @@ func solve_direct(from: Vector3, to: Vector3, speed: float, env: SimEnv, spin: V
 ## first asked for.
 func bar_margin(env: SimEnv, from_y: float, distance: float, aim_y: float, bar: float, speed: float) -> float:
 	var key := Vector4i(roundi(distance * 2.0), roundi(speed * 2.0), roundi(aim_y * 10.0), roundi(from_y * 10.0))
+	if _bar_margins_step != ball_step:
+		# Solved at the other step: a process that plays both (`tools/branch.gd`).
+		_bar_margins.clear()
+		_bar_margins_step = ball_step
 	if _bar_margins.has(key):
 		return _bar_margins[key]
 	var d := float(key.x) * 0.5
@@ -598,6 +772,7 @@ func bar_margin(env: SimEnv, from_y: float, distance: float, aim_y: float, bar: 
 
 
 var _bar_margins := {}
+var _bar_margins_step := true
 
 
 ## Speed needed for a driven ground-height pass to cover `distance` in `time`.
@@ -637,12 +812,13 @@ func _simulate_to_ground(from: Vector3, vel: Vector3, spin: Vector3, env: SimEnv
 	_scratch.spin = spin
 	_scratch.grounded = false
 	var t := 0.0
+	var h := _h()
 	var rising := vel.y > 0.0
 	while t < max_time:
 		var prev := _scratch.pos
 		var falling := _scratch.vel.y < 0.0
-		_scratch.integrate(SimConsts.FORECAST_DT, env)
-		t += SimConsts.FORECAST_DT
+		_scratch.integrate(h, env)
+		t += h
 		if _scratch.vel.y <= 0.0:
 			rising = false
 		var land_height: float = maxf(target_height,
@@ -672,11 +848,12 @@ func _height_at_distance(from: Vector3, vel: Vector3, spin: Vector3, env: SimEnv
 	_scratch.spin = spin
 	_scratch.grounded = false
 	var t := 0.0
+	var h := _h()
 	var last_p := from
 	var last_d := 0.0
 	while t < 4.0:
-		_scratch.integrate(SimConsts.FORECAST_DT, env)
-		t += SimConsts.FORECAST_DT
+		_scratch.integrate(h, env)
+		t += h
 		var d := SimConsts.horizontal_length(_scratch.pos - from)
 		if d >= distance:
 			# Interpolate across the step for a smoother correction.

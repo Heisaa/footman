@@ -74,6 +74,7 @@ static func all() -> Array[SimScenario]:
 		shot_edge(),
 		volley(),
 		long_range(),
+		off_the_post(),
 		race_behind(),
 		aerial_duel(),
 		hold_up(),
@@ -1091,6 +1092,44 @@ static func volley() -> SimScenario:
 			# never once exercised in twenty-five situations.
 			_put_in_flight(ctx, at + Vector3(-dir * 4.0, 1.9, -4.5),
 				Vector3(dir * 4.0, -1.6, 4.5))
+			ctx.update_possession())
+
+
+## A shot already struck at a post, the striker who struck it following in.
+##
+## What the goal frame does (`SimBall.goal_frame`) and what both sides do
+## about it, which no other row reaches often enough to watch: a ball off the
+## woodwork is one or two a match. The ball starts struck, like `cross-open`'s,
+## so the frame is the question and not the shot. Where across the post it is
+## sent moves with the seed, a hand at a time from the post's inside half to
+## its outside: in off it, back out into the box, and behind off it.
+static func off_the_post() -> SimScenario:
+	return _make("off-the-post", "a shot struck against a post, the striker following in",
+		"Comes off the post, never through it: in off the inside, back into the box, or behind. Somebody reacts to the rebound.", 5.0,
+		func(sc: SimScenario, ctx: SimContext) -> void:
+			var team := sc.attacking_team
+			var dir := ctx.pitch.attack_dir(team)
+			var at := Vector3((ctx.pitch.half_length - 15.0) * dir, 0.0, -4.0)
+			var st := _one(ctx, team, [SimRole.ST])
+			sc.settle(ctx, at + Vector3(dir * 0.7, 0.0, 0.0), st)
+			st.pos = at
+			_face(st, ctx.pitch.target_goal(team))
+			# The far post from where he stands, a hand lower than knee height.
+			var r := SimConsts.GOAL_FRAME_RADIUS
+			var across := -0.2 + 0.1 * float(ctx.config.seed_value % 5)
+			var aim := Vector3((ctx.pitch.half_length - r) * dir, 0.5, ctx.pitch.goal_half_width + r + across)
+			var from := Vector3(at.x + dir * 0.7, SimConsts.BALL_RADIUS + 0.05, at.z)
+			var vel := ctx.ballistics.solve_direct(from, aim, 21.0, ctx.env)
+			# A quarter of a second into its flight, past the man who struck
+			# it: see `cross_open`.
+			var lead := SimBall.new()
+			lead.meets_frame = false
+			lead.pos = from
+			lead.launch(vel, Vector3.ZERO)
+			for _i in int(CROSS_FOLLOW_THROUGH / SimConsts.DT):
+				lead.integrate(SimConsts.DT, ctx.env)
+			_put_in_flight(ctx, lead.pos, lead.vel)
+			st.touch_cooldown = 0.4
 			ctx.update_possession())
 
 

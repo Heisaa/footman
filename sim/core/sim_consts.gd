@@ -42,6 +42,17 @@ const NET_DEPTH_TOP := 1.6
 const NET_DEPTH_FOOT := 2.2
 ## Height of the top of the back netting, where the sloping roof meets it.
 const NET_BACK_HEIGHT := 1.75
+## The goal frame: posts and bar of one round section, and the one the view
+## draws -- thick, by its design (`MatchView3D._build_goals`), where Law 1's
+## most is 0.12 m across -- so the ball comes off what is seen. The posts'
+## inside faces are `GOAL_WIDTH` apart and the bar's underside `GOAL_HEIGHT`
+## up, so their axes are this far outside those; the frame stands on the goal
+## line with its back at the line's outer edge (`SimBall._meet_frame`).
+const GOAL_FRAME_RADIUS := 0.16
+## The share of its pace into the frame a ball comes back off it with. A ball
+## on steel keeps more than one on grass (`RESTITUTION_DRY`) and less the
+## harder it is hit; one number for both, by judgement.
+const GOAL_FRAME_RESTITUTION := 0.7
 const PENALTY_AREA_DEPTH := 16.5
 const PENALTY_AREA_HALF_WIDTH := 20.16
 const GOAL_AREA_DEPTH := 5.5

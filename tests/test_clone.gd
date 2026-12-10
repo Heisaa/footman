@@ -22,6 +22,28 @@ const ON := 900
 func run() -> void:
 	_plays_on_identically(AT, false)
 	_plays_on_identically(AT, true)
+	_a_dictionary_held_twice_stays_one()
+
+
+## The open shot is its own event in the log (`SimTouch._log_shot`): the
+## referee's verdict is written on the one and read off the other. Copied as
+## two, a clone taken with a shot in the air logs that shot without its fate.
+func _a_dictionary_held_twice_stays_one() -> void:
+	var m := _build()
+	for _i in 30:
+		m.tick()
+	var record := {"p": 3, "note": "a shot in the air"}
+	m.ctx.telemetry.events.append(record)
+	m.ctx.active_shot = record
+	var c := SimClone.of_match(m)
+	check(is_same(c.ctx.active_shot, c.ctx.telemetry.events[-1]), "a dictionary held twice in the match is one dictionary in the clone")
+	check(not is_same(c.ctx.active_shot, record), "and not the original's")
+	check_equal(SimClone.fingerprint(c), SimClone.fingerprint(m), "the clone's fingerprint is the match's")
+	var read := SimClone.from_bytes(SimClone.to_bytes(m))
+	check(is_same(read.ctx.active_shot, read.ctx.telemetry.events[-1]), "and one dictionary in the match read back from bytes")
+	check_equal(SimClone.fingerprint(read), SimClone.fingerprint(m), "with the match's fingerprint")
+	c.ctx.active_shot = c.ctx.active_shot.duplicate()
+	check(SimClone.fingerprint(c) != SimClone.fingerprint(m), "the fingerprint tells one dictionary held twice from two that read alike")
 
 
 func _plays_on_identically(at: int, dead_ball: bool) -> void:

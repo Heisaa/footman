@@ -4338,6 +4338,7 @@ static func _shooting(ctx: SimContext, events: Array) -> void:
 	# it was written for: no shots at all with plenty of touches in the area is
 	# the exact shape of a carrier who never stops carrying.
 	if total == 0:
+		_woodwork(events)
 		_in_the_box(ctx, events)
 		return
 	print("  %-14s %7s %7s %8s %8s %8s" % ["", "shots", "share", "on target", "blocked", "mean xG"])
@@ -4355,6 +4356,7 @@ static func _shooting(ctx: SimContext, events: Array) -> void:
 		scored += goals[i]
 	print("  goals %d, from %s" % [scored, _goal_bands(goals, n)])
 	_shot_fates(events)
+	_woodwork(events)
 	_save_funnel(events)
 	# A shot total is two quite different things added together: chances created,
 	# and second balls hammered back at the goal after the first was parried or
@@ -4366,6 +4368,30 @@ static func _shooting(ctx: SimContext, events: Array) -> void:
 		])
 	_lunges(events, total)
 	_in_the_box(ctx, events)
+
+
+## Balls off the goal frame (`SimBall.goal_frame`), shots or not, and how many
+## were in the net inside a second and a half. Nothing when there were none.
+static func _woodwork(events: Array) -> void:
+	var post := 0
+	var bar := 0
+	var went_in := 0
+	for i in events.size():
+		var e: Dictionary = events[i]
+		if int(e["ev"]) != SimTelemetry.Ev.WOODWORK:
+			continue
+		if str(e["part"]) == "bar":
+			bar += 1
+		else:
+			post += 1
+		for j in range(i + 1, events.size()):
+			if int(events[j]["t"]) - int(e["t"]) > 90:
+				break
+			if int(events[j]["ev"]) == SimTelemetry.Ev.GOAL:
+				went_in += 1
+				break
+	if post + bar > 0:
+		print("  off the frame %d: post %d, bar %d; in off it %d" % [post + bar, post, bar, went_in])
 
 
 ## The planted foot (`SimExecution.wind_up`): wind-ups begun, the mean swing
