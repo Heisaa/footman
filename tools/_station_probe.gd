@@ -1,0 +1,407 @@
+extends SceneTree
+## Where a man's point steps, and what stepped it.
+##
+##   godot --headless --script res://tools/_station_probe.gd -- [--seeds 1,2]
+##       [--minutes 10] [--exp Class.var=v,...] [--list N]
+##
+## Three reads of one match, each printed as `CNT key value` lines to add up
+## over seeds (`tools/station_steps.sh` runs the seeds side by side and adds).
+##
+## `base`: the formation's own point (`SimShape.shape_position`) between two
+## trace samples, as `diagnose`'s "a station outruns a sprinter" counts it
+## (over `ClipFinder.STATION_SPEED`, ball live at both samples), by what moved
+## it: the shape's ball let out on its leash (`SimContext.SHAPE_BALL_LEASH`),
+## the shape's ball at its own pace, the man's phase, or neither. The worst
+## man of the sample, as the moment is counted, with the keeper apart: his
+## entry in the trace is an outfielder's shape he never takes.
+##
+## `jump`: the point a man is sent to (`SimPlayer.move_target`) between two
+## recomputes, a tenth of a second apart, by the errand before and after;
+## `JUMP` metres or more is a step no man can follow. `jumpby` gives the part
+## that moved furthest, for a man holding his shape with the ball: the base,
+## the shoulder run, the link station, the support step, or what is left
+## (drift, ascent, rest defence); without it, the base or what is left (the
+## line, the mark, the trap).
+##
+## `gate`: the three adjustments made to a station with the ball, each as the
+## engine's own function returns it (`SimMovement._run_in_behind`,
+## `SimShape.link_station`, `SimMovement._support_adjust`), between two
+## recomputes: a change of `GATE_STEP` or more in what one adds is a gate
+## opening or shutting, labelled by the condition that changed. `adds` is
+## how much each adds over all those recomputes, and on how many it adds
+## anything: an eased gate should add what the line added.
+##
+## `press`: a support presser's point between two recomputes on that errand,
+## 4 m or more, by where it was set: in a lane to one of their outlets
+## (`SimDefending._press_lane_point`) or on the point goal-side of the ball he
+## falls back on.
+##
+## `--list N` prints the first N steps of each kind.
+##
+## `--bookmarks N` writes the N moments of each match where one of the three
+## would have stepped a man's point furthest as a line, the man within
+## `MARK_NEAR` of the ball, as `bookmarks/reel/seedS-tT.md`, and saves the
+## match's states on the way (`ToolCheckpoints`), for `tools/reel.sh`: the
+## moment as built, and with the three switches turned off a second before
+## it.
+
+const JUMP := 4.0
+const GATE_STEP := 1.5
+const E := SimMovement.Errand
+const MARK_STEP := 5.0
+const MARK_NEAR := 24.0
+const MARK_APART := 6.0
+const HOLDING := [E.STATION, E.SHOULDER, E.SUPPORT, E.DRIFT, E.ASCENT]
+const DEFENDING := [E.STATION, E.MARK]
+
+var _cnt := {}
+var _left := 0
+var _marks := 0
+
+
+func _add(key: String, by: float = 1.0) -> void:
+	_cnt[key] = float(_cnt.get(key, 0.0)) + by
+
+
+func _size(m: float) -> String:
+	if m < 4.0:
+		return "1.5-4"
+	if m < 9.0:
+		return "4-9"
+	return "9+"
+
+
+func _initialize() -> void:
+	var seeds := [1]
+	var minutes := 10.0
+	var args := OS.get_cmdline_user_args()
+	for i in args.size():
+		var v := args[i + 1] if i + 1 < args.size() else ""
+		match args[i]:
+			"--seeds": seeds = Array(v.split(",")).map(func(x): return int(x))
+			"--minutes": minutes = float(v)
+			"--exp": ToolExperiments.apply(v)
+			"--list": _left = int(v)
+			"--bookmarks": _marks = int(v)
+	for s in seeds:
+		_cnt = {}
+		_one(int(s), minutes)
+		var keys := _cnt.keys()
+		keys.sort()
+		for k in keys:
+			print("CNT %s %s" % [k, str(snappedf(float(_cnt[k]), 0.01))])
+	quit()
+
+
+func _one(seed_value: int, minutes: float) -> void:
+	var opts := SimRunner.Options.new()
+	opts.seed_value = seed_value
+	opts.minutes = minutes
+	opts.trace = false
+	var m := SimRunner.build(opts)
+	var ctx := m.ctx
+	var n := ctx.players.size()
+	# Base, at the trace's cadence.
+	var base_was := PackedVector3Array()
+	base_was.resize(n)
+	var phase_was := PackedFloat32Array()
+	phase_was.resize(n)
+	var ball_was := Vector3.ZERO
+	var sampled := false
+	var base_rows := []
+	# The sent point, at each man's own recompute.
+	var seen_tick := PackedInt32Array()
+	seen_tick.resize(n)
+	seen_tick.fill(-1)
+	var had := PackedByteArray()
+	had.resize(n)
+	var live_was := PackedByteArray()
+	live_was.resize(n)
+	var target_was := PackedVector3Array()
+	target_was.resize(n)
+	var errand_was := PackedInt32Array()
+	errand_was.resize(n)
+	var poss_was := PackedInt32Array()
+	poss_was.resize(n)
+	var parts_had := PackedByteArray()
+	parts_had.resize(n)
+	var parts_was := []
+	var conds_was := []
+	var press_was := []
+	for i in n:
+		parts_was.append([])
+		conds_was.append([])
+		press_was.append("")
+	var marks := []
+	var lines_was := []
+	for i in n:
+		lines_was.append([])
+	while not m.finished:
+		if _marks > 0:
+			ToolCheckpoints.step(m, opts)
+		else:
+			m.tick()
+		var tick := ctx.tick_index
+		if tick % SimConsts.TRACE_TICKS == 0:
+			var dt := float(SimConsts.TRACE_TICKS) * SimConsts.DT
+			var ball := ctx.shape_ball
+			ball.y = 0.0
+			var let_out := SimConsts.horizontal_length(ball - ball_was) / dt > SimContext.SHAPE_BALL_SPEED * 1.1
+			for p in ctx.players:
+				if not p.on_pitch:
+					continue
+				var now := SimShape.shape_position(ctx, p)
+				var phase := ctx.man_phase_of(p)
+				if sampled:
+					var speed := SimConsts.horizontal_length(now - base_was[p.id]) / dt
+					if speed > ClipFinder.STATION_SPEED:
+						var by_ball := SimConsts.horizontal_length(now - SimShape.shape_position(ctx, p, ball_was, phase))
+						var by_phase := SimConsts.horizontal_length(now - SimShape.shape_position(ctx, p, ball, phase_was[p.id]))
+						var cause := "other"
+						if p.is_keeper:
+							cause = "keeper"
+						elif by_ball >= by_phase and by_ball > 0.5 * speed * dt:
+							cause = "leash" if let_out else "ball"
+						elif by_phase > 0.5 * speed * dt:
+							cause = "phase"
+						base_rows.append([tick, speed, cause, p.id])
+						if _left > 0 and not p.is_keeper:
+							_left -= 1
+							print("BASE seed=%d t=%d #%d %s %.1f m/s %s by_ball=%.2f by_phase=%.2f phase=%.2f>%.2f span=%.1f poss=%d team=%d" % [
+								seed_value, tick, p.shirt, SimRole.name_of(p.role),
+								speed, cause, by_ball, by_phase, phase_was[p.id], phase,
+								ctx.man_span[p.id] if p.id < ctx.man_span.size() else -1.0, ctx.possession_team, p.team])
+				base_was[p.id] = now
+				phase_was[p.id] = phase
+			ball_was = ball
+			sampled = true
+		for p in ctx.players:
+			if not p.on_pitch or p.is_keeper or p.move_target_tick == seen_tick[p.id]:
+				continue
+			seen_tick[p.id] = p.move_target_tick
+			var live := ctx.in_play
+			var both := live and live_was[p.id] == 1 and had[p.id] == 1
+			var ours := ctx.possession_team == p.team
+			var errand := p.errand
+			var base := SimShape.shape_position(ctx, p)
+			var parts := []
+			var conds := []
+			var lines := []
+			if ours and errand in HOLDING:
+				parts = _with_ball(ctx, p, base)
+				conds = _conds(ctx, p, base, parts)
+				if _marks > 0:
+					lines = _with_ball(ctx, p, base, true)
+					if live and live_was[p.id] == 1 and (lines_was[p.id] as Array).size() == 4 \
+							and p.dist_to(ctx.ball.ground_pos()) <= MARK_NEAR:
+						for k in 3:
+							var stepped := SimConsts.horizontal_length(
+								(lines[k + 1] - lines[k]) - (lines_was[p.id][k + 1] - lines_was[p.id][k]))
+							if stepped >= MARK_STEP:
+								marks.append([stepped, tick, "%s #%d's %s would step %.1f m as a line (%s)" % [
+									ctx.teams[p.team].short_name, p.shirt,
+									["shoulder run", "link station", "support step"][k], stepped,
+									_why(k, conds, conds_was[p.id])]])
+			elif not ours and errand in DEFENDING:
+				parts = [base]
+			lines_was[p.id] = lines
+			# A support presser: in a lane to one of their outlets, or on the
+			# point goal-side of the ball he falls back on with nobody on it.
+			var press := ""
+			if errand == E.PRESS and p.id < ctx.press_lane.size():
+				var lane_was := ctx.press_lane[p.id]
+				var lane := SimDefending._press_lane_point(ctx, p, ctx.ball.ground_pos())
+				press = "back" if lane == Vector3.INF else "lane%d" % ctx.press_lane[p.id]
+				ctx.press_lane[p.id] = lane_was
+			if both:
+				var jump := SimConsts.horizontal_length(p.move_target - target_was[p.id])
+				var pair := "%s>%s" % [SimMovement.ERRAND_NAMES[errand_was[p.id]], SimMovement.ERRAND_NAMES[errand]]
+				_add("jump.n")
+				if jump >= JUMP:
+					_add("jump.over")
+					_add("jump.pair.%s" % pair)
+					_add("jump.metres", jump)
+					var by := ""
+					if parts_had[p.id] == 1 and poss_was[p.id] == ctx.possession_team \
+							and parts.size() == (parts_was[p.id] as Array).size() and not parts.is_empty():
+						by = _furthest(p, parts, parts_was[p.id], target_was[p.id])
+						_add("jumpby.%s.%s" % ["with" if ours else "without", by])
+					if press != "" and press_was[p.id] != "":
+						var kind := "back>back"
+						if press != "back" and press_was[p.id] != "back":
+							kind = "lane>lane" if press == press_was[p.id] else "lane>other"
+						elif press != "back":
+							kind = "back>lane"
+						elif press_was[p.id] != "back":
+							kind = "lane>back"
+						_add("press.%s" % kind)
+						_add("press.%s.metres" % kind, jump)
+					if _left > 0:
+						_left -= 1
+						print("JUMP seed=%d t=%d #%d %s %.1f m %s" % [seed_value, tick, p.shirt, pair, jump, by])
+				if press != "" and press_was[p.id] != "":
+					_add("press.n")
+				if parts.size() == 4:
+					# How much each adds, whoever it is asked of: its men are
+					# the forwards, the link players, and everyone.
+					_add("adds.n")
+					for k in 3:
+						var adds := SimConsts.horizontal_length(parts[k + 1] - parts[k])
+						_add("adds.%s.metres" % ["shoulder", "link", "support"][k], adds)
+						if adds > 0.25:
+							_add("adds.%s.on" % ["shoulder", "link", "support"][k])
+				if parts.size() == 4 and parts_had[p.id] == 1 and (parts_was[p.id] as Array).size() == 4:
+					_add("gate.n")
+					var names := ["shoulder", "link", "support"]
+					for k in 3:
+						var step := SimConsts.horizontal_length(
+							(parts[k + 1] - parts[k]) - (parts_was[p.id][k + 1] - parts_was[p.id][k]))
+						if step < GATE_STEP:
+							continue
+						var why := _why(k, conds, conds_was[p.id])
+						_add("gate.%s.%s.%s" % [names[k], why, _size(step)])
+						_add("gate.%s.metres" % names[k], step)
+						if _left > 0:
+							_left -= 1
+							print("GATE seed=%d t=%d #%d %s %s %.1f m" % [seed_value, tick, p.shirt, names[k], why, step])
+			had[p.id] = 1
+			live_was[p.id] = 1 if live else 0
+			target_was[p.id] = p.move_target
+			errand_was[p.id] = errand
+			poss_was[p.id] = ctx.possession_team
+			press_was[p.id] = press
+			parts_had[p.id] = 0 if parts.is_empty() else 1
+			parts_was[p.id] = parts
+			conds_was[p.id] = conds
+	# The furthest steps, each a moment of its own.
+	marks.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	var kept := []
+	for row in marks:
+		if kept.size() >= _marks:
+			break
+		var apart := true
+		for other in kept:
+			if absi(int(other[1]) - int(row[1])) < int(MARK_APART * SimConsts.TICK_HZ):
+				apart = false
+		if not apart:
+			continue
+		kept.append(row)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://bookmarks/reel"))
+		var f := FileAccess.open("res://bookmarks/reel/seed%d-t%d.md" % [seed_value, int(row[1])], FileAccess.WRITE)
+		f.store_string("# seed %d, tick %d: %s\n\n    ./run.sh replay --seed %d --tick %d --around 6 --clock-rate %s --home %s --away %s --minutes %s\n" % [
+			seed_value, int(row[1]), row[2], seed_value, int(row[1]), str(opts.clock_rate), str(opts.home_quality),
+			str(opts.away_quality), str(opts.minutes)])
+		print("MARK seed%d-t%d %s" % [seed_value, int(row[1]), row[2]])
+	# The base rows, as the moment counts them: ball live at both samples, the
+	# worst man of the sample.
+	var dead := ClipFinder._dead_ticks(ctx)
+	var worst := {}
+	for row in base_rows:
+		var t := int(row[0])
+		if ClipFinder._is_dead(dead, t) or ClipFinder._is_dead(dead, t - SimConsts.TRACE_TICKS):
+			continue
+		_add("base.men.%s" % row[2])
+		if not worst.has(t) or float(row[1]) > float(worst[t][1]):
+			worst[t] = row
+	for t in worst:
+		_add("base.samples")
+		_add("base.worst.%s" % worst[t][2])
+	_add("minutes", float(ctx.tick_index) * SimConsts.DT / 60.0)
+
+
+## The station with the ball, stage by stage, as the engine builds it:
+## [base, after the shoulder run, after the link, after the support step].
+func _with_ball(ctx: SimContext, p: SimPlayer, base: Vector3, as_lines := false) -> Array:
+	var eases := [SimMovement.shoulder_eases, SimShape.link_eases, SimMovement.support_eases]
+	if as_lines:
+		SimMovement.shoulder_eases = false
+		SimShape.link_eases = false
+		SimMovement.support_eases = false
+	var run := p.making_run
+	var errand := p.errand
+	var t := ctx.tallies.movement
+	var kept := [t.link_asked, t.link_no_gap, t.link_no_ahead, t.link_applied, t.link_moved, t.link_stood]
+	var on := p.gate_on.duplicate()
+	var asked := p.gate_tick.duplicate()
+	var s1 := SimMovement._run_in_behind(ctx, p, base)
+	var s2 := SimShape.link_station(ctx, p, s1)
+	var s3 := SimMovement._support_adjust(ctx, p, s2)
+	p.making_run = run
+	p.errand = errand
+	p.gate_on = on
+	p.gate_tick = asked
+	SimMovement.shoulder_eases = eases[0]
+	SimShape.link_eases = eases[1]
+	SimMovement.support_eases = eases[2]
+	t.link_asked = kept[0]
+	t.link_no_gap = kept[1]
+	t.link_no_ahead = kept[2]
+	t.link_applied = kept[3]
+	t.link_moved = kept[4]
+	t.link_stood = kept[5]
+	return [base, s1, s2, s3]
+
+
+## The conditions each of the three gates on, for the label only: the step is
+## measured off the engine's own functions.
+func _conds(ctx: SimContext, p: SimPlayer, base: Vector3, parts: Array) -> Array:
+	var dir := ctx.pitch.attack_dir(p.team)
+	var shoulder := [
+		ctx.ball.pos.x * dir < -ctx.pitch.half_length * 0.1,
+		p.dist_to(ctx.ball.ground_pos()) > 38.0,
+	]
+	var line: float = SimReferee.offside_line(ctx, p.team) * dir
+	var mid_sum := 0.0
+	var mids := 0
+	for oid in ctx.opponent_ids(p.team):
+		var o := ctx.players[oid]
+		if o.on_pitch and not o.is_keeper and (o.role == SimRole.DM or o.role == SimRole.CM or o.role == SimRole.AM):
+			mid_sum += o.pos.x * dir
+			mids += 1
+	var mid_line := mid_sum / float(maxi(mids, 1))
+	var pocket: float = minf((line + mid_line) * 0.5, line - SimShape.LINK_ONSIDE)
+	var ahead := pocket - ctx.shape_ball.x * dir
+	var link := [
+		line - mid_line < SimOfferPoints.POCKET_GAP,
+		ahead < SimShape.LINK_AHEAD_MIN,
+		ahead > SimShape.LINK_AHEAD_MAX,
+	]
+	var from: Vector3 = parts[2]
+	var away := SimConsts.horizontal(from - ctx.shape_ball)
+	var support := [
+		ctx.possession_player == p.id,
+		away.length() > SimMovement.SUPPORT_REACH,
+		(from.x - ctx.shape_ball.x) * dir > 6.0,
+		away.length() <= SimMovement.SUPPORT_RADIUS,
+	]
+	return [shoulder, link, support]
+
+
+func _why(k: int, now: Array, was: Array) -> String:
+	var names := [["ball_x", "38m"], ["no_gap", "ahead_min", "ahead_max"], ["on_ball", "reach_34", "ahead_6", "radius_12"]]
+	if now.size() != 3 or was.size() != 3:
+		return "other"
+	for i in (now[k] as Array).size():
+		if now[k][i] != was[k][i]:
+			return names[k][i]
+	return "other"
+
+
+## Which part of the point moved furthest between two recomputes.
+func _furthest(p: SimPlayer, parts: Array, was: Array, target_was: Vector3) -> String:
+	var names := ["base", "shoulder", "link", "support"]
+	var best := "base"
+	var most := SimConsts.horizontal_length(parts[0] - was[0])
+	var last: Vector3 = parts[0]
+	var last_was: Vector3 = was[0]
+	for k in range(1, parts.size()):
+		var step := SimConsts.horizontal_length((parts[k] - parts[k - 1]) - (was[k] - was[k - 1]))
+		if step > most:
+			most = step
+			best = names[k]
+		last = parts[k]
+		last_was = was[k]
+	var rest := SimConsts.horizontal_length((p.move_target - last) - (target_was - last_was))
+	if rest > most:
+		best = "rest"
+	return best

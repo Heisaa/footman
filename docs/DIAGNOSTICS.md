@@ -523,6 +523,19 @@ played on under both settings.
   a man on the ball at a run: whether one of theirs is in his lane, whether
   the touch along his run sends the ball as far as that man, and what he
   picked.
+- **`tools/station_steps.sh`** (`--seeds 18`, `--minutes`, `--exp`,
+  `--name`, `--against NAME`, ~45 s): where a man's point steps and what
+  stepped it, over 18 matches side by side (`tools/_station_probe.gd` on
+  each). The formation's own point over 8 m/s, as "a station outruns a
+  sprinter" counts it, by what moved it (the shape's ball on its leash, the
+  man's phase, the keeper). The point a man is sent to, four metres or more
+  between two recomputes, by the errand before and after and by the part
+  that moved furthest. The shoulder run, the link station and the support
+  step each as the engine's own function returns it: how much it adds, and
+  how often what it adds changes by 1.5 m or more in a recompute, by the
+  condition that changed. A support presser's point, in a lane or fallen
+  back. The probe's `--list N` prints steps one by one, and `--bookmarks N`
+  writes a match's furthest for `tools/reel.sh`.
 - **`tools/_lost_how_probe.gd`** (`--seeds`, `--minutes`, `--exp`, ~12 s a
   ten-minute match): the spells `diagnose` files as "lost otherwise" or
   "picked off loose", by the losing side's last touch and the other side's

@@ -35,6 +35,7 @@ const CASES := [
 	"res://tests/test_strike_closing.gd",
 	"res://tests/test_carry_lottery.gd",
 	"res://tests/test_touch_still_his.gd",
+	"res://tests/test_station_gates.gd",
 	"res://tests/test_goal_side_bodies.gd",
 	"res://tests/test_distances.gd",
 	"res://tests/test_locomotion.gd",

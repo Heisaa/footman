@@ -79,6 +79,9 @@ section() {
 	fi
 	fi
 	text="${caption//:/\\:}"
+	# A comma ends a filter and a quote ends the text.
+	text="${text//,/\\,}"
+	text="${text//\'/}"
 	ffmpeg -loglevel error -y -ss "$start" -t "$length" -i "$raw" \
 		-vf "drawtext=fontfile=$font:text='$n. $text':x=16:y=h-44:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=8" \
 		-an -c:v libx264 -pix_fmt yuv420p -crf 28 "$work/sec$n.mp4"

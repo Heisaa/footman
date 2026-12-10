@@ -187,6 +187,10 @@ var move_deadband := 0.4
 ## run has to be made precisely -- a striker who is four metres short of the
 ## shoulder is not making a run, they are standing still.
 var making_run := false
+## How far on each of the adjustments made to his station with the ball is, 0
+## to 1, and the tick it was last asked, by `SimShape.Gate`.
+var gate_on := PackedFloat32Array([0.0, 0.0, 0.0])
+var gate_tick := PackedInt32Array([-100000, -100000, -100000])
 ## Which arm of `SimMovement.recompute_target` last decided where this player
 ## should be: a `SimMovement.Errand`. Written by the ladder itself as it goes,
 ## rather than worked out afterwards from the target, because a second function

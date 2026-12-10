@@ -92,8 +92,8 @@ minutes, 60 and 67; `act-audit --seed 3`, no speed or turn-rate breaks.
 Not read in matches by the owner's eye.
 
 Left by batch 1, for batch 4: a support presser's target still jumps 4 m or
-more when the ball is passed (6-30 times a minute by plan), because the
-fallback point is set off the ball.
+more when the ball is passed (6-30 times a minute by plan). Measured under
+batch 4.
 
 **Batch 2, the body against the ball: done.** Nine switches, all on,
 bit-identical to `349a1fa` with all off (six 30-minute matches);
@@ -122,8 +122,8 @@ rate ending a wind-up 3, then none; first touches on a ball behind the hips
 seeds of ten minutes: everyone round the ball 11 to 0, the ball running away
 from its carrier 14 to 6, dithers near the ball 32 to 19, a teammate blocking
 his own ball 5 and 8; a station outrunning a sprinter 263 to 458, which no
-one switch accounts for (362-463 with any one of them off) and is batch 4's
-station steps. Shots in those 18 samples 4, then 10; spells of possession
+one switch accounts for (362-463 with any one of them off): what it counts
+is under batch 4. Shots in those 18 samples 4, then 10; spells of possession
 133 and 134. Not read in matches by the owner's eye.
 
 Left by batch 2:
@@ -230,10 +230,39 @@ Left by batch 3:
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (the first man in reach takes it); nothing points an off-ball body
 at the play; the box run's cooldown bars the box as the cross comes; the
-one show slot goes stale; a stray opposing touch cancels every run; hard
-gates still step stations 4-9 m (`SimShape.link_station`,
-`SimMovement._run_in_behind`, `_support_adjust`); a marker's zone is
-centred on his last target; the offside trap's line is not flat.
+one show slot goes stale; a stray opposing touch cancels every run; a
+marker's zone is centred on his last target; the offside trap's line is not
+flat.
+
+*Hard gates stepping stations: done, not yet closed by the owner's eye.* The
+shoulder run, the link station and the support step each came on and went
+off at a line, and a man's point moved up to nine metres in one recompute:
+42 times a minute between the three, 24 of them four metres or more. Each
+now comes on and goes off over a second and a half, its conditions what
+they were (`SimMovement.shoulder_eases`, `support_eases`,
+`SimShape.link_eases`, `SimShape.gate`): 5 a minute, 2 of them four metres
+or more. How much each adds is what it added. Read with
+`tools/station_steps.sh`. Found on the way and left:
+
+- "A station outruns a sprinter" was never these three: it reads the
+  formation's own point, which none of them moves. Over 18 ten-minute
+  matches it is a side changing between its two shapes with the shape's
+  ball let out on its leash (each alone is under a sprint; a full-back's two
+  stations are 30-37 m apart), the leash alone, and, one time in seven, the
+  keeper, who is now left out of it.
+- A man holding his shape with the ball is still sent four metres or more
+  from one recompute to the next 110 times a minute, by the drift and the
+  ascent; without it 80 times, by the mark. The whole target also changes
+  at once when the ball changes hands (`SimMovement.recompute_target`
+  branches on `possession_team`).
+- A support presser's point steps when their man lets the ball go, from his
+  lane to the point goal-side of the ball: 4 to 5 times a minute, 7 m. It
+  follows the ball in flight under one time a minute.
+- Played on from the same moments with the three as lines and as built
+  (`./run.sh branch`, 304 pairs of six seconds), the side on the ball
+  shoots as often and gains as much ground, and loses the ball in 41% of
+  them where it lost it in 37%, 2.3 standard errors. Not run down to one of
+  the three.
 
 **Done when.** The owner closes it; then gap 2's drills are read again.
 

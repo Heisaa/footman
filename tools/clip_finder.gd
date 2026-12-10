@@ -217,6 +217,10 @@ static func _station_jumps(ctx: SimContext, dead: Array) -> Array:
 		var worst := 0.0
 		var who := -1
 		for pid in mini(shapes[i].size(), shapes[i - 1].size()):
+			# The keeper's entry is an outfielder's shape he never takes
+			# (`SimMatch._record_trace`).
+			if ctx.players[pid].is_keeper:
+				continue
 			var speed := SimConsts.horizontal_length(shapes[i][pid] - shapes[i - 1][pid]) / dt
 			if speed > worst:
 				worst = speed
