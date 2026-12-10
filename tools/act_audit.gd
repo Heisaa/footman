@@ -35,7 +35,7 @@ extends RefCounted
 ## a backheel is meant to go behind him. Read the worst case first.
 
 ## Reach of the kinds that have one, past which a touch is flagged. The feet
-## and a chest-down reach `CONTROL_RANGE`; a header `AERIAL_RANGE`; each with
+## and a chest-down reach `CONTROL_RANGE`; a header `HEAD_RANGE`; each with
 ## a fifth of slack for the step into it.
 const REACH_SLACK := 1.2
 const FOOT_KINDS := [
@@ -293,8 +293,8 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 		var rows: Array = aimed[kind]
 		var name: String = kind if kind is String else SimTelemetry.touch_name(kind)
 		# A header is judged by its push, below: a ball flicked on goes
-		# behind him off his forehead (`SimAerial.off_forehead`).
-		var by_push: bool = SimAerial.off_forehead and name.begins_with("header")
+		# behind him off his forehead (`SimAerial.off_the_forehead`).
+		var by_push: bool = name.begins_with("header")
 		var flagged := 0 if by_push else rows.filter(func(r: Array) -> bool: return float(r[0]) > BEHIND_DEG).size()
 		print("  %-26s %6d %6.0f %6.0f %6.0f %8s" % [name, rows.size(),
 			_pct(rows, 0.5), _pct(rows, 0.95), _pct(rows, 1.0), "by push" if by_push else str(flagged)])
@@ -553,11 +553,11 @@ static func _limit_of(kind: int) -> float:
 	if FOOT_KINDS.has(kind):
 		return SimConsts.CONTROL_RANGE * REACH_SLACK
 	# A ball taken down is reached as a foot reaches (`SimAerial`'s reach is
-	# `head_range` over `HEADER_FROM` and `CONTROL_RANGE` under it).
+	# `HEAD_RANGE` over `HEADER_FROM` and `CONTROL_RANGE` under it).
 	if kind == SimTelemetry.Touch.CHEST:
 		return SimConsts.CONTROL_RANGE * REACH_SLACK
 	if AIR_KINDS.has(kind):
-		return SimAerial.head_range() * REACH_SLACK
+		return SimAerial.HEAD_RANGE * REACH_SLACK
 	return 0.0
 
 

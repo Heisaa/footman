@@ -453,8 +453,8 @@ static func a_pass_in_flight(ctx: SimContext) -> bool:
 static func leg_point(p: SimPlayer, sample: Vector3, passing: bool) -> Vector3:
 	var ground := Vector3(sample.x, 0.0, sample.z)
 	# A ball over his shoulders is met with his head, a lean ahead of his
-	# feet (`SimAerial.head_meets`): he is in time for it that far short.
-	if SimAerial.head_meets and sample.y > SimAerial.HEADER_FROM:
+	# feet (`SimAerial.HEAD_LEAN`): he is in time for it that far short.
+	if sample.y > SimAerial.HEADER_FROM:
 		return _short_of(p, ground, SimAerial.HEAD_LEAN)
 	if not passing or sample.y > LEG_HEIGHT:
 		return ground

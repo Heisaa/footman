@@ -1130,7 +1130,7 @@ const BEHIND_WIDE := 8.0
 ## failing all three, the edge of `arc` nearest the first. He takes the first
 ## his body can reach. The side is the nearer touchline, or, central, the side
 ## he already faces: the body's, not a coin's. Read by the decision layer to
-## price the clear (`SimHoldOptions.add_clear`) and by both clearances to play
+## price the clear (`SimHoldOptions.add_clear`) and by the clearance to play
 ## it, so the price and the ball are the same line. `[dir, way]`.
 static func clear_line(ctx: SimContext, player: SimPlayer, arc: float) -> Array:
 	var wants := clear_wants(ctx, player)
@@ -1150,9 +1150,8 @@ static func clear_line(ctx: SimContext, player: SimPlayer, arc: float) -> Array:
 
 
 ## The lines a clearance wants, in the order a defender wants them, and which
-## way each is: `[dirs, ways]`. `clear_line` takes the first his hips or his
-## neck reach; the clearing header, the first off his forehead
-## (`SimAerial._clear_off_the_forehead`).
+## way each is: `[dirs, ways]`. `clear_line` takes the first his hips reach;
+## the clearing header, the first off his forehead (`SimAerial.head_clear`).
 static func clear_wants(ctx: SimContext, player: SimPlayer) -> Array:
 	var away := SimConsts.horizontal(ctx.pitch.target_goal(player.team) - player.pos)
 	if away.length_squared() < 1e-6:
@@ -1342,8 +1341,8 @@ static func _put_out(ctx: SimContext, player: SimPlayer, out: Vector3) -> void:
 	apply(ctx, player, SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
 
 
-## A header: reflection of the incoming ball, with power from heading and
-## jumping.
+## A header: his head thrown at the incoming ball, at the pace his neck gives
+## it (`SimAerial.header_pace`).
 ##
 ## Deliberately not a solved strike. Everything else in this module asks the
 ## ballistics for the launch that lands the ball on a point; a header is a man
@@ -1355,23 +1354,20 @@ static func _put_out(ctx: SimContext, player: SimPlayer, out: Vector3) -> void:
 ## `goal_aim` marks it as an attempt on goal, which is a bookkeeping matter and
 ## not a physical one: the strike is the same, and `_log_shot` puts it on the
 ## books so a headed goal is a shot like any other.
-## Most extra launch speed the incoming ball's pace can add to a header, m/s.
-const HEADER_PACE_BONUS_MAX := 6.0
-
-
+##
 ## `power_scale` is how much of his neck goes into it, and it is the only way
 ## this function can be told that a contact is a cushion rather than a nod. The
-## power below is entirely about how far a man can *send* one -- `heading`,
-## `jumping` and the pace already on the ball -- so a knock-down played at full
-## power is a clearance whatever direction it is aimed in.
+## pace is entirely about how hard a man can *send* one -- his neck, his run
+## and the pace already on the ball -- so a knock-down played at full power is
+## a clearance whatever direction it is aimed in.
 static func header(ctx: SimContext, player: SimPlayer, dir: Vector3, aim_up: float, intent: int = -1, goal_aim: Vector3 = Vector3.INF, chance_quality: float = 0.0, power_scale: float = 1.0) -> void:
 	var vel := header_velocity(ctx, player, dir, aim_up, power_scale)
 	# The error in the weight of it cannot add to a neck already giving all
-	# it has (`SimAerial.neck_pace`): it only costs.
-	var top: float = vel.length() / maxf(power_scale, 1e-3) if SimAerial.neck_pace else INF
+	# it has: it only costs.
+	var top: float = vel.length() / maxf(power_scale, 1e-3)
 	var erred := header_error(ctx, player, vel, top)
-	# And the error leaves it on his forehead (`SimAerial.off_forehead`).
-	if SimAerial.off_forehead and SimAerial.off_the_forehead(player, ctx.ball.vel, vel):
+	# And the error leaves it on his forehead.
+	if SimAerial.off_the_forehead(player, ctx.ball.vel, vel):
 		erred = SimAerial.kept_on_forehead(player, ctx.ball.vel, erred)
 	header_off(ctx, player, erred, intent, goal_aim, chance_quality)
 
@@ -1385,33 +1381,14 @@ static func header_velocity(ctx: SimContext, player: SimPlayer, dir: Vector3, ai
 	if d.length_squared() < 1e-6:
 		d = player.heading_dir()
 	d = d.normalized()
-	if SimAerial.neck_pace:
-		# What his neck gives the ball that met it, and `power_scale` of that
-		# let through: any pace under the most is a head that gives.
-		var most := SimAerial.header_pace(ctx.ball.vel,
-			d * cos(aim_up) + Vector3(0.0, sin(aim_up), 0.0), SimAerial.neck_speed(player), player.vel)
-		return (d * cos(aim_up) + Vector3(0.0, sin(aim_up), 0.0)) * (most * power_scale)
-	var incoming := ctx.ball.vel.length()
-	# The incoming pace helps, and only up to a point: a neck redirects a
-	# dropping cross, it does not return a driven goal kick with interest.
-	# Uncapped, a 25 m/s ball came off the forehead at 21 and carried forty
-	# metres -- the owner watched it, and `test_distances` now has the band.
-	# **The band went 5-13 to 8-18, 2026-08-23** (owner: *the speed of the header
-	# is too slow, it is going to be too easy to save the ball after one*).
-	# Measured on `cross-open`, 61 headers at goal left the forehead at a mean
-	# **12.8 m/s** -- from eleven metres that is nearly nine tenths of a second
-	# for a goalkeeper, which is a save every time. A foot shot in this engine
-	# leaves at 16 to 27 (`SimConsts.SHOT_SPEED_MIN`), and a header is slower than
-	# a shot rather than half of one.
-	#
-	# The pace bonus went up with it. A cross now arrives through heading height
-	# at 17 m/s where it used to arrive at 11.8 (`cross_flight`), and the cap was
-	# fitted to the slower ball: it was throwing away most of what a man meeting a
-	# whipped cross has to work with.
-	var power: float = lerpf(8.0, 18.0, player.attrs.heading) \
-		+ minf(incoming * 0.35, HEADER_PACE_BONUS_MAX)
-	power *= lerpf(0.8, 1.1, player.attrs.jumping) * player.fatigue_factor() * power_scale
-	return d * (power * cos(aim_up)) + Vector3(0.0, power * sin(aim_up), 0.0)
+	# What his neck gives the ball that met it, and `power_scale` of that let
+	# through: any pace under the most is a head that gives. A header at goal
+	# is slower than a shot and not half of one: at a mean 12.8 m/s off
+	# `cross-open` the owner found it too easy to save (2026-08-23), and
+	# `test_distances` has the band.
+	var out := d * cos(aim_up) + Vector3(0.0, sin(aim_up), 0.0)
+	var most := SimAerial.header_pace(ctx.ball.vel, out, SimAerial.neck_speed(player), player.vel)
+	return out * (most * power_scale)
 
 
 ## A header's error, in its aim and in the weight of it, on `vel`; and no

@@ -647,7 +647,7 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		if not SimTouch.playable_height(p, ball.pos.y):
 			continue
 		# Nor one no part of his forehead can get to: it is over him and gone.
-		if overhead and SimAerial.off_forehead and not SimAerial.can_head(p, ball.vel):
+		if overhead and not SimAerial.can_head(p, ball.vel):
 			continue
 		# A ball over his head that he would rather take on his chest a moment
 		# from now. He is not a contender for it, which is the whole of the

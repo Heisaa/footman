@@ -254,10 +254,9 @@ static func orient_receiver(ctx: SimContext, p: SimPlayer) -> void:
 		return
 	var open := to_ball.normalized() + to_goal.normalized()
 	# A ball over his shoulders is one for his head, and his head needs his
-	# face to it (`SimAerial.off_forehead`): he watches it in, opened a
+	# face to it (`SimAerial.off_the_forehead`): he watches it in, opened a
 	# little to goal, and with the goal behind him stands square to it.
-	if SimAerial.off_forehead and ctx.ball.pos.y > SimAerial.HEADER_FROM \
-			and ctx.chase_role[p.id] == CHASE_PRIMARY:
+	if ctx.ball.pos.y > SimAerial.HEADER_FROM and ctx.chase_role[p.id] == CHASE_PRIMARY:
 		open = to_ball.normalized() * WATCH_IN + to_goal.normalized()
 	if open.length() < 0.2:
 		if not opens_side_on:
@@ -694,11 +693,10 @@ static func intercept_at(ctx: SimContext, p: SimPlayer) -> Vector4:
 	var passing := SimChase.a_pass_in_flight(ctx)
 	# A ball over his reach is read from where it first comes down into it:
 	# that is where his head meets it, and it falls through a head's height
-	# between one third sample and the next (`SimAerial.head_meets`).
+	# between one third sample and the next (`SimAerial.HEAD_RANGE`).
 	var first := 0
-	if SimAerial.head_meets:
-		while first < traj.count and traj.at(first, read).y > p.head_reach():
-			first += 1
+	while first < traj.count and traj.at(first, read).y > p.head_reach():
+		first += 1
 	for i in range(first, traj.count, 3):
 		var sample := traj.at(i, read)
 		if sample.y > p.head_reach():

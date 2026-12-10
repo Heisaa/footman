@@ -1,9 +1,9 @@
 class_name TestHeader
 extends SimTestCase
 ## A header is a forehead on a ball (`SimAerial`, *The head on the ball*):
-## the ball is where his head can be (`head_meets`), the push comes off his
-## forehead (`off_forehead`), and the pace is what his neck's speed gives the
-## ball that met it (`neck_pace`).
+## the ball is where his head can be (`HEAD_RANGE`), the push comes off his
+## forehead (`off_the_forehead`), and the pace is what his neck's speed gives
+## the ball that met it (`header_pace`).
 
 
 func run() -> void:
@@ -274,7 +274,7 @@ func _the_view_is_told_when_it_reaches_him() -> void:
 		var first := -1
 		for step in 40:
 			if ball.pos.y > SimAerial.HEADER_FROM and ball.pos.y <= SimAerial.leap_reach(p) \
-					and SimConsts.horizontal_length(ball.pos - p.pos) <= SimAerial.head_range():
+					and SimConsts.horizontal_length(ball.pos - p.pos) <= SimAerial.HEAD_RANGE:
 				first = step
 				break
 			ball.integrate(SimConsts.DT, ctx.env)
@@ -282,7 +282,7 @@ func _the_view_is_told_when_it_reaches_him() -> void:
 		var told: int = snap.player_aerial_tick[p.id] - ctx.tick_index
 		check_between(float(told), float(first) - 1.0, float(first),
 			"the tick he is told is the one it comes into his reach, not the forecast's next sample")
-		check_less(SimConsts.horizontal_length(snap.player_aerial_pos[p.id] - p.pos), SimAerial.head_range() + 0.05,
+		check_less(SimConsts.horizontal_length(snap.player_aerial_pos[p.id] - p.pos), SimAerial.HEAD_RANGE + 0.05,
 			"and the point is where his head meets it")
 	# In his reach now, it is now.
 	ctx.ball.reset(Vector3(-0.5, 1.95, 0.0))

@@ -927,7 +927,7 @@ func _aerial_meets(p: SimPlayer, chasing: bool, point: Vector3, seconds: float, 
 	if coming.y > 0.0 and ctx.ball.last_touch_team == p.team \
 			and ctx.ball.last_touch_player != p.id and ctx.ball.intended_target != p.id:
 		return false
-	return not SimAerial.off_forehead or SimAerial.can_head(p, coming)
+	return SimAerial.can_head(p, coming)
 
 
 ## Observe the named pass receiver on the shared trajectory. No decision,

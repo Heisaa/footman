@@ -379,18 +379,18 @@ What is worked, the sim's first:
    for the push he chose, and in a quarter of headers it has to be up to
    11 cm past a lean (`act-audit`, "header: head from his feet").
 2. *Headers.* **Built 2026-12-10 and on; the owner watched it the same day
-   and found the header much better.** Three rules, each behind its switch
-   in `SimAerial`, to be retired.
-   - *The ball is at his head* (`head_meets`). A header is his within a
+   and found the header much better.** Three rules in `SimAerial`, their
+   switches retired.
+   - *The ball is at his head* (`HEAD_RANGE`). A header is his within a
      lean of his feet, 0.8 m where it was 1.4. Men had been waiting where
      the ball would reach their chest and heading it on the way past; they
      are sent to where it comes into their head's reach instead.
-   - *It comes off his forehead* (`off_forehead`). Whatever the header is
+   - *It comes off his forehead* (`off_the_forehead`). Whatever the header is
      for, the push he gives the ball is within the neck's 80 degrees of the
      way he faces, the error in it included. A ball from behind his ear is
      glanced on; a man who cannot get his head to it does not contest it.
      He watches his own side's high ball in, as he did theirs.
-   - *Its pace is his neck's* (`neck_pace`). His head thrown at the ball
+   - *Its pace is his neck's* (`header_pace`). His head thrown at the ball
      that came, on top of his own run: turned across him it keeps its
      pace, sent back the way it came it loses most of it. At goal it is
      thrown; cleared or nodded to a man it is placed. The header on the
@@ -523,7 +523,7 @@ goals shows more than through balls and scrambles. Read, not held:
 **Readings.**
 
 - `SimPassOptions.cross_priced` (`true`, bit-identical to golden `ddbd5a6` when `false`, and all 3 golden seeds unchanged when `true`; unit tests in `tests/test_cross.gd`):
-  - *What changed*: `_add_crosses_priced` keeps `whipped`, `fitted`, and `hung` flights alive (skipping teammates already claiming another box post, leading `_meet_point` through wind-up, ranking `(aim, mate, flight)` by actual `SimDecision.score_of`, and pricing header xG on arrival via `SimAerial.header_xg_best`); `SimPassModel.lofted_success` routes crosses through `onto = true`, 9-point `_landed_down` + `_keeper_claims`, and real climb at `CROSS_ARRIVE = 1.9 m` (`_rising_survival` adds `SimDuel.block_chance` and leaping `AERIAL_RANGE`, `_drop_survival` models simultaneous arrival as one multi-body aerial contest instead of a waiting-early auto-loss); `SimAerial._head` uses `header_xg` (zero foot wind-up, `HEADER_GOAL_ARC = 120°`); `SimMovement.orient_receiver` opens box/primary attackers toward goal under our own aerial balls; `SimExecution` adds wrap-around `CROSS_PLANT_ARC` (130°) when facing the box and passes real cross `(vx, vy)` to `commit_blocks`; `SimPossessionValue.turnover_stretch` evaluates cross counterpress recovery at `t = flight`.
+  - *What changed*: `_add_crosses_priced` keeps `whipped`, `fitted`, and `hung` flights alive (skipping teammates already claiming another box post, leading `_meet_point` through wind-up, ranking `(aim, mate, flight)` by actual `SimDecision.score_of`, and pricing header xG on arrival via `SimAerial.header_xg_best`); `SimPassModel.lofted_success` routes crosses through `onto = true`, 9-point `_landed_down` + `_keeper_claims`, and real climb at `CROSS_ARRIVE = 1.9 m` (`_rising_survival` adds `SimDuel.block_chance` and a header's reach, `SimAerial.HEAD_RANGE`, `_drop_survival` models simultaneous arrival as one multi-body aerial contest instead of a waiting-early auto-loss); `SimAerial._head` uses `header_xg` (zero foot wind-up, off the forehead); `SimMovement.orient_receiver` opens box/primary attackers toward goal under our own aerial balls; `SimExecution` adds wrap-around `CROSS_PLANT_ARC` (130°) when facing the box and passes real cross `(vx, vy)` to `commit_blocks`; `SimPossessionValue.turnover_stretch` evaluates cross counterpress recovery at `t = flight`.
   - *Drills* (`q = 0.60`, n = 16, vs Gap 1 close `ddbd5a6`):
     - `cross-early`: crosses `4% -> 75%`, runner meets `0% -> 31%`, shots `0% -> 12%` (6% goal), drop `3.2 m`, lost `46% -> 50%`.
     - `cross-right`: crosses `12% -> 62%`, runner meets `0% -> 25%`, shots `0% -> 6%`, drop `5.9 -> 2.7 m`, lost `42% -> 44%`.

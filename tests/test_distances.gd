@@ -187,7 +187,7 @@ func _headers(ctx: SimContext) -> void:
 
 	# The hard case the owner watched: a ball arriving with real pace -- a long
 	# kick, a driven cross -- headed away. A neck redirects it, it does not
-	# return it with interest; `SimTouch.HEADER_PACE_BONUS_MAX` is the cap.
+	# return it with interest; `SimAerial.header_pace` is why.
 	var hard := 0.0
 	for i in REPS:
 		_place(ctx, p, false, 2.1, Vector3(-16.0, -5.0, 0.0))
