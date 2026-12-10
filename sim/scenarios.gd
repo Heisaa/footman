@@ -1644,6 +1644,20 @@ static func counter_press() -> SimScenario:
 ## A carrier running at a centre-back, thirty metres out, with the other
 ## centre-back level and wide of him. The partner is the cover the step-in
 ## needs (`SimDefending._covered`): a lone last man never steps in, he delays.
+##
+## The centre-back starts inside the range he jockeys from
+## (`SimDefending.JOCKEY_FAR`), because the row is his question and from
+## further off the carrier never brings it to him. Started nine metres off,
+## the carry straight at him is priced at nothing at the first decision (it
+## ends on the defender), so the carrier goes square and then away: more than
+## ten metres wide in 31 trials of 40 and behind where he started in 23, with
+## the defender chasing. The checks then held when the chase happened to
+## catch him (23 trials of 40, and 14 once the ball's law changed under the
+## carry), which read like a mechanism failing and was the row. The switch
+## is the distance, for setting the old row beside this one.
+static var jockey_gap := 4.5
+
+
 static func jockey_drill() -> SimScenario:
 	return _make("jockey", "a carrier running at a centre-back, his partner covering",
 		"The defender stands off side-on, shows him wide, and steps in when he knocks it too far.", 6.0,
@@ -1657,10 +1671,10 @@ static func jockey_drill() -> SimScenario:
 			carrier.vel = Vector3(dir * 4.5, 0.0, 0.0)
 			_face(carrier, ctx.pitch.target_goal(team))
 			var cb := _one(ctx, SimConsts.other_team(team), [SimRole.CB])
-			cb.pos = at + Vector3(dir * 9.0, 0.0, 0.5)
+			cb.pos = at + Vector3(dir * jockey_gap, 0.0, 0.5)
 			_face(cb, at)
 			var partner := _one(ctx, SimConsts.other_team(team), [SimRole.CB], 1)
-			partner.pos = at + Vector3(dir * 10.0, 0.0, -9.0)
+			partner.pos = at + Vector3(dir * (jockey_gap + 1.0), 0.0, -9.0)
 			_face(partner, at)
 			_only(ctx, [carrier, cb, partner])
 			ctx.update_possession())

@@ -165,10 +165,15 @@ Read with all four off against all on:
   `off-the-post`'s own. `take-on` is lost in 25%, then 88% (42%, then 62%
   over forty trials); `cross-deep` ends in nothing in 12%, then 62%; the
   long diagonal in `switch` is played in 75%, then 25%.
-- One row's held checks fail with them on: `jockey`'s two, in its eight
-  trials. Over forty, with `ground_drag` off then on, the defender jockeys
-  in 58% then 35% and steps in in 35% then 32%; the step-in's "no cover"
-  gate is the furthest reached in 4 trials, then 13. Not run down.
+- `jockey`'s two held checks failed with them on, and it was the row. Its
+  centre-back started nine metres off, the carry straight at him is priced
+  at nothing from there, and the carrier went square and away in both
+  readings (over ten metres wide in 31 trials of 40, then 34); the checks
+  held when the chase happened to catch him (23 of 40, then 14). The prices
+  at his first decisions are the same with the air on the ball or off it.
+  The centre-back now starts inside the jockey's range (4.5 m): he jockeys
+  in 40 of 40 either way and steps in in 19, then 22
+  (`tools/_jockey_probe.gd`).
 - `diagnose`'s moments over 18 seeds of ten minutes: a station outrunning a
   sprinter 458 to 421, dithers near the ball 19 to 15, the ball running
   away from its carrier 6 and 8, a teammate blocking his own ball 8 and 11,
@@ -180,8 +185,8 @@ Read with all four off against all on:
   dribbles on a ball behind the hips 16 of 178, then 23 of 235.
 - A tick of the match costs about a sixth more for the forecast's steps
   (2.38 ms, then 2.76, with `ball_step` alone; not timed with all four).
-- The suite: `jockey`'s two checks fail, and one in `test_value_field` that
-  fails the same at `2e8edf3`. It also found a fault in `SimClone` that the
+- The suite: one check in `test_value_field` fails, the same at `2e8edf3`.
+  It also found a fault in `SimClone` that the
   new matches reached: a dictionary held in two places was copied as two,
   so a clone taken with a shot in the air logged that shot without its
   fate. Fixed, with a case in `test_clone`.
@@ -202,6 +207,12 @@ Left by batch 3:
   horizon.
 - A bent ground pass read 0.7 m short to 0.3 m long of its point in the
   probe. Not run down.
+- A lone carrier does not run at a defender. From nine metres the carry
+  straight at him scores below every other, so he goes square and then back
+  (the old `jockey` row, `SimScenarios.jockey_gap=9.0`). And a chased
+  carrier is caught less with the air on the ball: with the centre-back six
+  metres off he lost it in 10 trials of 40, then 3, and was stepped in on in
+  35, then 23. Not run down past that.
 
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (the first man in reach takes it); nothing points an off-ball body
