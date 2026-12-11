@@ -9,10 +9,7 @@ extends SceneTree
 ##     godot --headless --script res://tools/_box_rest_probe.gd [-- --seeds 1,2 --minutes 30 --exp Class.var=v] [--list]
 ##
 ## `--list` prints every moment: how many near, on a box run, resting, and
-## how many were in the box two seconds on. `--pairs`: at each moment with a
-## man resting near, the match is copied (`SimClone`) and played on two
-## seconds with `SimOffBall.box_past_rest` off, and the moments where the two
-## part most are printed, to watch.
+## how many were in the box two seconds on.
 
 const NEAR := 32.0
 const LATER := 2.0
@@ -23,8 +20,6 @@ func _initialize() -> void:
 	var seeds := [1]
 	var minutes := 30.0
 	var listing := false
-	var pairing := false
-	var parted := []
 	for i in args.size():
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -35,7 +30,6 @@ func _initialize() -> void:
 			"--minutes": minutes = float(v)
 			"--exp": ToolExperiments.apply(v)
 			"--list": listing = true
-			"--pairs": pairing = true
 	var kinds: Array = SimOffBall.KIND_NAMES
 	var t := {"moments": 0, "near": 0, "resting": 0, "left": 0.0, "in_box_later": 0, "resting_in_box_later": 0,
 		"box_runs": 0, "resting_box_later": 0}
@@ -48,14 +42,7 @@ func _initialize() -> void:
 		var m := SimRunner.build(opts)
 		var was_wide := [false, false]
 		var pending := []
-		# Copies of the match every half second, so a pair can start before
-		# the ball went wide, ahead of the box runs being handed out.
-		var snaps := []
 		while not m.finished:
-			if pairing and m.ctx.tick_index % 30 == 0:
-				snaps.append(SimClone.of_match(m))
-				if snaps.size() > 3:
-					snaps.pop_front()
 			m.tick()
 			var ctx := m.ctx
 			for k in range(pending.size() - 1, -1, -1):
@@ -105,22 +92,6 @@ func _initialize() -> void:
 							if shown.size() < 8 and kname == "box":
 								shown.append("seed %d tick %d: #%d %s resting %.1f s more after a box run" % [
 									sd, ctx.tick_index, pid, SimRole.NAMES[p.role] if p.role < SimRole.NAMES.size() else str(p.role), left])
-					if pairing and not resting.is_empty() and snaps.size() >= 2:
-						var keep := SimOffBall.box_past_rest
-						var counts := []
-						var from: SimMatch = snaps[snaps.size() - 2]
-						for on in [true, false]:
-							SimOffBall.box_past_rest = on
-							var c := SimClone.of_match(from)
-							while c.ctx.tick_index < ctx.tick_index + int(LATER * SimConsts.TICK_HZ) and not c.finished:
-								c.tick()
-							var inside := 0
-							for pid in resting:
-								if c.ctx.pitch.in_opponent_penalty_area(team, c.ctx.players[pid].pos):
-									inside += 1
-							counts.append(inside)
-						SimOffBall.box_past_rest = keep
-						parted.append([counts[0] - counts[1], int(sd), ctx.tick_index, counts[0], counts[1], resting.size()])
 					var running := 0
 					for pid in near:
 						if ctx.offer_intent[pid] == SimOffBall.BOX:
@@ -139,17 +110,4 @@ func _initialize() -> void:
 		100.0 * t["in_box_later"] / n, t["resting_in_box_later"], t["resting"]])
 	for s in shown:
 		print("  " + s)
-	if pairing:
-		parted.sort_custom(func(a, b) -> bool: return a[0] > b[0])
-		var more := 0
-		var fewer := 0
-		for q in parted:
-			if q[0] > 0:
-				more += 1
-			elif q[0] < 0:
-				fewer += 1
-		print("played on two seconds with the rest barring the box, %d moments: more of the resting in the box with it lifted in %d, fewer in %d" % [
-			parted.size(), more, fewer])
-		for q in parted.slice(0, 6):
-			print("  seed %d tick %d: %d of %d resting men in the box, %d with the rest barring it" % [q[1], q[2], q[3], q[5], q[4]])
 	quit()

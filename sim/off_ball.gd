@@ -82,12 +82,6 @@ static var box_by_delivery := false
 ## False is bit-identical to `05a6b65`.
 static var box_handshake := true
 
-## Experiment switch: a man resting after a run (`offer_ready`) may still
-## make the box run while the cross is coming (`SimOfferPoints.cross_coming`).
-## Off, the rest barred every run, and a striker whose box run lapsed before
-## the ball went wide sat the cross out.
-static var box_past_rest := true
-
 ## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
 ## (where a fast ball passes before a wide defender can react), widens per metre
 ## along the lane up to `LANE_CONE_MAX`, and leads opponents along their velocity
@@ -593,7 +587,7 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# box with the cross on: it is about this moment, and his legs, not a
 		# timer, say what he has left for it (`SimPlayer.burst`).
 		var resting := ctx.tick_index < ctx.offer_ready[pid]
-		if resting and not (box_past_rest and wide_coming):
+		if resting and not wide_coming:
 			continue
 		# Far from the ball and far from their goal, he is holding shape. Far
 		# from the ball and near their goal, he is the far-side runner a cross
