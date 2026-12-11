@@ -242,6 +242,9 @@ var corner_planted := false
 ## dictionaries because the movement layer reads them for every player, every
 ## tick.
 var offer_intent := PackedInt32Array()
+## While a rebound is undecided, existing runs continue but neither team
+## starts offers for the player the ball glanced off.
+var rebound_until := -1
 var offer_point := PackedVector3Array()
 var offer_until := PackedInt32Array()
 var offer_ready := PackedInt32Array()
@@ -326,6 +329,9 @@ var receive_meet_tick := -1
 var receive_news := PackedInt32Array()
 ## The tick each side last sprang its offside trap.
 var trap_tick := PackedInt32Array([-100000, -100000])
+## World x at the call. Re-reading the moving line would add another
+## step every time the defenders got there.
+var trap_line := PackedFloat32Array([INF, INF])
 ## Who is covering, per team; -1 for nobody.
 var cover := PackedInt32Array([-1, -1])
 ## Each side's formation back line, keyed by formation and pitch.

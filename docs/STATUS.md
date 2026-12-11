@@ -20,28 +20,20 @@ matters.
 
 - **The match plan** (`docs/PLAN_MATCH.md`, from 2026-12-06): Gap 1 (*No way
   out of pressure*) closed 2026-12-09 and baked in. Gap 2 (*Two ways into
-  the box*) is three steps in and paused since 2026-12-09 while faults found
-  under it are fixed (*Before gap 2 goes on*: batches 1 to 3 of five are
-  done, their twenty-four switches on; batch 4 is worked one fault at a
-  time, and a ball in the air is a duel between every man going up for
-  it, a man off the ball watches it, the rest after a run no longer
-  bars the box run with the cross on, the show is for the man on the
-  ball, as many come short as the ball needs, and a man off the ball
-  stays onside while one of his has it, all closed by the owner's eye;
-  next, a stray opposing touch cancelling every run;
-  batch 5, the body against the ball and the grass, opened
-  2026-12-10: its instruments are built and the headers are in and on, a
-  head on the ball, off the forehead, at the pace a neck gives, seen and
-  liked by the owner, and the drawn head goes to the ball, as high as the
-  sim heads it; no ball leaves a boot faster than the leg behind it sends
-  it (`SimStrikeModel`, *The leg on the ball*), which makes a long cross a
-  higher, slower ball and halves how often one is played; two drawn heads
-  do not go through each other, and a running body has no jolt as each
-  foot pushes off; all closed by the owner's eye; the other items are
-  open);
-  then set pieces, the
-  chance in doubt, and sides that differ. It is the one thing being worked. Everything below is paused where
-  it stands until the owner closes it.
+  the box*) resumed with the overlap on 2026-12-11. The full-back can go
+  as the ball is played wide. The drill now distinguishes the call, a pass
+  outside the winger and a clean arrival. The owner approved the overlap
+  clip. The delivery is still open.
+  Batches 1 to 3 of *Before gap 2 goes on* are done, their twenty-four
+  switches on. The owner closed batch 4 after reviewing the last two
+  changes, runs continuing through a rebound and the back line stepping
+  together.
+  Batch 5 opened 2026-12-10. The audits are built. The owner has closed
+  the header in the sim and the view, the pace a leg gives the ball
+  (`SimStrikeModel`), drawn heads meeting and the jolt at push-off.
+  Prioritise the remaining faults that change attacking choices while gap 2 runs.
+  Then sides that differ, set pieces and the chance in doubt. Watch whole
+  matches at 1x before returning to the work below.
 
 - **Does management matter?** From the critique of 2026-10-17: make the plan
   show on the pitch, give the man on the ball someone to pass to, and play the

@@ -270,6 +270,33 @@ static var _weights := PackedFloat32Array()
 # --- The layer --------------------------------------------------------------
 
 
+## A block changes whose throw it would be immediately. It takes a beat
+## longer to see who has the second ball. A deliberate play settles it at
+## once, even when the new carrier is under pressure or passes first time.
+static var runs_through_rebound := true
+const REBOUND_SECONDS := 0.6
+
+
+static func loose_touch(kind: int) -> bool:
+	return kind in [SimTelemetry.Touch.DEFLECTION,
+		SimTelemetry.Touch.BLOCK, SimTelemetry.Touch.POKE, SimTelemetry.Touch.KEEPER_PARRY]
+
+
+static func end_rebound(ctx: SimContext) -> void:
+	if ctx.rebound_until >= 0:
+		ctx.rebound_until = -1
+		for i in ctx.offer_intent.size():
+			_retire(ctx, i)
+
+
+static func _rebound(ctx: SimContext, flipped: bool) -> bool:
+	var loose := loose_touch(ctx.ball.last_touch_kind)
+	if flipped and loose and ctx.rebound_until < 0:
+		ctx.rebound_until = ctx.tick_index + int(REBOUND_SECONDS * SimConsts.TICK_HZ)
+	# Another ricochet cannot keep extending the original window.
+	return loose and ctx.tick_index < ctx.rebound_until
+
+
 ## Called once per tick from the movement layer, before anyone's target is
 ## recomputed.
 static func update(ctx: SimContext) -> void:
@@ -278,6 +305,15 @@ static func update(ctx: SimContext) -> void:
 		_resize(ctx, n)
 	var stride := ctx.config.decision_stride()
 	var flipped := ctx.possession_team >= 0 and ctx.possession_ticks == 0
+	if runs_through_rebound and (flipped or ctx.rebound_until >= 0):
+		if _rebound(ctx, flipped):
+			expire(ctx)
+			return
+		if ctx.rebound_until >= 0:
+			# The same defender may have brought the ball under control.
+			# Wake the assignment even without a second change of sides.
+			ctx.rebound_until = -1
+			flipped = true
 	var wide_wake := false
 	if box_handshake and ctx.possession_team >= 0:
 		var tm := ctx.possession_team
@@ -351,7 +387,9 @@ static func ball_man(ctx: SimContext, team: int) -> int:
 static func intent_of(ctx: SimContext, p: SimPlayer) -> int:
 	if p.id >= ctx.offer_intent.size() or ctx.offer_intent[p.id] == NONE:
 		return NONE
-	if ctx.possession_team != p.team or ctx.tick_index >= ctx.offer_until[p.id]:
+	if ctx.tick_index >= ctx.offer_until[p.id]:
+		return NONE
+	if ctx.possession_team != p.team and ctx.tick_index >= ctx.rebound_until:
 		return NONE
 	return ctx.offer_intent[p.id]
 
@@ -1221,6 +1259,8 @@ static func expire(ctx: SimContext) -> void:
 		if kind == NONE:
 			continue
 		var p := ctx.players[i]
+		if ctx.tick_index < ctx.rebound_until and p.on_pitch and ctx.tick_index < ctx.offer_until[i]:
+			continue
 		var passed_on := false
 		if kind == SHOW and ctx.offer_for[i] >= 0:
 			var now := ball_man(ctx, p.team)
@@ -1443,6 +1483,7 @@ static func _resize(ctx: SimContext, n: int) -> void:
 
 ## Clears the match's offers.
 static func _clear(ctx: SimContext) -> void:
+	ctx.rebound_until = -1
 	for i in ctx.offer_intent.size():
 		ctx.offer_intent[i] = NONE
 		ctx.offer_point[i] = Vector3.ZERO

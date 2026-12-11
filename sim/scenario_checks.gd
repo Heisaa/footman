@@ -57,7 +57,8 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 			c.append(SimScenario.never(SimScenario.happened("the runner is flagged offside", SimTelemetry.Ev.OFFSIDE)))
 			c.append(_pass_reaches("the runner is found (33)", [SimTelemetry.Touch.THROUGH_BALL]))
 		"offside-trap":
-			c.append(SimScenario.happened("the line steps up", SimTelemetry.Ev.TRAP, false, true))
+			c.append(SimScenario.happened("the defence calls the trap", SimTelemetry.Ev.TRAP, false, true))
+			c.append(_line_steps())
 		"switch":
 			c.append(_acts(_pass_across("a long diagonal to the far side", 25.0, true),
 				[SimDecision.Action.LOFTED_PASS, SimDecision.Action.GROUND_PASS]))
@@ -123,10 +124,11 @@ static func for_name(name: String) -> Array[SimScenario.Check]:
 				[SimDecision.Action.GROUND_PASS, SimDecision.Action.DRIBBLE]))
 			c.append(SimScenario.touched("a shot", [SimTelemetry.Touch.SHOT], true, true))
 		"overlap":
-			c.append(_pattern_fired("the full-back overlaps", [SimPattern.Kind.OVERLAP_LEFT,
+			c.append(_pattern_fired("the full-back starts the overlap", [SimPattern.Kind.OVERLAP_LEFT,
 				SimPattern.Kind.OVERLAP_RIGHT]))
-			c.append(_acts(_pass_to_overlap("the ball goes round the outside to him", true),
+			c.append(_acts(_pass_to_overlap("the winger aims ahead and outside for him"),
 				[SimDecision.Action.GROUND_PASS, SimDecision.Action.THROUGH_BALL, SimDecision.Action.DRIBBLE]))
+			c.append(_pass_to_overlap("he meets that pass outside the winger", true))
 		"wall-pass":
 			c.append(_acts(_one_two("the one-two is played", true), [SimDecision.Action.GROUND_PASS, SimDecision.Action.DRIBBLE]))
 		"third-man":
@@ -392,15 +394,55 @@ static func _pattern_fired(label: String, kinds: Array) -> SimScenario.Check:
 			and String(e.get("phase", "")) == "fired")
 
 
-## A pass to the man a fired overlap sent round.
-static func _pass_to_overlap(label: String, wanted := false) -> SimScenario.Check:
-	return _mark(wanted, SimScenario.on_event(label, func(sc: SimScenario, _ctx: SimContext, e: Dictionary, st: Dictionary) -> bool:
+## A call is only a signal. Read the actual second-last defender while
+## the opposition still has it, before the step starts easing away.
+static func _line_steps() -> SimScenario.Check:
+	var c := SimScenario.on_event("the offside line advances a metre", func(sc: SimScenario, _ctx: SimContext, e: Dictionary, st: Dictionary) -> bool:
+		if _is(e, SimTelemetry.Ev.TRAP) and not _ours(sc, e):
+			st["line"] = e["line"]
+			st["tick"] = e["t"]
+		return false, true)
+	c.on_tick = func(sc: SimScenario, ctx: SimContext, st: Dictionary) -> bool:
+		if not st.has("line"):
+			return false
+		var age := float(ctx.tick_index - int(st["tick"])) * SimConsts.DT
+		if age > SimDefending.TRAP_RISE + SimDefending.TRAP_HOLD or not ctx.in_play \
+				or ctx.ball.last_touch_team != sc.attacking_team:
+			st.clear()
+			return false
+		var line := SimReferee.offside_line(ctx, sc.attacking_team)
+		return (float(st["line"]) - line) * ctx.pitch.attack_dir(sc.attacking_team) >= 1.0
+	return c
+
+
+## Judge the attempt and the very next contact separately. An interception
+## or a later recovery cannot turn a missed pass into a completed overlap.
+static func _pass_to_overlap(label: String, received := false) -> SimScenario.Check:
+	return _mark(true, SimScenario.on_event(label, func(sc: SimScenario, ctx: SimContext, e: Dictionary, st: Dictionary) -> bool:
+		if _is(e, SimTelemetry.Ev.TOUCH) and st.has("pass"):
+			var attempt: Dictionary = st["pass"]
+			st.erase("pass")
+			return e["p"] == attempt["target"] and not SimOffBall.loose_touch(e["kind"]) \
+				and SimPatterns.outside_ball(ctx, sc.attacking_team, st["side"], attempt["from"], e["from"])
 		if not _ours(sc, e):
 			return false
-		if _is(e, SimTelemetry.Ev.PATTERN) and String(e.get("phase", "")) == "fired":
-			st["runner"] = int(e.get("p", -1))
+		var runs: Dictionary = st.get_or_add("runs", {})
+		if _is(e, SimTelemetry.Ev.PATTERN) and SimPatterns.is_overlap(e["kind"]):
+			if e["phase"] == "fired":
+				runs[e["kind"]] = e
+			else:
+				runs.erase(e["kind"])
 			return false
-		return _is(e, SimTelemetry.Ev.PASS_ATTEMPT) and st.has("runner") and int(e.get("target", -2)) == int(st["runner"])))
+		if _is(e, SimTelemetry.Ev.PASS_ATTEMPT):
+			for kind in runs:
+				var run: Dictionary = runs[kind]
+				if e["p"] == run["with"] and e["target"] == run["p"] \
+						and SimPatterns.outside_ball(ctx, sc.attacking_team, kind, e["from"], e["to"]):
+					if received:
+						st["pass"] = e
+						st["side"] = kind
+					return not received
+		return false))
 
 
 ## A passes to B and B passes straight back to A.

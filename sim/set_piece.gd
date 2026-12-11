@@ -672,6 +672,8 @@ static func dir_of(ctx: SimContext, team: int) -> float:
 
 static func _begin(ctx: SimContext, kind: int, team: int, spot: Vector3) -> void:
 	ctx.in_play = false
+	SimOffBall.end_rebound(ctx)
+	ctx.trap_line.fill(INF)
 	ctx.phase = SimConsts.Phase.SET_PIECE
 	ctx.restart_kind = kind
 	ctx.restart_team = team

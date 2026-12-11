@@ -147,6 +147,9 @@ static func _shape_velocity(ctx: SimContext, p: SimPlayer) -> Vector3:
 	var then := SimShape.shape_position(ctx, p, ctx.shape_ball + v * SHAPE_LOOKAHEAD)
 	var out := (then - now) / SHAPE_LOOKAHEAD
 	out.y = 0.0
+	if SimDefending.shared_trap and (p.role == SimRole.CB or p.role == SimRole.FB) \
+			and SimDefending.trap_lift(ctx, p.team) > 0.0:
+		out.x = 0.0  # Depth is fixed at the call, even as the ball moves.
 	return out
 
 
@@ -657,7 +660,7 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 	var shape := SimShape.shape_position(ctx, p)
 	p.errand = Errand.STATION
 	_onside_limit = INF
-	if ctx.possession_team == p.team:
+	if ctx.possession_team == p.team or SimOffBall.intent_of(ctx, p) != SimOffBall.NONE:
 		shape = _attacking_adjust(ctx, p, shape)
 		shape = _stay_onside(ctx, p, shape)
 		if rest_defence and p.role == SimRole.CB:
@@ -678,8 +681,10 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * lerpf(RECOVER_SPEED * 0.8, RECOVER_SPEED, p.attrs.work_rate))
 	if p.errand == Errand.MARK and p.marking_target >= 0:
 		p.move_speed_cap = maxf(p.move_speed_cap, _mark_follow_pace(ctx, p, gap))
-	# A line springing a trap steps up at a run, not at shape-holding pace.
-	if (p.role == SimRole.CB or p.role == SimRole.FB) and SimDefending.trap_lift(ctx, p.team) > 0.0:
+	var stepping := (p.role == SimRole.CB or p.role == SimRole.FB) \
+		and (not SimDefending.shared_trap or ctx.possession_team != p.team) \
+		and SimDefending.trap_lift(ctx, p.team) > 0.0
+	if stepping:
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * SimDefending.TRAP_PACE)
 	# A footballer holding a station does not sprint to be exactly on it. This
 	# tolerance is what keeps him from running all match. A timed run in
@@ -692,6 +697,9 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		p.move_deadband = SimOffBall.deadband_for(ctx, p)
 	elif not p.making_run:
 		p.move_deadband = station_deadband(ctx, p)
+	# The station's normal tolerance is nearly the length of the step.
+	if stepping and SimDefending.shared_trap:
+		p.move_deadband = minf(p.move_deadband, SimDefending.TRAP_DEADBAND)
 	if p.making_run:
 		# Taking the shoulder of the last defender outranks whatever else he had
 		# decided to do with himself: it is the one position that has to be held
@@ -1192,7 +1200,7 @@ static func _support_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Ve
 static func _stay_onside(ctx: SimContext, p: SimPlayer, target: Vector3) -> Vector3:
 	# Only while one of his has it to play: offside is judged as the ball is
 	# played, and with it in the air everyone may go for it.
-	if not ctx.offside_on or ctx.possession_player < 0 \
+	if not ctx.offside_on or ctx.possession_team != p.team or ctx.possession_player < 0 \
 			or ctx.possession_player == p.id or SimReceiving.announced(ctx, p):
 		return target
 	var dir := ctx.pitch.attack_dir(p.team)
@@ -1339,14 +1347,13 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 	var lift := 0.0
 	if p.role == SimRole.CB or p.role == SimRole.FB:
 		lift = SimDefending.trap_lift(ctx, p.team)
-	var step := Vector3(ctx.pitch.attack_dir(p.team) * lift, 0.0, 0.0)
 	var mark := _assign_mark(ctx, p, shape)
 	if mark < 0:
 		# With no man he has no man to keep: the one he last had is picked up
 		# again like any other.
 		if mark_zone_station:
 			p.marking_target = -1
-		return shape + step
+		return SimDefending.trap_point(ctx, p, shape, lift)
 	p.errand = Errand.MARK
 	p.marking_target = mark
 	p.mark_tick = ctx.tick_index
@@ -1381,7 +1388,7 @@ static func _defensive_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> 
 			var cap := shape.x * dir + LINE_STEP_OUT
 			if marked.x * dir > cap:
 				marked.x = cap * dir
-	return marked + step
+	return SimDefending.trap_point(ctx, p, marked, lift)
 
 
 ## How near the ball a man has to be before his marker goes with him.

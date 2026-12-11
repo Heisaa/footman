@@ -22,6 +22,10 @@ const TRAP_FALL := 0.6
 const TRAP_COOLDOWN := 4.0
 const TRAP_PER_SECOND := 0.8
 const TRAP_PACE := 0.85
+## A step from the line at the call. Adding four metres to each man's
+## station let the deepest defender keep retreating while the trap was on.
+static var shared_trap := true
+const TRAP_DEADBAND := 0.4
 ## The line has to be this far off its own goal line to step up, the ball this
 ## far ahead of the line, and a runner within this of the line.
 const TRAP_MIN_DEPTH := 18.0
@@ -31,7 +35,7 @@ const TRAP_BAIT := 5.0
 
 ## Metres the line is lifted by a live trap, 0 when none is.
 static func trap_lift(ctx: SimContext, team: int) -> float:
-	if ctx.trap_tick.size() != 2:
+	if ctx.trap_tick.size() != 2 or (shared_trap and is_inf(ctx.trap_line[team])):
 		return 0.0
 	var age: float = float(ctx.tick_index - ctx.trap_tick[team]) * SimConsts.DT
 	if age < 0.0 or age > TRAP_RISE + TRAP_HOLD + TRAP_FALL:
@@ -43,12 +47,46 @@ static func trap_lift(ctx: SimContext, team: int) -> float:
 	return TRAP_STEP * (1.0 - (age - TRAP_RISE - TRAP_HOLD) / TRAP_FALL)
 
 
+## Keep the width of the mark, but take depth from the same call. A man
+## already higher up needn't drop back to put an opponent offside.
+static func trap_point(ctx: SimContext, p: SimPlayer, station: Vector3, lift: float) -> Vector3:
+	if lift <= 0.0:
+		return station
+	var dir := ctx.pitch.attack_dir(p.team)
+	if not shared_trap:
+		return station + Vector3(dir * lift, 0.0, 0.0)
+	var depth := minf(0.0, ctx.trap_line[p.team] * dir + TRAP_STEP)
+	var age := float(ctx.tick_index - ctx.trap_tick[p.team]) * SimConsts.DT
+	# Rise from where his feet are. His station may still be retreating.
+	var start := p.pos.x if age < TRAP_RISE else station.x
+	station.x = lerpf(start, maxf(depth, p.pos.x * dir) * dir, lift / TRAP_STEP)
+	return station
+
+
+## Release for the ball through the line. A square pass a few metres
+## forward in midfield still leaves the runner to catch.
+static func _trap_broken(ctx: SimContext, team: int) -> bool:
+	var ball := ctx.ball
+	if ball.last_touch_tick < ctx.trap_tick[team]:
+		return false
+	if ball.last_touch_team == team:
+		return true
+	var dir := ctx.pitch.attack_dir(team)
+	if not SimTelemetry.is_pass_kind(ball.last_touch_kind) or ball.vel.x * dir >= 0.0:
+		return false
+	return ball.last_touch_kind == SimTelemetry.Touch.THROUGH_BALL \
+		or (ctx.trajectory_now().position_at(TRAP_HOLD).x - ctx.trap_line[team]) * dir <= 0.0
+
+
 static func consider_trap(ctx: SimContext, team: int) -> void:
 	if ctx.trap_tick.size() != 2:
 		ctx.trap_tick = PackedInt32Array([-100000, -100000])
 	# Off the last touch, not `possession_player`: that is -1 for most of a
 	# pass's flight, and the pass played back is the trigger.
 	var ball := ctx.ball
+	if shared_trap and is_finite(ctx.trap_line[team]) \
+			and (trap_lift(ctx, team) <= 0.0 or _trap_broken(ctx, team)):
+		ctx.trap_line[team] = INF
 	if ball.last_touch_team != SimConsts.other_team(team) or ball.last_touch_player < 0 \
 			or ball.last_touch_player >= ctx.players.size() or not ctx.offside_on:
 		return
@@ -60,6 +98,8 @@ static func consider_trap(ctx: SimContext, team: int) -> void:
 	var dir := ctx.pitch.attack_dir(team)
 	var own_x := ctx.pitch.own_goal(team).x
 	var line_x := SimReferee.offside_line(ctx, SimConsts.other_team(team))
+	if shared_trap and line_x * dir >= 0.0:
+		return  # Already at halfway. Stepping up cannot catch anyone.
 	var line_depth: float = (line_x - own_x) * dir
 	if line_depth < TRAP_MIN_DEPTH:
 		return
@@ -87,6 +127,7 @@ static func consider_trap(ctx: SimContext, team: int) -> void:
 	if not ctx.rng.chance(TRAP_PER_SECOND * tactics.offside_trap * float(SimMovement.CHASE_TICKS) * SimConsts.DT):
 		return
 	ctx.trap_tick[team] = ctx.tick_index
+	ctx.trap_line[team] = line_x
 	ctx.tallies.movement.traps_sprung += 1
 	ctx.log_event(SimTelemetry.Ev.TRAP, {"team": team, "line": line_x})
 

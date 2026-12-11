@@ -35,6 +35,9 @@ const ONE_TWO_GAP_WALL := 2.5
 const ONE_TWO_SIDE := 3.0
 ## How far up the pitch an overlap runs past the player it is overlapping.
 const OVERLAP_AHEAD := 9.0
+## Start as the pass goes wide. Under pressure the winger may never be
+## uncontested, and the first free player can be the man he passed back to.
+static var early_overlap := true
 
 
 ## Per-team evaluation, on the off-ball cadence. Cheap: a handful of distance
@@ -87,19 +90,42 @@ static func _try_trigger(ctx: SimContext, team: int, pattern: SimPattern) -> voi
 # --- Triggers ---------------------------------------------------------------
 
 
-## A wide player has the ball in the opponent half and the full-back behind them
-## goes outside.
+## As the ball goes wide in the opponent half the full-back goes outside.
 static func _try_overlap(ctx: SimContext, team: int, pattern: SimPattern, side: float) -> void:
 	var carrier_id := ctx.possession_player
+	if early_overlap:
+		if ctx.ball.last_touch_team != team:
+			return
+		if ctx.receive_struck < 0 and SimReceiving.active(ctx):
+			# As for box runs, a teammate shaping to send it wide is
+			# enough warning to start. He still has the flight to watch.
+			carrier_id = ctx.receive_for
+		elif SimTelemetry.is_pass_kind(ctx.ball.last_touch_kind):
+			carrier_id = ctx.ball.intended_target
+		else:
+			carrier_id = ctx.ball.last_touch_player
+			if carrier_id < 0 or SimOffBall.loose_touch(ctx.ball.last_touch_kind) \
+					or not SimMovement.at_his_feet(ctx, ctx.players[carrier_id]) \
+					or ctx.players[carrier_id].strike_at >= 0:
+				return
 	if carrier_id < 0:
 		return
 	var carrier := ctx.players[carrier_id]
-	if carrier.team != team or carrier.role != SimRole.WIDE:
+	if carrier.team != team or carrier.role != SimRole.WIDE or not carrier.on_pitch:
 		return
-	if signf(carrier.pos.z) != side:
+	var at := carrier.pos
+	if early_overlap and ctx.receive_for == carrier_id and SimReceiving.active(ctx) and ctx.receive_point.is_finite():
+		at = ctx.receive_point
+	if signf(at.z) != side:
 		return
+	if early_overlap and absf(at.z) <= ctx.pitch.half_width * SimPassOptions.CROSS_WIDE:
+		return  # A winger who has come inside is no longer on the flank.
 	var dir := ctx.pitch.attack_dir(team)
-	if carrier.pos.x * dir < 0.0:
+	if at.x * dir < 0.0:
+		return
+	var target := ctx.pitch.clamp_to_pitch(Vector3(
+		at.x + dir * OVERLAP_AHEAD, 0.0, side * (ctx.pitch.half_width - 3.0)), 1.0)
+	if early_overlap and not outside_ball(ctx, team, pattern.kind, at, target):
 		return
 	# The full-back on the same flank, behind the ball.
 	var runner: SimPlayer = null
@@ -107,22 +133,19 @@ static func _try_overlap(ctx: SimContext, team: int, pattern: SimPattern, side: 
 		var p := ctx.players[pid]
 		if p.id == carrier.id or p.role != SimRole.FB or not p.on_pitch:
 			continue
+		if early_overlap and p.down:
+			continue
 		if signf(p.pos.z) != side:
 			continue
-		if p.pos.x * dir > carrier.pos.x * dir:
+		if p.pos.x * dir > at.x * dir:
 			continue
-		if p.dist_to(carrier.pos) > 26.0:
+		if p.dist_to(at) > 26.0:
 			continue
 		runner = p
 		break
 	if runner == null:
 		return
-	var target := Vector3(
-		carrier.pos.x + dir * OVERLAP_AHEAD,
-		0.0,
-		side * (ctx.pitch.half_width - 3.0)
-	)
-	_fire(ctx, team, pattern, runner.id, carrier.id, ctx.pitch.clamp_to_pitch(target, 1.0), WINDOW)
+	_fire(ctx, team, pattern, runner.id, carrier.id, target, WINDOW)
 
 
 ## The same idea, but the runner goes inside rather than outside.
@@ -430,15 +453,15 @@ static func _resolve_expired(ctx: SimContext) -> void:
 	var i := 0
 	while i < ctx.pattern_runs.size():
 		var run: Dictionary = ctx.pattern_runs[i]
-		if ctx.tick_index < int(run["expires"]):
-			# Success can be settled early; failure has to wait for the window.
-			if _succeeded(ctx, run):
-				_close(ctx, run, true)
-				ctx.pattern_runs.remove_at(i)
-				continue
+		var live := ctx.tick_index < int(run["expires"])
+		# Contact comes after this tick's pattern update. Count even
+		# a first-time delivery on the last tick of the window.
+		var overlap := early_overlap and is_overlap(run["kind"])
+		var success := (live or overlap) and _succeeded(ctx, run)
+		if live and not success and not (overlap and _overlap_ended(ctx, run)):
 			i += 1
 			continue
-		_close(ctx, run, false)
+		_close(ctx, run, success)
 		ctx.pattern_runs.remove_at(i)
 
 
@@ -446,6 +469,8 @@ static func _succeeded(ctx: SimContext, run: Dictionary) -> bool:
 	var team: int = run["team"]
 	var kind: int = run["kind"]
 	var ball := ctx.ball
+	if early_overlap and is_overlap(kind):
+		return run.get("met", false)
 	match kind:
 		SimPattern.Kind.PRESS_THE_GOAL_KICK:
 			# Winning the ball back in the opponent's half.
@@ -459,8 +484,7 @@ static func _succeeded(ctx: SimContext, run: Dictionary) -> bool:
 			var target: Vector3 = run["target"]
 			return signf(ball.pos.z) == signf(target.z) and absf(ball.pos.z) > ctx.pitch.half_width * 0.3
 		SimPattern.Kind.OVERLAP_LEFT, SimPattern.Kind.OVERLAP_RIGHT, SimPattern.Kind.UNDERLAP:
-			# The move worked if the ball got to where the run was going, whether
-			# or not the runner is the player who ended up touching it.
+			# Underlaps and the old overlap rule judged the area alone.
 			if ball.last_touch_team != team or int(ball.last_touch_tick) <= int(run["fired"]):
 				return false
 			var target: Vector3 = run["target"]
@@ -506,6 +530,12 @@ static func movement_override(ctx: SimContext, p: SimPlayer) -> Vector3:
 		if int(run["runner"]) != p.id:
 			continue
 		var target: Vector3 = run["target"]
+		if early_overlap and is_overlap(run["kind"]) and not SimReceiving.announced(ctx, p):
+			var dir := ctx.pitch.attack_dir(p.team)
+			var line := maxf(SimReferee.believed_offside_line(ctx, p) * dir, ctx.ball.pos.x * dir)
+			if p.pos.x * dir > line - SimOfferPoints.ONSIDE_MARGIN:
+				target.x = (line - SimOfferPoints.ONSIDE_MARGIN) * dir
+			return target
 		# A pattern's runner is skipped by `SimOffBall.assign`, so he has no
 		# intent -- and `point_for` therefore never applies the check-back that
 		# keeps a BEHIND runner onside. He ran to `line + BEHIND_DEPTH` and stood
@@ -540,6 +570,55 @@ static func one_two_run(ctx: SimContext, runner: int, wall: int) -> Vector3:
 	return Vector3.INF
 
 
+static func is_overlap(kind: int) -> bool:
+	return kind == SimPattern.Kind.OVERLAP_LEFT or kind == SimPattern.Kind.OVERLAP_RIGHT
+
+
+## Once the winger chooses another outlet, free the full-back to support
+## the next play. Likewise if he gets a back-pass or we lose the ball.
+static func _overlap_ended(ctx: SimContext, run: Dictionary) -> bool:
+	var ball := ctx.ball
+	if not ctx.in_play:
+		return true
+	if SimOffBall.loose_touch(ball.last_touch_kind):
+		return false
+	if ball.last_touch_team != run["team"]:
+		return true
+	# The full-back can be the one who played it wide in the first place.
+	if ball.last_touch_player == run["runner"] and ball.last_touch_tick >= run["fired"] \
+			and ball.intended_target != run["with"]:
+		return true
+	return ball.last_touch_player == run["with"] and SimTelemetry.is_pass_kind(ball.last_touch_kind) \
+		and ball.intended_target != run["runner"]
+
+
+## A pass back to a supporting full-back is still available but the pattern
+## asks specifically for the ball beyond the winger and on the outside.
+static func outside_ball(ctx: SimContext, team: int, kind: int, from: Vector3, to: Vector3) -> bool:
+	var side := 1.0 if kind == SimPattern.Kind.OVERLAP_RIGHT else -1.0
+	return (to.x - from.x) * ctx.pitch.attack_dir(team) > 0.0 and (to.z - from.z) * side > 0.0
+
+
+## Read at contact before a first-time cross overwrites the pass. A dribble
+## into the channel or a pass still travelling through it used to count.
+static func note_overlap_arrival(ctx: SimContext, receiver: SimPlayer) -> void:
+	if not early_overlap or receiver.role != SimRole.FB:
+		return
+	for run in ctx.pattern_runs:
+		if is_overlap(run["kind"]) and run["runner"] == receiver.id and run["with"] == ctx.last_pass_from \
+				and ctx.last_pass_tick >= run["fired"] and ctx.ball.last_touch_tick == ctx.last_pass_tick \
+				and outside_ball(ctx, receiver.team, run["kind"], ctx.ball.last_touch_pos, ctx.ball.pos):
+			run["met"] = true
+
+
+static func overlap_run(ctx: SimContext, winger: SimPlayer, runner: int) -> Vector3:
+	if early_overlap and winger.role == SimRole.WIDE:
+		for run in ctx.pattern_runs:
+			if int(run["runner"]) == runner and int(run["with"]) == winger.id and is_overlap(run["kind"]):
+				return run["target"]
+	return Vector3.INF
+
+
 ## Multiplier applied to a pass candidate that a live pattern is asking for.
 static func pass_bias(ctx: SimContext, player: SimPlayer, target_id: int, point: Vector3) -> float:
 	var bias := 1.0
@@ -563,6 +642,8 @@ static func pass_bias(ctx: SimContext, player: SimPlayer, target_id: int, point:
 					and (point.x - player.pos.x) * ctx.pitch.attack_dir(player.team) >= 0.0
 			_:
 				wanted = target_id >= 0 and target_id == int(run["runner"])
+				if early_overlap and wanted and is_overlap(kind):
+					wanted = player.id == int(run["with"]) and outside_ball(ctx, player.team, kind, player.pos, point)
 		if wanted:
 			if kind < ctx.tallies.patterns.asked_offered.size():
 				ctx.tallies.patterns.asked_offered[kind] += 1

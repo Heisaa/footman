@@ -527,6 +527,9 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 		var runner := SimRole.is_attacking(mate.role) or mate.making_run
 		# The one-two's runner and the man he goes past, when the return is his.
 		var one_two_to := SimPatterns.one_two_run(ctx, mate_id, player.id)
+		var overlap_to := SimPatterns.overlap_run(ctx, player, mate_id)
+		if overlap_to.is_finite():
+			runner = true
 		var one_two_marker: SimPlayer = null
 		if not is_inf(one_two_to.x):
 			runner = true
@@ -575,6 +578,8 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			var going := SimOffBall.destination_for(ctx, mate)
 			if not is_inf(one_two_to.x):
 				going = one_two_to
+			elif overlap_to.is_finite():
+				going = overlap_to
 			elif not SimOffBall.is_running_in_behind(ctx, mate) or is_inf(going.x):
 				going = believed + mate.vel * 0.4 \
 					+ Vector3(attack_dir, 0.0, 0.0) * lerpf(7.0, 16.0, tactics.directness)
@@ -595,6 +600,10 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# he is allowed to make -- the same belief `would_be_offside` is judged
 			# against a few lines below.
 			var line := SimReferee.believed_offside_line(ctx, player) * attack_dir
+			# The outside ball goes past the winger's man. It needn't beat
+			# the centre-backs as well.
+			if overlap_to.is_finite() and (target.z - from.z) * signf(overlap_to.z) > 0.0:
+				line = from.x * attack_dir + BEHIND_BREAK
 			if one_two_marker != null:
 				# Behind his marker, and not behind the wall: a ball back is a
 				# layoff to a man who has not gone, not the return.

@@ -29,7 +29,16 @@ seed or from the doc named beside it. Re-measure before leaning on one. Each
 - The instruments: drills, traces, switches, bookmarks, reels.
 - Goals a side are in the format's band.
 
-## The gaps, in the order they are worked
+## The gaps
+
+**Order of work from 2026-12-11.** Keep the gap numbers so the readings
+still have the same names. Batch 4 is closed. Take
+batch 5 contact and strike faults that change an attacking choice as they
+come up. The rest of the pose work can wait. Continue gap 2 through the
+delivery and the second ball. Then test whether sides and players make
+different choices in the same situations (5), ahead of set pieces (3) and
+the keeper and finishing (4). Watch whole matches at 1x before moving
+back to management.
 
 Each has what is seen, where to look first, suggested fixes and when it is
 done. The fixes are candidates. Each is found in a drill, built behind a
@@ -57,11 +66,9 @@ switch and judged by the owner's eye (*How a stage is worked*, below).
 
 ### Before gap 2 goes on: faults under it *(opened 2026-12-09)*
 
-Gap 2 is paused, the owner's call, while faults found under it are fixed: a
-value tuned on top of one is fitted to the fault. They were found by reading
-`sim/` slice by slice and confirming each with a probe over a few minutes of
-football, so the counts are direction. Gap 2's readings below were taken
-before these and are taken again when this closes.
+Gap 2 paused on 2026-12-09 while faults under it were fixed. A value tuned
+on top of one is fitted to the fault. Work on the overlap resumed on
+2026-12-11. Read the older drills again before tuning.
 
 **Batch 1, plain bugs: done.** Eleven switches, all on, bit-identical to
 `3988c55` with all off (the three golden seeds and five 12-minute matches);
@@ -227,13 +234,33 @@ Left by batch 3:
   centre-back six metres off he lost it in 10 trials of 40, then 3, and was
   stepped in on in 35, then 23. Not run down past that.
 
-**Batch 4, one at a time, by the owner's eye.** A header is almost never a
+**Batch 4, closed by the owner's eye.** A header is almost never a
 contest (done, below); nothing points an off-ball body
 at the play (done, below); the box run's cooldown bars the box as the cross
 comes (done, below); the one show slot goes stale (done, below); one show
 a side whatever the ball needs (done, below); a man off the ball stands
-offside for seconds (done, below); a stray opposing touch cancels every
-run; the offside trap's line is not flat.
+offside for seconds (done, below). The owner approved the clips of the
+rebound and the offside trap on 2026-12-11.
+
+*The runners keep going through a rebound.* A block, parry, poke or
+deflection still counts as a touch. When it changes sides, the old runs
+have up to 0.6 seconds to continue and nobody starts showing for the player
+the ball came off. A deliberate touch settles it at once. A second ricochet
+buys no more time. The ordinary chase still takes priority.
+With `SimOffBall.runs_through_rebound` off the deflection on seed 5 at
+tick 2102 ended all three box runs. With it on all three continue.
+To isolate that moment use `./run.sh view3d --seed 5 --mark 2102 --home 0.6 --away 0.6 --clock-rate 10 --layers 3 --runs box --exp SimDefending.shared_trap=false,SimPatterns.early_overlap=false`.
+
+*The back line steps from one call.* With `SimDefending.shared_trap` each
+free defender steps toward the same depth, four metres up from the line
+at the call, at most to halfway. He keeps his width. A ball played through
+releases him to recover. In `offside-trap` the call came in 6 of 12 trials
+before and 5 after. The actual second-last defender advanced a metre during
+the step in 1 trial before and 3 after. On seed 4011 the line was 32.6 m
+from halfway at the call and 29.3 m from it 1.2 seconds later.
+`tests/test_continuity.gd` covers both changes and the overlap. All three
+golden seeds match `e47bf8a` with the three switches off. The baselines
+were re-recorded with them on.
 
 *A man off the ball watches it: done, closed by the owner's eye.* His hips
 went where his last step went unless an arm held them (the receiver, the
@@ -657,9 +684,31 @@ Then the view's:
 13. *The slide*: a hip and a hand on the turf, the boot on the ball or the
     man.
 
-**Done when.** The owner closes it; then gap 2's drills are read again.
+**Done when.** The owner closes it. Repeat the affected gap 2 drills as
+each contact changes.
 
 ### 2. Two ways into the box
+
+**2026-12-11 · The owner approved the overlap clip.** With
+`SimPatterns.early_overlap`, the full-back can go as the passer plants to
+send it wide, during the flight or while the winger is held up. The winger
+can play him in outside his man without having to beat the whole back line.
+The usual questions of reach, risk and offside still apply. A back-pass
+remains an option. Only the outside ball gets the pattern's extra weight.
+
+The old drill remembered the last runner of any pattern. Its earlier
+“round outside” figures below include unrelated passes and are unreliable.
+In `./run.sh scenario --only overlap,offside-trap --trials 12 --quality 0.6 --acts`
+with all three new switches off and then on, the overlap started in 7 then
+12 trials. The winger aimed ahead and outside for that runner in 0 then 2,
+and the full-back met that pass in 0 then 1. On seed 4001 he plays it back
+up the line first time. A cross at the end of the move is still open.
+
+In a ten-minute run on seed 5 at quality 0.6 the full-back starts at tick 2664, the wide
+pass leaves at 2681 and the winger sends him through at 2836. The defence
+gets a touch and he wins it back. The pattern correctly records a miss.
+Next, look at who is ready for the delivery as the full-back gets there
+and whether the winger can see a second route inside.
 
 **Seen.**
 
