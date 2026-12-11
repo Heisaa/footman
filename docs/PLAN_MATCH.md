@@ -517,12 +517,15 @@ What is worked, the sim's first:
    (`SimMatchView3D._heads_give_way`, read off each figure's own head).
    The pose audit's "heads meet" row is held.
 
-
 Then the view's:
 
 10. *The swinging foot clears the grass*, and every pose holds the foot it
     stands on: the strike's plant, the turn, the shuffle, the get-up, the
-    keeper's set.
+    keeper's set. **The run's jolt is gone, closed by the owner's eye**: the
+    body sank to keep a planted leg on its spot and was let go of it in a
+    frame at every toe-off, and the bob came to a point over the planted
+    foot; the sink now eases back on a spring and the bob's bottom is
+    rounded (`SimMatchView3D._sink_to_reach`, `GAIT_BOB_ROUND`).
 11. *The part on the ball*: the head at a header, the chest at a ball taken
     down, the boot at a dribble and a first touch, the hands at a catch and
     a parry. **The head is built and on (`SimMatchView3D.head_on_ball`),
@@ -539,7 +542,12 @@ Then the view's:
     seldom his. The pose audit's header row is held: no header of 13 in
     `cross-open` and `corner-left` is drawn off the ball, 3 cm from it at
     the median and 16 at worst (7 of 10 and 61 cm with the switch off). Its
-    "floating" no longer counts a man going up for a header. Open: the
+    "floating" no longer counts a man going up for a header. **And as high
+    as the sim heads it, closed by the owner's eye**: a ball over a half
+    metre leap is met by as much more leap as the lean needs, up to 0.8 m
+    (`SimMatchView3D.leap_to`); the contact frame is drawn as posed, not
+    faded from the frame before (`_fade`); and the head goes at the ball
+    in the last tenth of a second instead of looking up at it. Open: the
     chest, the boot at a touch, the hands.
 12. *The strike is telegraphed*: the run-up's angle, the lean and the
     follow-through show the bend before the ball leaves.

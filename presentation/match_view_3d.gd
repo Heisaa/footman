@@ -3217,11 +3217,21 @@ func _fade(node: Node3D, state: int, clock: float) -> void:
 	if state != was or restart:
 		fade = {"start": clock, "root": (last["root"] as Quaternion) * node.quaternion.inverse(),
 			"y": float(last["y"]) - node.position.y}
+		# A header's first frame is its contact (`_pose_header`): his height,
+		# his torso and his neck are where they put his head on the ball, and
+		# laid over with the frame before, the ball had gone before his head
+		# got there. The rise (`_pose_aerial`) brings them most of the way;
+		# the arms and legs still ease in.
+		var heading := state / 16 == SimConsts.Anim.HEADER
+		if heading:
+			fade["y"] = 0.0
 		for joint in FADE_JOINTS:
 			var j := _joint(node, joint)
+			if heading and (joint == "Spine" or joint == "Neck"):
+				continue
 			if j != null and last.has(joint):
 				fade[joint] = (last[joint] as Quaternion) * j.quaternion.inverse()
-		if spine != null:
+		if spine != null and not heading:
 			fade["spine_y"] = float(last["spine_y"]) - spine.position.y
 		node.set_meta("fade", fade)
 	if fade.is_empty():
@@ -3450,12 +3460,15 @@ func _pose_aerial(node: Node3D, index: int, clock: float, allowed: bool, airborn
 	var air: float = node.get_meta("air_y", 0.0)
 	var last: float = node.get_meta("air_clock", clock)
 	node.set_meta("air_clock", clock)
+	node.set_meta("head_throw", 0.0)
 	if clock < last or clock - last > 0.25 or airborne_act:
 		air = 0.0
 	if allowed and r > 0.0 and r <= SimMatch.AERIAL_LEAD and point.is_finite():
 		var head := _head_height(node)
 		if point.y > head - HEAD_BAND:
-			var lift := clampf(point.y - head, 0.0, HEADER_LIFT_MAX)
+			var reach := Basis(Vector3.UP, node.rotation.y).inverse() \
+				* Vector3(point.x - node.position.x, point.y, point.z - node.position.z)
+			var lift := leap_to(node, reach)
 			var load := smoothstep(TAKEOFF_SECONDS + LOAD_SECONDS, TAKEOFF_SECONDS, r)
 			var t := clampf(r / TAKEOFF_SECONDS, 0.0, 1.0)
 			# Fast off the grass, slowing into the top: a thrown body.
@@ -3465,9 +3478,9 @@ func _pose_aerial(node: Node3D, index: int, clock: float, allowed: bool, airborn
 			# The arch is the wind-up: over the last tenth of a second his
 			# head is thrown at the ball, and is on it as it arrives.
 			var throw := smoothstep(HEAD_THROW_SECONDS, 0.0, r) if head_on_ball else 0.0
+			node.set_meta("head_throw", throw)
 			if throw > 0.0:
-				var lean := head_lean_to(node, Basis(Vector3.UP, node.rotation.y).inverse()
-					* Vector3(point.x - node.position.x, point.y, point.z - node.position.z), lift)
+				var lean := head_lean_to(node, reach, lift)
 				_blend_lean(node, lean.x, lean.y, 0.0, throw)
 			# Off the grass he is out of his stance: the leap is from
 			# standing height, where a ready man's bent knees had the top
@@ -3769,6 +3782,10 @@ func _pose_look(node: Node3D, index: int, clock: float, allowed: bool) -> void:
 	var side: float = node.get_meta("scan_side", 1.0)
 	if signf(scan_turn) != side and absf(scan_turn) > PI * 0.5:
 		scan_turn += side * TAU
+	# Thrown at a ball in the air (`_pose_aerial`), the head goes to it, not
+	# up at it: looking up tips this head back off its chin, a seventh of a
+	# metre away from the ball it is about to meet.
+	pitch *= 1.0 - float(node.get_meta("head_throw", 0.0))
 	pose_look(node, head_turn, pitch, weight, scan_age, scan_turn)
 
 
@@ -4195,7 +4212,7 @@ static func _set_joint_world_rotation(joint: Node3D, rotation: Quaternion) -> vo
 ## this the reach ran out mid-stance on most strides and the foot was released
 ## early -- a slide, or a pop of up to half a metre. Vertical only, and capped:
 ## the simulation owns where he is, the view only how he bends.
-func _sink_to_reach(node: Node3D, contacts: Dictionary) -> void:
+func _sink_to_reach(node: Node3D, contacts: Dictionary, dt: float) -> void:
 	var drop := 0.0
 	for tag in contacts:
 		var contact: Dictionary = contacts[tag]
@@ -4215,13 +4232,47 @@ func _sink_to_reach(node: Node3D, contacts: Dictionary) -> void:
 			continue
 		var height := hip.global_position.y - anchor.y
 		drop = maxf(drop, (height - sqrt(reach * reach - across * across)) * weight)
-	node.position.y -= clampf(drop, 0.0, CONTACT_SINK)
+	# Eased into the most it may sink rather than stopped dead at it: met as
+	# a wall, the leg still wanting more threw the body back up the moment
+	# the cap held it.
+	drop = CONTACT_SINK * tanh(maxf(drop, 0.0) / CONTACT_SINK)
+	# Then followed on a spring, down and back up. Taken in a frame, the sink
+	# threw the body up its full depth between two frames at every toe-off:
+	# the jolt seen in slow motion as each foot pushed off. Down is the
+	# quicker, as a leg that cannot reach its spot pulls the foot off it.
+	var sunk: float = node.get_meta("sink", 0.0)
+	var rate: float = node.get_meta("sink_rate", 0.0)
+	# A gap of more than a few frames is a man coming back to his feet from
+	# a kick or a jump, or the picture jumping: what the sink was then is
+	# nothing to ease out of.
+	if dt <= 0.0 or dt > 0.05:
+		sunk = drop
+		rate = 0.0
+	else:
+		# Critically damped, so it settles without overshooting; stepped
+		# exactly, so a frame covering several ticks does not throw it.
+		var w := SINK_DROP_RATE if drop > sunk else SINK_RISE_RATE
+		var off := sunk - drop
+		var fade := exp(-w * dt)
+		var carry := rate + w * off
+		off = (off + carry * dt) * fade
+		rate = (rate - w * carry * dt) * fade
+		sunk = maxf(drop + off, 0.0)
+	node.set_meta("sink", sunk)
+	node.set_meta("sink_rate", rate)
+	node.position.y -= sunk
 
 
 ## How much of the leg's length a planted stance may use, and how far the body
 ## may sink to keep it there.
 const CONTACT_REACH := 0.92
 const CONTACT_SINK := 0.09
+## How fast the body follows that sink, as a spring's rate in 1/s: back up
+## at 40, the full sink made up in about a tenth of a second; down at 60, in
+## about a fifteenth. Slower up, and the body still low as the foot swings
+## through drags the toe along the grass (`pose-audit`'s foot slides).
+const SINK_RISE_RATE := 40.0
+const SINK_DROP_RATE := 60.0
 
 
 ## Seconds a planted foot takes to hand back from its anchor to the gait.
@@ -4243,7 +4294,7 @@ func _pose_gait_contacts(node: Node3D, clock: float, skip := "") -> void:
 	node.set_meta("gait_contact_root", node.global_position)
 	var phase: float = node.get_meta("gait_phase", 0.0)
 	var speed: float = node.get_meta("gait_speed", 0.0)
-	_sink_to_reach(node, contacts)
+	_sink_to_reach(node, contacts, clock - previous)
 	for tag in ["L", "R"]:
 		if tag == skip:
 			contacts.erase(tag)
@@ -4763,6 +4814,10 @@ const GAIT_JOG_HALF_STANCE := 1.25
 ## centimetres, so without the dip the figure runs on tiptoe at exactly the
 ## moment it should be carrying its own weight.
 const GAIT_DIP := 0.035
+## How round the bottom of the bob is, as a share of its height: the `e` in
+## `sqrt(sin^2 + e^2) - e`. Rounder is smoother over the planted foot but
+## holds the body lower as the foot leaves the grass, where the toe drags.
+const GAIT_BOB_ROUND := 0.5
 
 
 ## How far the shoulders turn against the legs, per radian of hip swing: about
@@ -5083,10 +5138,16 @@ static func pose_gait(node: Node3D, speed: float, phase: float, turn: float, acr
 		# shoulders' twist, so the face keeps facing where the player is going.
 		neck.rotation = Vector3(-effort * 0.1, -twist, 0.0)
 	# The whole figure rides up and down as it runs: up between footfalls, down
-	# over the planted foot, twice a cycle.
+	# over the planted foot, twice a cycle. The swing's own size, `|sin|`,
+	# comes to a point over the planted foot, and in slow motion the body was
+	# seen to stop sinking and start rising in the same instant; this is it
+	# with the point rounded off (`GAIT_BOB_ROUND`), the same everywhere else.
 	var planted := cos(phase)
+	var up := sin(phase)
+	up = (sqrt(up * up + GAIT_BOB_ROUND * GAIT_BOB_ROUND) - GAIT_BOB_ROUND) \
+		/ (sqrt(1.0 + GAIT_BOB_ROUND * GAIT_BOB_ROUND) - GAIT_BOB_ROUND) * amplitude * absf(along)
 	var bob := GAIT_BOB * lerpf(1.0, GAIT_SPRINT_BOB, smoothstep(3.5, GAIT_SATURATION_SPEED, speed))
-	node.position.y = absf(swing) * bob - amplitude * planted * planted * GAIT_DIP \
+	node.position.y = up * bob - amplitude * planted * planted * GAIT_DIP \
 		- shield * _leg_length(node) * 0.1 - launch * 0.045 - braking * 0.045 - absf(drive) * 0.02 - absf(across) * 0.025 \
 		- absf(turn) * minf(speed / 3.0, 1.0) * 0.035
 
@@ -5599,6 +5660,10 @@ const HEADER_LAND := 0.7
 ## cross; with the head's centre at about 1.4 m (`_head_height`), that meets a
 ## ball at 1.9 on this figure's scale.
 const HEADER_LIFT_MAX := 0.5
+## The most he leaves it by to get his head to a ball higher than that
+## (`leap_to`): the sim's best leap, `SimAerial.LEAP`, and the quarter of a
+## metre this figure's head sits under a real one's.
+const HEADER_LIFT_TOP := 0.8
 
 
 ## Airborne, arched, arms wide. What sells a header is not the head — it is the
@@ -5667,14 +5732,60 @@ static func _pose_landing(node: Node3D, u: float) -> void:
 			knee.rotation.x += landing * 0.6
 
 
-## How high he has to get to meet this particular ball: the gap between it and
-## the top of his own head, capped at a leap a footballer can actually produce.
+## How high he has to get to meet this particular ball (`leap_to`): where he met
+## it, latched at the touch, or failing that its height alone.
 static func _header_lift(node: Node3D) -> float:
+	if node.has_meta("nod_reach"):
+		return leap_to(node, node.get_meta("nod_reach"))
 	var contact: float = float(node.get_meta("contact_y", 0.0))
 	if contact < 0.01:
 		# No ball in the scene — the pose sheet. Show the leap it was drawn for.
 		return HEADER_LIFT_MAX * 0.6
 	return clampf(contact - _head_height(node), 0.0, HEADER_LIFT_MAX)
+
+
+## The leap that puts his head on a ball at `reach` -- in his own frame, as
+## `head_lean_to` takes it, its height off the grass. Up to `HEADER_LIFT_MAX`,
+## the ball level with his head's centre, the forehead's ball. Past that, only
+## as high as the lean (`head_lean_to`) then gets the head to it, the top of the
+## forehead meeting it, and at most `HEADER_LIFT_TOP`.
+##
+## The sim heads a ball as high as a man's `SimAerial.leap_reach`, a real body's
+## standing reach and a leap of up to `SimAerial.LEAP` on it. This figure's head
+## is a third of him, its centre a quarter of a metre under a real forehead, and
+## the drawn ball is bigger: standing, he meets one about 1.9 m up where the sim's
+## man meets one at 2.0. Held to half a metre, the best leapers' headers were
+## drawn a quarter of a metre under the ball.
+static func leap_to(node: Node3D, reach: Vector3) -> float:
+	var level := clampf(reach.y - _head_height(node), 0.0, HEADER_LIFT_MAX)
+	if _head_gap(node, reach, level) <= 0.0:
+		return level
+	var short := level
+	var there := HEADER_LIFT_TOP
+	if _head_gap(node, reach, there) > 0.0:
+		return there
+	for step in 8:
+		var mid := (short + there) * 0.5
+		if _head_gap(node, reach, mid) > 0.0:
+			short = mid
+		else:
+			there = mid
+	return there
+
+
+## How far his head is off a ball at `reach` at the top of a leap of `lift`,
+## leaned as `head_lean_to` leans him: surface to surface, as far into it as
+## `HEAD_PRESS` counting as on it. The lean is a turn about the spine, the head
+## at the end of it.
+static func _head_gap(node: Node3D, reach: Vector3, lift: float) -> float:
+	var lean := head_lean_to(node, reach, lift)
+	var head := _head_height(node)
+	var pivot := _spine_base(node) * node.scale.y
+	var lever := maxf(head - pivot, 0.2)
+	var centre := Vector3(-sin(lean.y) * lever,
+		pivot + lift + cos(lean.x) * cos(lean.y) * lever,
+		sin(lean.x) * cos(lean.y) * lever)
+	return centre.distance_to(reach) - (_head_radius(node) + BALL_DRAW_RADIUS - HEAD_PRESS)
 
 
 ## Experiment switch: his head goes to the ball at a header -- thrown at it

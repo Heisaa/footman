@@ -26,14 +26,14 @@ matters.
   time, and a ball in the air is a duel between every man going up for
   it, closed by the owner's eye; next, nothing points an off-ball body at
   the play; batch 5, the body against the ball and the grass, opened
-  2026-12-10:
-  its instruments are built and the headers are in and on, a head on the
-  ball, off the forehead, at the pace a neck gives, seen and liked by the
-  owner, and the drawn head goes to the ball; no ball leaves a boot faster
-  than the leg behind it sends it (`SimStrikeModel`, *The leg on the
-  ball*), closed by the owner's eye, which makes a long cross a higher,
-  slower ball and halves how often one is played; two drawn heads do not
-  go through each other, closed by the owner's eye; the other items are
+  2026-12-10: its instruments are built and the headers are in and on, a
+  head on the ball, off the forehead, at the pace a neck gives, seen and
+  liked by the owner, and the drawn head goes to the ball, as high as the
+  sim heads it; no ball leaves a boot faster than the leg behind it sends
+  it (`SimStrikeModel`, *The leg on the ball*), which makes a long cross a
+  higher, slower ball and halves how often one is played; two drawn heads
+  do not go through each other, and a running body has no jolt as each
+  foot pushes off; all closed by the owner's eye; the other items are
   open);
   then set pieces, the
   chance in doubt, and sides that differ. It is the one thing being worked. Everything below is paused where
