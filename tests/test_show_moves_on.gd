@@ -1,7 +1,7 @@
 class_name TestShowMovesOn
 extends SimTestCase
 ## A show is for the man on the ball (`SimOffBall.offer_for`) and goes when
-## the ball does (`SimOffBall.expire`, `show_moves_on`); while a pass travels,
+## the ball does (`SimOffBall.expire`); while a pass travels,
 ## the side arranges round the man it is for (`SimOffBall.ball_man`).
 
 
@@ -71,13 +71,3 @@ func _the_show_goes_when_the_ball_does() -> void:
 	_pass(ctx, x, y)
 	SimOffBall.expire(ctx)
 	check_equal(int(ctx.offer_intent[s.id]), SimOffBall.BEHIND, "a run in behind does not end with the pass")
-	# Off, the show held its window.
-	var keep := SimOffBall.show_moves_on
-	SimOffBall.show_moves_on = false
-	ctx.possession_player = x.id
-	ctx.ball.intended_target = -1
-	SimOffBall._commit(ctx, s.id, SimOffBall.SHOW, x.pos + Vector3(4.0, 0.0, 4.0), false, x.id)
-	_pass(ctx, x, y)
-	SimOffBall.expire(ctx)
-	check_equal(int(ctx.offer_intent[s.id]), SimOffBall.SHOW, "with show_moves_on off, it held its window")
-	SimOffBall.show_moves_on = keep

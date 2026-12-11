@@ -24,9 +24,10 @@ matters.
   under it are fixed (*Before gap 2 goes on*: batches 1 to 3 of five are
   done, their twenty-four switches on; batch 4 is worked one fault at a
   time, and a ball in the air is a duel between every man going up for
-  it, a man off the ball watches it, and the rest after a run no longer
-  bars the box run with the cross on, all closed by the owner's eye; the
-  show is for the man on the ball, waiting on the owner's eye;
+  it, a man off the ball watches it, the rest after a run no longer
+  bars the box run with the cross on, and the show is for the man on the
+  ball, all closed by the owner's eye; next, a stray opposing touch
+  cancelling every run;
   batch 5, the body against the ball and the grass, opened
   2026-12-10: its instruments are built and the headers are in and on, a
   head on the ball, off the forehead, at the pace a neck gives, seen and
@@ -229,11 +230,6 @@ has the reading. The header's row is held: the drawn head is on the ball.
 
 ## Waiting on the owner's eye
 
-- The show is for the man on the ball (`SimOffBall.show_moves_on`, batch 4):
-  `tools/reel.sh` of `seed1-t251`, `seed1-t2215`, `seed2-t250`,
-  `seed3-t2301`, `seed3-t3496`, `seed4-t1484`, `seed1-t3989`
-  (bookmarks/reel, 30-minute matches), the switch `=false` from 2 s
-  before the mark, `VIEW_ARGS="--layers 3 --runs show"`.
 - Phase 6's exit.
 - Two choices the real-data readings left for the format's balance, not to
   be closed by aiming at real numbers (`docs/REFERENCE_SHAPES.md`): the

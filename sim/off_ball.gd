@@ -82,12 +82,6 @@ static var box_by_delivery := false
 ## False is bit-identical to `05a6b65`.
 static var box_handshake := true
 
-## Experiment switch: a show ends when the ball is passed to someone else
-## (`expire`), and while a pass is on its way to a teammate the side arranges
-## round him and where he will take it (`update`). Off, a show held its window
-## out for the man who had passed, and one begun while the pass travelled was
-## for him too.
-static var show_moves_on := true
 
 ## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
 ## (where a fast ball passes before a wide defender can react), widens per metre
@@ -308,15 +302,15 @@ static func update(ctx: SimContext) -> void:
 		return
 	# A pass on its way to him is arranged round where he will take it.
 	var at := Vector3.INF
-	if show_moves_on and ctx.possession_player < 0 and carrier == ctx.ball.intended_target:
+	if ctx.possession_player < 0 and carrier == ctx.ball.intended_target:
 		at = ctx.receive_point if ctx.receive_for == carrier and ctx.receive_point.is_finite() \
 			else ctx.players[carrier].pos
 	assign(ctx, team, carrier, at)
 
 
 ## The man `team` arranges itself round: the man on the ball; with nobody on
-## it, the man a pass on its way is for (`show_moves_on`; arranged round the
-## passer, the side sent its show to the man who had just let the ball go);
+## it, the man a pass on its way is for (arranged round the passer, the
+## side would send its show to the man who had just let the ball go);
 ## failing that, the last to touch it -- a contested ball has no carrier to
 ## show for, and the man who last touched it is still the one everyone is
 ## arranging themselves around. -1 if it is not one of `team`'s.
@@ -326,7 +320,7 @@ static func ball_man(ctx: SimContext, team: int) -> int:
 	if carrier < 0:
 		carrier = ctx.ball.last_touch_player
 		var r := ctx.ball.intended_target
-		if show_moves_on and r >= 0 and r < n and ctx.players[r].team == team \
+		if r >= 0 and r < n and ctx.players[r].team == team \
 				and ctx.players[r].on_pitch and not ctx.players[r].is_keeper:
 			carrier = r
 	if carrier < 0 or carrier >= n or ctx.players[carrier].team != team:
@@ -1053,7 +1047,7 @@ static func expire(ctx: SimContext) -> void:
 			continue
 		var p := ctx.players[i]
 		var passed_on := false
-		if show_moves_on and kind == SHOW and ctx.offer_for[i] >= 0:
+		if kind == SHOW and ctx.offer_for[i] >= 0:
 			var now := ball_man(ctx, p.team)
 			passed_on = now != ctx.offer_for[i] and now != i
 		if ctx.possession_team == p.team and ctx.tick_index < ctx.offer_until[i] and p.on_pitch \

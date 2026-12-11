@@ -230,8 +230,7 @@ Left by batch 3:
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (done, below); nothing points an off-ball body
 at the play (done, below); the box run's cooldown bars the box as the cross
-comes (done, below); the one show slot goes stale (done, below, not yet
-closed by the owner's eye); a stray opposing touch cancels every
+comes (done, below); the one show slot goes stale (done, below); a stray opposing touch cancels every
 run; the offside trap's line is not flat.
 
 *A man off the ball watches it: done, closed by the owner's eye.* His hips
@@ -267,8 +266,7 @@ against 15 of 30); the box run's quota and the shape bring most of them
 anyway. Scenario checks unmoved (they start rested).
 `tools/_box_rest_probe.gd`, `tests/test_box_handshake.gd`.
 
-*The show is for the man on the ball: done, not yet closed by the owner's
-eye.* A side has one show (`SimOffBall.QUOTA`), a man coming short to the
+*The show is for the man on the ball: done, closed by the owner's eye.* A side has one show (`SimOffBall.QUOTA`), a man coming short to the
 carrier, sent to a point fixed where the carrier was, for three seconds. It
 outlasted the carrier's spell: the ball passed on found it still out for
 the man who had passed, 13 m from the ball, and the new man had none of his
@@ -277,7 +275,8 @@ for the passer, the side arranging round the last man to touch it. Now the
 side arranges round the man a pass on its way is for, where he will take it
 (`SimOffBall.ball_man`), each run records whom it was made for
 (`offer_for`), and a show ends when the ball goes to someone else
-(`expire`; `SimOffBall.show_moves_on`, on). Four 30-minute matches, the
+(`expire`): the new show sets off before the ball arrives, and a side
+never has two out at once. Four 30-minute matches, the
 ticks a side has a man on the ball: its show for him 19% -> 71%, for a man
 who has passed 46% -> 2.6%, none 35% -> 26%; new men on the ball with the
 show still out for the last one 52% -> 14% (`tools/_show_slot_probe.gd`).

@@ -3,7 +3,8 @@ extends SceneTree
 ## on the ball. A show is a man coming to the carrier for a short ball, and
 ## its point is fixed where he was sent (`offer_point`); every tick a side
 ## has a man on the ball, this reads whether the side's show was made for him
-## (`offer_for`), for a man who has since passed it (stale), or there is none.
+## (`offer_for`), for a man who has since passed it (stale), or there is none;
+## and every tick in play, any side with two shows out at once.
 ##
 ##     godot --headless --script res://tools/_show_slot_probe.gd [-- --seeds 1,2 --minutes 30 --exp Class.var=v] [--list]
 ##
@@ -27,7 +28,7 @@ func _initialize() -> void:
 			"--exp": ToolExperiments.apply(v)
 			"--list": listing = true
 	var t := {"ticks": 0, "fresh": 0, "stale": 0, "none": 0, "stale_far": 0.0, "stale_n": 0,
-		"shows": 0, "received": 0, "received_stale": 0, "new_carriers": 0, "new_with_stale": 0, "in_flight": 0, "to_mate": 0}
+		"shows": 0, "received": 0, "received_stale": 0, "new_carriers": 0, "new_with_stale": 0, "in_flight": 0, "to_mate": 0, "play_ticks": 0, "two": 0}
 	var stale_spells := []
 	for sd in seeds:
 		var opts := SimRunner.Options.new()
@@ -69,6 +70,18 @@ func _initialize() -> void:
 						stale_since.erase(pid)
 					since.erase(pid)
 					for_whom.erase(pid)
+			if ctx.in_play:
+				t["play_ticks"] += 1
+				for tm in 2:
+					var out := []
+					for pid in ctx.team_players[tm]:
+						if ctx.offer_intent[pid] == SimOffBall.SHOW:
+							out.append(pid)
+					if out.size() >= 2:
+						t["two"] += 1
+						if t["two"] <= 5:
+							print("  two shows, seed %d tick %d: %s, for %s" % [sd, ctx.tick_index, out,
+								out.map(func(q): return ctx.offer_for[q])])
 			if not ctx.in_play or ctx.possession_player < 0:
 				continue
 			var carrier := ctx.possession_player
@@ -119,6 +132,7 @@ func _initialize() -> void:
 	print("shows: %d, the ball came to %d (%.0f%%), %d of those after it had gone stale" % [
 		t["shows"], t["received"], 100.0 * t["received"] / maxf(t["shows"], 1), t["received_stale"]])
 	print("  begun with nobody on the ball: %d, %d of them with a pass in flight to a teammate" % [t["in_flight"], t["to_mate"]])
+	print("ticks in play with a side showing twice: %d of %d" % [t["two"], t["play_ticks"]])
 	stale_spells.sort()
 	if not stale_spells.is_empty():
 		var k := stale_spells.size()
