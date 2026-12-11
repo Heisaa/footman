@@ -102,6 +102,12 @@ The method, in order:
      on (~1 min a seed). A switch's effect on those moments is read paired
      by copying the match half a second before (`SimClone`), as `branch`
      does; the commit that lifted the rest for the box run has the code.
+   - `tools/_show_slot_probe.gd [-- --seeds 1,2 --minutes 30 --exp ...]
+     [--list]`: every tick a side has a man on the ball, whether its show
+     was made for him (`offer_for`), for a man who has since passed, or
+     there is none; new men on the ball with the old show still out; how
+     often the ball came to the man showing. `--list`: passes of 15 m or
+     more and whose the show was half a second on (~1 min a seed).
    - `tools/_figure_size.gd [-- --n 200] [--names]`: how much room a drawn
      man takes, off the built figures: his head's reach out from his feet
      to the side, the front and the back, the skull alone, the trunk and the

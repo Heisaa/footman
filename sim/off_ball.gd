@@ -82,6 +82,13 @@ static var box_by_delivery := false
 ## False is bit-identical to `05a6b65`.
 static var box_handshake := true
 
+## Experiment switch: a show ends when the ball is passed to someone else
+## (`expire`), and while a pass is on its way to a teammate the side arranges
+## round him and where he will take it (`update`). Off, a show held its window
+## out for the man who had passed, and one begun while the pass travelled was
+## for him too.
+static var show_moves_on := true
+
 ## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
 ## (where a fast ball passes before a wide defender can react), widens per metre
 ## along the lane up to `LANE_CONE_MAX`, and leads opponents along their velocity
@@ -296,12 +303,35 @@ static func update(ctx: SimContext) -> void:
 	# Somebody has to be about to play the pass. A contested ball has no carrier
 	# to show for, but the man who last touched it is still the one everyone is
 	# arranging themselves around.
+	var carrier := ball_man(ctx, team)
+	if carrier < 0:
+		return
+	# A pass on its way to him is arranged round where he will take it.
+	var at := Vector3.INF
+	if show_moves_on and ctx.possession_player < 0 and carrier == ctx.ball.intended_target:
+		at = ctx.receive_point if ctx.receive_for == carrier and ctx.receive_point.is_finite() \
+			else ctx.players[carrier].pos
+	assign(ctx, team, carrier, at)
+
+
+## The man `team` arranges itself round: the man on the ball; with nobody on
+## it, the man a pass on its way is for (`show_moves_on`; arranged round the
+## passer, the side sent its show to the man who had just let the ball go);
+## failing that, the last to touch it -- a contested ball has no carrier to
+## show for, and the man who last touched it is still the one everyone is
+## arranging themselves around. -1 if it is not one of `team`'s.
+static func ball_man(ctx: SimContext, team: int) -> int:
+	var n := ctx.players.size()
 	var carrier := ctx.possession_player
 	if carrier < 0:
 		carrier = ctx.ball.last_touch_player
+		var r := ctx.ball.intended_target
+		if show_moves_on and r >= 0 and r < n and ctx.players[r].team == team \
+				and ctx.players[r].on_pitch and not ctx.players[r].is_keeper:
+			carrier = r
 	if carrier < 0 or carrier >= n or ctx.players[carrier].team != team:
-		return
-	assign(ctx, team, carrier)
+		return -1
+	return carrier
 
 
 ## Which way this player is currently offering himself, or NONE.
@@ -525,8 +555,8 @@ static func just_passed(ctx: SimContext, p: SimPlayer) -> float:
 # --- Assignment -------------------------------------------------------------
 
 
-static func assign(ctx: SimContext, team: int, carrier: int) -> void:
-	var ball := ctx.ball.ground_pos()
+static func assign(ctx: SimContext, team: int, carrier: int, at := Vector3.INF) -> void:
+	var ball := ctx.ball.ground_pos() if not at.is_finite() else Vector3(at.x, 0.0, at.z)
 	var carrier_p := ctx.players[carrier]
 	var urgency := ctx.pressure_on(carrier_p)
 	var closed := ctx.closed_on(carrier_p)
@@ -625,7 +655,7 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 			_retire(ctx, pid, false)
 			used[old_live] = maxi(used[old_live] - 1, 0)
 		used[kind] += 1
-		_commit(ctx, pid, kind, _pick_points[i], in_window)
+		_commit(ctx, pid, kind, _pick_points[i], in_window, carrier)
 
 
 ## Who on the winning side could have offered anything, in the seconds after the
@@ -943,12 +973,14 @@ static func plant(ctx: SimContext, p: SimPlayer, kind: int, point: Vector3, seco
 	ctx.offer_check_until[p.id] = 0
 	ctx.offer_until[p.id] = ctx.tick_index + int(seconds * float(SimConsts.TICK_HZ))
 	ctx.offer_since[p.id] = ctx.tick_index
+	ctx.offer_for[p.id] = -1
 	ctx.tallies.off_ball.made[kind] += 1
 
 
-static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_window: bool = false) -> void:
+static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_window: bool = false, carrier := -1) -> void:
 	ctx.offer_intent[pid] = kind
 	ctx.offer_point[pid] = point
+	ctx.offer_for[pid] = carrier
 	ctx.tallies.off_ball.live_offered[pid] = 0
 	ctx.tallies.off_ball.live_best_weight[pid] = 0.0
 	# Check away and come back. Only a marked man has anybody to lose: the
@@ -1005,13 +1037,27 @@ static func _commit(ctx: SimContext, pid: int, kind: int, point: Vector3, in_win
 ## pass. It is the more honest physiology as well as the thing that puts bodies
 ## back on the pitch: a run that was run pays for itself, a run that was called
 ## off does not.
+##
+## **A show is for the man on the ball, and goes when the ball does.** Its
+## point is fixed where the carrier was when he was sent, and its window
+## outlasted the carrier's spell: with one show a side, the ball passed on
+## found the show still out for the man who had just passed it, 13 m from
+## the ball, and the new man on it had none of his own until the window ran
+## out (`tools/_show_slot_probe.gd`). The ball going to someone else ends it
+## (`offer_for` against `ball_man`), and the next assignment shows for the new
+## man.
 static func expire(ctx: SimContext) -> void:
 	for i in ctx.offer_intent.size():
 		var kind: int = ctx.offer_intent[i]
 		if kind == NONE:
 			continue
 		var p := ctx.players[i]
-		if ctx.possession_team == p.team and ctx.tick_index < ctx.offer_until[i] and p.on_pitch:
+		var passed_on := false
+		if show_moves_on and kind == SHOW and ctx.offer_for[i] >= 0:
+			var now := ball_man(ctx, p.team)
+			passed_on = now != ctx.offer_for[i] and now != i
+		if ctx.possession_team == p.team and ctx.tick_index < ctx.offer_until[i] and p.on_pitch \
+				and not passed_on:
 			continue
 		_retire(ctx, i)
 
@@ -1215,6 +1261,7 @@ static func _resize(ctx: SimContext, n: int) -> void:
 	ctx.offer_until.resize(n)
 	ctx.offer_ready.resize(n)
 	ctx.offer_since.resize(n)
+	ctx.offer_for.resize(n)
 	ctx.offer_check_point.resize(n)
 	ctx.offer_check_until.resize(n)
 	ctx.offer_hold_point.resize(n)
@@ -1230,6 +1277,7 @@ static func _clear(ctx: SimContext) -> void:
 		ctx.offer_until[i] = 0
 		ctx.offer_ready[i] = 0
 		ctx.offer_since[i] = 0
+		ctx.offer_for[i] = -1
 		ctx.offer_check_point[i] = Vector3.ZERO
 		ctx.offer_check_until[i] = 0
 		ctx.offer_hold_point[i] = Vector3.ZERO

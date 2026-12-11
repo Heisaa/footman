@@ -230,7 +230,8 @@ Left by batch 3:
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (done, below); nothing points an off-ball body
 at the play (done, below); the box run's cooldown bars the box as the cross
-comes (done, below); the one show slot goes stale; a stray opposing touch cancels every
+comes (done, below); the one show slot goes stale (done, below, not yet
+closed by the owner's eye); a stray opposing touch cancels every
 run; the offside trap's line is not flat.
 
 *A man off the ball watches it: done, closed by the owner's eye.* His hips
@@ -265,6 +266,26 @@ resting men in the box two seconds on in 4, fewer in 1, the same in 13 (18
 against 15 of 30); the box run's quota and the shape bring most of them
 anyway. Scenario checks unmoved (they start rested).
 `tools/_box_rest_probe.gd`, `tests/test_box_handshake.gd`.
+
+*The show is for the man on the ball: done, not yet closed by the owner's
+eye.* A side has one show (`SimOffBall.QUOTA`), a man coming short to the
+carrier, sent to a point fixed where the carrier was, for three seconds. It
+outlasted the carrier's spell: the ball passed on found it still out for
+the man who had passed, 13 m from the ball, and the new man had none of his
+own until the window ran out; and a show begun while a pass travelled was
+for the passer, the side arranging round the last man to touch it. Now the
+side arranges round the man a pass on its way is for, where he will take it
+(`SimOffBall.ball_man`), each run records whom it was made for
+(`offer_for`), and a show ends when the ball goes to someone else
+(`expire`; `SimOffBall.show_moves_on`, on). Four 30-minute matches, the
+ticks a side has a man on the ball: its show for him 19% -> 71%, for a man
+who has passed 46% -> 2.6%, none 35% -> 26%; new men on the ball with the
+show still out for the last one 52% -> 14% (`tools/_show_slot_probe.gd`).
+Shows made nearly doubled (213 -> 379) and the ball came to the man showing
+in 25 and 19 of them. Keep-ball, 80 trials, kept to the clock: rondo 41 ->
+42%, 4v2 41 -> 41%, 3v1 45 -> 54%, 3v2 38 -> 36%. Scenario checks: 5 of
+352 moved by two standard errors where about 16 would by chance, none
+failed. `tests/test_show_moves_on.gd`.
 
 *Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went

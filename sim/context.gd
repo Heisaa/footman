@@ -246,6 +246,9 @@ var offer_point := PackedVector3Array()
 var offer_until := PackedInt32Array()
 var offer_ready := PackedInt32Array()
 var offer_since := PackedInt32Array()
+## The man on the ball each offer was made for (`SimOffBall.ball_man` when it
+## was committed), -1 for one a scenario planted.
+var offer_for := PackedInt32Array()
 ## The check phase of a show: the point it goes to, and the tick it runs until.
 var offer_check_point := PackedVector3Array()
 var offer_check_until := PackedInt32Array()
