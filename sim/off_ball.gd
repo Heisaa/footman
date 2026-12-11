@@ -82,6 +82,19 @@ static var box_by_delivery := false
 ## False is bit-identical to `05a6b65`.
 static var box_handshake := true
 
+## Experiment switch: how many men show follows how many ways out the man on
+## the ball has (`ways_out`, `shows_for`): two with one or none, three when he
+## is shut in as well, one with two, nobody with three or more, and a show
+## under way stands down once he is seen to have them. A new man on the ball
+## is taken to have none until he is seen to have more (`read_ways`). A second
+## or third comes from level with the ball or behind it and from another way
+## (`extra_show_fits`). Who answers is a skill (`show_need_for`): awareness
+## reads the need a beat early, work rate answers it, and positioning finds
+## the angle (`SimOfferPoints.show_point`); a man the need is strong in comes
+## from further and from nearer (`SimOfferPoints.SHOW_MIN_TIGHT`).
+## Off, one show a side whatever he had, straight at the ball.
+static var shows_by_need := true
+
 
 ## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
 ## (where a fast ball passes before a wide defender can react), widens per metre
@@ -127,10 +140,11 @@ const ASSIGN_TICKS := 12
 ## picks and 86% of show picks winning their softmax and being dropped here, and
 ## nobody had asked whether that was right.
 ##
-##   show 1 -> 2:   goals 4.45 to 3.52. **One is right.** A second man coming short
-##                  is the midfield collapse the owner watched, arriving by quota
-##                  instead of by score, and it agrees with his own words: one
-##                  midfielder dropping to meet the defenders is fine.
+##   show:          one, with `shows_by_need` off. On, the count is the man on
+##                  the ball's (`shows_for`): a fixed second man coming short was
+##                  the midfield collapse the owner watched, and a second that
+##                  comes only when the ball is shut in, from behind it and from
+##                  another way, is not.
 ##   space 3 -> 4:  shots 5.28 to 5.84, goals unchanged. Kept, on the same argument
 ##                  the constant was raised from two on -- more of the side moving
 ##                  is more of the side available -- and because the cost of being
@@ -289,22 +303,25 @@ static func update(ctx: SimContext) -> void:
 						wide_wake = true
 	if not flipped and not wide_wake and ctx.tick_index % (ASSIGN_TICKS * stride) != 0:
 		return
-	expire(ctx)
-
 	var team := ctx.possession_team
-	if team < 0:
-		return
 	# Somebody has to be about to play the pass. A contested ball has no carrier
 	# to show for, but the man who last touched it is still the one everyone is
 	# arranging themselves around.
-	var carrier := ball_man(ctx, team)
-	if carrier < 0:
-		return
+	var carrier := ball_man(ctx, team) if team >= 0 else -1
 	# A pass on its way to him is arranged round where he will take it.
 	var at := Vector3.INF
-	if ctx.possession_player < 0 and carrier == ctx.ball.intended_target:
+	if carrier >= 0 and ctx.possession_player < 0 and carrier == ctx.ball.intended_target:
 		at = ctx.receive_point if ctx.receive_for == carrier and ctx.receive_point.is_finite() \
 			else ctx.players[carrier].pos
+	if shows_by_need and carrier >= 0:
+		var point := ctx.ball.ground_pos() if not at.is_finite() else Vector3(at.x, 0.0, at.z)
+		read_ways(ctx, team, carrier, point)
+		_open_team = team if mini(ctx.show_known_ways[team],
+			ways_out(ctx, ctx.players[carrier], point, SHOW_READ_AHEAD)) >= SHOWS_BY_WAYS.size() else -1
+	expire(ctx)
+	_open_team = -1
+	if carrier < 0:
+		return
 	assign(ctx, team, carrier, at)
 
 
@@ -579,6 +596,21 @@ static func assign(ctx: SimContext, team: int, carrier: int, at := Vector3.INF) 
 	_pick_kinds.clear()
 	_pick_gains.clear()
 	_pick_points.clear()
+	# How badly he needs men to come, read once for everyone below.
+	if shows_by_need:
+		if ctx.show_ball_man[team] != carrier:
+			read_ways(ctx, team, carrier, ball)
+		var known := ctx.show_known_ways[team]
+		var soon := mini(known, ways_out(ctx, carrier_p, ball, SHOW_READ_AHEAD))
+		_shows = shows_for(soon, closed)
+		_show_need = _need_of(known)
+		_show_need_soon = _need_of(soon)
+		# With the cross on, the box is the attack: one show at most, and
+		# nobody pulled out of it to come.
+		if SimOfferPoints.cross_coming(ctx, team):
+			_shows = mini(_shows, 1)
+			_show_need = 0.0
+			_show_need_soon = 0.0
 	var wide_tid := int(SimOfferPoints.wide_pass_target(ctx, team)[1]) if box_handshake else -1
 	var wide_coming := SimOfferPoints.cross_coming(ctx, team) if box_handshake else false
 	for pid in ctx.team_players[team]:
@@ -608,10 +640,13 @@ static func assign(ctx: SimContext, team: int, carrier: int, at := Vector3.INF) 
 		if live != NONE and live != SPACE and not wide_to_box:
 			continue
 		# Resting after a run, he starts no new one -- except the run into the
-		# box with the cross on: it is about this moment, and his legs, not a
-		# timer, say what he has left for it (`SimPlayer.burst`).
+		# box with the cross on, and coming short from behind the ball to a man
+		# with one way out or none (`shows_by_need`): each is about this moment,
+		# and his legs, not a timer, say what he has left for it
+		# (`SimPlayer.burst`). A man up the pitch of it who has just run rests.
 		var resting := ctx.tick_index < ctx.offer_ready[pid]
-		if resting and not wide_coming:
+		var short_wanted := shows_by_need and show_need_for(p) >= 0.5 and behind_ball(ctx, p, ball)
+		if resting and not wide_coming and not short_wanted:
 			continue
 		# Far from the ball and far from their goal, he is holding shape. Far
 		# from the ball and near their goal, he is the far-side runner a cross
@@ -623,20 +658,26 @@ static func assign(ctx: SimContext, team: int, carrier: int, at := Vector3.INF) 
 		# about where one player should be is one too many.
 		if SimPatterns.movement_override(ctx, p) != Vector3.INF:
 			continue
-		_consider(ctx, p, team, carrier, ball, urgency, live, closed, resting)
+		_consider(ctx, p, team, carrier, ball, urgency, live, closed,
+			resting and wide_coming, resting and short_wanted)
 
 	# The quota goes to whoever gains most by running, not to whoever the loop
 	# reached first.
 	var quota: Array = SETTLE_QUOTA if SimTempo.phase_of(ctx, team) == SimTempo.SETTLE else QUOTA
+	var shows := _shows if shows_by_need else int(quota[SHOW])
+	_show_need = 0.0
+	_show_need_soon = 0.0
 	for i in _pick_ids.size():
 		var kind: int = _pick_kinds[i]
 		var pid: int = _pick_ids[i]
 		var extra := SimGameState.extra_runners(ctx, team, kind)
 		if kind == BEHIND:
 			extra += ctx.tactics(team).extra_behind()
+		var cap := shows if kind == SHOW else int(quota[kind]) + extra
 		# A drift re-pointed after a pass is already counted against its kind.
 		var own := 1 if ctx.offer_intent[pid] == kind else 0
-		if used[kind] - own >= int(quota[kind]) + extra:
+		if used[kind] - own >= cap or (kind == SHOW and shows_by_need and used[SHOW] - own >= 1
+				and not extra_show_fits(ctx, ctx.players[pid], ball, _pick_points[i])):
 			ctx.tallies.off_ball.chose_blocked[kind] += 1
 			continue
 		# He was drifting and is now running. The drift is retired properly so
@@ -650,6 +691,137 @@ static func assign(ctx: SimContext, team: int, carrier: int, at := Vector3.INF) 
 			used[old_live] = maxi(used[old_live] - 1, 0)
 		used[kind] += 1
 		_commit(ctx, pid, kind, _pick_points[i], in_window, carrier)
+
+
+## A teammate is a way out for the man on the ball when this good a pass
+## (`SimDecision.outlet_lane` x `outlet_free` x `outlet_reach`): nobody within
+## about two metres of the line or of him, with time to take it, in range.
+const WAY_OUT_GOOD := 0.5
+## Men wanted showing by his ways out: none, one, two; three or more, nobody.
+const SHOWS_BY_WAYS := [2, 2, 1]
+## With no way out and the man on him (`SimContext.closed_on`), one more.
+const SHOWS_SHUT := 0.6
+## How far ahead the sharpest reader sees the ways out closing: the
+## opponents where they will be at their pace now (`awareness` 1; 0 reads
+## only what is).
+const SHOW_READ_AHEAD := 0.8
+## How strongly a man answers the need, by `work_rate`: the laziest at this
+## share of it, the keenest past the whole.
+const SHOW_WILL_LAZY := 0.5
+const SHOW_WILL_KEEN := 1.2
+## A second or third man showing is level with the ball or behind it, by
+## this much at most (`behind_ball`), and comes from a way the others are not.
+const EXTRA_SHOW_AHEAD := 2.0
+const SHOW_APART := PI / 4.0
+
+
+## How many of his teammates the man on the ball could find now, not counting
+## the men already coming to him: the free options a show would add to.
+static func ways_out(ctx: SimContext, holder: SimPlayer, point: Vector3, lead := 0.0) -> int:
+	var opp := ctx.opponent_ids(holder.team)
+	var n := 0
+	for mid in ctx.team_players[holder.team]:
+		var m := ctx.players[mid]
+		if mid == holder.id or m.is_keeper or not m.on_pitch or ctx.offer_intent[mid] == SHOW:
+			continue
+		var d := SimConsts.horizontal_length(m.pos - point)
+		if d < SimDecision.OUTLET_NEAR or d > SimDecision.OUTLET_FAR:
+			continue
+		var tf: float = ctx.time_free[mid] if mid < ctx.time_free.size() else INF
+		if SimDecision.outlet_lane(ctx, point, m.pos, opp, lead) * SimDecision.outlet_free(tf) \
+				* SimDecision.outlet_reach(d) >= WAY_OUT_GOOD:
+			n += 1
+	return n
+
+
+## How many men should be coming to the man on the ball with `ways` out:
+## nobody when he has enough, more the fewer he has, most when he has none
+## and a man on him (`closed`, `SimContext.closed_on`).
+static func shows_for(ways: int, closed: float) -> int:
+	if ways >= SHOWS_BY_WAYS.size():
+		return 0
+	var n: int = SHOWS_BY_WAYS[ways]
+	if ways == 0 and closed >= SHOWS_SHUT:
+		n += 1
+	return n
+
+
+## `assign`'s read of the man on the ball for `_consider`: the shows wanted,
+## and how badly, 1 with no way out to 0 with two, now and a beat on.
+static var _shows := 0
+static var _show_need := 0.0
+static var _show_need_soon := 0.0
+
+
+static func _need_of(ways: int) -> float:
+	return clampf(1.0 - float(ways) / float(SHOWS_BY_WAYS.size() - 1), 0.0, 1.0)
+
+
+## How badly `p` sees the man on the ball needing him to come, 0 to 1: the
+## need as his awareness reads it (now, or a beat on), as his work rate
+## answers it.
+static func show_need_for(p: SimPlayer) -> float:
+	var read := lerpf(_show_need, _show_need_soon, p.attrs.awareness)
+	return clampf(read * lerpf(SHOW_WILL_LAZY, SHOW_WILL_KEEN, p.attrs.work_rate), 0.0, 1.0)
+
+
+## How long a more open count of ways out must hold before the side believes
+## it and stands its men down (`read_ways`).
+const SHOW_KNOWN_OPEN := 0.6
+## `update`'s read for `expire`: the side whose man on the ball is known to
+## have ways enough, now and a beat on, or -1.
+static var _open_team := -1
+
+
+## Updates `team`'s read of its man on the ball's ways out from `point`: a new
+## man is assumed to have none until he is seen to have more; fewer are
+## believed at once, more only once they have lasted `SHOW_KNOWN_OPEN`.
+static func read_ways(ctx: SimContext, team: int, carrier: int, point: Vector3) -> void:
+	var w := ways_out(ctx, ctx.players[carrier], point)
+	if carrier != ctx.show_ball_man[team]:
+		ctx.show_ball_man[team] = carrier
+		ctx.show_known_ways[team] = 0
+		ctx.show_rise_min[team] = w
+		ctx.show_rise_tick[team] = ctx.tick_index
+	elif w <= ctx.show_known_ways[team]:
+		ctx.show_known_ways[team] = w
+		ctx.show_rise_min[team] = RISE_NONE
+		ctx.show_rise_tick[team] = ctx.tick_index
+	else:
+		ctx.show_rise_min[team] = mini(ctx.show_rise_min[team], w)
+		if ctx.tick_index - ctx.show_rise_tick[team] >= int(SHOW_KNOWN_OPEN * SimConsts.TICK_HZ):
+			ctx.show_known_ways[team] = ctx.show_rise_min[team]
+			ctx.show_rise_min[team] = RISE_NONE
+			ctx.show_rise_tick[team] = ctx.tick_index
+
+const RISE_NONE := 99
+
+
+## Whether `p` is level with the ball or behind it, by `EXTRA_SHOW_AHEAD` at
+## most: no further up the pitch, and no nearer the goal they attack. The
+## second is the men in the box with the ball at the byline, who are not
+## up the pitch of it and are the attack.
+static func behind_ball(ctx: SimContext, p: SimPlayer, ball: Vector3) -> bool:
+	if (p.pos.x - ball.x) * ctx.pitch.attack_dir(p.team) > EXTRA_SHOW_AHEAD:
+		return false
+	var goal := ctx.pitch.target_goal(p.team)
+	return SimConsts.horizontal_length(p.pos - goal) >= SimConsts.horizontal_length(ball - goal) - EXTRA_SHOW_AHEAD
+
+
+## Whether `p` can be a second or third man showing, to `point`: not from
+## ahead of the ball, where his run forward is the side's, and not the way
+## another man is already coming, where two arrive on one spot.
+static func extra_show_fits(ctx: SimContext, p: SimPlayer, ball: Vector3, point: Vector3) -> bool:
+	if not behind_ball(ctx, p, ball):
+		return false
+	var mine := SimConsts.horizontal(point - ball)
+	for q in ctx.team_players[p.team]:
+		if q == p.id or ctx.offer_intent[q] != SHOW:
+			continue
+		var theirs := SimConsts.horizontal(ctx.offer_point[q] - ball)
+		if mine.length() > 0.1 and theirs.length() > 0.1 and mine.angle_to(theirs) < SHOW_APART:
+			return false
+	return true
 
 
 ## Who on the winning side could have offered anything, in the seconds after the
@@ -696,7 +868,7 @@ const WIDE_WANTED_CROWDED := 1.6
 ## Scores this player's options, picks one by softmax, and files it against the
 ## quota. Filing rather than committing, because how good the idea is decides
 ## who gets to act on it.
-static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ball: Vector3, urgency: float, live: int = NONE, closed: float = -1.0, box_only := false) -> void:
+static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ball: Vector3, urgency: float, live: int = NONE, closed: float = -1.0, box_only := false, show_only := false) -> void:
 	if closed < 0.0:
 		closed = ctx.closed_on(ctx.players[carrier])
 	if _scores.size() != KIND_NAMES.size():
@@ -720,13 +892,18 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 	_scores[NONE] = value_of(ctx, p, team, ball, base, 0.5, lp) * hold_margin(p)
 	_points[NONE] = base
 
-	var show := SimOfferPoints.show_point(ctx, p, team, ball)
+	var show := SimOfferPoints.show_point(ctx, p, team, ball, shows_by_need and show_need_for(p) >= 0.5)
 	if show != Vector3.INF:
 		var retention := ctx.tactics(team).retention_bias()
 		# A carrier with a man on him needs somebody to come to him far more
 		# than a carrier with time does. This is the whole reason the option
 		# exists, so it is the term that decides when it is taken.
 		var wanted: float = lerpf(0.85, 1.75, closed)
+		# With few ways out he needs more than one, and they come from behind
+		# the ball or level with it: the men ahead keep their runs forward.
+		var need := show_need_for(p)
+		if need > 0.0 and behind_ball(ctx, p, ball):
+			wanted = lerpf(0.85, 1.75, maxf(closed, need))
 		# `retain` is 1.0 here against 0.5 for space and for holding shape, and it
 		# has been tried at 0.5 twice. Through the middle third `possession_value`
 		# is 0.013 against an expected threat of about 0.002 -- four fifths of the
@@ -928,7 +1105,9 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		and lane_open(ctx, ball, base + ctx.offer_point[p.id], team) < 0.65
 	var urgent_switch := live == SPACE and closed >= 0.45 \
 		and (kind == SHOW or kind == WIDE)
-	if (live == WIDE or box_only) and kind != BOX:
+	if live == WIDE and kind != BOX:
+		return
+	if (box_only or show_only) and not (box_only and kind == BOX) and not (show_only and kind == SHOW):
 		return
 	if live != NONE and kind != BOX and kind != BEHIND and kind != DROP \
 			and not urgent_switch and not space_blocked \
@@ -1050,6 +1229,9 @@ static func expire(ctx: SimContext) -> void:
 		if kind == SHOW and ctx.offer_for[i] >= 0:
 			var now := ball_man(ctx, p.team)
 			passed_on = now != ctx.offer_for[i] and now != i
+			# He has ways enough, known and not closing: nobody need come.
+			if p.team == _open_team and now != i:
+				passed_on = true
 		if ctx.possession_team == p.team and ctx.tick_index < ctx.offer_until[i] and p.on_pitch \
 				and not passed_on:
 			continue
@@ -1279,5 +1461,9 @@ static func _clear(ctx: SimContext) -> void:
 	ctx.box_claims = [{}, {}]
 	ctx.cross_tick = [-1, -1]
 	ctx.cross_until = [-1, -1]
+	ctx.show_ball_man = PackedInt32Array([-1, -1])
+	ctx.show_known_ways = PackedInt32Array([0, 0])
+	ctx.show_rise_min = PackedInt32Array([0, 0])
+	ctx.show_rise_tick = PackedInt32Array([0, 0])
 
 

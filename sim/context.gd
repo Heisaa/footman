@@ -249,6 +249,15 @@ var offer_since := PackedInt32Array()
 ## The man on the ball each offer was made for (`SimOffBall.ball_man` when it
 ## was committed), -1 for one a scenario planted.
 var offer_for := PackedInt32Array()
+## Each side's read of its man on the ball's ways out (`SimOffBall.read_ways`,
+## `shows_by_need`): a new man is believed to have none, a tighter count is
+## believed at once, a more open one only once it has lasted. The man it is
+## of, the count believed, and the evidence for a higher one: its least and
+## the tick it began.
+var show_ball_man := PackedInt32Array([-1, -1])
+var show_known_ways := PackedInt32Array([0, 0])
+var show_rise_min := PackedInt32Array([0, 0])
+var show_rise_tick := PackedInt32Array([0, 0])
 ## The check phase of a show: the point it goes to, and the tick it runs until.
 var offer_check_point := PackedVector3Array()
 var offer_check_until := PackedInt32Array()

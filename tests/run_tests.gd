@@ -81,6 +81,7 @@ const CASES := [
 	"res://tests/test_aerial_duel.gd",
 	"res://tests/test_watch_play.gd",
 	"res://tests/test_show_moves_on.gd",
+	"res://tests/test_shows_by_need.gd",
 	"res://tests/test_scenarios.gd",
 ]
 

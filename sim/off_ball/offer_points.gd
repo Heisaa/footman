@@ -32,14 +32,68 @@ const SHOW_MAX := 22.0
 const SHOW_DISTANCE := 10.5
 
 
-## Coming to meet the man on the ball: a point on the line between them, a
-## supporting distance out, stepped off whoever is sitting on it.
-static func show_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3) -> Vector3:
+## With the man on the ball badly needing him (`SimOffBall.show_need_for`), a
+## man nearer than `SHOW_MIN` shows too -- marked, he steps off to an angle
+## with a clear line, which is the whole of showing that close -- and one a
+## little further than `SHOW_MAX` comes.
+const SHOW_MIN_TIGHT := 6.0
+const SHOW_MAX_TIGHT := 26.0
+
+
+## How far round from his own line a man showing looks for his angle, at
+## `positioning` 1, in steps of `SHOW_ANGLE_STEP`; at 0 he comes straight at
+## the ball. Under `SimOffBall.shows_by_need`.
+const SHOW_ANGLE_MAX := PI / 4.0
+const SHOW_ANGLE_STEP := PI / 9.0
+## The room a show point wants from the nearest teammate, or from where the
+## other man showing is going: closer, the two crowd one lane.
+const SHOW_ROOM := 8.0
+## What each step round from his own line costs: the run across.
+const SHOW_ANGLE_COST := 0.1
+
+
+## Coming to meet the man on the ball: a point a supporting distance out,
+## stepped off whoever is sitting on it. On the line between them, or, the
+## better his positioning, at an angle round it with a clearer line and room
+## from his teammates.
+static func show_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, tight := false) -> Vector3:
 	var away := SimConsts.horizontal(p.pos - ball)
 	var d := away.length()
-	if d < SHOW_MIN or d > SHOW_MAX:
+	if d < (SHOW_MIN_TIGHT if tight else SHOW_MIN) or d > (SHOW_MAX_TIGHT if tight else SHOW_MAX):
 		return Vector3.INF
 	var dir := away / d
+	var steps := 0
+	if SimOffBall.shows_by_need:
+		steps = int(floor(SHOW_ANGLE_MAX * p.attrs.positioning / SHOW_ANGLE_STEP + 1e-6))
+	if steps == 0:
+		return _show_on(ctx, team, ball, dir)
+	var best := Vector3.INF
+	var best_score := -INF
+	for k in range(-steps, steps + 1):
+		var point := _show_on(ctx, team, ball, dir.rotated(Vector3.UP, float(k) * SHOW_ANGLE_STEP))
+		var score := SimOffBall.lane_open(ctx, ball, point, team) * _show_room(ctx, p, point) \
+			* (1.0 - SHOW_ANGLE_COST * float(absi(k)))
+		if score > best_score:
+			best_score = score
+			best = point
+	return best
+
+
+## How much room `point` has from `p`'s teammates, 0.3 to 1: the nearest of
+## them, at where he is going if he is showing too.
+static func _show_room(ctx: SimContext, p: SimPlayer, point: Vector3) -> float:
+	var near := INF
+	for mid in ctx.team_players[p.team]:
+		var m := ctx.players[mid]
+		if mid == p.id or not m.on_pitch or m.is_keeper:
+			continue
+		var at := ctx.offer_point[mid] if ctx.offer_intent[mid] == SimOffBall.SHOW else m.pos
+		near = minf(near, SimConsts.horizontal_length(at - point))
+	return clampf(near / SHOW_ROOM, 0.3, 1.0)
+
+
+## The show point along `dir` from the ball.
+static func _show_on(ctx: SimContext, team: int, ball: Vector3, dir: Vector3) -> Vector3:
 	var point := ball + dir * SHOW_DISTANCE
 	# Step across the line rather than along it: the angle opens, the distance
 	# does not change, and he does not end up receiving it on the marker's toes.

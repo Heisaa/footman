@@ -497,34 +497,56 @@ static func outlet_quality(ctx: SimContext, holder: SimPlayer, point: Vector3,
 		var m := ctx.players[mid]
 		if mid == holder.id or not m.on_pitch:
 			continue
-		var line := SimConsts.horizontal(m.pos - point)
-		var d := line.length()
-		if d < 3.0 or d > 35.0:
+		var d := SimConsts.horizontal_length(m.pos - point)
+		if d < OUTLET_NEAR or d > OUTLET_FAR:
 			continue
-		var u := line / d
-		var near := INF
-		for oid in opp:
-			var o := ctx.players[oid]
-			if not o.on_pitch:
-				continue
-			var rel := SimConsts.horizontal(o.pos - point)
-			var along := clampf(rel.dot(u), 0.0, d)
-			near = minf(near, (rel - u * along).length())
-		var lane := clampf((near - 0.8) / 2.5, 0.0, 1.0)
+		var lane := outlet_lane(ctx, point, m.pos, opp)
 		var tf: float = ctx.time_free[mid] if mid < ctx.time_free.size() else INF
 		var at := 0.0
 		if ahead >= 0.0:
 			at = ahead + _pass_travel(ctx, d, holder.team)
 			tf = _free_when_there(ctx, m, at)
-		var free := lerpf(0.3, 1.0, clampf(tf / 1.5, 0.0, 1.0))
-		var reach := 1.0 if d < 25.0 else lerpf(1.0, 0.5, (d - 25.0) / 10.0)
-		var q := lane * free * reach
+		var q := lane * outlet_free(tf) * outlet_reach(d)
 		if q > best:
 			best = q
 			_outlet_mate = mid
 			_outlet_at = at
 			_outlet_time = tf
 	return best
+
+
+## The teammates `outlet_quality` reads: nearer is no pass, further no way out.
+const OUTLET_NEAR := 3.0
+const OUTLET_FAR := 35.0
+
+
+## How clear the line from `point` to `to` is, 0 to 1: the nearest opponent to
+## it, past a leg's reach. With `lead`, each opponent where he will be that
+## many seconds on at his pace now.
+static func outlet_lane(ctx: SimContext, point: Vector3, to: Vector3, opp: PackedInt32Array,
+		lead := 0.0) -> float:
+	var line := SimConsts.horizontal(to - point)
+	var d := line.length()
+	var u := line / d
+	var near := INF
+	for oid in opp:
+		var o := ctx.players[oid]
+		if not o.on_pitch:
+			continue
+		var rel := SimConsts.horizontal(o.pos + o.vel * lead - point)
+		var along := clampf(rel.dot(u), 0.0, d)
+		near = minf(near, (rel - u * along).length())
+	return clampf((near - 0.8) / 2.5, 0.0, 1.0)
+
+
+## How free a man with `time_free` seconds is to take a pass, 0.3 to 1.
+static func outlet_free(time_free: float) -> float:
+	return lerpf(0.3, 1.0, clampf(time_free / 1.5, 0.0, 1.0))
+
+
+## A long ball is worth less as a way out: whole to 25 m, half at 35.
+static func outlet_reach(d: float) -> float:
+	return 1.0 if d < 25.0 else lerpf(1.0, 0.5, (d - 25.0) / 10.0)
 
 
 ## `outlet_quality`'s best way out, scratch for `onward_loss`.

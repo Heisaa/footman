@@ -230,7 +230,8 @@ Left by batch 3:
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (done, below); nothing points an off-ball body
 at the play (done, below); the box run's cooldown bars the box as the cross
-comes (done, below); the one show slot goes stale (done, below); a stray opposing touch cancels every
+comes (done, below); the one show slot goes stale (done, below); one show
+a side whatever the ball needs (done, below); a stray opposing touch cancels every
 run; the offside trap's line is not flat.
 
 *A man off the ball watches it: done, closed by the owner's eye.* His hips
@@ -285,6 +286,33 @@ in 25 and 19 of them. Keep-ball, 80 trials, kept to the clock: rondo 41 ->
 42%, 4v2 41 -> 41%, 3v1 45 -> 54%, 3v2 38 -> 36%. Scenario checks: 5 of
 352 moved by two standard errors where about 16 would by chance, none
 failed. `tests/test_show_moves_on.gd`.
+
+*As many come short as the ball needs: done, closed by the owner's eye.*
+One show a side, whatever the man on the ball had: three free men round him
+and one still came, shut in by two and one came. Now how many come follows
+his ways out, the teammates he could find now with a pass nobody is near
+(`SimOffBall.ways_out`, priced as `SimDecision.outlet_quality` prices a way
+out): two with one or none, three when he is shut in as well, one with two,
+nobody with three or more, and a show under way stands down once he is
+seen to have them (`shows_for`, `expire`). A new man on the ball is taken
+to have none until he is seen to have more, and more must last 0.6 s to be
+believed (`read_ways`). A second or third comes from level with the ball or
+behind it, and not the way another is coming (`extra_show_fits`), so the
+runs forward are not taken from; resting after a run, a man behind the ball
+may still come short when the need is strong. Who answers is a skill
+(`show_need_for`): awareness reads the ways closing a beat early, work rate
+answers, and positioning turns the point up to 45 degrees off straight for
+an open lane and room off his teammates (`SimOfferPoints.show_point`); a man
+the need is strong in comes from 6 to 26 m where he would from 13 to 22.
+No extra show and no lift with the cross coming, where the men in the box
+are the attack. Four 30-minute matches: a man on the ball with no way out
+had nobody coming 17-32% -> 0-15% of the time and two or more 1-42% ->
+55-71%; with three ways or more, nobody 23-46%; shows a match about 95 ->
+215-246, the ball reaching the man showing 3-7 -> 7-18 times. Keep-ball:
+rondo 42 -> 65%, 4v2 43 -> 61% (completion 82 -> 92%), 3v1 52 -> 56-59%,
+3v2 33-36 -> 38-40%. The price, 40 trials: with the ball played back in
+front of a line that steps up, the side on it loses it 40 -> 72% and the
+line steps up 52 -> 35%; the rondo's pass longer than the circle 68 -> 45%. `tests/test_shows_by_need.gd`.
 
 *Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went
