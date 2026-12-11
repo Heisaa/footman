@@ -112,6 +112,17 @@ The method, in order:
      more and whose the show was half a second on. `--list-need`: where two
      or more are out, and where a man with ways enough has nobody (~1 min a
      seed).
+   - `tools/_offside_probe.gd [-- --seeds 1,2 --minutes 30 --exp ...]
+     [--list]`: every tick in play, the men off the ball of the side on it
+     standing offside by the true line, by what they are doing (an offer,
+     the shoulder, holding their place): the share, metres past, how often
+     still going forward, spell lengths, how far they misread the line and
+     where their target is. `--list`: spells of two seconds or more (~1 min
+     a seed).
+   - `tools/_offside_rate.gd [-- --seeds 1,2 --minutes 30 --exp ...]`:
+     offsides given per possession and per attack reaching the final third,
+     so a compressed match reads against real football's about two in a
+     hundred possessions (~1 min a seed).
    - `tools/_figure_size.gd [-- --n 200] [--names]`: how much room a drawn
      man takes, off the built figures: his head's reach out from his feet
      to the side, the front and the back, the skull alone, the trunk and the

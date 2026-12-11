@@ -231,7 +231,8 @@ Left by batch 3:
 contest (done, below); nothing points an off-ball body
 at the play (done, below); the box run's cooldown bars the box as the cross
 comes (done, below); the one show slot goes stale (done, below); one show
-a side whatever the ball needs (done, below); a stray opposing touch cancels every
+a side whatever the ball needs (done, below); a man off the ball stands
+offside for seconds (done, below); a stray opposing touch cancels every
 run; the offside trap's line is not flat.
 
 *A man off the ball watches it: done, closed by the owner's eye.* His hips
@@ -313,6 +314,27 @@ rondo 42 -> 65%, 4v2 43 -> 61% (completion 82 -> 92%), 3v1 52 -> 56-59%,
 3v2 33-36 -> 38-40%. The price, 40 trials: with the ball played back in
 front of a line that steps up, the side on it loses it 40 -> 72% and the
 line steps up 52 -> 35%; the rondo's pass longer than the circle 68 -> 45%. `tests/test_shows_by_need.gd`.
+
+*A man off the ball stays onside: done, closed by the owner's eye.* The runs
+in behind, into the box and wide checked back onside (`SimOffBall.point_for`);
+nothing else did. A man drifting into space was 5-6 m past the line, more
+than half the time still going forward, and a man whose place in the shape
+was past it walked back at the shape's pace and stopped inside his
+tolerance still offside: 8-10% of the time a man was off the ball with his
+side on it, spells of 3-4 s at the median and 10-18 s at the 90th
+(`tools/_offside_probe.gd`). Now, while one of his has the ball, a man off it
+goes no further than a stride short of the line as he believes it (the
+second-last defender, or the ball if it is further on), unless the pass is
+for him; past it, he gets back at a jog and all the way
+(`SimMovement._stay_onside`). With the ball in the air nobody is held: a
+cross is attacked from where the men were when it was struck. Three
+matches: offside 7.9% -> 1.3-2.9% of the time, spells about 1 s at the
+median and 2-6 s at the 90th. Offsides given do not move (24 matches each
+way: 13 -> 12, 2.5 in a hundred possessions, real football about 2): a
+whistle is where a man was as the ball was played, and the runs timed that
+already. Scenario checks: 7 of 352 moved by two standard errors, about 16
+by chance, none failed; at 40 trials the cross from the left is lost 42 ->
+65%, at two standard errors. `tests/test_stays_onside.gd`.
 
 *Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went

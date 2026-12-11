@@ -26,8 +26,9 @@ matters.
   time, and a ball in the air is a duel between every man going up for
   it, a man off the ball watches it, the rest after a run no longer
   bars the box run with the cross on, the show is for the man on the
-  ball, and as many come short as the ball needs, all closed by the
-  owner's eye; next, a stray opposing touch cancelling every run;
+  ball, as many come short as the ball needs, and a man off the ball
+  stays onside while one of his has it, all closed by the owner's eye;
+  next, a stray opposing touch cancelling every run;
   batch 5, the body against the ball and the grass, opened
   2026-12-10: its instruments are built and the headers are in and on, a
   head on the ball, off the forehead, at the pace a neck gives, seen and

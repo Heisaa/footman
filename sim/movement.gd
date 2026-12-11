@@ -656,8 +656,10 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 
 	var shape := SimShape.shape_position(ctx, p)
 	p.errand = Errand.STATION
+	_onside_limit = INF
 	if ctx.possession_team == p.team:
 		shape = _attacking_adjust(ctx, p, shape)
+		shape = _stay_onside(ctx, p, shape)
 		if rest_defence and p.role == SimRole.CB:
 			shape = _rest_defence(ctx, p, shape)
 	else:
@@ -699,6 +701,10 @@ static func recompute_target(ctx: SimContext, p: SimPlayer) -> void:
 		# time and the whole team spent the match a few metres too deep.
 		p.move_deadband = minf(p.move_deadband, 2.0)
 		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * 0.8)
+	if _onside_limit != INF:
+		p.move_deadband = minf(p.move_deadband, ONSIDE_DEADBAND)
+		p.move_speed_cap = maxf(p.move_speed_cap, p.max_speed() * ONSIDE_PACE)
+		_onside_limit = INF
 
 
 ## Experiment switch: a man running onto a ball that is rolling away from
@@ -1175,6 +1181,47 @@ static func _support_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Ve
 	# Come along the line they already occupy, so the shape keeps its angles
 	# instead of everyone converging on the same spot, and come only a few steps.
 	return shape - away / d * minf(SUPPORT_STEP, d - SUPPORT_RADIUS) * on
+
+
+## Experiment switch: a man off the ball with his side on it does not stand
+## past the offside line as he believes it (`_stay_onside`). Off, only the runs
+## in behind, into the box and wide checked back (`SimOffBall.point_for`);
+## the drift into space and the shape stood him there, measured 5-6 m past it
+## for seconds on end, half of them still going forward.
+static var stays_onside := true
+
+
+## Off the ball with one of his on it, he comes back to a stride onside of the
+## line as he believes it -- the second-last defender, or the ball if it is
+## further on, never inside his own half -- unless the ball is coming to him.
+## The runs in behind already do (`SimOffBall.point_for`); this is everyone
+## else: a man drifting into space past it, or whose station the shape put
+## there, was left standing offside until the play moved.
+static func _stay_onside(ctx: SimContext, p: SimPlayer, target: Vector3) -> Vector3:
+	# Only while one of his has it to play: offside is judged as the ball is
+	# played, and with it in the air everyone may go for it.
+	if not stays_onside or not ctx.offside_on or ctx.possession_player < 0 \
+			or ctx.possession_player == p.id or SimReceiving.announced(ctx, p):
+		return target
+	var dir := ctx.pitch.attack_dir(p.team)
+	var line := maxf(SimReferee.believed_offside_line(ctx, p) * dir, ctx.ball.pos.x * dir)
+	var limit := line - SimOfferPoints.ONSIDE_MARGIN
+	# Past the line himself, he gets back at a jog and all the way: holding
+	# his place he walked, and stopped inside his tolerance still offside.
+	if p.pos.x * dir > line:
+		_onside_limit = limit
+	if target.x * dir <= limit:
+		return target
+	return Vector3(limit * dir, target.y, target.z)
+
+
+## `_stay_onside`'s read for the pace below it: the depth he must get back
+## to, or INF when he is not past the line.
+static var _onside_limit := INF
+## The pace of a man getting back onside, of his top speed: a jog.
+const ONSIDE_PACE := 0.55
+## And how near his point he stops: onside, not near it.
+const ONSIDE_DEADBAND := 0.4
 
 
 ## In possession: attackers climb the local gradient of control x threat, and
