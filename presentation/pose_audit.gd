@@ -121,7 +121,12 @@ const CATEGORIES := {
 	"chest missed the ball": ["no part of the trunk or the thighs within 25 cm of the ball taken down", 0.10, false],
 	"hands missed the ball": ["no hand or forearm within 25 cm of the ball at a catch or a throw", 0.10, false],
 	"body missed the ball": ["no part of him within 25 cm of the ball at a block, a parry or a deflection", 0.10, false],
+	"heads meet": ["two heads (skull and hair) more than 3 cm into each other, of pairs of men within 1.2 m", 0.001, true],
 }
+## Two heads this far into each other are through each other, not touching.
+const HEADS_MEET := 0.03
+## Pairs further apart than this at the feet are not checked: no pose reaches.
+const HEADS_NEAR := 1.2
 ## The categories that are a gap to the ball, for the contact table.
 const CONTACTS := ["kick missed the ball", "touch missed the ball", "header missed the ball",
 	"chest missed the ball", "hands missed the ball", "body missed the ball"]
@@ -163,6 +168,10 @@ var _last_cam_fwd := Vector3.ZERO
 var _last_anim := {}
 var _anim_flips := {}
 var _seen_pass_tick := -1
+## The heads that met, by the two poses they were in.
+var _head_poses := {}
+## The men put on a spot this frame, whose feet the heads check leaves alone.
+var _placed := {}
 
 
 func _init(audit_seconds: float) -> void:
@@ -185,6 +194,7 @@ func _init(audit_seconds: float) -> void:
 func observe(view: SimMatchView3D) -> bool:
 	frames += 1
 	var snap := view._curr
+	_placed.clear()
 	var ball: Vector3 = view._ball.global_position
 	for i in mini(view._players.size(), snap.player_count):
 		if snap.player_on_pitch[i] == 0:
@@ -196,6 +206,7 @@ func observe(view: SimMatchView3D) -> bool:
 		var root := node.global_position
 		var went := SimConsts.horizontal_length(root - (_last_root[i] as Vector3)) if _last_root.has(i) else 0.0
 		if went > 1.0:
+			_placed[i] = true
 			for tag in ["L", "R"]:
 				_last_sole.erase("%d%s" % [i, tag])
 				_last_soles.erase("%d%s" % [i, tag])
@@ -216,6 +227,7 @@ func observe(view: SimMatchView3D) -> bool:
 				_last_hand.erase("%d%s" % [i, tag])
 		_contact(view, node, i, ball)
 		_anim_flicker(view, i)
+	_heads(view)
 	_readability(view, ball)
 	return float(frames) / float(SimConsts.TICK_HZ) >= seconds or view._match.finished
 
@@ -322,6 +334,39 @@ func _joints(view: SimMatchView3D, node: Node3D, index: int) -> void:
 	var hips := (hip_l.global_position.y + hip_r.global_position.y) * 0.5
 	var below := hips - head.global_position.y
 	_count("upside down", below > 0.0, below, view, index)
+
+
+## Every pair of men standing near each other, their heads as balls
+## (`SimMatchView3D.head_ball`, the skull and its hair), as drawn this frame. A
+## man put on his spot for a restart this frame is left out: the sim's spacing
+## has not had a tick to push him off a man already there.
+func _heads(view: SimMatchView3D) -> void:
+	var snap := view._curr
+	var n := mini(view._players.size(), snap.player_count)
+	for a in n:
+		if snap.player_on_pitch[a] == 0 or _placed.has(a):
+			continue
+		var na: Node3D = view._players[a]
+		for b in range(a + 1, n):
+			if snap.player_on_pitch[b] == 0 or _placed.has(b):
+				continue
+			var nb: Node3D = view._players[b]
+			if SimConsts.horizontal_length(na.global_position - nb.global_position) > HEADS_NEAR:
+				continue
+			var into := -SimMatchView3D.heads_apart(na, nb)
+			if is_inf(into):
+				continue
+			if into > HEADS_MEET:
+				var names := [SimConsts.Anim.keys()[snap.player_anim[a]], SimConsts.Anim.keys()[snap.player_anim[b]]]
+				names.sort()
+				var key := "%s + %s" % names
+				_head_poses[key] = int(_head_poses.get(key, 0)) + 1
+			_count("heads meet", into > HEADS_MEET, into, view, a)
+			# The other man, so the report names both.
+			for w in worst["heads meet"]:
+				if w.size() == 4 and int(w[1]) == snap.tick and int(w[2]) == a and is_equal_approx(float(w[0]), into):
+					w.append(b)
+					w.append(snap.player_anim[b])
 
 
 ## The extremities against the man's own position, frame to frame: the head,
@@ -669,8 +714,12 @@ func finish(view: SimMatchView3D) -> int:
 		print("  %-22s %s" % ["", CATEGORIES[c][0]])
 		for w in (worst[c] if shown else []):
 			var p: SimPlayer = view._match.ctx.players[int(w[2])]
-			print("  %-22s   %.2f  tick %d  #%d %s  %s" % ["", w[0], w[1], p.shirt,
-				SimRole.name_of(p.role), SimConsts.Anim.keys()[int(w[3])]])
+			var with := ""
+			if w.size() > 5:
+				var o: SimPlayer = view._match.ctx.players[int(w[4])]
+				with = "  with #%d %s  %s" % [o.shirt, SimRole.name_of(o.role), SimConsts.Anim.keys()[int(w[5])]]
+			print("  %-22s   %.2f  tick %d  #%d %s  %s%s" % ["", w[0], w[1], p.shirt,
+				SimRole.name_of(p.role), SimConsts.Anim.keys()[int(w[3])], with])
 		if bad and not worst[c].is_empty():
 			var top: Array = worst[c][0]
 			var flags: String = view._replay_command(int(top[1])).split("--around 6")[1].strip_edges()
@@ -690,6 +739,12 @@ func finish(view: SimMatchView3D) -> int:
 			100.0 * float(gaps[clampi(int(ceil(0.95 * float(gaps.size()))) - 1, 0, gaps.size() - 1)]),
 			100.0 * float(gaps[gaps.size() - 1])])
 	var minutes := maxf(float(samples) / float(SimConsts.TICK_HZ) / 60.0, 1e-3)
+	if not _head_poses.is_empty():
+		print("\nHeads that met, by the two poses")
+		var keys := _head_poses.keys()
+		keys.sort_custom(func(x, y) -> bool: return int(_head_poses[x]) > int(_head_poses[y]))
+		for k in keys.slice(0, 10):
+			print("  %-40s %6d" % [k, _head_poses[k]])
 	print("\nSliding: metres slid along the grass, a man a minute")
 	for c in SLIDES:
 		print("  %-22s %8.2f" % [c, float(_slid[c]) / minutes])

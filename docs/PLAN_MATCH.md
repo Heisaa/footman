@@ -509,6 +509,14 @@ What is worked, the sim's first:
    fall each by their own.
 9. *Solid things.* Men run through the posts and through each other's edge;
    the ball against a man on the floor and against the net is not read.
+   **The drawn heads are done, closed by the owner's eye.** The sim keeps
+   men 0.7 m apart at the feet, which two of these heads fit standing
+   straight; leaning, they met head through head. Two heads that cross now
+   stand up out of their lean until they touch, or the one whose lean is
+   the point keeps it and the other leans away
+   (`SimMatchView3D._heads_give_way`, read off each figure's own head).
+   The pose audit's "heads meet" row is held.
+
 
 Then the view's:
 

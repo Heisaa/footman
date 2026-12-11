@@ -2800,6 +2800,7 @@ func _draw_frame(alpha: float, sim_dt: float) -> void:
 		# Orientation, yaw included, is `_pose`'s: it writes the whole rotation
 		# in one go so a tilted pose cannot be built on a decomposed Euler.
 		_pose(node, i, clock)
+	_heads_give_way()
 
 	_bob_crowd()
 	_work_camera(ball_pos, _camera_dt())
@@ -6495,6 +6496,192 @@ static func _blend_lean(node: Node3D, angle: float, bank: float, twist: float, w
 ## The whole figure's orientation, yaw included, for the same reason.
 static func _orient(node: Node3D, yaw: float, pitch: float, roll: float) -> void:
 	node.rotation = Vector3(pitch, yaw, roll)
+
+
+## Two drawn heads do not go through each other.
+##
+## The sim keeps two men `SimConsts.PLAYER_SEPARATION` apart at the feet, and
+## two of these heads standing straight fit inside that. It is the lean -- into
+## a run, over a kick, up for a ball -- that carries a head as much as a third
+## of a metre past the feet, and two men leaning towards each other met head
+## through head. So once every man is posed, a pair whose heads cross stand up
+## out of their lean together, the torso and the neck, just far enough that the
+## heads touch. The head is each man's own as drawn (`head_ball`), so this
+## follows the model as it changes.
+##
+## A man whose lean is the point keeps it: one heading the ball or taking it on
+## his chest, a keeper at a catch, and a man on the turf, where there is no
+## standing up. Against one of those the other gives all the way. Only the
+## pitch and the bank give: the twist turns about the spine and carries the
+## head nowhere.
+const HEADS_NEAR := 1.2
+const HEAD_GIVE_STEPS := 7
+const HEAD_GIVE_SWEEPS := 3
+const HEAD_KEEPS := [
+	SimConsts.Anim.HEADER, SimConsts.Anim.CHEST, SimConsts.Anim.KEEPER_CATCH,
+	SimConsts.Anim.KEEPER_SPREAD, SimConsts.Anim.DIVE_LEFT, SimConsts.Anim.DIVE_RIGHT,
+	SimConsts.Anim.PUNCH, SimConsts.Anim.SLIDE, SimConsts.Anim.FALL, SimConsts.Anim.GET_UP,
+]
+const HEAD_GIVE_JOINTS := ["Spine", "Neck"]
+
+
+func _heads_give_way() -> void:
+	# A man who leans away from one head can lean into another's in a crowd,
+	# so the pairs are gone over again while any still cross.
+	for sweep in HEAD_GIVE_SWEEPS:
+		if not _heads_sweep():
+			return
+
+
+## One pass over the pairs; true if any pair crossed.
+func _heads_sweep() -> bool:
+	var crossed := false
+	var n := mini(_players.size(), _curr.player_count)
+	for a in n:
+		if _curr.player_on_pitch[a] == 0:
+			continue
+		var na: Node3D = _players[a]
+		for b in range(a + 1, n):
+			if _curr.player_on_pitch[b] == 0:
+				continue
+			var nb: Node3D = _players[b]
+			if SimConsts.horizontal_length(na.position - nb.position) > HEADS_NEAR:
+				continue
+			if heads_apart(na, nb) >= 0.0:
+				continue
+			crossed = true
+			var giving: Array[Node3D] = []
+			if not HEAD_KEEPS.has(_curr.player_anim[a]):
+				giving.append(na)
+			if not HEAD_KEEPS.has(_curr.player_anim[b]):
+				giving.append(nb)
+			if not giving.is_empty():
+				_give_way(giving, na, nb)
+	return crossed
+
+
+## Straightens `giving` by the one share that leaves `a`'s and `b`'s heads
+## touching: the most of the lean that still clears, found by halving. Where
+## standing straight does not clear -- the man he meets keeps a lean that
+## carries his head over the other's feet, a header won over him -- he leans
+## away from that head, as little as clears it and at most `HEAD_GIVE_AWAY`.
+const HEAD_GIVE_AWAY := 0.4
+static func _give_way(giving: Array[Node3D], a: Node3D, b: Node3D) -> void:
+	var posed := []
+	for node in giving:
+		var rotations := []
+		for name in HEAD_GIVE_JOINTS:
+			var joint := _joint(node, name)
+			rotations.append(joint.rotation if joint != null else Vector3.ZERO)
+		posed.append(rotations)
+	_keep_lean(giving, posed, 0.0)
+	if heads_apart(a, b) < 0.0:
+		_lean_away(giving, posed, a, b)
+		return
+	var clear := 0.0
+	var crossed := 1.0
+	for step in HEAD_GIVE_STEPS:
+		var share := (clear + crossed) * 0.5
+		_keep_lean(giving, posed, share)
+		if heads_apart(a, b) >= 0.0:
+			clear = share
+		else:
+			crossed = share
+	_keep_lean(giving, posed, clear)
+
+
+static func _keep_lean(giving: Array[Node3D], posed: Array, share: float) -> void:
+	for k in giving.size():
+		for j in HEAD_GIVE_JOINTS.size():
+			var joint := _joint(giving[k], HEAD_GIVE_JOINTS[j])
+			if joint == null:
+				continue
+			var was: Vector3 = posed[k][j]
+			joint.rotation = Vector3(was.x * share, was.y, was.z * share)
+
+
+## From upright, each of `giving` tips away from the other man's head, along
+## the line between the two in his own frame: forward is +z and a pitch, as in
+## `head_lean_to`, and to his left a bank.
+static func _lean_away(giving: Array[Node3D], posed: Array, a: Node3D, b: Node3D) -> void:
+	var ways := []
+	for node in giving:
+		var other := b if node == a else a
+		var off := (head_ball(node)[0] as Vector3) - (head_ball(other)[0] as Vector3)
+		var local := node.global_transform.basis.inverse() * Vector3(off.x, 0.0, off.z)
+		var flat := Vector2(local.x, local.z)
+		ways.append(flat.normalized() if flat.length() > 1e-4 else Vector2(0.0, -1.0))
+	var crossed := 0.0
+	var clear := HEAD_GIVE_AWAY
+	for step in HEAD_GIVE_STEPS:
+		var angle := (crossed + clear) * 0.5
+		_tip(giving, posed, ways, angle)
+		if heads_apart(a, b) >= 0.0:
+			clear = angle
+		else:
+			crossed = angle
+	_tip(giving, posed, ways, clear)
+
+
+static func _tip(giving: Array[Node3D], posed: Array, ways: Array, angle: float) -> void:
+	for k in giving.size():
+		var way: Vector2 = ways[k]
+		var spine := _joint(giving[k], "Spine")
+		if spine != null:
+			spine.rotation = Vector3(angle * way.y, (posed[k][0] as Vector3).y, -angle * way.x)
+
+
+## How far apart two drawn heads are, surface to surface: negative is through
+## each other.
+static func heads_apart(a: Node3D, b: Node3D) -> float:
+	var ha := head_ball(a)
+	var hb := head_ball(b)
+	if ha.is_empty() or hb.is_empty():
+		return INF
+	return (ha[0] as Vector3).distance_to(hb[0]) - float(ha[1]) - float(hb[1])
+
+
+## A man's head as a ball, as drawn this frame: `[centre, radius]`, or empty
+## for a figure without one. The skull and the hair on it, boxed in the head's
+## own space and the box's middle and mean half width and depth taken; the
+## nose, the ears and a swinging tail are left out, being small or soft. The
+## box is the built figure's and is read once.
+static func head_ball(node: Node3D) -> Array:
+	var cache: Dictionary = node.get_meta("joints", {})
+	if cache.is_empty():
+		node.set_meta("joints", cache)
+	if not cache.has("head ball"):
+		cache["head ball"] = _head_box(node)
+	var found: Array = cache["head ball"]
+	if found.is_empty():
+		return []
+	var head := found[0] as Node3D
+	var box: AABB = found[1]
+	var xf := head.global_transform
+	var r := 0.25 * (box.size.x * xf.basis.x.length() + box.size.z * xf.basis.z.length())
+	return [xf * box.get_center(), r]
+
+
+static func _head_box(node: Node3D) -> Array:
+	var head := node.find_child("Head", true, false) as Node3D
+	if head == null:
+		return []
+	# The primitive figure's head is the sphere itself.
+	if head is MeshInstance3D and (head as MeshInstance3D).mesh != null:
+		return [head, (head as MeshInstance3D).get_aabb()]
+	var box := AABB()
+	var any := false
+	for child in head.get_children():
+		var mesh := child as MeshInstance3D
+		if mesh == null or not mesh.visible or mesh.mesh == null:
+			continue
+		var n := String(mesh.name)
+		if n.to_lower() != "skull" and not n.begins_with("Hair") and not n.begins_with("Band"):
+			continue
+		var part := mesh.transform * mesh.get_aabb()
+		box = part if not any else box.merge(part)
+		any = true
+	return [head, box] if any else []
 
 
 ## Joint lookups are cached per player. `find_child` walks the subtree, and at

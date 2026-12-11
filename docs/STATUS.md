@@ -32,7 +32,8 @@ matters.
   owner, and the drawn head goes to the ball; no ball leaves a boot faster
   than the leg behind it sends it (`SimStrikeModel`, *The leg on the
   ball*), closed by the owner's eye, which makes a long cross a higher,
-  slower ball and halves how often one is played; the other items are
+  slower ball and halves how often one is played; two drawn heads do not
+  go through each other, closed by the owner's eye; the other items are
   open);
   then set pieces, the
   chance in doubt, and sides that differ. It is the one thing being worked. Everything below is paused where

@@ -89,6 +89,12 @@ The method, in order:
    - `tools/_golden_exp.gd -- --exp "Class.var=v"`: the three golden
      digests with switches set, against the recorded ones, so a switch
      turned off can be shown to take the engine back bit for bit (~12 s).
+   - `tools/_figure_size.gd [-- --n 200] [--names]`: how much room a drawn
+     man takes, off the built figures: his head's reach out from his feet
+     to the side, the front and the back, the skull alone, the trunk and the
+     whole figure, against `SimConsts.PLAYER_SEPARATION` (~20 s).
+     `tools/_crowd_gap_probe.gd [-- --rows a,b --trials 8]`: how close two
+     men end a tick in a crowded scenario, against that spacing.
    - `tools/strike_drill.sh [--trials 24] [--rows a,b] [--matches 3,7,11,13
      --minutes 20] [--exp ...] [--worst 6]` -- every footed strike (ground
      pass, through ball, lofted pass, cross, shot, clearance; the keepers'
@@ -313,7 +319,9 @@ has so far unbalanced it against the others.
   play; `POSE_SECONDS`): the 3D view headless, every figure every frame. Boots
   through the grass, a planted foot that moves, floating (a man going up for
   a header is not), upside down, non-finite joints, a footed strike with no
-  boot near the ball, and a header with the head off it. Measured off the drawn
+  boot near the ball, a header with the head off it, and two heads (skull and
+  hair, `SimMatchView3D.head_ball`) more than 3 cm into each other, with a
+  table of the pose pairs they met in. Measured off the drawn
   meshes, not the pose code's own numbers. Writes a bookmark for the worst moment
   of each failing category. Held categories fail it; **wanted** ones are
   printed with their share and worst moments and never fail (flip one to held
