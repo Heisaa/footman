@@ -390,6 +390,70 @@ const LEAP_EDGE := 0.15
 const LEAP_REF := 2.2
 
 
+# --- The duel in the air ----------------------------------------------------
+#
+# A ball in the air is fought for by every man going up for it, not only by
+# the first whose head it reaches. A header is played the tick the ball comes
+# into a man's reach, and a duel was two men within a head's reach of it on
+# that one tick, a sixtieth of a second: a cross moves a third of a metre in
+# it, so the first man along its way had it alone. Of 179 headers in the
+# twelve rows that put a ball in the air, 16 were a duel; in 70 an opponent
+# could have had his head on it within 0.3 s, and in 60% of those he
+# out-leapt the man who headed it (`tools/header_drill.sh`).
+#
+# So the first head on it opens the duel, and a man of the other side who
+# could have his head on the same ball a moment later, where it is or further
+# along its way, is up with him by how late he is (`duel_join`). The weights
+# then decide it as they do any duel (`SimDuel.contest_weight`). The cross's
+# price reads the same law (`SimPassModel._drop_survival`).
+
+## How late a man under a ball another has reached first can be and still be
+## in the air with him, seconds: up with him at nought, about half the time
+## at a sixth of a second, one time in eight at half a second. The margin the
+## cross's price already gave a man first under it to have the ball clean.
+const DUEL_TAU := 0.24
+## Past this, seconds, he is not looked for.
+const DUEL_LATE_MAX := 0.75
+
+
+## The chance a man `late` seconds behind the first head on a ball is up with
+## him for it.
+static func duel_join(late: float) -> float:
+	return exp(-maxf(late, 0.0) / DUEL_TAU)
+
+
+## How soon `p` could have his head on the ball, seconds from now: where it
+## is, or further along its way while it is still over his shoulders and
+## under his leap. INF past `horizon`. Read off the forecast as he reads it.
+static func head_late(ctx: SimContext, p: SimPlayer, horizon: float) -> float:
+	var best := INF
+	if ctx.ball.pos.y <= leap_reach(p):
+		best = _head_on(p, ctx.ball.pos)
+	var traj := ctx.trajectory_now()
+	var read := SimTrajectory.bend_read(p)
+	for i in traj.count:
+		var t := traj.time_of_index(i)
+		if t >= best or t > horizon:
+			break
+		var at := traj.at(i, read)
+		if at.y <= HEADER_FROM:
+			break
+		if at.y > leap_reach(p):
+			continue
+		best = minf(best, maxf(t, _head_on(p, at)))
+	return best if best <= horizon else INF
+
+
+## Seconds until the ball at `at` is within his head's reach, from where he
+## stands and as he is moving.
+static func _head_on(p: SimPlayer, at: Vector3) -> float:
+	var gap := SimConsts.horizontal(at - p.pos)
+	var d := gap.length()
+	if d <= HEAD_RANGE:
+		return 0.0
+	return SimValueField.time_to_arrive(p, p.pos + gap / d * (d - HEAD_RANGE), 0.0)
+
+
 ## The chance a ball at chest height has to be worth before a man strikes it as
 ## it comes rather than taking it down.
 ##

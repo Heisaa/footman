@@ -228,7 +228,7 @@ Left by batch 3:
   stepped in on in 35, then 23. Not run down past that.
 
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
-contest (the first man in reach takes it; after batch 5's headers); nothing points an off-ball body
+contest (done, below); nothing points an off-ball body
 at the play; the box run's cooldown bars the box as the cross comes; the
 one show slot goes stale; a stray opposing touch cancels every run; the
 offside trap's line is not flat.
@@ -314,6 +314,26 @@ on his flank and on 1% with it in the middle (`tools/_touchline_probe.gd`).
 With the ball wide the side on it is as wide as a real one, 47, 48 and 46 m
 by third against 46, 48 and 43, where it was 51, 51 and 48; with the ball
 central nothing moved (`tools/shape_pool.sh`, twelve matches).
+
+*A ball in the air is a duel: done, closed by the owner's eye.* A header is
+played the tick the ball comes into a man's reach, and a duel had been two
+men within a head's reach of it on that one tick, so the first man along its
+way had it alone. The first head on it now opens the duel, and a man of the
+other side who could have his head on the same ball a moment later, where it
+is or further along its way, is up with him by how late he is: every time at
+nought, half the time at a sixth of a second, one in eight at half a second
+(`SimAerial.duel_join`, `SimDuel._add_late_in_the_air`). He goes up by the
+rules a man in reach does, and teammates do not fight each other for it. The
+weights decide it (`SimDuel.air_weight`); a late winner has put the first man
+off it and heads it when it comes to him. The cross's price reads the same
+law and the same weights (`SimPassModel._cross_duel_survival`). About two
+headers in five are now a duel, against one in eleven.
+`tests/test_aerial_duel.gd`; `tools/header_drill.sh` reads it.
+
+Left: the winner of a duel heads it as cleanly as an unchallenged man (a
+header with a man on him is no worse yet), a late winner the ball does not
+reach has not touched it, and a lofted pass that is not a cross still prices
+a late defender as a whole duel.
 
 **Batch 5, the body against the ball and the grass: opened 2026-12-10.**
 The owner's pass over animation and contact. Nothing on the grass moves

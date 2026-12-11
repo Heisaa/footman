@@ -1214,32 +1214,7 @@ static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 			var x := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS))
 			var at := from + dir * x
 			_drop_late[k] = SimValueField.time_to_arrive(receiver, Vector3(at.x, 0.0, at.z), 0.0) - (x / vx)
-		var r_air: float = (receiver.attrs.heading + receiver.attrs.jumping) * 0.5
-		var clean_surv := 1.0
-		var opp_air := 0.0
-		for oid in ctx.opponent_ids(player.team):
-			var o := ctx.players[oid]
-			if not o.on_pitch or o.is_keeper:
-				continue
-			if o.dist_to(to) > d + 10.0:
-				continue
-			var best := -INF
-			var clean := -INF
-			for k in DROP_STATIONS:
-				var x := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS))
-				var at := from + dir * x
-				var t := x / vx
-				var margin := t - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o))
-				best = maxf(best, margin)
-				clean = maxf(clean, minf(margin, _drop_late[k]))
-			var there := 1.0 / (1.0 + exp(-best / DROP_TAU))
-			if there < 0.02:
-				continue
-			var o_air: float = (o.attrs.heading + o.attrs.jumping) * 0.5
-			var first: float = clampf(1.0 - exp(-maxf(clean, 0.0) / (DROP_TAU * 2.0)), 0.0, 1.0)
-			clean_surv *= 1.0 - there * first
-			opp_air += there * (1.0 - first) * o_air
-		return clean_surv * (r_air / maxf(r_air + opp_air, 0.01))
+		return _cross_duel_survival(ctx, player, to, start, d, dir, vx, receiver)
 	var vy := g * flight * 0.5
 	# Where it comes back down through the reach of a leap.
 	var disc := vy * vy - 2.0 * g * DROP_REACH
@@ -1295,6 +1270,51 @@ static func _drop_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flig
 				* (1.0 - 1.0 / (1.0 + exp(-short / DROP_TAU)))
 		survival *= 1.0 - taken
 	return survival
+
+
+## A cross's survival on the way down as the duel in the air decides it
+## (`SimAerial`, *The duel in the air*): each of theirs meets it where he
+## first has his head on it along its descent, and so does its man. Their man
+## first by a margin has it clean but for its man up late with him, by the
+## act's own law (`SimAerial.duel_join`); its man first, theirs is up with
+## him by how late he is; up together, the men in it share it by their
+## weights in the air (`SimDuel.air_weight`). `_drop_late` holds its man's
+## lateness at each station.
+static func _cross_duel_survival(ctx: SimContext, player: SimPlayer, to: Vector3, start: float, d: float,
+		dir: Vector3, vx: float, receiver: SimPlayer) -> float:
+	var from := ctx.ball.pos
+	var r_meet := INF
+	for k in DROP_STATIONS:
+		var t := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS)) / vx
+		r_meet = minf(r_meet, t + maxf(_drop_late[k], 0.0))
+	var clean_surv := 1.0
+	var opp_air := 0.0
+	for oid in ctx.opponent_ids(player.team):
+		var o := ctx.players[oid]
+		if not o.on_pitch or o.is_keeper:
+			continue
+		if o.dist_to(to) > d + 10.0:
+			continue
+		var best := -INF
+		var o_meet := INF
+		for k in DROP_STATIONS:
+			var x := lerpf(start, d, (float(k) + 0.5) / float(DROP_STATIONS))
+			var at := from + dir * x
+			var t := x / vx
+			var margin := t - SimValueField.time_to_arrive(o, Vector3(at.x, 0.0, at.z), SimValueField.reaction_of(o))
+			best = maxf(best, margin)
+			o_meet = minf(o_meet, t + maxf(-margin, 0.0))
+		var there := 1.0 / (1.0 + exp(-best / DROP_TAU))
+		if there < 0.02:
+			continue
+		# Seconds he is on it before its man; negative, after.
+		var ahead := r_meet - o_meet
+		var first := 1.0 - SimAerial.duel_join(ahead) if ahead > 0.0 else 0.0
+		var joins := 1.0 if ahead >= 0.0 else SimAerial.duel_join(-ahead)
+		clean_surv *= 1.0 - there * first
+		opp_air += there * (1.0 - first) * joins * SimDuel.air_weight(o)
+	var r_air := SimDuel.air_weight(receiver)
+	return clean_surv * (r_air / maxf(r_air + opp_air, 0.01))
 
 
 static func _rising_survival(ctx: SimContext, player: SimPlayer, to: Vector3, flight: float, windup: float,

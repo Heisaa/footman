@@ -224,6 +224,9 @@ usage: ./run.sh <command> [args]
       [view3d args]           1152x648, runs/clips/<time>.mp4. The rest goes to
                             the view: --from-bookmark seed7-t34210, --seed N,
                             --animation-study --group 11, --scenario NAME.
+                            --aim X,Z holds the camera on that point of the
+                            pitch, framed by --frame-width M, --elevation DEG
+                            and --range M (a duel close up: 12, 22, 28).
                             For a bookmark in a clip: --clean (no panels),
                             --play-through (no pause at the mark),
                             --mark-speed 1 (the run-up's speed), --seek-ms N

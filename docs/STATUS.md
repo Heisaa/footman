@@ -23,7 +23,10 @@ matters.
   the box*) is three steps in and paused since 2026-12-09 while faults found
   under it are fixed (*Before gap 2 goes on*: batches 1 to 3 of five are
   done, their twenty-four switches on; batch 4 is worked one fault at a
-  time; batch 5, the body against the ball and the grass, opened 2026-12-10:
+  time, and a ball in the air is a duel between every man going up for
+  it, closed by the owner's eye; next, nothing points an off-ball body at
+  the play; batch 5, the body against the ball and the grass, opened
+  2026-12-10:
   its instruments are built and the headers are in and on, a head on the
   ball, off the forehead, at the pace a neck gives, seen and liked by the
   owner, and the drawn head goes to the ball; no ball leaves a boot faster

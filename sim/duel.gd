@@ -686,6 +686,8 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		_challenge_cynical.append(0.0)
 
 	_add_challengers(ctx)
+	if overhead and not _contenders.is_empty():
+		_add_late_in_the_air(ctx)
 
 	if _contenders.is_empty():
 		return
@@ -720,6 +722,55 @@ static func resolve_contacts(ctx: SimContext) -> void:
 		return
 
 	_resolve_contest(ctx)
+
+
+## Adds the men up for a ball in the air with the first head on it: each of
+## the other side's who goes up for it (`_goes_up`) and could have his head on
+## it a moment later, where it is or further along its way
+## (`SimAerial.head_late`), is in the duel by how late he is
+## (`SimAerial.duel_join`). Teammates do not fight each other for it.
+static func _add_late_in_the_air(ctx: SimContext) -> void:
+	var sides := [false, false]
+	for p in _contenders:
+		sides[p.team] = true
+	var ball := ctx.ball
+	# Nobody further than his sprint over the window and the ball's own way
+	# over it can be on it inside the window.
+	var ball_way := SimConsts.horizontal_length(ball.vel) * SimAerial.DUEL_LATE_MAX
+	for p in ctx.players:
+		if not sides[SimConsts.other_team(p.team)] or _contenders.has(p):
+			continue
+		if p.dist_to(ball.pos) > SimAerial.HEAD_RANGE + ball_way + p.max_speed() * SimAerial.DUEL_LATE_MAX:
+			continue
+		if not _goes_up(ctx, p):
+			continue
+		var late := SimAerial.head_late(ctx, p, SimAerial.DUEL_LATE_MAX)
+		if is_inf(late) or not ctx.rng.chance(SimAerial.duel_join(late)):
+			continue
+		_contenders.append(p)
+		_challenge_win.append(1.0)
+		_challenge_foul.append(1.0)
+		_challenge_cynical.append(0.0)
+
+
+## Whether `p` goes up for the ball in the air at all: the rules
+## `resolve_contacts` asks of a man within a head's reach of it, but the
+## reach and the height, which `SimAerial.head_late` reads along its way.
+static func _goes_up(ctx: SimContext, p: SimPlayer) -> bool:
+	var ball := ctx.ball
+	if not p.on_pitch or p.down or p.recovery_ticks > 0 or p.is_keeper:
+		return false
+	if p.block_since >= 0 or p.escorting or SimKeeper.releasing(ctx, p):
+		return false
+	if SimLegs.enabled and ball.last_touch_player != p.id and p.nutmeg_until > ctx.tick_index:
+		return false
+	if not SimAerial.can_head(p, ball.vel) or not _ready_for(ctx, p):
+		return false
+	if mate_keeps_ball and mate_has_it(ctx, p):
+		return false
+	if SimAerial.lets_it_drop(ctx, p):
+		return false
+	return not (ball.vel.y <= 0.0 and SimDefending.second_under(ctx, p).w > 0.5)
 
 
 ## Adds opponents who are on the carrier rather than on the ball.
@@ -821,8 +872,13 @@ static func _resolve_contest(ctx: SimContext) -> void:
 		var closing := _closing_speed(p, ball)
 		if set_receiver and p.team != receiver.team:
 			closing = 0.0
-		_weights[i] = contest_weight(ctx, p, holder, receiving, aerial, closing,
-			p.dist_to(ball.pos) / SimAerial.contact_range(ball.pos.y), _challenge_win[i])
+		# A man up late for a ball in the air is in the duel at the edge of his
+		# reach: how late he was is his chance of being in it at all
+		# (`_add_late_in_the_air`), not counted again here.
+		var near := p.dist_to(ball.pos) / SimAerial.contact_range(ball.pos.y)
+		if aerial:
+			near = minf(near, 1.0)
+		_weights[i] = contest_weight(ctx, p, holder, receiving, aerial, closing, near, _challenge_win[i])
 
 	var winner_index: int = ctx.rng.weighted_index(_weights)
 	if winner_index < 0:
@@ -946,32 +1002,50 @@ static func _resolve_contest(ctx: SimContext) -> void:
 ## ball itself. The carry's price reads the same weights (`take_chance`).
 static func contest_weight(ctx: SimContext, p: SimPlayer, holder: bool, receiving: bool, aerial: bool,
 		closing: float, near: float, challenge_win: float) -> float:
-	# None of these applies over head height: nobody is holding a ball he
-	# cannot reach with a foot, so an aerial contest is decided by who gets up
-	# to it.
-	var skill: float = SimAerial.duel_skill(p) if aerial \
-		else (p.attrs.dribbling if holder else (p.attrs.first_touch if receiving else p.attrs.tackling))
-	var w: float = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
-	w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder and not receiving else 1.0
-	# A shielded ball is the shielder's to lose. His body is between the man
-	# and the ball -- `SimExecution.play_hold` set the flag and priced the
-	# same fact into the option -- so the contest is not two men over a loose
-	# ball, it is one man holding another off, and strength is what decides
-	# how well.
-	if holder and p.shielding and not aerial:
-		var challenger := ctx.nearest_challenger(p)
-		var made: float = shielded(p, challenger) if challenger != null else 0.0
-		w *= lerpf(1.0, lerpf(1.05, 1.5, p.attrs.strength), made)
-	# In the air, whoever gets his head highest (`SimAerial.leap_reach`).
-	if aerial:
-		w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
-	w *= p.fatigue_factor()
+	var w: float
+	if aerial and not holder and not receiving:
+		w = air_weight(p)
+	else:
+		# None of these applies over head height: nobody is holding a ball he
+		# cannot reach with a foot, so an aerial contest is decided by who gets up
+		# to it.
+		var skill: float = SimAerial.duel_skill(p) if aerial \
+			else (p.attrs.dribbling if holder else (p.attrs.first_touch if receiving else p.attrs.tackling))
+		w = 0.35 + skill * 1.1 + p.attrs.strength * 0.45
+		w *= lerpf(0.7, 1.15, p.attrs.aggression) if not holder and not receiving else 1.0
+		# A shielded ball is the shielder's to lose. His body is between the man
+		# and the ball -- `SimExecution.play_hold` set the flag and priced the
+		# same fact into the option -- so the contest is not two men over a loose
+		# ball, it is one man holding another off, and strength is what decides
+		# how well.
+		if holder and p.shielding and not aerial:
+			var challenger := ctx.nearest_challenger(p)
+			var made: float = shielded(p, challenger) if challenger != null else 0.0
+			w *= lerpf(1.0, lerpf(1.05, 1.5, p.attrs.strength), made)
+		# In the air, whoever gets his head highest (`SimAerial.leap_reach`).
+		if aerial:
+			w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
+		w *= p.fatigue_factor()
 	w *= 1.0 + closing * CLOSING_SPEED_WEIGHT
 	# Being nearer the ball helps.
 	w *= clampf(1.35 - near * 0.5, 0.5, 1.35)
 	# And challenging the man rather than the ball is harder, worst from behind.
 	w *= challenge_win
 	return maxf(w, 0.01)
+
+
+## A man's weight in a duel for a ball in the air, arriving at it, before his
+## run and how near it he is: his heading, strength and edge, and how high he
+## gets his head (`SimAerial.leap_reach`). `contest_weight` builds on it, and
+## the cross's price weighs the men under it by it
+## (`SimPassModel._drop_survival`).
+static func air_weight(p: SimPlayer) -> float:
+	var w: float = 0.35 + SimAerial.duel_skill(p) * 1.1 + p.attrs.strength * 0.45
+	w *= lerpf(0.7, 1.15, p.attrs.aggression)
+	# Whoever gets his head highest.
+	w *= exp((SimAerial.leap_reach(p) - SimAerial.LEAP_REF) / SimAerial.LEAP_EDGE)
+	w *= p.fatigue_factor()
+	return w
 
 
 ## The chance `challenger` takes the ball off `carrier` within `seconds`, as the

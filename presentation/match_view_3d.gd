@@ -191,6 +191,11 @@ var _animation_time := 0.0
 var _animation_clip := -1
 var _animation_label: Label
 var _study_aim := Vector3.ZERO
+## `--aim X,Z`: the camera held on that point of the pitch, from `--range`
+## metres at `--elevation`, `--frame-width` metres across there, as the
+## study's is: a close look at one place, a duel at a corner. Not finite, the
+## broadcast camera.
+var _hold_aim := Vector3.INF
 var _study_ready_at := 0.0
 ## The tour: `--scenario all` starts at the first scenario and repeats it on a
 ## new seed each play-out, like the single-scenario watch; N steps to the next
@@ -501,6 +506,10 @@ func _ready() -> void:
 			_elevation_deg = float(args[i + 1])
 		elif args[i] == "--range" and i + 1 < args.size():
 			_range = float(args[i + 1])
+		elif args[i] == "--aim" and i + 1 < args.size():
+			var xz := args[i + 1].split(",")
+			if xz.size() == 2:
+				_hold_aim = Vector3(float(xz[0]), 0.65, float(xz[1]))
 		elif args[i] == "--poses":
 			_pose_sheet = true
 		elif args[i] == "--pose-audit" and i + 1 < args.size():
@@ -6592,7 +6601,7 @@ func _work_camera(ball_pos: Vector3, sim_dt: float) -> void:
 		_camera.look_at(_camera_aim, Vector3.UP)
 		_camera.fov = REPLAY_FOV
 		return
-	if not _study:
+	if not _study and not _hold_aim.is_finite():
 		_pan_to(ball_pos, sim_dt)
 	_apply_camera()
 
@@ -6603,9 +6612,11 @@ func _work_camera(ball_pos: Vector3, sim_dt: float) -> void:
 ## the pitch.
 func _place_camera() -> void:
 	_camera_aim = _study_aim if _study else _aim_for(_curr.ball_pos)
+	if _hold_aim.is_finite():
+		_camera_aim = _hold_aim
 	var elevation := deg_to_rad(_elevation_deg)
 	_camera.position = Vector3(0.0, _range * sin(elevation), _range * cos(elevation))
-	if _study:
+	if _study or _hold_aim.is_finite():
 		_camera.position += _camera_aim
 
 
@@ -6663,7 +6674,8 @@ func _aim_for(ball_pos: Vector3) -> Vector3:
 ## a jump to full screen is already handled.
 func _apply_camera() -> void:
 	_camera.look_at(_camera_aim, Vector3.UP)
-	if not _study:
+	var held := _study or _hold_aim.is_finite()
+	if not held:
 		_camera.rotate_object_local(Vector3.RIGHT, -deg_to_rad(CAMERA_TILT_DOWN_DEG))
 	var size := get_viewport().get_visible_rect().size
 	var aspect: float = size.x / size.y if size.y > 0.0 else 16.0 / 9.0
@@ -6676,7 +6688,7 @@ func _apply_camera() -> void:
 	var range_to_aim := maxf(_camera.position.distance_to(_camera_aim), 1.0)
 	var range_to_centre := maxf(_camera.position.length(), 1.0)
 	var solved_range := lerpf(range_to_centre, range_to_aim, CAMERA_ZOOM_FOLLOW)
-	if _study:
+	if held:
 		vertical = _frame_width / aspect
 		solved_range = range_to_aim
 	var fov := rad_to_deg(2.0 * atan(vertical * 0.5 / solved_range))

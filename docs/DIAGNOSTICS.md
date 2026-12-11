@@ -76,9 +76,19 @@ The method, in order:
      against his facing, its pace in and out and the turn between, how fast
      his head had to move to send it (`SimAerial.head_speed_for`), the push
      against his forehead, how far it lands and whose the next touch was;
-     then the headed shots, on target and in. Four processes, ~3 min at 40
-     trials (`tools/_header_drill.gd` is one of them). Read a change against
+     then the headed shots, on target and in. *Was it a duel*: at each
+     header the opponent who could have had his head on it soonest, how far
+     off and how late, whether it was won in a duel and whether he out-leapt
+     the man who headed it; and every duel in the air, who won it, whether
+     the stronger man in the air did (`SimDuel.air_weight`), fouls and
+     penalties, and what came next. `--list` names each trial with a duel in
+     the air as a reel's `scenario:NAME:SEED` item. Four processes, ~3 min at
+     40 trials (`tools/_header_drill.gd` is one of them; `--list` wants it
+     run alone, as its lines go to its own output). Read a change against
      the engine before it with `--exp`, the two side by side.
+   - `tools/_golden_exp.gd -- --exp "Class.var=v"`: the three golden
+     digests with switches set, against the recorded ones, so a switch
+     turned off can be shown to take the engine back bit for bit (~12 s).
    - `tools/strike_drill.sh [--trials 24] [--rows a,b] [--matches 3,7,11,13
      --minutes 20] [--exp ...] [--worst 6]` -- every footed strike (ground
      pass, through ball, lofted pass, cross, shot, clearance; the keepers'

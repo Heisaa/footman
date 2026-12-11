@@ -106,11 +106,14 @@ func _drop_survival_prices_simultaneous_arrival_as_aerial_duel() -> void:
 	crosser.pos = from
 	crosser.vel = Vector3.ZERO
 	ctx.ball.reset(from)
-	# Match aerial attributes so an even aerial duel reads ~0.5.
-	runner.attrs.heading = 0.65
-	runner.attrs.jumping = 0.65
-	defender.attrs.heading = 0.65
-	defender.attrs.jumping = 0.65
+	# Match what the duel in the air weighs (`SimDuel.air_weight`) so an even
+	# aerial duel reads ~0.5.
+	for p in [runner, defender]:
+		p.attrs.heading = 0.65
+		p.attrs.jumping = 0.65
+		p.attrs.strength = 0.6
+		p.attrs.aggression = 0.6
+		p.height = SimPlayer.HEIGHT_MEAN
 	defender.pos = to
 	defender.vel = Vector3.ZERO
 	# Runner arrives on time (~1.05 s for a 1.4 s flight) while defender waits

@@ -654,6 +654,18 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   he watches it in (`SimMovement.orient_receiver`). Before narrowing a
   contact rule, read who was standing where when it fired.
 
+- **A contest read on one tick is a race to that tick.** Contact is asked
+  every tick of who is within reach of the ball, and the first man in
+  reach plays it that tick. With a reach of a head, 0.8 m, and a ball
+  moving a third of a metre a tick, two men were almost never in reach
+  together, so a duel in the air was the first man along the ball's way
+  taking it alone: 16 of 179 headers were a duel, and the man up a moment
+  later out-leapt the one who headed it in 60% of the close ones. A contest
+  is between everyone who could be on the ball within the time the act
+  takes (`SimDuel._add_late_in_the_air`, `SimAerial.duel_join`). The
+  narrower a reach is made, the more a per-tick rule has to ask who is
+  coming.
+
 - **A flight asked for without the leg is a ball struck harder than a leg
   can.** A lofted ball is solved for the flight it is asked
   (`SimBallistics.solve_lofted`), and the flights were functions of the
