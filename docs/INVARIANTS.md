@@ -654,6 +654,23 @@ exactly. That constrains *where* scoring knobs live — one scalar derived from
   he watches it in (`SimMovement.orient_receiver`). Before narrowing a
   contact rule, read who was standing where when it fired.
 
+- **A flight asked for without the leg is a ball struck harder than a leg
+  can.** A lofted ball is solved for the flight it is asked
+  (`SimBallistics.solve_lofted`), and the flights were functions of the
+  distance alone, so a 40 m cross asked for in 1.8 s left at 32 m/s and a
+  far-post corner at 45, where the hardest shot there is leaves at 27.
+  Nothing between the option and the ball asked what the strike cost the
+  man. The bound is his leg's (`SimStrikeModel.boot_speed`, the boot behind
+  his hardest shot), and three places read it and have to agree: the flight
+  an option is priced with (`strikable_flight`, so the cross on the list is
+  the cross he can strike), the flight the act solves
+  (`SimTouch.lofted_pass`), and the ball that leaves once its error is
+  drawn (`struck`: the error cannot add to a leg giving all it has, as for
+  the neck). A ball past the furthest his pace carries is not an option,
+  and a restart that sends one anyway comes down short. A new kind of
+  struck ball goes through `struck`, and a new flight through
+  `strikable_flight`.
+
 - **A price may not have the body do what the movement does not.** The
   header's pace is his head's on top of his own run, and the cross was
   priced with the run that would have him arrive as the ball drops. He goes

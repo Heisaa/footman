@@ -54,7 +54,7 @@ usage: ./run.sh <command> [args]
                             said, against what the engine did with the same ball.
                             One geometry, every ball played, so no selection is
                             in it. Simulates: ~10 s at the default 40 trials
-  scenario [--only NAME]    the named situations and drills, each set rather than
+  scenario [--only A,B]     the named situations and drills, each set rather than
       [--trials N]          waited for, run forward a few seconds and scored by
       [--quality Q]         how it ended. A table of shares, and the same
       [--acts]              situations are watchable with `view3d --scenario

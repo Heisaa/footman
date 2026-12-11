@@ -754,6 +754,9 @@ static func ground_pass(ctx: SimContext, player: SimPlayer, target: Vector3, arr
 	var vel := SimStrikeModel.perturb(ctx, dir.rotated(Vector3.UP, launch_yaw) * speed, sigma,
 		SimStrikeModel.weight_sigma(player, player.attrs.passing), 0.0)
 	vel.y = 0.0
+	# No harder than his leg sends it (`SimStrikeModel`, *The leg on the ball*).
+	if not is_thrown(kind):
+		vel = SimStrikeModel.struck(player, ctx.ball.vel, vel)
 	# The skim and the backspin are re-read off the *perturbed* speed, so an
 	# overhit ball is driven a little harder and flatter, the way it came off
 	# the boot, rather than wearing the intended strike's shape.
@@ -889,6 +892,12 @@ static var throw_from_hands := true
 const THROW_HANDS := 0.5
 
 
+## How much longer a lofted ball is hung, and how many times, where the
+## ball as solved asks more than his leg has (`SimStrikeModel.boot_speed`).
+const LOFT_HANG_STEP := 1.05
+const LOFT_HANG_TRIES := 5
+
+
 ## Lofted pass or cross. `curl` is sidespin in rad/s, signed.
 static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, flight_time: float, target_id: int, kind: int = SimTelemetry.Touch.LOFTED_PASS, curl: float = 0.0, expected_value: float = 0.0, first_time: bool = false, onto: bool = false) -> void:
 	var aim := target
@@ -911,6 +920,15 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 		aim.y = maxf(aim.y, SimStrikeModel.CROSS_ARRIVE)
 	var skill: float = player.attrs.crossing if kind == SimTelemetry.Touch.CROSS else player.attrs.passing
 	var to := SimConsts.horizontal(aim - ctx.ball.pos)
+	# No flatter than his leg can strike it (`SimStrikeModel.strikable_flight`):
+	# past the furthest his pace carries, the ball that carries furthest,
+	# which comes down short.
+	var kicked: bool = not is_thrown(kind)
+	if kicked:
+		var rise := aim.y - ctx.ball.pos.y
+		var floor_flight := SimStrikeModel.strikable_flight(player, to.length(), flight_time, rise)
+		flight_time = floor_flight if is_finite(floor_flight) else maxf(flight_time,
+			SimBallistics.loft_range_flight(SimStrikeModel.top_pace(player), rise))
 	# Out of the hands: no hips to be off the line of and no foot to be on.
 	var hands: bool = throw_from_hands and kind == SimTelemetry.Touch.THROW_IN
 	var miss := SimStrikeModel.aim_sigma(ctx, player, skill, to.length(), SimStrikeModel.AIR_AIM_BASE,
@@ -920,6 +938,16 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 	curl = in_play_curl(ctx, ctx.ball.pos, aim, flight_time, curl, miss)
 	var spin := Vector3.UP * curl
 	var vel := ctx.ballistics.solve_lofted(ctx.ball.pos, aim, flight_time, ctx.env, spin)
+	if kicked:
+		# The flight table is flown without spin and read between its rows:
+		# where the ball as solved still asks a little more than his leg has,
+		# it is hung a little longer.
+		for i in LOFT_HANG_TRIES:
+			if SimStrikeModel.boot_speed_for(ctx.ball.vel, vel, player.vel) <= SimStrikeModel.boot_speed(player) \
+					or flight_time >= 3.0:
+				break
+			flight_time = minf(flight_time * LOFT_HANG_STEP, 3.0)
+			vel = ctx.ballistics.solve_lofted(ctx.ball.pos, aim, flight_time, ctx.env, spin)
 	var line := SimConsts.horizontal(aim - ctx.ball.pos)
 	var distance := line.length()
 
@@ -931,6 +959,9 @@ static func lofted_pass(ctx: SimContext, player: SimPlayer, target: Vector3, fli
 	var elevation := SimStrikeModel.CROSS_ELEVATION_SCALE if kind == SimTelemetry.Touch.CROSS else 1.0
 	var weight := SimStrikeModel.weight_sigma(player, skill) * LOFT_WEIGHT_SCALE * (THROW_HANDS if hands else 1.0)
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, weight, elevation)
+	# The error in its weight cannot add to a leg giving all it has.
+	if kicked:
+		vel = SimStrikeModel.struck(player, ctx.ball.vel, vel)
 	# A kicked ball leaves the grass upward. A short throw leaves head height
 	# level or a little down.
 	if not hands:
@@ -1064,6 +1095,8 @@ static func shot(ctx: SimContext, player: SimPlayer, aim_point: Vector3, power: 
 	# Elevation is the harder axis: the goal is 7.32 m wide and 2.44 m high, and
 	# most missed shots miss over the bar rather than round the post.
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, SimStrikeModel.weight_sigma(player, player.attrs.finishing), SHOT_ELEVATION_SPREAD)
+	# No harder than his leg sends the ball that came (`SimStrikeModel.struck`).
+	vel = SimStrikeModel.struck(player, ctx.ball.vel, vel)
 
 	var from := ctx.ball.pos
 	apply(ctx, player, SimTelemetry.Touch.SHOT, vel, spin, -1, {"first_time": first_time})
@@ -1325,6 +1358,8 @@ static func clearance(ctx: SimContext, player: SimPlayer, out: Vector3 = Vector3
 	var vel := dir * (speed * cos(elevation)) + Vector3(0.0, speed * sin(elevation), 0.0)
 	var sigma := SimStrikeModel.aim_sigma(ctx, player, player.attrs.power * 0.5 + 0.25, 20.0, 0.2)
 	vel = SimStrikeModel.perturb(ctx, vel, sigma, 0.2, 1.0)
+	if not thrown:
+		vel = SimStrikeModel.struck(player, ctx.ball.vel, vel)
 	apply(ctx, player, SimTelemetry.Touch.THROW_IN if thrown else SimTelemetry.Touch.CLEARANCE, vel, Vector3.ZERO)
 
 

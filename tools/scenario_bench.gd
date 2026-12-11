@@ -92,8 +92,9 @@ static func run(flags: Dictionary) -> int:
 	if flags.has("harvest"):
 		return _harvested(Harvest.load_scenarios(String(flags["harvest"])),
 			int(flags.get("trials", CHECK_TRIALS)), quality)
+	var wanted := only.split(",", false)
 	for s in SimScenarios.all():
-		if only == "" or s.name == only:
+		if only == "" or wanted.has(s.name):
 			list.append(s)
 	if list.is_empty():
 		print("no scenario named '%s'. known: %s" % [only, ", ".join(SimScenarios.names())])

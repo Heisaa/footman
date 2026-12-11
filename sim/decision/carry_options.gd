@@ -333,7 +333,10 @@ static func _carry_delivery_gain(ctx: SimContext, player: SimPlayer, target: Vec
 		return 0.0
 	var spot: Vector3 = points[mini(1, points.size() - 1)]
 	var reach := SimConsts.horizontal_length(spot - target)
-	var flight: float = SimStrikeModel.cross_flight(reach)
+	var flight: float = SimStrikeModel.strikable_flight(player, reach, SimStrikeModel.cross_flight(reach),
+		SimStrikeModel.CROSS_ARRIVE - SimConsts.BALL_RADIUS)
+	if is_inf(flight):
+		return 0.0
 	var worth: float = ctx.value.xt_at(player.team, spot, ctx.pitch) \
 		* ctx.value.control_at_time(ctx, spot, player.team, flight, player.id)
 	# Measured flat on purpose. The length-law gradient (/ (1 + reach * 0.055))
@@ -371,10 +374,16 @@ static func _carry_delivery_gain_priced(ctx: SimContext, player: SimPlayer, targ
 					spot = points[i]
 					break
 		var reach := SimConsts.horizontal_length(spot - target)
-		var flight: float = SimStrikeModel.cross_flight(reach)
-		var ctrl := ctx.value.control_at_time(ctx, spot, player.team, arrive_t + flight, player.id)
+		# The cross his leg can strike from there (`SimStrikeModel.strikable_flight`);
+		# past its reach there is none to be worth anything.
+		var flight: float = SimStrikeModel.strikable_flight(player, reach, SimStrikeModel.cross_flight(reach),
+			SimStrikeModel.CROSS_ARRIVE - SimConsts.BALL_RADIUS)
+		var in_reach := is_finite(flight)
+		if not in_reach:
+			flight = SimStrikeModel.cross_flight(reach)
+		var ctrl := ctx.value.control_at_time(ctx, spot, player.team, arrive_t + flight, player.id) if in_reach else 0.0
 		var spot_val := ctx.value.xt_at(player.team, spot, ctx.pitch)
-		if mate_id >= 0 and mate_id != player.id:
+		if in_reach and mate_id >= 0 and mate_id != player.id:
 			var mate_p := ctx.players[mate_id]
 			if SimValueField.time_to_arrive(mate_p, spot, SimValueField.reaction_of(mate_p)) \
 					<= arrive_t + flight + SimPassOptions.CROSS_LATE:

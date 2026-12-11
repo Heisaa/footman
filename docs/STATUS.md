@@ -26,7 +26,11 @@ matters.
   time; batch 5, the body against the ball and the grass, opened 2026-12-10:
   its instruments are built and the headers are in and on, a head on the
   ball, off the forehead, at the pace a neck gives, seen and liked by the
-  owner, and the drawn head goes to the ball; the other items are open);
+  owner, and the drawn head goes to the ball; no ball leaves a boot faster
+  than the leg behind it sends it (`SimStrikeModel`, *The leg on the
+  ball*), closed by the owner's eye, which makes a long cross a higher,
+  slower ball and halves how often one is played; the other items are
+  open);
   then set pieces, the
   chance in doubt, and sides that differ. It is the one thing being worked. Everything below is paused where
   it stands until the owner closes it.
@@ -219,10 +223,6 @@ has the reading. The header's row is held: the drawn head is on the ball.
 
 ## Waiting on the owner's eye
 
-- The head on the ball at a header (`docs/PLAN_MATCH.md`, batch 5, item
-  11): `view3d --scenario cross-open --seed 4003`, `--scenario corner-right
-  --seed 4002`, `--scenario aerial --seed 4005`; `--exp
-  "SimMatchView3D.head_on_ball=false"` is the header as it was drawn.
 - Phase 6's exit.
 - Two choices the real-data readings left for the format's balance, not to
   be closed by aiming at real numbers (`docs/REFERENCE_SHAPES.md`): the

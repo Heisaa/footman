@@ -268,7 +268,7 @@ Found on the way and left:
   lane to the point goal-side of the ball: 4 to 5 times a minute, 7 m. It
   follows the ball in flight under one time a minute.
 
-*A marker's zone: done, not yet closed by the owner's eye.* A man without
+*A marker's zone: done, closed by the owner's eye.* A man without
 the ball marks the most dangerous of theirs within 22 m of a point, and the
 point was wherever he was last sent. Marking draws that toward his man, so
 the zone went with the man it had picked: near the ball he had no zone at
@@ -298,8 +298,8 @@ Left: what is left of a marker's changes of man is a nearer teammate taking
 him or a more dangerous man arriving, and each still moves his point eight
 or nine metres at once.
 
-*How wide a side stands is the plan's: done, not yet closed by the owner's
-eye.* Seen by the owner: the outer midfielder glued to the touchline, a side
+*How wide a side stands is the plan's: done, closed by the owner's eye.*
+Seen by the owner: the outer midfielder glued to the touchline, a side
 a bit too wide as it comes. Nothing bounded a station across the pitch, the
 outlet a wide man holds was four metres in from the line whatever the plan,
 and the drift and the ascent took him to it: with the ball on his flank a
@@ -423,10 +423,57 @@ What is worked, the sim's first:
    many go in. The owner found 12.8 too slow in August and said nothing
    of the pace this time; `SimAerial.HEAD_SPEED_LOW` and `HEAD_SPEED_HIGH`
    are the neck if it reads slow in a match.
-3. *What a touch can do to a ball.* The turn and the pace out bounded by
-   the pace in, the part and the swing there was room for. A first-time
-   ball's turn is priced today (`SimTouch.REDIRECT_ARC`) and not bounded,
-   and a cross can leave faster than a shot.
+3. *What a touch can do to a ball: the pace is done, closed by the owner's
+   eye ("way more realistic"); the turn goes with items 5 and 6.* No ball
+   leaves a boot faster than the leg behind it sends it (`SimStrikeModel`,
+   *The leg on the ball*).
+
+   - *The leg.* A boot swung at his leg's speed gives a still ball his
+     hardest shot's pace (`SimStrikeModel.top_pace`, 23 to 27 m/s by his
+     power; `boot_speed`, `BOOT_GIVES`). A ball coming onto the boot leaves
+     faster and one running away slower, and his own run is on top
+     (`boot_speed_for`, the header's law with a boot for a head). Every
+     footed strike is held to it after its error is drawn (`struck`), so a
+     mishit can cost pace and never add it.
+   - *The flight.* A lofted ball is struck as hard as the flight asked of it
+     needs, and the flights were set by the distance alone: a cross of 40 m
+     needed 32 m/s and a far-post corner 45. A flight is now no shorter
+     than his leg can strike over that ground (`strikable_flight`, read from
+     a table of flown balls, `SimBallistics.loft_flight`), so a long cross
+     is a higher, slower ball; the option is priced with the flight it will
+     be struck at, and a ball past the furthest his pace carries is not on
+     his list. A corner goes to the near post when its taker's leg does not
+     reach the far one.
+
+   The strike drill (`tools/strike_drill.sh`), 23 rows by 8 trials, the
+   engine before against the engine now:
+
+   | | Before | Now |
+   |---|---|---|
+   | Strikes that asked more than the man's leg | 50 of 426 | none past the drill's reading error, of 483 |
+   | A set cross: pace out, the median and the fastest | 28.0, 45.8 m/s | 24.3, 26.5 m/s |
+   | Set crosses asking more than his leg | 39 of 56 | none of 44 |
+   | The fastest ball of any kind | 45.8 m/s, a corner | 30.3 m/s, a clearance met first time |
+   | Four matches of 20 minutes: strikes over the leg | 15 of 206 | none of 215 |
+   | The same matches: crosses played | 9 | 2 |
+
+   The cost is crosses. Twelve crossing and restart rows at 24 trials,
+   before against now: `cross-right` crosses in 46% against 88%,
+   `cross-early` in 25% against 67% with a runner under it in 4% against
+   33%, `cross-loaded` in 50% against 79%; the cut-back rows and the
+   corners have not moved by more than chance, and over every scenario
+   check no held one fails and nothing else moved. The slower cross is priced
+   to reach its man less often (0.24 against 0.31 in `cross-right`) and
+   the winger keeps the ball instead. Making a cross worth playing at the
+   pace a leg has is gap 2's work, not a reason to strike it harder.
+
+   The turn is not bounded here. By this law a first-time ball turned
+   across him costs the leg little, since the ball keeps its pace across
+   the push: of 146 first-time ground passes none asked more than 18.6 m/s
+   of a leg that has 20.9. What bounds a turn is where the push comes from
+   against his hips, which is items 5 and 6, and `SimTouch.REDIRECT_ARC`
+   stays a price until then. The leg is his whole leg whatever the strike:
+   a stretch, the weaker foot or a wrapped ball are not slower yet.
 4. *Spin needs the body.* The bend scales with the angle the run-up and the
    hips make to the line, on the side the bend wants. None from a stretch,
    and none on a first-time ball off the wrong side. Today the sign is the
@@ -450,8 +497,8 @@ Then the view's:
     keeper's set.
 11. *The part on the ball*: the head at a header, the chest at a ball taken
     down, the boot at a dribble and a first touch, the hands at a catch and
-    a parry. **The head is built and on (`SimMatchView3D.head_on_ball`);
-    waits on the owner's eye.** He had been drawn arched back over his hips
+    a parry. **The head is built and on (`SimMatchView3D.head_on_ball`),
+    closed by the owner's eye.** He had been drawn arched back over his hips
     as the ball arrived, wherever it was. Now his head is thrown at the
     ball over the last tenth of a second of the leap and is on it at the
     contact: leaned onto a ball out in front or to a side, and back off one

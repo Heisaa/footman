@@ -79,6 +79,17 @@ The method, in order:
      then the headed shots, on target and in. Four processes, ~3 min at 40
      trials (`tools/_header_drill.gd` is one of them). Read a change against
      the engine before it with `--exp`, the two side by side.
+   - `tools/strike_drill.sh [--trials 24] [--rows a,b] [--matches 3,7,11,13
+     --minutes 20] [--exp ...] [--worst 6]` -- every footed strike (ground
+     pass, through ball, lofted pass, cross, shot, clearance; the keepers'
+     aside) in the 23 scenarios that ask the most of a boot, or in matches,
+     against the leg that struck it, set balls and first-time ones apart:
+     its pace in and out and the turn between, how fast his boot had to move
+     to send it (`SimStrikeModel.boot_speed_for`) against the fastest his
+     leg swings (`boot_speed`), how many asked more, where the push came
+     from against his hips, and the worst by seed and tick. Four processes,
+     ~75 s at 8 trials a row; four matches of 20 minutes ~30 s
+     (`tools/_strike_drill.gd` is one of them).
    - `tools/_run_at_drill.gd` -- the `jockey` row's start, a carrier at a
      run with a centre-back `--gap` metres down it and his partner covering
      (`--mix` cycles the gap and the man's offset, `--lone` takes the
@@ -348,7 +359,9 @@ has so far unbalanced it against the others.
   own: **the part that played it**, where his head or chest had to be for a
   header or a ball taken down, behind the ball along the push it got, and a
   header's push against the way he faced (the head's lean, its speed and
-  what it gives a ball are the sim's own, `SimAerial`);
+  what it gives a ball are the sim's own, `SimAerial`, and so are what a
+  boot gives one and the fastest each man's leg swings,
+  `SimStrikeModel.boot_speed`);
   **the part's speed**, what the boot, head or chest had to move at against
   his body to turn the ball in into the ball out (the change in the ball's
   velocity read back through what the part gives a ball, `GIVES`; negative

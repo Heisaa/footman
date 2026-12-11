@@ -560,6 +560,179 @@ static func roll_curve(env: SimEnv) -> RollCurve:
 	return c
 
 
+# --- The lofted ball, by the pace it is struck at ------------------------------
+#
+# A lofted ball is solved for a flight time (`solve_lofted`), and the solver
+# strikes it as hard as that flight needs: forty metres in 1.7 s leaves the
+# boot at 32 m/s and fifty at 42, past any man's hardest shot. What a leg can
+# strike is a pace, so the question is asked the other way round here: over
+# this distance, at this pace, the flattest ball there is and how long it is
+# in the air. Flown once at each pace and angle by the ball's own arithmetic
+# in free air, with no spin, and read between: the air does not change with
+# the grass, so there is one table. `test_strike_pace` solves a ball beside
+# it.
+
+const LOFT_PACE_MIN := 8.0
+const LOFT_PACE_STEP := 1.0
+const LOFT_PACES := 35
+const LOFT_ANGLE_MIN := deg_to_rad(4.0)
+const LOFT_ANGLE_STEP := deg_to_rad(2.0)
+const LOFT_ANGLES := 23
+## The two heights a ball is flown down to, above where it was struck: the
+## grass, and a head (`SimStrikeModel.CROSS_ARRIVE`). Between is read between.
+const LOFT_RISE_HIGH := 1.8
+
+
+class LoftTable:
+	## Per height, pace and angle: how far out the ball came down through the
+	## height and how long it took; -1 where it never got up to it.
+	var reach := [PackedFloat64Array(), PackedFloat64Array()]
+	var time := [PackedFloat64Array(), PackedFloat64Array()]
+	## Per height and pace: the angle that carries furthest.
+	var best := [PackedInt32Array(), PackedInt32Array()]
+
+
+static var _lofts: Dictionary = {}
+
+
+static func loft_table() -> LoftTable:
+	var h := _h()
+	if _lofts.has(h):
+		return _lofts[h]
+	var t := LoftTable.new()
+	for k in 2:
+		t.reach[k].resize(LOFT_PACES * LOFT_ANGLES)
+		t.time[k].resize(LOFT_PACES * LOFT_ANGLES)
+		t.best[k].resize(LOFT_PACES)
+	var rises := [0.0, LOFT_RISE_HIGH]
+	for i in LOFT_PACES:
+		var pace := LOFT_PACE_MIN + float(i) * LOFT_PACE_STEP
+		for j in LOFT_ANGLES:
+			var angle := LOFT_ANGLE_MIN + float(j) * LOFT_ANGLE_STEP
+			# `SimBall._flight_step` with no spin, in doubles.
+			var vx := pace * cos(angle)
+			var vy := pace * sin(angle)
+			var x := 0.0
+			var y := 0.0
+			var at := 0.0
+			var done := [false, false]
+			var slot := i * LOFT_ANGLES + j
+			for k in 2:
+				t.reach[k][slot] = -1.0
+				t.time[k][slot] = -1.0
+			while not done[0] and at < 12.0:
+				var speed := sqrt(vx * vx + vy * vy)
+				var drag := SimConsts.drag_k(speed) * speed
+				vx -= vx * drag * h
+				vy -= (SimConsts.GRAVITY + vy * drag) * h
+				var x_was := x
+				var y_was := y
+				x += vx * h
+				y += vy * h
+				at += h
+				for k in 2:
+					var rise: float = rises[k]
+					if done[k] or vy >= 0.0 or y > rise or (y_was < rise and k == 1):
+						continue
+					# Down through the height inside this step.
+					var f := clampf((y_was - rise) / maxf(y_was - y, 1e-9), 0.0, 1.0)
+					t.reach[k][slot] = lerpf(x_was, x, f)
+					t.time[k][slot] = at - h + f * h
+					done[k] = true
+				if vy < 0.0 and y < 0.0:
+					done[0] = true
+		for k in 2:
+			var top := 0
+			for j in LOFT_ANGLES:
+				if t.reach[k][i * LOFT_ANGLES + j] > t.reach[k][i * LOFT_ANGLES + top]:
+					top = j
+			t.best[k][i] = top
+	_lofts[h] = t
+	return t
+
+
+## The shortest a ball struck at `pace` is in the air to come down `distance`
+## away, `rise` above where it was struck: its flattest flight. INF past the
+## furthest that pace carries.
+static func loft_flight(distance: float, pace: float, rise := 0.0) -> float:
+	var t := loft_table()
+	var low := _loft_read(t, 0, distance, pace)
+	var w := clampf(rise / LOFT_RISE_HIGH, 0.0, 1.0)
+	if w <= 0.0:
+		return low
+	var high := _loft_read(t, 1, distance, pace)
+	if is_inf(high):
+		return INF if w > 0.5 else low
+	if is_inf(low):
+		return high
+	return lerpf(low, high, w)
+
+
+## How far a ball struck at `pace` carries at the most before it is down to
+## `rise` above where it was struck.
+static func loft_range(pace: float, rise := 0.0) -> float:
+	var t := loft_table()
+	var x := clampf((pace - LOFT_PACE_MIN) / LOFT_PACE_STEP, 0.0, float(LOFT_PACES - 1))
+	var i := mini(int(x), LOFT_PACES - 2)
+	var f := x - float(i)
+	var w := clampf(rise / LOFT_RISE_HIGH, 0.0, 1.0)
+	var out := 0.0
+	for k in 2:
+		var share := (1.0 - w) if k == 0 else w
+		if share <= 0.0:
+			continue
+		out += share * lerpf(maxf(t.reach[k][i * LOFT_ANGLES + t.best[k][i]], 0.0),
+			maxf(t.reach[k][(i + 1) * LOFT_ANGLES + t.best[k][i + 1]], 0.0), f)
+	return out
+
+
+## And how long that furthest ball is in the air.
+static func loft_range_flight(pace: float, rise := 0.0) -> float:
+	var t := loft_table()
+	var i := clampi(int(round((pace - LOFT_PACE_MIN) / LOFT_PACE_STEP)), 0, LOFT_PACES - 1)
+	var k := 1 if rise > LOFT_RISE_HIGH * 0.5 else 0
+	return maxf(t.time[k][i * LOFT_ANGLES + t.best[k][i]], 0.0)
+
+
+static func _loft_read(t: LoftTable, k: int, distance: float, pace: float) -> float:
+	var x := clampf((pace - LOFT_PACE_MIN) / LOFT_PACE_STEP, 0.0, float(LOFT_PACES - 1))
+	var i := mini(int(x), LOFT_PACES - 2)
+	var f := x - float(i)
+	var a := _loft_row(t, k, i, distance)
+	var b := _loft_row(t, k, i + 1, distance)
+	if is_inf(b):
+		return INF
+	if is_inf(a):
+		# Between a pace that falls short and one that reaches: by where the
+		# pace's own furthest lies.
+		var far_a: float = t.reach[k][i * LOFT_ANGLES + t.best[k][i]]
+		var far_b: float = t.reach[k][(i + 1) * LOFT_ANGLES + t.best[k][i + 1]]
+		if distance > lerpf(far_a, far_b, f):
+			return INF
+		return lerpf(t.time[k][i * LOFT_ANGLES + t.best[k][i]], b, f)
+	return lerpf(a, b, f)
+
+
+## One pace's flattest flight to `distance`: the first angle, from the
+## flattest up to the one that carries furthest, that reaches it.
+static func _loft_row(t: LoftTable, k: int, row: int, distance: float) -> float:
+	var base := row * LOFT_ANGLES
+	var was := -1
+	for j in t.best[k][row] + 1:
+		var reach: float = t.reach[k][base + j]
+		if reach < 0.0:
+			continue
+		if reach >= distance:
+			if was < 0:
+				# Flatter than the flattest flown: the same pace over less ground.
+				return t.time[k][base + j] * distance / maxf(reach, 1e-6)
+			var near: float = t.reach[k][base + was]
+			return lerpf(t.time[k][base + was], t.time[k][base + j],
+				(distance - near) / maxf(reach - near, 1e-6))
+		was = j
+	return INF
+
+
 # --- The bend, predicted -----------------------------------------------------
 
 ## What one rough constant holds: the spin decays and the ball slows over the

@@ -400,6 +400,101 @@ static func _body_scale(player: SimPlayer, dir: Vector3) -> float:
 		* lerpf(1.0, STRIKE_BEHIND, player.rushed)
 
 
+# --- The leg on the ball ----------------------------------------------------
+#
+# No ball leaves a boot faster than the leg behind it can send it
+# (`docs/PLAN_MATCH.md`, batch 5). A boot swung at `boot_speed`, on top of his
+# own run, gives the ball that came `BOOT_GIVES` of the pace the two met at
+# (`strike_most`), so a still ball leaves at his hardest shot's pace at the
+# most, one coming onto the boot a little faster and one running away from it
+# slower. Three things read it. A lofted ball or a cross is flown no flatter
+# than that pace carries it (`strikable_flight`, `SimBallistics.loft_flight`):
+# the solver strikes a ball as hard as the flight asked of it needs, and a
+# flight set by the distance alone had a 40 m cross leave at 32 m/s and a
+# corner at 44, against a hardest shot of 23 to 27. The price reads the same
+# flight (`SimPassOptions`), and a point past the furthest his pace carries is
+# not his to cross to. And the error in the weight of a strike cannot add to a
+# leg already giving all it has (`struck`): it only costs, as a header's does.
+
+## What a boot gives a ball: the pace a still ball leaves at over the pace the
+## boot met it at, one plus the bounce over one plus the ball's share of the
+## leg's mass. A boot swung through a ball sends it about a fifth faster than
+## the boot was going.
+const BOOT_GIVES := 1.2
+
+
+## How fast a boot has to move, against a body moving at `body`, for the ball
+## that came as `incoming` to leave as `out`. The push is along the change in
+## the ball's velocity; the ball closes on the boot at its own pace along
+## that line, and leaves with `BOOT_GIVES` of the two together. Negative is a
+## foot that gives: the cushion. The header's law (`SimAerial.head_speed_for`)
+## for the other part.
+static func boot_speed_for(incoming: Vector3, out: Vector3, body: Vector3) -> float:
+	var push := out - incoming
+	var size := push.length()
+	if size < 1e-6:
+		return -INF
+	return (incoming - body).dot(push) / size + size / BOOT_GIVES
+
+
+## The pace his hardest strike leaves at off a still ball, standing, with his
+## body behind it: the top of the shot's range by his `power`.
+static func top_pace(player: SimPlayer) -> float:
+	return lerpf(SimConsts.SHOT_SPEED_MIN, SimConsts.SHOT_SPEED_MAX, lerpf(0.65, 1.0, player.attrs.power))
+
+
+## The fastest his leg swings a boot against his own body, m/s: the swing
+## behind his hardest shot.
+static func boot_speed(player: SimPlayer) -> float:
+	return top_pace(player) / BOOT_GIVES
+
+
+## No strike leaves faster than this, m/s; the search's ceiling.
+const STRIKE_PACE_TOP := 60.0
+
+
+## The pace a strike leaves at along `dir`, a unit vector with its lift in
+## it: the most a boot swung at `boot` buys from the ball that came as
+## `incoming`, against a body moving at `body`. Never under what the ball
+## already had along `dir`, which is the ball let run. The header's law
+## (`SimAerial.header_pace`) for the other part.
+static func strike_most(incoming: Vector3, dir: Vector3, boot: float, body: Vector3) -> float:
+	var low := maxf(incoming.dot(dir), 0.0)
+	var high := STRIKE_PACE_TOP
+	if boot_speed_for(incoming, dir * high, body) <= boot:
+		return high
+	if boot_speed_for(incoming, dir * low, body) > boot:
+		return low
+	for i in 24:
+		var mid := (low + high) * 0.5
+		if boot_speed_for(incoming, dir * mid, body) <= boot:
+			low = mid
+		else:
+			high = mid
+	return low
+
+
+## `vel` as his leg can send the ball that came as `incoming`: itself, or
+## along the same line at the most his boot gives it.
+static func struck(player: SimPlayer, incoming: Vector3, vel: Vector3) -> Vector3:
+	var pace := vel.length()
+	if pace < 1e-6:
+		return vel
+	var boot := boot_speed(player)
+	if boot_speed_for(incoming, vel, player.vel) <= boot:
+		return vel
+	var dir := vel / pace
+	return dir * minf(pace, strike_most(incoming, dir, boot, player.vel))
+
+
+## The flight a lofted ball over `distance`, coming down `rise` above where
+## it is struck, is given when `wanted` is asked for: no shorter than the
+## flattest his hardest strike carries that far. INF where his pace does not
+## carry it at all.
+static func strikable_flight(player: SimPlayer, distance: float, wanted: float, rise := 0.0) -> float:
+	return maxf(wanted, SimBallistics.loft_flight(distance, top_pace(player), rise))
+
+
 ## Experiment switch: the leg swings along the hips, so a ball played across
 ## them is pushed with the side of the foot, not struck. Within `SWING_ARC`
 ## of the hips the swing goes through it; by `PUSH_ARC` only the push is

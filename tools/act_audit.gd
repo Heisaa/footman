@@ -24,7 +24,7 @@ extends RefCounted
 ##   header or a chest-down, against where a man standing there holds them.
 ## - **the part's speed**: how fast the boot, the head or the chest had to be
 ##   moving against his own body to turn the ball that came into the ball
-##   that left.
+##   that left, a boot against the fastest his own leg swings.
 ## - **spin**: a whipped ball against the hips and the run-up it was struck
 ##   from.
 ## - **moved without his legs**: ground a man covered that his own velocity
@@ -64,8 +64,10 @@ const LIMIT_SLACK := 1.05
 ## is a point with a height, and a chest-down is taken anywhere inside a
 ## radius of it. These are where a man of that height can hold his head and
 ## his chest, so a touch can be read against a body. The head's are the
-## sim's own (`SimAerial`, *The head on the ball*); the rest are yardsticks of
-## this audit, by judgement, and nothing in `sim/` reads them.
+## sim's own (`SimAerial`, *The head on the ball*), and so are what a boot
+## gives a ball and how fast a leg swings it (`SimStrikeModel.boot_speed`); the
+## rest are yardsticks of this audit, by judgement, and nothing in `sim/`
+## reads them.
 ##
 ## A head's radius. The head is that far, and the ball's own radius, behind
 ## the ball along the push it gave.
@@ -90,11 +92,12 @@ const BODY := "chest"
 ## part met it at, `(1 + e) M / (M + m)` for a part of effective mass M and a
 ## ball of mass m. A boot swung through a ball sends it at about 1.2 times the
 ## boot's pace; a braced head is heavier and about as lively; a chest is soft.
-const GIVES := {BOOT: 1.2, HEAD: SimAerial.HEAD_GIVES, BODY: 1.3}
-## The fastest each part moves against the body it belongs to, m/s: a full
-## swing of the leg, the neck and trunk thrown at a header by the best
-## header of a ball there is (`SimAerial.neck_speed`), a chest pushed out.
-const PART_SPEED := {BOOT: 24.0, HEAD: SimAerial.HEAD_SPEED_HIGH * 1.1, BODY: 2.5}
+const GIVES := {BOOT: SimStrikeModel.BOOT_GIVES, HEAD: SimAerial.HEAD_GIVES, BODY: 1.3}
+## The fastest each part moves against the body it belongs to, m/s: the neck
+## and trunk thrown at a header by the best header of a ball there is
+## (`SimAerial.neck_speed`), a chest pushed out. A boot is read against the
+## leg of the man who swung it (`SimStrikeModel.boot_speed`).
+const PART_SPEED := {HEAD: SimAerial.HEAD_SPEED_HIGH * 1.1, BODY: 2.5}
 ## A change of the ball's velocity under this, m/s, has no direction worth
 ## reading: the push is not asked where it came from.
 const PUSH_MIN := 1.0
@@ -136,7 +139,7 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 	planted.resize(n)
 	var fast: Array = []
 	var parts := {}       # row name -> Array of [value, tick, player]
-	var pushes := {}      # kind -> Array of [part speed, tick, player, pace in, pace out, turn or -1]
+	var pushes := {}      # kind -> Array of [part speed, tick, player, pace in, pace out, turn or -1, part, reach, the part's limit]
 	var whips := {}       # kind -> Array of [rad/s, tick, player, spin ratio, off hips, off run-up or NAN, first time, stretched]
 	var struck := {}      # kind -> footed strikes, whipped or not
 	var plant_from := {}  # player -> where he was when the foot went down
@@ -351,17 +354,17 @@ static func run(m: SimMatch, seed_value: int, replay: String, bookmarks: bool) -
 	for kind in pushes.keys():
 		var rows: Array = pushes[kind]
 		var part: String = rows[0][6]
-		var top: float = PART_SPEED[part]
+		var top: float = _pct_of(rows, 8, 0.5)
 		var turned: Array = rows.filter(func(r: Array) -> bool: return float(r[5]) >= 0.0)
-		var flagged := rows.filter(func(r: Array) -> bool: return float(r[0]) > top).size()
+		var flagged := rows.filter(func(r: Array) -> bool: return float(r[0]) > float(r[8]) * LIMIT_SLACK).size()
 		print("  %-26s %6d %6.1f %6.1f %6s %6.1f %6.1f %6.1f %6.1f %8d" % [kind, rows.size(),
 			_pct_of(rows, 3, 0.5), _pct_of(rows, 4, 0.5),
 			"-" if turned.is_empty() else "%.0f" % _pct_of(turned, 5, 0.5),
 			_pct(rows, 0.5), _pct(rows, 0.95), _pct(rows, 1.0), top, flagged])
 		if flagged > 0:
-			var w: Array = _worst(rows)
-			marks.append(["%s: the %s at %.1f m/s to send a ball arriving at %.1f away at %.1f" % [
-				kind, part, float(w[0]), float(w[3]), float(w[4])], w])
+			var w: Array = _worst(rows.filter(func(r: Array) -> bool: return float(r[0]) > float(r[8]) * LIMIT_SLACK))
+			marks.append(["%s: the %s at %.1f m/s, against his %.1f, to send a ball arriving at %.1f away at %.1f" % [
+				kind, part, float(w[0]), float(w[8]), float(w[3]), float(w[4])], w])
 	print("\nSpin: footed balls whipped at %.0f rad/s or more, against the body that struck them" % WHIP)
 	print("  (ratio: spin x radius over pace; off hips, off run-up: degrees the ball left toward its bend, + as a whip wants;")
 	print("   square: left within %.0f degrees of his hips or the other way; first time: no wind-up; stretched: %.2f m or more away)" % [SQUARE_DEG, STRETCH])
@@ -495,7 +498,8 @@ static func _read_push(e: Dictionary, who: SimPlayer, tick: int, reach: float, h
 	var key := SimTelemetry.touch_name(kind)
 	if kind == SimTelemetry.Touch.HEADER:
 		key = "header " + SimAerial.INTENT_NAMES[clampi(int(e.get("head", 0)), 0, SimAerial.INTENT_NAMES.size() - 1)]
-	_add(pushes, key, [need, tick, who.id, closing, v_out.length(), turn, part, reach])
+	var limit: float = SimStrikeModel.boot_speed(who) if part == BOOT else float(PART_SPEED[part])
+	_add(pushes, key, [need, tick, who.id, closing, v_out.length(), turn, part, reach, limit])
 
 
 ## A whipped ball against the hips and the run-up it left. Spin about the

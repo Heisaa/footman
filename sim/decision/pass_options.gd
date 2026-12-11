@@ -755,8 +755,11 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 			# hung onto a man who will own the drop, low and running on to one
 			# who will not, each by its own price.
 			var onto := false
-			if raw_distance >= SimTouch.LOFT_ONTO_FROM:
-				var hang := SimTouch.loft_hang(raw_distance, true)
+			# Hung onto its man only as far as his leg carries a ball in the
+			# air all the way (`SimStrikeModel.strikable_flight`).
+			var hang := SimStrikeModel.strikable_flight(player, raw_distance, SimTouch.loft_hang(raw_distance, true)) \
+				if raw_distance >= SimTouch.LOFT_ONTO_FROM else INF
+			if is_finite(hang):
 				var hung := SimPassModel.lofted_success(ctx, player,
 					SimPassModel.lofted_lead(ctx, mate, believed, hang + l_windup), hang, mate,
 					SimDecision.Action.LOFTED_PASS, l_windup, 1.0, true)
@@ -790,9 +793,12 @@ static func add_passes(ctx: SimContext, player: SimPlayer, uncontrolled: bool, r
 				# it touches down, not at the aim.
 				var whole := SimConsts.horizontal(lofted_target - from)
 				var down := SimTouch.loft_down(from, lofted_target, onto)
+				var hangs := SimTouch.loft_hang(whole.length(), onto)
+				if onto:
+					var leg := SimStrikeModel.strikable_flight(player, whole.length(), hangs)
+					hangs = leg if is_finite(leg) else hangs
 				var after := ctx.value.control_at_time(ctx, down, player.team,
-					SimTouch.loft_hang(whole.length(), onto)
-					+ l_windup + SECOND_BALL_AFTER, player.id)
+					hangs + l_windup + SECOND_BALL_AFTER, player.id)
 				lofted_success = _with_second_ball(lofted_success, l_through, after)
 				l_set = _with_second_ball(l_set, l_set_through, after)
 			# The lofted ball over the top is the other act whose value is the line
@@ -1441,9 +1447,13 @@ static func add_crosses(ctx: SimContext, player: SimPlayer, uncontrolled: bool) 
 				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled)):
 			continue
 		# The two flights this ball could have: whipped in, or hung up. Which one
-		# is struck is decided below by the man it is for.
-		var whipped: float = SimStrikeModel.cross_flight(distance)
-		var hung: float = SimStrikeModel.cross_hang(distance)
+		# is struck is decided below by the man it is for. Neither flatter than
+		# his leg can strike it (`SimStrikeModel.strikable_flight`).
+		var whipped: float = SimStrikeModel.strikable_flight(player, distance, SimStrikeModel.cross_flight(distance),
+			SimStrikeModel.CROSS_ARRIVE - from.y)
+		if is_inf(whipped):
+			continue
+		var hung: float = maxf(SimStrikeModel.cross_hang(distance), whipped)
 		# Who is attacking it, and the man who has claimed the point is that man.
 		# `SimOfferPoints.box_claimant` is the run being made right now; the race below
 		# is the fallback for a ball into an area nobody has set off for yet, which
@@ -1597,8 +1607,14 @@ static func _add_crosses_priced(ctx: SimContext, player: SimPlayer, uncontrolled
 	for i in targets.size():
 		var point: Vector3 = targets[i]
 		var raw_dist := SimConsts.horizontal_length(point - from)
-		var whipped: float = SimStrikeModel.cross_flight(raw_dist)
-		var hung: float = SimStrikeModel.cross_hang(raw_dist)
+		# Whipped in or hung up, and neither flatter than his leg can strike
+		# it (`SimStrikeModel.strikable_flight`): a point past the furthest his pace
+		# carries is not his to cross to.
+		var rise := SimStrikeModel.CROSS_ARRIVE - from.y
+		var whipped: float = SimStrikeModel.strikable_flight(player, raw_dist, SimStrikeModel.cross_flight(raw_dist), rise)
+		if is_inf(whipped):
+			continue
+		var hung: float = maxf(SimStrikeModel.cross_hang(raw_dist), whipped)
 		var mate := SimOfferPoints.box_claimant(ctx, player.team, from, i)
 		var arrive := INF
 		if mate >= 0 and mate != player.id:
@@ -1649,6 +1665,10 @@ static func _add_crosses_priced(ctx: SimContext, player: SimPlayer, uncontrolled
 				SimTouch.windup_for(SimTelemetry.Touch.CROSS, distance, 0.0, uncontrolled),
 				SimExecution.cross_plant_arc(player, aim_point - from))
 			if distance > SimStrikeModel.strike_range(player, aim_point - from, MAX_LOFTED_PASS, wu):
+				continue
+			# To where he meets it, which is not the point's distance.
+			flight = SimStrikeModel.strikable_flight(player, distance, flight, rise)
+			if is_inf(flight):
 				continue
 			var aim_scale := SimTouch.first_time_aim(SimTouch.first_time_incoming(ctx, player), aim_point - from) if uncontrolled else 1.0
 			var succ := SimPassModel.lofted_success(ctx, player, aim_point, flight, mate_p,

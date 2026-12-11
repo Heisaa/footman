@@ -1470,6 +1470,8 @@ const CORNER_NEAR_SHARE := 0.6
 const CORNER_NEAR := Vector3(-5.5, 0.0, 3.2)
 const CORNER_FAR := Vector3(-6.5, 0.0, -4.0)
 const CORNER_RUN_SECONDS := 3.0
+## The height a corner is aimed to come down through: a head's.
+const CORNER_HEIGHT := 2.1
 
 
 ## Chooses the routine at the restart: which post, and which two go.
@@ -1480,6 +1482,12 @@ static func _corner_choose(ctx: SimContext, team: int, spot: Vector3) -> void:
 	var near_post := goal + Vector3(CORNER_NEAR.x * dir, 0.0, CORNER_NEAR.z * side)
 	var far_post := goal + Vector3(CORNER_FAR.x * dir, 0.0, CORNER_FAR.z * side)
 	var to_near := ctx.rng.chance(CORNER_NEAR_SHARE)
+	# Not to a post his leg does not carry a ball to (`SimStrikeModel.top_pace`):
+	# the far one is 38 m from the flag, at a head's height.
+	if not to_near and ctx.restart_taker >= 0 \
+			and SimConsts.horizontal_length(far_post - spot) > SimBallistics.loft_range(
+				SimStrikeModel.top_pace(ctx.players[ctx.restart_taker]), CORNER_HEIGHT - SimConsts.BALL_RADIUS):
+		to_near = true
 	ctx.corner_target = near_post if to_near else far_post
 	ctx.corner_other = far_post if to_near else near_post
 	ctx.corner_planted = false
@@ -1524,7 +1532,7 @@ static func _plan_corner(ctx: SimContext, taker: SimPlayer) -> Dictionary:
 		_corner_choose(ctx, taker.team, ctx.restart_pos)
 	_corner_plant(ctx)
 	var target := ctx.corner_target
-	var aim := Vector3(target.x, 2.1, target.z + ctx.rng.range_float(-0.8, 0.8))
+	var aim := Vector3(target.x, CORNER_HEIGHT, target.z + ctx.rng.range_float(-0.8, 0.8))
 	var mate: SimPlayer = null
 	if ctx.corner_runners.size() > 0 and ctx.corner_runners[0] < ctx.players.size():
 		mate = ctx.players[ctx.corner_runners[0]]

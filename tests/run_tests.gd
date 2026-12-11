@@ -77,6 +77,7 @@ const CASES := [
 	"res://tests/test_goal_frame.gd",
 	"res://tests/test_act_audit.gd",
 	"res://tests/test_header.gd",
+	"res://tests/test_strike_pace.gd",
 	"res://tests/test_scenarios.gd",
 ]
 
