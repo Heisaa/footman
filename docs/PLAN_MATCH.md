@@ -229,9 +229,25 @@ Left by batch 3:
 
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (done, below); nothing points an off-ball body
-at the play; the box run's cooldown bars the box as the cross comes; the
-one show slot goes stale; a stray opposing touch cancels every run; the
-offside trap's line is not flat.
+at the play (done, below); the box run's cooldown bars the box as the cross
+comes; the one show slot goes stale; a stray opposing touch cancels every
+run; the offside trap's line is not flat.
+
+*A man off the ball watches it: done, closed by the owner's eye.* His hips
+went where his last step went unless an arm held them (the receiver, the
+jockey, the shield, the escort), so an outfield man off the ball had it
+behind him, outside the eyes' arc, a quarter of the time, 31% standing
+still; and what his body faces is what he sees, the strike he reacts to
+included. Now, where no arm holds him and he is not going to the ball or on
+it, he faces it standing, and moving, his hips stay on his run while the
+ball is no further round than his shoulder and turn off it just enough past
+that (`SimMovement.watch_play`, `WATCH_ARC`). Past half his top speed the
+sprint takes the hips, as before. Seed 1, ten minutes: the ball behind him
+26% -> 12%, standing 31% -> 0%, walking 28% -> 4%, jogging 28% -> 15%; the
+longest spell 8.6 s -> 3.9 s (`tools/_facing_probe.gd`). The price is the
+side-step: about one moving step in eight is sideways or back, where one in
+a hundred was, and the drawn feet slide more (201 -> 226 m a man a minute).
+`tests/test_watch_play.gd`.
 
 *Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went

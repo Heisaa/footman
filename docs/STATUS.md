@@ -24,8 +24,8 @@ matters.
   under it are fixed (*Before gap 2 goes on*: batches 1 to 3 of five are
   done, their twenty-four switches on; batch 4 is worked one fault at a
   time, and a ball in the air is a duel between every man going up for
-  it, closed by the owner's eye; next, nothing points an off-ball body at
-  the play; batch 5, the body against the ball and the grass, opened
+  it, and a man off the ball watches it, both closed by the owner's eye;
+  next, the box run's cooldown barring the box as the cross comes; batch 5, the body against the ball and the grass, opened
   2026-12-10: its instruments are built and the headers are in and on, a
   head on the ball, off the forehead, at the pace a neck gives, seen and
   liked by the owner, and the drawn head goes to the ball, as high as the

@@ -89,6 +89,12 @@ The method, in order:
    - `tools/_golden_exp.gd -- --exp "Class.var=v"`: the three golden
      digests with switches set, against the recorded ones, so a switch
      turned off can be shown to take the engine back bit for bit (~12 s).
+   - `tools/_facing_probe.gd [-- --seeds 1,2 --minutes 10 --exp ...]`:
+     where men off the ball point their bodies in open play: how often the
+     ball is behind them (outside `SimPerception.EYES_HALF`) and how often
+     they are open to it, by pace, side and errand; how long a spell with it
+     behind lasts; and the ticks with the most men walking or jogging with
+     their backs to it, to watch (~15 s a seed).
    - `tools/_figure_size.gd [-- --n 200] [--names]`: how much room a drawn
      man takes, off the built figures: his head's reach out from his feet
      to the side, the front and the back, the skull alone, the trunk and the

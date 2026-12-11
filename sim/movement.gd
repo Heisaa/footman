@@ -215,6 +215,7 @@ static func update(ctx: SimContext) -> void:
 			p.steer_with(ctx.pitch.clamp_to_pitch(ahead, 0.5), p.move_target_vel, p.move_speed_cap, p.move_deadband)
 		orient_receiver(ctx, p)
 		orient_under_ball(ctx, p)
+		watch_play(ctx, p)
 
 
 ## Receive on the half-turn: the hips are chosen before
@@ -304,6 +305,59 @@ static func orient_under_ball(ctx: SimContext, p: SimPlayer) -> void:
 	if open.length() < 0.2:
 		return
 	p.look_target = p.pos + open.normalized() * 4.0
+
+
+## How far round from his run a man on the move lets the ball go: to his
+## shoulder, square to his hips, and no further.
+const WATCH_ARC := PI * 0.5
+
+
+## A man off the ball watches it. Standing, he faces it. On the move, his hips
+## stay on his run while the ball is no further round than his shoulder, and
+## past that they turn off the run just enough to keep it there: jogging back
+## into shape he goes half-turned, the ball over his shoulder, and does not
+## turn his back on it. The run decides whether the hips can (`SimPlayer.
+## locomote`): past half his top speed the sprint takes them with it, and then
+## it is his scans that look back (`SimPerception._consider_scan`).
+##
+## Only where no arm holds his body -- the receiver's half-turn, the jockey,
+## the shield, the escort are their own -- and not for the man going to the
+## ball, whose run is at it, or the man on it. What he sees is what his body
+## faces (`SimPerception`), so this is also whether he saw the strike he has
+## to react to.
+static func watch_play(ctx: SimContext, p: SimPlayer) -> void:
+	if p.look_target.is_finite() and p.look_target != p.watch_look:
+		p.watch_look = Vector3.INF
+		return
+	var to_ball := SimConsts.horizontal(ctx.ball.pos - p.pos)
+	if ctx.chase_role[p.id] == CHASE_PRIMARY or ctx.tick_index < p.block_until \
+			or to_ball.length() < WATCH_NEAR \
+			or (ctx.ball.last_touch_player == p.id and to_ball.length() < WATCH_OWN):
+		_unwatch(p)
+		return
+	var want := atan2(to_ball.z, to_ball.x)
+	var going := SimConsts.horizontal(p.desired_vel)
+	if going.length() > 1e-4:
+		var run := atan2(going.z, going.x)
+		var off := angle_difference(run, want)
+		if absf(off) <= WATCH_ARC:
+			_unwatch(p)
+			return
+		want = run + signf(off) * (absf(off) - WATCH_ARC)
+	p.watch_look = p.pos + Vector3(cos(want), 0.0, sin(want)) * 4.0
+	p.look_target = p.watch_look
+
+
+## Inside this he is at the ball, not watching it.
+const WATCH_NEAR := 1.0
+## The ball his own last touch left within this is his to play, not to watch.
+const WATCH_OWN := 3.0
+
+
+static func _unwatch(p: SimPlayer) -> void:
+	if p.look_target == p.watch_look:
+		p.look_target = Vector3.INF
+	p.watch_look = Vector3.INF
 
 
 # --- Target selection -------------------------------------------------------

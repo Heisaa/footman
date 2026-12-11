@@ -107,6 +107,9 @@ var facing := 0.0
 ## face the run. Held between recomputes like `move_target`, and cleared where
 ## a restart is a fact (`SimScenario.settle`, `SimSetPiece._snap_everyone`).
 var look_target := Vector3.INF
+## The look `SimMovement.watch_play` last wrote: his body on the play when no
+## arm holds it. While `look_target` is this, it is the watch's to move.
+var watch_look := Vector3.INF
 ## Whether the hips follow the velocity. Latched in `locomote`: slaved above
 ## `STRAFE_SHARE` of top speed or with no look to hold, released only below
 ## `STRAFE_SHARE * STRAFE_RELEASE`.
