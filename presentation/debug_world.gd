@@ -50,6 +50,9 @@ const CATCH_MARK := 0.75
 
 var env: SimEnv = null
 var layers := 0
+## The runs layer draws only these kinds (`SimOffBall` values), all if empty:
+## the view's `--runs show,box`.
+var run_kinds := PackedInt32Array()
 
 var _mesh: ImmediateMesh
 var _line_material: StandardMaterial3D
@@ -216,14 +219,18 @@ func _draw_intents(frame: MatchDebugFrame) -> void:
 		if frame.on_pitch[i] == 0:
 			continue
 		var kind := frame.intent[i]
-		if kind == SimOffBall.NONE:
+		if kind == SimOffBall.NONE or (not run_kinds.is_empty() and not run_kinds.has(kind)):
 			continue
 		var to := frame.intent_point[i]
 		if is_inf(to.x):
 			continue
 		# One per kind, in the order of `SimOffBall`'s enum; the last is `WIDE`.
 		var colour: Color = INTENT_COLOURS[mini(kind, INTENT_COLOURS.size() - 1)]
-		_arrow(frame.pos[i], to, Color(colour, 0.9))
+		# Picked out (`--runs`), they are few: drawn broad enough for a reel.
+		if run_kinds.is_empty():
+			_arrow(frame.pos[i], to, Color(colour, 0.9))
+		else:
+			_broad_arrow(frame.pos[i], to, Color(colour, 0.9))
 
 
 ## The anti-swarm assignment made visible: who is allowed to leave shape for the
@@ -354,6 +361,24 @@ func _arrow(a: Vector3, b: Vector3, colour: Color) -> void:
 	var side := Vector3(-dir.z, 0.0, dir.x)
 	_line(b, b - dir * 1.0 + side * 0.55, colour)
 	_line(b, b - dir * 1.0 - side * 0.55, colour)
+
+
+## An arrow filled on the grass, half a metre wide: a line is one pixel
+## whatever it is asked for, too thin to follow at the broadcast distance.
+func _broad_arrow(a: Vector3, b: Vector3, colour: Color) -> void:
+	var dir := b - a
+	dir.y = 0.0
+	if dir.length() < 0.5:
+		return
+	var head := minf(1.6, dir.length())
+	dir = dir.normalized()
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	var neck := b - dir * head
+	for p in [a + side * 0.22, neck + side * 0.22, neck - side * 0.22,
+			a + side * 0.22, neck - side * 0.22, a - side * 0.22,
+			neck + side * 0.8, b, neck - side * 0.8]:
+		_tris.append(_on_fill(p))
+		_tri_colours.append(colour)
 
 
 func _cell(x: float, z: float, w: float, h: float, colour: Color) -> void:

@@ -599,9 +599,10 @@ func _ready() -> void:
 	_pitch = SimRunner.pitch_for(_match_options(match_seed))
 	_build_world()
 	_start_match(match_seed)
-	# `--clean`: a bookmark watched without the debug panels, for a clip reel.
+	# `--clean`: a bookmark watched without the debug panels, for a clip reel;
+	# with `--layers`, the pitch's annotations stay and only the panels go.
 	if args.has("--clean"):
-		_debug = false
+		_debug = _layer_arg != ""
 	# A sheet names the men -- the overlay's shirt numbers, its panels hidden --
 	# and frames them closer than the broadcast does: a cell is half a screen.
 	if _sheet_frames > 0:
@@ -610,6 +611,14 @@ func _ready() -> void:
 			_frame_width = 34.0
 	if _debug:
 		_build_debug()
+		if args.has("--clean"):
+			_overlay.visible = false
+		var runs_at := args.find("--runs")
+		if runs_at >= 0 and runs_at + 1 < args.size():
+			for word in args[runs_at + 1].split(",", false):
+				var kind := SimOffBall.KIND_NAMES.find(word.strip_edges())
+				if kind > 0:
+					_debug_world.run_kinds.append(kind)
 	_replays = not args.has("--no-replays") and _scenario == null and not _study \
 		and _audit == null and _sheet_frames <= 0 and _mark_tick < 0
 	if _mark_tick >= 0:

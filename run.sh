@@ -231,6 +231,8 @@ usage: ./run.sh <command> [args]
                             --play-through (no pause at the mark),
                             --mark-speed 1 (the run-up's speed), --seek-ms N
                             (seek faster); tools/reel.sh uses all four.
+                            --clean --layers 3 keeps the runs drawn on the
+                            pitch, the panels gone; --runs show,box only those.
                             Software GL renders about 16 frames a second, so
                             a clip takes about twice its own length. Needs
                             ffmpeg.

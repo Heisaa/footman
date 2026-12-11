@@ -230,8 +230,10 @@ has the reading. The header's row is held: the drawn head is on the ball.
 ## Waiting on the owner's eye
 
 - The show is for the man on the ball (`SimOffBall.show_moves_on`, batch 4):
-  `tools/reel.sh` of `seed1-t251` and `seed1-t2215` (bookmarks/reel,
-  30-minute matches), the switch `=false` from 2 s before the mark.
+  `tools/reel.sh` of `seed1-t251`, `seed1-t2215`, `seed2-t250`,
+  `seed3-t2301`, `seed3-t3496`, `seed4-t1484`, `seed1-t3989`
+  (bookmarks/reel, 30-minute matches), the switch `=false` from 2 s
+  before the mark, `VIEW_ARGS="--layers 3 --runs show"`.
 - Phase 6's exit.
 - Two choices the real-data readings left for the format's balance, not to
   be closed by aiming at real numbers (`docs/REFERENCE_SHAPES.md`): the

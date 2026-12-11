@@ -20,6 +20,8 @@
 # once (default 2: software GL draws on about half the cores). The seek to each
 # moment starts from the match's saved states (`ToolCheckpoints`), which
 # `_moments.gd` leaves behind, so a moment it found costs its own seconds.
+# `VIEW_ARGS` goes to the view for a bookmark's section (`--layers 3 --runs
+# show`: the shows drawn as arrows, with the shirt numbers).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -69,7 +71,7 @@ section() {
 		length=$(awk -v f="${frame:-0}" -v s="$SCENARIO_SECONDS" 'BEGIN { printf "%.2f", (f > 0 ? f / 30.0 : s) }')
 	else
 	./run.sh clip --seconds "$record" --out "$raw" --from-bookmark "res://bookmarks/reel/$mark" \
-		--clean --play-through --mark-speed 1 --seek-ms 2000 "${flag[@]}" > "$work/log$n.txt" 2>&1 \
+		--clean --play-through --mark-speed 1 --seek-ms 2000 "${flag[@]}" ${VIEW_ARGS:-} > "$work/log$n.txt" 2>&1 \
 		|| { echo "clip $mark failed:"; tail -5 "$work/log$n.txt"; return; }
 	# From the frame the run-up starts on (the view prints it): the load and
 	# the seek are before it.

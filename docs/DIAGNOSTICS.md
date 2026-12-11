@@ -271,6 +271,14 @@ The method, in order:
    trial ends; `./run.sh scenario --only NAME --each` lists the trials with
    their seeds, how each ended and what the attacking side played, and
    `--trace N` alone prints one trial's events without running the table.
+   `VIEW_ARGS="--layers 3 --runs show"` draws those runs on the pitch as
+   broad arrows, the shirt numbers above the men, for a reel about runs.
+   `tools/_reel_arms.gd -- --seed N --marks T,... --exp Class.var=v
+   [--lead 2] [--after 4]` prints what a before-and-after section's two
+   arms played: every pass, with the options its maker weighed and their
+   weights, and every show begun, whom for and where. Arms part on the
+   first dice roll after the switch, so a pass that differs between them
+   is often the draw, not the switch: the weights say which.
 
 What made the engine hard to move is that its terms were each calibrated
 alone against match figures and disagree with each other: the hold, the pass
