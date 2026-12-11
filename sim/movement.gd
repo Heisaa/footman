@@ -1183,14 +1183,6 @@ static func _support_adjust(ctx: SimContext, p: SimPlayer, shape: Vector3) -> Ve
 	return shape - away / d * minf(SUPPORT_STEP, d - SUPPORT_RADIUS) * on
 
 
-## Experiment switch: a man off the ball with his side on it does not stand
-## past the offside line as he believes it (`_stay_onside`). Off, only the runs
-## in behind, into the box and wide checked back (`SimOffBall.point_for`);
-## the drift into space and the shape stood him there, measured 5-6 m past it
-## for seconds on end, half of them still going forward.
-static var stays_onside := true
-
-
 ## Off the ball with one of his on it, he comes back to a stride onside of the
 ## line as he believes it -- the second-last defender, or the ball if it is
 ## further on, never inside his own half -- unless the ball is coming to him.
@@ -1200,7 +1192,7 @@ static var stays_onside := true
 static func _stay_onside(ctx: SimContext, p: SimPlayer, target: Vector3) -> Vector3:
 	# Only while one of his has it to play: offside is judged as the ball is
 	# played, and with it in the air everyone may go for it.
-	if not stays_onside or not ctx.offside_on or ctx.possession_player < 0 \
+	if not ctx.offside_on or ctx.possession_player < 0 \
 			or ctx.possession_player == p.id or SimReceiving.announced(ctx, p):
 		return target
 	var dir := ctx.pitch.attack_dir(p.team)

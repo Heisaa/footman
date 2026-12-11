@@ -249,8 +249,8 @@ var offer_since := PackedInt32Array()
 ## The man on the ball each offer was made for (`SimOffBall.ball_man` when it
 ## was committed), -1 for one a scenario planted.
 var offer_for := PackedInt32Array()
-## Each side's read of its man on the ball's ways out (`SimOffBall.read_ways`,
-## `shows_by_need`): a new man is believed to have none, a tighter count is
+## Each side's read of its man on the ball's ways out (`SimOffBall.read_ways`):
+## a new man is believed to have none, a tighter count is
 ## believed at once, a more open one only once it has lasted. The man it is
 ## of, the count believed, and the evidence for a higher one: its least and
 ## the tick it began.

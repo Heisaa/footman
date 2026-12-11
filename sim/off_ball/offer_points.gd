@@ -42,7 +42,7 @@ const SHOW_MAX_TIGHT := 26.0
 
 ## How far round from his own line a man showing looks for his angle, at
 ## `positioning` 1, in steps of `SHOW_ANGLE_STEP`; at 0 he comes straight at
-## the ball. Under `SimOffBall.shows_by_need`.
+## the ball.
 const SHOW_ANGLE_MAX := PI / 4.0
 const SHOW_ANGLE_STEP := PI / 9.0
 ## The room a show point wants from the nearest teammate, or from where the
@@ -62,9 +62,7 @@ static func show_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3, 
 	if d < (SHOW_MIN_TIGHT if tight else SHOW_MIN) or d > (SHOW_MAX_TIGHT if tight else SHOW_MAX):
 		return Vector3.INF
 	var dir := away / d
-	var steps := 0
-	if SimOffBall.shows_by_need:
-		steps = int(floor(SHOW_ANGLE_MAX * p.attrs.positioning / SHOW_ANGLE_STEP + 1e-6))
+	var steps := int(floor(SHOW_ANGLE_MAX * p.attrs.positioning / SHOW_ANGLE_STEP + 1e-6))
 	if steps == 0:
 		return _show_on(ctx, team, ball, dir)
 	var best := Vector3.INF
@@ -204,7 +202,7 @@ static func space_point(ctx: SimContext, p: SimPlayer, team: int, ball: Vector3,
 		#
 		# The owner's ask (2026-08-15) is exactly this shape: "one midfielder
 		# dropping to meet the defenders is fine; there have to be link players."
-		# Coming short is already rationed to one by `QUOTA`; being *between the
+		# Coming short is already rationed by `SimOffBall.shows_for`; being *between the
 		# lines* was rationed by nothing and valued as ordinary space. Measured,
 		# 78% of touches were in the middle third and 12% in the final third.
 		#
