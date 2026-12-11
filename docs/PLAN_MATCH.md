@@ -230,7 +230,7 @@ Left by batch 3:
 **Batch 4, one at a time, by the owner's eye.** A header is almost never a
 contest (done, below); nothing points an off-ball body
 at the play (done, below); the box run's cooldown bars the box as the cross
-comes; the one show slot goes stale; a stray opposing touch cancels every
+comes (done, below, not yet closed by the owner's eye); the one show slot goes stale; a stray opposing touch cancels every
 run; the offside trap's line is not flat.
 
 *A man off the ball watches it: done, closed by the owner's eye.* His hips
@@ -248,6 +248,23 @@ longest spell 8.6 s -> 3.9 s (`tools/_facing_probe.gd`). The price is the
 side-step: about one moving step in eight is sideways or back, where one in
 a hundred was, and the drawn feet slide more (201 -> 226 m a man a minute).
 `tests/test_watch_play.gd`.
+
+*The rest after a run no longer bars the box run with the cross on: done,
+not yet closed by the owner's eye.* A man who has made a run sits out the
+next for a rest by its kind (`SimOffBall.REST_SECONDS`, `offer_ready`), and
+the rest barred every run: at the moments a side got the ball wide in the
+final third, a third of its attackers within 32 m of goal were resting,
+half of those after a box run or a run in behind. The rest stops a man
+starting runs he has not the legs for, and his legs already pay for a
+sprint (`SimPlayer.burst`); the box run with the cross on is about the
+moment. Now a resting man may take that one run while the cross is coming
+(`SimOffBall.box_past_rest`, on), and no other. It moves less than the bar
+suggested: the match copied half a second before the ball went wide and
+played on both ways, 18 moments in four 30-minute matches, more of the
+resting men in the box two seconds on in 4, fewer in 1, the same in 13 (18
+against 15 of 30); the box run's quota and the shape bring most of them
+anyway. Scenario checks unmoved (they start rested).
+`tools/_box_rest_probe.gd`, `tests/test_box_handshake.gd`.
 
 *Hard gates stepping stations: done, closed by the owner's eye.* The
 shoulder run, the link station and the support step each came on and went

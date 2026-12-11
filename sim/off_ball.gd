@@ -82,6 +82,12 @@ static var box_by_delivery := false
 ## False is bit-identical to `05a6b65`.
 static var box_handshake := true
 
+## Experiment switch: a man resting after a run (`offer_ready`) may still
+## make the box run while the cross is coming (`SimOfferPoints.cross_coming`).
+## Off, the rest barred every run, and a striker whose box run lapsed before
+## the ball went wide sat the cross out.
+static var box_past_rest := true
+
 ## Widening cone for `lane_open`: starts at `LANE_CONE_BASE` near the passer
 ## (where a fast ball passes before a wide defender can react), widens per metre
 ## along the lane up to `LANE_CONE_MAX`, and leads opponents along their velocity
@@ -583,7 +589,11 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 			and (SimRole.is_attacking(p.role) or p.role == SimRole.CM)
 		if live != NONE and live != SPACE and not wide_to_box:
 			continue
-		if ctx.tick_index < ctx.offer_ready[pid]:
+		# Resting after a run, he starts no new one -- except the run into the
+		# box with the cross on: it is about this moment, and his legs, not a
+		# timer, say what he has left for it (`SimPlayer.burst`).
+		var resting := ctx.tick_index < ctx.offer_ready[pid]
+		if resting and not (box_past_rest and wide_coming):
 			continue
 		# Far from the ball and far from their goal, he is holding shape. Far
 		# from the ball and near their goal, he is the far-side runner a cross
@@ -595,7 +605,7 @@ static func assign(ctx: SimContext, team: int, carrier: int) -> void:
 		# about where one player should be is one too many.
 		if SimPatterns.movement_override(ctx, p) != Vector3.INF:
 			continue
-		_consider(ctx, p, team, carrier, ball, urgency, live, closed)
+		_consider(ctx, p, team, carrier, ball, urgency, live, closed, resting)
 
 	# The quota goes to whoever gains most by running, not to whoever the loop
 	# reached first.
@@ -668,7 +678,7 @@ const WIDE_WANTED_CROWDED := 1.6
 ## Scores this player's options, picks one by softmax, and files it against the
 ## quota. Filing rather than committing, because how good the idea is decides
 ## who gets to act on it.
-static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ball: Vector3, urgency: float, live: int = NONE, closed: float = -1.0) -> void:
+static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ball: Vector3, urgency: float, live: int = NONE, closed: float = -1.0, box_only := false) -> void:
 	if closed < 0.0:
 		closed = ctx.closed_on(ctx.players[carrier])
 	if _scores.size() != KIND_NAMES.size():
@@ -900,7 +910,7 @@ static func _consider(ctx: SimContext, p: SimPlayer, team: int, carrier: int, ba
 		and lane_open(ctx, ball, base + ctx.offer_point[p.id], team) < 0.65
 	var urgent_switch := live == SPACE and closed >= 0.45 \
 		and (kind == SHOW or kind == WIDE)
-	if live == WIDE and kind != BOX:
+	if (live == WIDE or box_only) and kind != BOX:
 		return
 	if live != NONE and kind != BOX and kind != BEHIND and kind != DROP \
 			and not urgent_switch and not space_blocked \

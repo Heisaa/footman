@@ -95,6 +95,13 @@ The method, in order:
      they are open to it, by pace, side and errand; how long a spell with it
      behind lasts; and the ticks with the most men walking or jogging with
      their backs to it, to watch (~15 s a seed).
+   - `tools/_box_rest_probe.gd [-- --seeds 1,2 --minutes 30 --exp ...]
+     [--list] [--pairs]`: at each moment a side gets the ball wide in the
+     final third, its attackers near goal, how many are on a box run or
+     resting after a run (and from which), and how many are in the box two
+     seconds on. `--pairs` copies the match half a second before the ball
+     went wide and plays it on with `SimOffBall.box_past_rest` on and off:
+     the paired difference, and the moments that part most (~1 min a seed).
    - `tools/_figure_size.gd [-- --n 200] [--names]`: how much room a drawn
      man takes, off the built figures: his head's reach out from his feet
      to the side, the front and the back, the skull alone, the trunk and the

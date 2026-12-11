@@ -29,7 +29,74 @@ func run() -> void:
 	_shortlist_guarantees_visible_box_runner_when_capped()
 	_wide_wake_skips_when_already_coming_at_full_box_quota()
 	_a_tied_box_point_goes_to_the_man_who_arrives_first()
+	_resting_he_still_attacks_the_box_with_the_cross_on()
 	SimOffBall.box_handshake = keep
+
+
+## A striker resting after a run (`offer_ready`) is barred from every new run
+## but one: with a ball agreed wide (`cross_coming`), the box run
+## (`SimOffBall.box_past_rest`). With the ball played centrally he rests.
+func _resting_he_still_attacks_the_box_with_the_cross_on() -> void:
+	var ctx := _settled_match().ctx
+	var team := SimConsts.TEAM_HOME
+	var dir := ctx.pitch.attack_dir(team)
+	var passer := _find_mate(ctx, team, [SimRole.CM, SimRole.DM], [])
+	var right_w := _find_mate(ctx, team, [SimRole.WIDE], [passer.id])
+	var striker := _find_mate(ctx, team, [SimRole.ST, SimRole.AM], [passer.id, right_w.id])
+	var cb := ctx.players[ctx.opponent_ids(team)[1]]
+	striker.role = SimRole.ST
+	_clear_pitch(ctx, team, [passer.id, right_w.id, striker.id, cb.id])
+	var from := Vector3(14.0 * dir, SimConsts.BALL_RADIUS, 0.0)
+	passer.pos = Vector3(from.x, 0.0, from.z)
+	striker.pos = Vector3(34.0 * dir, 0.0, 2.0)
+	cb.pos = Vector3(44.0 * dir, 0.0, 0.0)
+	for p in [passer, right_w, striker, cb]:
+		p.vel = Vector3.ZERO
+	var keep := SimOffBall.box_past_rest
+	for wide in [true, false]:
+		var to := Vector3(32.0 * dir, 0.0, 24.0) if wide else Vector3(24.0 * dir, 0.0, -6.0)
+		right_w.pos = to
+		for on in [true, false]:
+			if not wide and not on:
+				continue
+			SimOffBall.box_past_rest = on
+			var boxed := 0
+			for t in 24:
+				_reset_offers(ctx)
+				ctx.tick_index = 100
+				ctx.ball.reset(from)
+				ctx.ball.last_touch_player = passer.id
+				ctx.ball.last_touch_team = team
+				ctx.possession_team = team
+				ctx.possession_player = passer.id
+				ctx.possession_ticks = 25
+				SimPerception.look_round(ctx)
+				var c := {"action": SimDecision.Action.GROUND_PASS, "point": to, "target": right_w.id,
+					"planted": ctx.tick_index}
+				passer.strike_at = ctx.tick_index + 12
+				passer.strike_act = c
+				SimReceiving.announce(ctx, passer, c, 0.2)
+				ctx.tick_index = 101
+				ctx.cross_tick = [-1, -1]
+				ctx.cross_until = [-1, -1]
+				ctx.box_claim_tick = [-1, -1]
+				ctx.offer_ready[striker.id] = ctx.tick_index + 600
+				ctx.update_pressure()
+				# Off the assignment cadence, so only the wide ball wakes it.
+				if not wide:
+					ctx.tick_index = 0
+				SimOffBall.update(ctx)
+				if int(ctx.offer_intent[striker.id]) == SimOffBall.BOX:
+					boxed += 1
+				check(int(ctx.offer_intent[striker.id]) in [SimOffBall.NONE, SimOffBall.BOX],
+					"resting, the box run is the only run he may start")
+			if wide and on:
+				check(boxed > 0, "resting, he still attacks the box with the cross on (%d of 24)" % boxed)
+			elif wide:
+				check_equal(boxed, 0, "with box_past_rest off the rest bars the box run too")
+			else:
+				check_equal(boxed, 0, "with the ball played centrally he rests")
+	SimOffBall.box_past_rest = keep
 
 
 ## Two men inside `BOX_WINDOW` of a box point are worth the same there
